@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M24 |
-| Status | Planned |
+| Status | In progress |
 | Overview | [M24 overview](../overviews/M24-printing.md) |
 | Last updated | 2026-11-30 |
 
@@ -24,6 +24,7 @@ Let applications print and save as PDF: pages laid out and drawn by the applicat
 ## Steps
 
 1. [ ] **Settle the open questions** below, in a decision record, D0034, after the prototype.
+   - The prototype, `prototypes/print`, was built on 2026-11-30, with its [report](../../architecture/print-prototype.md). Its checks passed on Windows. Its PDF writer, deflate, font subsetting and preview are in the prototype; printing is in `platform/windows_print.rs` and `platform/macos_print.rs`, behind the hidden `dovetail_desktop::prototype_print`. The macOS and Linux printing is type-checked only. D0034 is written after the report's checks by hand.
 2. [ ] **A new package, `dovetail-print`**, with the rules in `crates.md` updated. It holds the page model, page drawing, PDF writing and the preview, so no other package carries printing. Its reason: printing is a second way of drawing, which the screen's packages do not need.
 3. [ ] **Pages:**
    - `PageSetup`: the paper size (A4, Letter and others, or any size), the orientation and the margins, in points;
@@ -57,14 +58,20 @@ Let applications print and save as PDF: pages laid out and drawn by the applicat
 
 ## Prototypes and open decisions
 
-To be decided in D0034, after a prototype in `prototypes/print`:
+To be decided in D0034. The prototype, `prototypes/print`, and its [report](../../architecture/print-prototype.md) answer each question below; its recommendation is in the report.
 
 - **Text on a Windows printer:** GDI draws text with `ExtTextOutW` and glyph indices, in a font chosen by name, which may not be the file Dovetail shaped with. Drawing each glyph's outline as a path always matches, but the text cannot be selected when printed to a PDF printer. The prototype tries both, with "Microsoft Print to PDF" and a real printer.
+  - Prototyped: glyph indices kept the text, selectable in the PDF that "Microsoft Print to PDF" wrote, at a fifth of the size; outlines lost it. An application's own fonts would need loading for GDI.
 - **CFF fonts in PDF:** subsetting CFF is harder than TrueType. Embed the whole font, subset it, or draw CFF text as outlines. Most system fonts are TrueType; the prototype counts which are not on each system.
+  - Prototyped: Windows has 524 TrueType font files and no CFF ones. macOS and Linux are to be counted.
 - **Linux without a portal:** on a desktop with no printing portal, use Dovetail's own small dialog that lists printers with `lpstat` and prints with `lp`, or only save as PDF.
+  - Prototyped: `lp` prints a PDF; not yet run. The portal needs M23's D-Bus client.
 - **The preview:** drawn on the CPU with `dovetail-image`'s rasteriser and the glyph rasteriser, or drawn on the GPU by teaching the painter paths. The CPU is simpler and is the same drawing as the PDF; the prototype measures a busy page.
+  - Prototyped: the CPU draws a busy A4 page in 4–6 ms at 96 dpi and 12 ms at 192 dpi.
 - **Deflate:** a compressor of our own (fixed or dynamic Huffman codes with a simple match search), or stored blocks only at first. The prototype measures the sizes.
+  - Prototyped: fixed codes shrank page contents twelvefold and the font by more than half, but made an image larger. Images need dynamic codes or storing.
 - **Views on pages:** whether drawing layout's boxes needs a `Measure` that matches the printer, or whether measuring in points with the fonts' own metrics is enough. Text must break the same in the preview, the PDF and on paper.
+  - Prototyped: text measured in points is within 0.003 points of the same text at 600 dpi, since Dovetail does not hint.
 
 ## Risks
 

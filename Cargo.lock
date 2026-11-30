@@ -2093,6 +2093,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "prototype-print"
+version = "0.1.0"
+dependencies = [
+ "dovetail-desktop",
+ "dovetail-image",
+ "dovetail-text",
+]
+
+[[package]]
 name = "prototype-reactive-handles"
 version = "0.1.0"
 

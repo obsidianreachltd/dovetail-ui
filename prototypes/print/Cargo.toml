@@ -1,0 +1,17 @@
+[package]
+name = "prototype-print"
+description = "M24 prototype: a PDF writer with embedded font subsets, deflate, printing with GDI on Windows and PDFKit on macOS, and a CPU-drawn preview."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+dovetail-desktop.workspace = true
+dovetail-image.workspace = true
+dovetail-text.workspace = true
+
+[lints]
+workspace = true
