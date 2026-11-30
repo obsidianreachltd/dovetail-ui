@@ -2357,6 +2357,7 @@ fn start(
     dovetail_core::set_clipboard(None);
     dovetail_core::set_native_menus(None);
     dovetail_core::set_file_dialogs(None);
+    dovetail_print::set_printer(None);
   } else {
     // Controls copy and paste through the system clipboard while it runs.
     dovetail_core::set_clipboard(crate::platform::clipboard());
@@ -2365,6 +2366,11 @@ fn start(
     // Open and Save As use the system's dialogs, owned by the window in
     // front.
     dovetail_core::set_file_dialogs(crate::platform::file_dialogs(Rc::clone(
+      &dialog_owner,
+    )));
+    // Print and Page Setup use the system's dialogs, owned the same way
+    // (M24).
+    dovetail_print::set_printer(crate::platform::printer(Rc::clone(
       &dialog_owner,
     )));
   }

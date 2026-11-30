@@ -27,7 +27,7 @@ Let files reach an application from outside it: dragged onto a window, given on 
 - **Opening files from the system:**
   - macOS's open-file events;
   - one running copy: a second start passes its files to the first and closes;
-  - registering file types and their icons is left to packaging in R01.
+  - registering file types and their icons is left to packaging in [M27](M27-packaging.md).
 - **Recent files:**
   - kept by the application, saved between runs;
   - added to the system's own list, such as Windows' jump list and macOS's recent documents, where there is one;
@@ -37,7 +37,7 @@ Let files reach an application from outside it: dragged onto a window, given on 
 ## What it leaves out
 
 - Watching files for changes made by other programs.
-- Packaging and file associations, which are part of [R01](R01-first-release.md).
+- Packaging and file associations, which are part of [M27](M27-packaging.md).
 - Dragging content other than files to and from the system, such as text and images.
 
 ## Done when

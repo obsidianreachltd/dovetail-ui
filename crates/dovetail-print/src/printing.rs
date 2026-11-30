@@ -1,0 +1,463 @@
+//! [`Printing`]: an application's pages, its page setup, and the commands
+//! Print, Page Setup and Save as PDF.
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use dovetail_commands::Commands;
+use dovetail_core::{
+  Callback, FileDialog, FileFilter, Progress, Signal, Task, TaskEnd,
+  create_signal, show_file_dialog, spawn_task,
+};
+
+use crate::host::{PrintJob, PrintOutcome, printer};
+use crate::page::PrintDocument;
+use crate::pages::{Pages, render};
+use crate::pdf::{PdfOptions, write_pdf_with};
+use crate::setup::PageSetup;
+
+/// A question or dialog that printing shows in the window, through
+/// [`PrintDialogs`](crate::PrintDialogs).
+#[derive(Clone, Debug, PartialEq)]
+pub enum PrintQuestion {
+  /// Something failed, with a message for the user.
+  Failed(String),
+  /// Dovetail's own print dialog, where the system has none: the printers
+  /// `lpstat` lists, the one chosen, how many copies, and the setup.
+  Print {
+    /// The printers.
+    printers: Vec<String>,
+    /// The one chosen.
+    chosen: usize,
+    /// How many copies.
+    copies: u32,
+    /// The paper and its orientation.
+    setup: PageSetup,
+  },
+  /// Dovetail's own page setup, where the system has none.
+  PageSetup(PageSetup),
+}
+
+/// What printing keeps.
+struct PrintState {
+  title: String,
+  setup: PageSetup,
+  pages: Rc<dyn Pages>,
+  question: Option<PrintQuestion>,
+  /// A task saving or printing, with what it is called.
+  task: Option<(Task, String)>,
+  progress: Option<Progress>,
+  outcome: Option<PrintOutcome>,
+  /// Counts changes to the pages, so the preview draws them again.
+  version: u64,
+}
+
+/// An application's pages and how they are printed: a small handle that
+/// can be copied into closures.
+///
+/// Make it while a component builds:
+/// `use_state(|| Printing::new("Report", pages)).get()`. Add its commands
+/// with [`Printing::add_commands`], show [`PrintDialogs`](crate::PrintDialogs)
+/// in the window for its questions, and [`PrintPreview`](crate::PrintPreview)
+/// to show the pages.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Printing(Signal<PrintState>);
+
+impl std::fmt::Debug for Printing {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.write_str("Printing")
+  }
+}
+
+impl Printing {
+  /// Printing for `pages`, titled `title`, on A4 with the default margins.
+  ///
+  /// # Panics
+  ///
+  /// If no component is building, as for all state.
+  pub fn new(
+    title: impl Into<String>,
+    pages: impl Pages + 'static,
+  ) -> Printing {
+    Printing::from_rc(title, Rc::new(pages))
+  }
+
+  /// Printing for pages already shared.
+  ///
+  /// # Panics
+  ///
+  /// As [`Printing::new`].
+  pub fn from_rc(
+    title: impl Into<String>,
+    pages: Rc<dyn Pages>,
+  ) -> Printing {
+    Printing(create_signal(PrintState {
+      title: title.into(),
+      setup: PageSetup::default(),
+      pages,
+      question: None,
+      task: None,
+      progress: None,
+      outcome: None,
+      version: 0,
+    }))
+  }
+
+  /// The title, which a PDF and the printer's queue show.
+  pub fn title(self) -> String {
+    self.0.map(|s| s.title.clone())
+  }
+
+  /// Changes the title.
+  pub fn set_title(
+    self,
+    title: impl Into<String>,
+  ) {
+    let title = title.into();
+    self.0.update(|s| s.title = title);
+  }
+
+  /// The page setup.
+  pub fn setup(self) -> PageSetup {
+    self.0.map(|s| s.setup)
+  }
+
+  /// Changes the page setup.
+  pub fn set_setup(
+    self,
+    setup: PageSetup,
+  ) {
+    self.0.update(|s| {
+      if s.setup != setup {
+        s.setup = setup;
+        s.version += 1;
+      }
+    });
+  }
+
+  /// The pages.
+  pub fn pages(self) -> Rc<dyn Pages> {
+    self.0.map(|s| Rc::clone(&s.pages))
+  }
+
+  /// Prints other pages from now on.
+  pub fn set_pages(
+    self,
+    pages: impl Pages + 'static,
+  ) {
+    let pages: Rc<dyn Pages> = Rc::new(pages);
+    self.0.update(|s| {
+      s.pages = pages;
+      s.version += 1;
+    });
+  }
+
+  /// Tells printing that what the pages show has changed, so the preview
+  /// draws them again.
+  pub fn changed(self) {
+    self.pages().changed();
+    self.0.update(|s| s.version += 1);
+  }
+
+  /// A number that changes whenever the pages or the setup change.
+  pub fn version(self) -> u64 {
+    self.0.map(|s| s.version)
+  }
+
+  /// Every page drawn for the page setup.
+  pub fn document(self) -> PrintDocument {
+    let (pages, setup, title) = self
+      .0
+      .map(|s| (Rc::clone(&s.pages), s.setup, s.title.clone()));
+    render(&*pages, &setup, &title)
+  }
+
+  /// The question being asked, if any.
+  pub fn question(self) -> Option<PrintQuestion> {
+    self.0.map(|s| s.question.clone())
+  }
+
+  /// Asks `question`, or nothing with `None`.
+  pub fn set_question(
+    self,
+    question: Option<PrintQuestion>,
+  ) {
+    self.0.update(|s| s.question = question);
+  }
+
+  /// How the last printing or saving ended.
+  pub fn outcome(self) -> Option<PrintOutcome> {
+    self.0.map(|s| s.outcome.clone())
+  }
+
+  /// What the task saving or printing is called, and how far it has got,
+  /// while one runs.
+  pub fn busy(self) -> Option<(String, Option<Progress>)> {
+    self.0.map(|s| {
+      s.task
+        .as_ref()
+        .map(|(_, what)| (what.clone(), s.progress.clone()))
+    })
+  }
+
+  /// Stops the task saving or printing, if one runs.
+  pub fn cancel(self) {
+    if let Some((task, _)) = self.0.map(|s| s.task.clone()) {
+      task.cancel();
+    }
+  }
+
+  fn finish(
+    self,
+    outcome: PrintOutcome,
+  ) {
+    self.0.update(|s| {
+      s.task = None;
+      s.progress = None;
+      if let PrintOutcome::Failed(message) = &outcome {
+        s.question = Some(PrintQuestion::Failed(message.clone()));
+      }
+      s.outcome = Some(outcome);
+    });
+  }
+
+  fn job(self) -> PrintJob {
+    self.0.map(|s| PrintJob {
+      title: s.title.clone(),
+      setup: s.setup,
+      pages: Rc::clone(&s.pages),
+    })
+  }
+
+  /// Prints through the system's print dialog. Where the system has none,
+  /// shows Dovetail's own, which prints with `lp`, or says printing is not
+  /// possible here.
+  pub fn print(self) {
+    let done = Callback::new(move |outcome| self.finish(outcome));
+    if let Some(p) = printer()
+      && p.print(self.job(), done)
+    {
+      return;
+    }
+    match lp_printers() {
+      Some((printers, chosen)) if !printers.is_empty() => {
+        self.set_question(Some(PrintQuestion::Print {
+          printers,
+          chosen,
+          copies: 1,
+          setup: self.setup(),
+        }));
+      },
+      _ => self.finish(PrintOutcome::Failed(
+        "There is no printer to print with here. Save as PDF instead.".into(),
+      )),
+    }
+  }
+
+  /// Shows the system's page setup, or Dovetail's own where it has none.
+  pub fn page_setup(self) {
+    let done = Callback::new(move |chosen: Option<PageSetup>| {
+      if let Some(setup) = chosen {
+        self.set_setup(setup);
+      }
+    });
+    if let Some(p) = printer()
+      && p.page_setup(self.setup(), done)
+    {
+      return;
+    }
+    self.set_question(Some(PrintQuestion::PageSetup(self.setup())));
+  }
+
+  /// Asks where to save a PDF, then saves it as a task.
+  pub fn save_pdf(self) {
+    let name = format!("{}.pdf", self.title());
+    let dialog = FileDialog::save("Save as PDF")
+      .name(name)
+      .filter(FileFilter::new("PDF documents", &["pdf"]));
+    let shown = show_file_dialog(
+      dialog,
+      Callback::new(move |path: Option<PathBuf>| {
+        if let Some(path) = path {
+          self.save_pdf_to(&path);
+        }
+      }),
+    );
+    if !shown {
+      self.finish(PrintOutcome::Failed(
+        "There is no file dialog here to choose where to save.".into(),
+      ));
+    }
+  }
+
+  /// Saves the pages as a PDF at `path`, as a task. The pages are drawn
+  /// now; the PDF is written and saved on the task's thread, with its
+  /// progress.
+  pub fn save_pdf_to(
+    self,
+    path: &Path,
+  ) -> Task {
+    let doc = self.document();
+    let path = path.to_owned();
+    self.run("Saving as PDF", doc, move |bytes, _| {
+      std::fs::write(&path, bytes).map_err(|e| {
+        format!("The PDF could not be saved to {}: {e}", path.display())
+      })
+    })
+  }
+
+  /// Writes `doc` as a PDF on a task's thread, then gives it to `then`
+  /// there.
+  fn run(
+    self,
+    what: &str,
+    doc: PrintDocument,
+    then: impl FnOnce(&[u8], &PrintDocument) -> Result<(), String> + Send + 'static,
+  ) -> Task {
+    let pages = doc.pages.len();
+    let task = spawn_task(
+      move |cx| {
+        let total = doc.pages.len().max(1);
+        let bytes = write_pdf_with(&doc, PdfOptions::default(), &mut |done| {
+          cx.progress(
+            done as f32 / total as f32 * 0.9,
+            format!("Page {done} of {total}"),
+          );
+          !cx.is_cancelled()
+        })?;
+        Some(then(&bytes, &doc))
+      },
+      Some(Callback::new(move |p: Progress| {
+        self.0.update(|s| s.progress = Some(p));
+      })),
+      Callback::new(move |end: TaskEnd<Result<(), String>>| {
+        self.finish(match end {
+          TaskEnd::Done(Ok(())) => PrintOutcome::Printed(pages),
+          TaskEnd::Done(Err(message)) | TaskEnd::Failed(message) => {
+            PrintOutcome::Failed(message)
+          },
+          TaskEnd::Cancelled => PrintOutcome::Cancelled,
+        });
+      }),
+    );
+    let what = what.to_owned();
+    self.0.update(|s| {
+      s.task = Some((task, what));
+      s.progress = None;
+    });
+    task
+  }
+
+  /// Prints with `lp` on `printer`, `copies` times, for `setup`: the
+  /// answer to Dovetail's own print dialog.
+  pub fn print_with_lp(
+    self,
+    printer: String,
+    copies: u32,
+    setup: PageSetup,
+  ) -> Task {
+    self.set_question(None);
+    let title = self.title();
+    let pages = self.pages();
+    let doc = render(&*pages, &setup, &title);
+    self.run("Printing", doc, move |bytes, doc| {
+      lp(bytes, &printer, copies, &doc.title)
+    })
+  }
+
+  /// Adds Print (Mod+P), Page Setup and Save as PDF to `commands`.
+  pub fn add_commands(
+    self,
+    commands: Commands,
+  ) -> Commands {
+    commands
+      .define("file.print", "Print...", Some("Mod+P"), move || {
+        self.print()
+      })
+      .define("file.page_setup", "Page Setup...", None, move || {
+        self.page_setup();
+      })
+      .define("file.save_pdf", "Save as PDF...", None, move || {
+        self.save_pdf();
+      })
+  }
+}
+
+/// The printers `lpstat` lists, and which is the default. `None` where
+/// there is no `lpstat`, as on Windows.
+pub fn lp_printers() -> Option<(Vec<String>, usize)> {
+  if !cfg!(unix) {
+    return None;
+  }
+  let listed = std::process::Command::new("lpstat")
+    .arg("-e")
+    .output()
+    .ok()?;
+  if !listed.status.success() {
+    return None;
+  }
+  let printers: Vec<String> = String::from_utf8_lossy(&listed.stdout)
+    .lines()
+    .map(str::trim)
+    .filter(|l| !l.is_empty())
+    .map(str::to_owned)
+    .collect();
+  // "system default destination: name"
+  let default = std::process::Command::new("lpstat")
+    .arg("-d")
+    .output()
+    .ok()
+    .and_then(|o| {
+      let text = String::from_utf8_lossy(&o.stdout).into_owned();
+      text
+        .rsplit(':')
+        .next()
+        .map(|n| n.trim().to_owned())
+    });
+  let chosen = default
+    .and_then(|d| printers.iter().position(|p| *p == d))
+    .unwrap_or(0);
+  Some((printers, chosen))
+}
+
+/// Prints a PDF with `lp`.
+fn lp(
+  pdf: &[u8],
+  printer: &str,
+  copies: u32,
+  title: &str,
+) -> Result<(), String> {
+  use std::sync::atomic::{AtomicU32, Ordering};
+  static NEXT: AtomicU32 = AtomicU32::new(0);
+  let file = std::env::temp_dir().join(format!(
+    "dovetail-print-{}-{}.pdf",
+    std::process::id(),
+    NEXT.fetch_add(1, Ordering::Relaxed)
+  ));
+  std::fs::write(&file, pdf)
+    .map_err(|e| format!("The pages could not be written for lp: {e}"))?;
+  let result = std::process::Command::new("lp")
+    .args([
+      "-d",
+      printer,
+      "-n",
+      &copies.max(1).to_string(),
+      "-t",
+      title,
+    ])
+    .arg(&file)
+    .output();
+  // lp copies the file to its queue.
+  let _ = std::fs::remove_file(&file);
+  match result {
+    Ok(o) if o.status.success() => Ok(()),
+    Ok(o) => Err(format!(
+      "lp could not print: {}",
+      String::from_utf8_lossy(&o.stderr).trim()
+    )),
+    Err(e) => Err(format!("lp could not start: {e}")),
+  }
+}

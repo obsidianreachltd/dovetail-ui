@@ -1,4 +1,4 @@
-//! Paths for icons: SVG path data, transforms, flattening curves into
+//! Paths for icons and printed pages (M24): SVG path data, transforms, flattening curves into
 //! lines, and turning strokes into outlines to fill.
 
 /// A point.
@@ -11,6 +11,7 @@ pub struct P {
 }
 
 impl P {
+  /// The point at `x` across and `y` down.
   pub const fn new(
     x: f32,
     y: f32,
@@ -77,8 +78,10 @@ impl Default for Affine {
 }
 
 impl Affine {
+  /// The transform that changes nothing.
   pub const IDENTITY: Affine = Affine([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
 
+  /// A move by `x` across and `y` down.
   pub fn translate(
     x: f32,
     y: f32,
@@ -86,6 +89,7 @@ impl Affine {
     Affine([1.0, 0.0, 0.0, 1.0, x, y])
   }
 
+  /// A scale by `x` across and `y` down.
   pub fn scale(
     x: f32,
     y: f32,
@@ -93,6 +97,7 @@ impl Affine {
     Affine([x, 0.0, 0.0, y, 0.0, 0.0])
   }
 
+  /// A turn by `degrees`, clockwise on screen.
   pub fn rotate(degrees: f32) -> Affine {
     let (s, c) = degrees.to_radians().sin_cos();
     Affine([c, s, -s, c, 0.0, 0.0])
@@ -115,6 +120,7 @@ impl Affine {
     ])
   }
 
+  /// Where `p` goes.
   pub fn apply(
     &self,
     p: P,
@@ -134,10 +140,15 @@ impl Affine {
 /// One piece of a path, in absolute coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Seg {
+  /// Starts a subpath here.
   Move(P),
+  /// A straight line to here.
   Line(P),
+  /// A quadratic curve with one control point, to the second point.
   Quad(P, P),
+  /// A cubic curve with two control points, to the third point.
   Cubic(P, P, P),
+  /// A straight line back to the subpath's start.
   Close,
 }
 
@@ -148,7 +159,9 @@ pub struct Path(pub Vec<Seg>);
 /// A line of points, from flattening a subpath.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Polyline {
+  /// The points, in order.
   pub points: Vec<P>,
+  /// The last point joins the first.
   pub closed: bool,
 }
 
@@ -544,9 +557,14 @@ pub enum Join {
 /// A stroke's width and how its ends and corners look.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stroke {
+  /// The line's width.
   pub width: f32,
+  /// How open ends look.
   pub cap: Cap,
+  /// How corners look.
   pub join: Join,
+  /// How long a pointed corner may be, as a share of the width, before
+  /// it is cut off.
   pub miter_limit: f32,
 }
 

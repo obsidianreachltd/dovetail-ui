@@ -1,0 +1,21 @@
+[package]
+name = "example-printing"
+description = "M24 example: a short report with styled text, a table, an image and a chart, shown in a print preview, printed, and saved as PDF."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "printing"
+path = "src/main.rs"
+
+[dependencies]
+dovetail-ui.workspace = true
+# The self-test drives a real window (M20).
+dovetail-testing = { workspace = true, features = ["windows"] }
+
+[lints]
+workspace = true

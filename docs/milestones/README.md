@@ -37,15 +37,18 @@ Use the `_template.md` file in each folder for a new document.
 | M25 | Pickers and tool palettes | In progress | M10, M15, M17 | [Overview](overviews/M25-pickers-and-tool-palettes.md) | [Plan](plans/M25-pickers-and-tool-palettes.md) | — | 7/7 |
 | M26 | Rich text | In progress | M08, M13, M15, M25 | [Overview](overviews/M26-rich-text.md) | [Plan](plans/M26-rich-text.md) | — | 4/6 |
 | M23 | Notifications and the tray | In progress | M08, M11, M17, M19 | [Overview](overviews/M23-notifications-and-tray.md) | [Plan](plans/M23-notifications-and-tray.md) | — | 0/5 |
-| M24 | Printing | In progress | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | — | 0/6 |
-| R01 | First release | Not started | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24 | [Overview](overviews/R01-first-release.md) | — | — | 0/7 |
+| M24 | Printing | In progress | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | — | 3/6 |
+| M27 | Packaging | Not started | M05, M17, M21, M23 | [Overview](overviews/M27-packaging.md) | — | — | 0/6 |
+| M28 | Guide | Not started | M05, M11, M15, M20 | [Overview](overviews/M28-guide.md) | — | — | 0/5 |
+| M29 | Diagnostics | Not started | M11, M15, M19 | [Overview](overviews/M29-diagnostics.md) | — | — | 0/5 |
+| R01 | First release | Not started | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29 | [Overview](overviews/R01-first-release.md) | — | — | 0/7 |
 
 There are two kinds of milestone:
 
 - **Mnn** milestones build part of the framework.
 - **Rnn** milestones are releases. They gather finished milestones, package them and publish them. R01, the first release, was called M12 until 2026-11-23. It comes after more feature milestones than it did then, so new Mnn milestones may be added before it.
 
-IDs are not the order of work: "Depends on" is. M13 was split from M06 on 2026-11-20 and comes after it, before the first release. M18 to M24 were added on 2026-11-25: M18 to M22 come before the first release, and M23 and M24 after it. On the same day CI first passed on all three systems, which finished M00 and M04 and met five of M01's six criteria. M01's last one, moving between displays with different scales, needs a person. M25 and M26 were added on 2026-11-27. They can be done before R01, but R01 does not wait for them. On 2026-11-30 M23 and M24 were moved into the first release: R01 now depends on them, and they no longer wait for it.
+IDs are not the order of work: "Depends on" is. M13 was split from M06 on 2026-11-20 and comes after it, before the first release. M18 to M24 were added on 2026-11-25: M18 to M22 come before the first release, and M23 and M24 after it. On the same day CI first passed on all three systems, which finished M00 and M04 and met five of M01's six criteria. M01's last one, moving between displays with different scales, needs a person. M25 and M26 were added on 2026-11-27. They can be done before R01, but R01 does not wait for them. On 2026-11-30 M23 and M24 were moved into the first release: R01 now depends on them, and they no longer wait for it. M27 (packaging), M28 (a guide) and M29 (diagnostics) were added the same day, and R01 depends on them too.
 
 ## Status words
 

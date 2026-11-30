@@ -4,11 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-const PACKAGES: [&str; 4] = [
+const PACKAGES: [&str; 5] = [
   "dovetail-controls",
   "dovetail-commands",
   "dovetail-docking",
   "dovetail-documents",
+  "dovetail-print",
 ];
 
 /// Ways of writing a fixed colour.

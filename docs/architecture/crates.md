@@ -23,6 +23,7 @@ This is a list of possible packages, not a commitment. The first release uses th
 | `dovetail-documents` | Document lifecycle, saving, recovery |
 | `dovetail-richtext` | Rich text: a model of styled paragraphs, a view, an editor, a formatting toolbar, and Markdown, HTML and RTF ([D0031](../decisions/D0031-rich-text.md)) |
 | `dovetail-theme` | Styling contracts and theme support |
+| `dovetail-print` | Printing: pages as drawing commands, PDF output, the printer host, a print preview, and Print, Page Setup and Save as PDF ([D0034](../decisions/D0034-printing.md)) |
 | `dovetail-cli` | Project creation, development, build orchestration (installs the `dovetail` command) |
 
 ## First subset
@@ -64,6 +65,7 @@ External foundations:
 - From M26, `dovetail-layout` depends on `dovetail-text` too, to break lines where Unicode allows and to put each line's pieces in visual order ([D0031](../decisions/D0031-rich-text.md)). Layout keeps each text box's lines, and painting, the caret, hit tests and the AccessKit tree read them. `dovetail-core` holds the spans and paragraph styles an element gives its text (`RichText`), the clipboard's HTML and RTF formats, and a hook that opens web addresses, which `dovetail-desktop` installs.
 - From M26, `dovetail-richtext` depends on `dovetail-core`, `dovetail-commands` (for `History` and the formatting commands), `dovetail-controls`, `dovetail-image`, `dovetail-macros`, `dovetail-text` and `dovetail-theme`, and the facade re-exports it as `dovetail::richtext`. A whole document is one text box, so it needs neither layout nor the desktop crate.
 - From M18, `dovetail-core` holds the system's settings (`SystemSettings`), frame requests and animated values (`use_animated`, `Transition`, `Animate`), with only the standard library ([D0028](../decisions/D0028-system-settings-and-animation.md)). `dovetail-desktop` reads the settings on each system and passes the session its share. `dovetail-layout` works out `Style::offset` and `Style::opacity`, and `dovetail-render` multiplies alpha by each box's opacity. `dovetail-theme` scales its text by the text scale, fades its colours, and has a `motion` group for the controls' transitions.
+- From M24, `dovetail-print` depends on `dovetail-core`, `dovetail-layout` (to lay views out on pages), `dovetail-text`, `dovetail-image` (paths, the rasteriser and deflate), `dovetail-controls`, `dovetail-commands`, `dovetail-macros` and `dovetail-theme`, and the facade re-exports it as `dovetail::print` ([D0034](../decisions/D0034-printing.md)). It holds the `Printer` host, installed for each thread. `dovetail-desktop` depends on it, to install the system's printer: GDI on Windows, PDFKit on macOS and the printing portal elsewhere. It does not depend on `dovetail-render`: pages are drawn as vectors, and the preview on the CPU.
 - From M08, `dovetail-commands` depends on `dovetail-core`, `dovetail-controls` and `dovetail-macros`, and the facade re-exports it as `dovetail::commands`. The system menu bar is reached through `dovetail-core`'s `NativeMenus` host, which `dovetail-desktop` installs, so the commands crate does not depend on the desktop crate.
 
 ## Rules

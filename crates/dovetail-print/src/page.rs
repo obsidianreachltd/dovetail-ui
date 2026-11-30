@@ -1,0 +1,351 @@
+//! A printed page as a list of drawing commands, in points from the
+//! page's top-left corner with y down (D0034). The same list is written to
+//! PDF, drawn on a printer and drawn in the preview.
+//!
+//! Nothing here is an `Rc`, so a document can be written on a task's
+//! thread.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use dovetail_core::Color;
+use dovetail_image::path::{Affine, Path, Stroke};
+use dovetail_image::raster::FillRule;
+use dovetail_layout::Rect;
+use dovetail_text::Font;
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_id() -> u64 {
+  NEXT_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+/// A font that printed text uses, shared by every page.
+#[derive(Clone, Debug)]
+pub struct PrintFont {
+  font: Arc<Font>,
+  id: u64,
+}
+
+impl PartialEq for PrintFont {
+  fn eq(
+    &self,
+    other: &Self,
+  ) -> bool {
+    self.id == other.id
+  }
+}
+
+thread_local! {
+  /// The print font made for each font the text package gave, so the same
+  /// font is one font in a PDF.
+  static MADE: RefCell<HashMap<usize, (Weak<Font>, PrintFont)>> =
+    RefCell::new(HashMap::new());
+}
+
+impl PrintFont {
+  /// A print font for a font file read by `dovetail-text`.
+  pub fn new(font: Font) -> PrintFont {
+    PrintFont { font: Arc::new(font), id: next_id() }
+  }
+
+  /// The print font for a font from [`dovetail_text::Fonts`]: the same one
+  /// each time for the same font.
+  pub fn of(font: &Rc<Font>) -> PrintFont {
+    let key = Rc::as_ptr(font) as usize;
+    MADE.with_borrow_mut(|made| {
+      if let Some((weak, made)) = made.get(&key)
+        && weak
+          .upgrade()
+          .is_some_and(|f| Rc::ptr_eq(&f, font))
+      {
+        return made.clone();
+      }
+      made.retain(|_, (weak, _)| weak.strong_count() > 0);
+      let print = PrintFont::new(Font::clone(font));
+      made.insert(key, (Rc::downgrade(font), print.clone()));
+      print
+    })
+  }
+
+  /// The font.
+  pub fn font(&self) -> &Font {
+    &self.font
+  }
+
+  /// A number that tells fonts apart in one program.
+  pub fn id(&self) -> u64 {
+    self.id
+  }
+}
+
+/// One glyph of a run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Glyph {
+  /// The glyph's number in its font.
+  pub id: u16,
+  /// Its pen position, in points from the run's origin along the baseline.
+  pub x: f32,
+  /// How far above the baseline it sits, in points: marks are raised or
+  /// lowered onto their letter.
+  pub y: f32,
+  /// The text it shows, for selecting and searching a PDF. Empty for the
+  /// glyphs after the first in a cluster.
+  pub text: String,
+}
+
+/// Glyphs of one font, shaped by `dovetail-text`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GlyphRun {
+  /// The font.
+  pub font: PrintFont,
+  /// The size in points.
+  pub size: f32,
+  /// Where the baseline starts, in points.
+  pub origin: (f32, f32),
+  /// The glyphs, left to right as shown.
+  pub glyphs: Vec<Glyph>,
+  /// The colour.
+  pub color: Color,
+  /// How far glyphs lean, as a share of their height: synthetic italic.
+  pub slant: f32,
+  /// How much glyphs are thickened, as a share of the size: synthetic
+  /// bold.
+  pub embolden: f32,
+}
+
+impl GlyphRun {
+  /// The outline of glyph `g` as a path in points on the page, with the
+  /// run's slant. Synthetic bold is not in it: it is a stroke round it.
+  pub fn glyph_path(
+    &self,
+    g: &Glyph,
+  ) -> Path {
+    use dovetail_image::path::{P, Seg};
+    use dovetail_text::Segment;
+    let font = self.font.font();
+    let scale = self.size / font.units_per_em();
+    let (ox, oy) = (self.origin.0 + g.x, self.origin.1 - g.y);
+    let slant = self.slant;
+    let at = |p: dovetail_text::Point| {
+      P::new(ox + (p.x + p.y * slant) * scale, oy - p.y * scale)
+    };
+    let mut segs = Vec::new();
+    let mut last: Option<P> = None;
+    for segment in &font.outline(g.id).segments {
+      let start = match segment {
+        Segment::Line(a, _) | Segment::Quad(a, ..) | Segment::Cubic(a, ..) => {
+          at(*a)
+        },
+      };
+      if last != Some(start) {
+        if last.is_some() {
+          segs.push(Seg::Close);
+        }
+        segs.push(Seg::Move(start));
+      }
+      let end = match *segment {
+        Segment::Line(_, b) => {
+          segs.push(Seg::Line(at(b)));
+          at(b)
+        },
+        Segment::Quad(_, b, c) => {
+          segs.push(Seg::Quad(at(b), at(c)));
+          at(c)
+        },
+        Segment::Cubic(_, b, c, d) => {
+          segs.push(Seg::Cubic(at(b), at(c), at(d)));
+          at(d)
+        },
+      };
+      last = Some(end);
+    }
+    if last.is_some() {
+      segs.push(Seg::Close);
+    }
+    Path(segs)
+  }
+}
+
+/// An image to print: its pixels, and the JPEG file it came from, which a
+/// PDF keeps as it is. Cheap to clone.
+#[derive(Clone, Debug)]
+pub struct PrintImage {
+  rgba: Arc<dovetail_image::Rgba>,
+  jpeg: Option<Arc<[u8]>>,
+  id: u64,
+}
+
+impl PartialEq for PrintImage {
+  fn eq(
+    &self,
+    other: &Self,
+  ) -> bool {
+    self.id == other.id
+  }
+}
+
+impl PrintImage {
+  /// An image of straight sRGB pixels.
+  pub fn from_rgba(rgba: dovetail_image::Rgba) -> PrintImage {
+    PrintImage {
+      rgba: Arc::new(rgba),
+      jpeg: None,
+      id: next_id(),
+    }
+  }
+
+  /// A decoded image.
+  pub fn from_bitmap(bitmap: &dovetail_image::Bitmap) -> PrintImage {
+    thread_local! {
+      static MADE: RefCell<HashMap<u64, (dovetail_image::WeakBitmap, PrintImage)>> =
+        RefCell::new(HashMap::new());
+    }
+    MADE.with_borrow_mut(|made| {
+      if let Some((weak, image)) = made.get(&bitmap.id())
+        && weak.is_alive()
+      {
+        return image.clone();
+      }
+      made.retain(|_, (weak, _)| weak.is_alive());
+      let image = PrintImage::from_rgba(bitmap.to_rgba());
+      made.insert(bitmap.id(), (bitmap.downgrade(), image.clone()));
+      image
+    })
+  }
+
+  /// An image from a PNG, JPEG or GIF file. A JPEG file is kept as it is,
+  /// so a PDF holds it without decoding or compressing it again.
+  ///
+  /// # Errors
+  ///
+  /// When the file cannot be decoded.
+  pub fn decode(data: &[u8]) -> Result<PrintImage, dovetail_image::Error> {
+    let rgba = dovetail_image::decode_rgba(data)?;
+    let jpeg = data
+      .starts_with(&[0xFF, 0xD8])
+      .then(|| Arc::<[u8]>::from(data));
+    Ok(PrintImage {
+      rgba: Arc::new(rgba),
+      jpeg,
+      id: next_id(),
+    })
+  }
+
+  /// Its pixels, straight sRGB.
+  pub fn rgba(&self) -> &dovetail_image::Rgba {
+    &self.rgba
+  }
+
+  /// The JPEG file it came from, if it did.
+  pub fn jpeg(&self) -> Option<&[u8]> {
+    self.jpeg.as_deref()
+  }
+
+  /// Its width and height in pixels.
+  pub fn size(&self) -> (u32, u32) {
+    (self.rgba.width, self.rgba.height)
+  }
+
+  /// A number that tells images apart in one program.
+  pub fn id(&self) -> u64 {
+    self.id
+  }
+}
+
+/// One drawing command.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+  /// Keeps the transform and the clip, for [`Command::Restore`].
+  Save,
+  /// Goes back to the transform and clip of the matching save.
+  Restore,
+  /// Transforms what comes after, inside the current save.
+  Transform(Affine),
+  /// Draws only inside `path` from now on, inside the current save.
+  Clip {
+    /// The area.
+    path: Path,
+    /// Which parts of it are inside.
+    rule: FillRule,
+  },
+  /// Fills a path.
+  Fill {
+    /// The path.
+    path: Path,
+    /// Which parts of it are inside.
+    rule: FillRule,
+    /// The colour.
+    color: Color,
+  },
+  /// Strokes a path.
+  Stroke {
+    /// The path.
+    path: Path,
+    /// The line's width and ends.
+    stroke: Stroke,
+    /// The colour.
+    color: Color,
+  },
+  /// Draws shaped text.
+  Glyphs(GlyphRun),
+  /// Draws an image into a rectangle, stretched to fill it.
+  Image {
+    /// The image.
+    image: PrintImage,
+    /// Where, in points.
+    rect: Rect,
+    /// How solid it is, from 0 to 1.
+    opacity: f32,
+  },
+  /// Makes an area a link, in a PDF. It is placed where the current
+  /// transform puts it, as a rectangle round it.
+  Link {
+    /// The area, already transformed to the page.
+    rect: Rect,
+    /// Where it links to.
+    url: String,
+  },
+}
+
+/// One printed page.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Page {
+  /// Its width and height in points.
+  pub size: (f32, f32),
+  /// What is drawn on it, in order.
+  pub commands: Vec<Command>,
+}
+
+impl Page {
+  /// The text on the page, run by run, for tests and for reading aloud.
+  pub fn text(&self) -> String {
+    let mut out = String::new();
+    for c in &self.commands {
+      if let Command::Glyphs(run) = c {
+        if !out.is_empty() && !out.ends_with('\n') {
+          out.push(' ');
+        }
+        for g in &run.glyphs {
+          out.push_str(&g.text);
+        }
+      }
+    }
+    out
+  }
+}
+
+/// A whole document to print or save: its title, its author and its
+/// pages.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PrintDocument {
+  /// The title, which a PDF reader shows and a printer's queue lists.
+  pub title: String,
+  /// Who made it, if anyone is named.
+  pub author: Option<String>,
+  /// The pages.
+  pub pages: Vec<Page>,
+}

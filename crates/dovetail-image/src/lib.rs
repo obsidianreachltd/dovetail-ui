@@ -11,21 +11,22 @@ extern crate dovetail_core as dovetail;
 
 mod animation;
 mod bitmap;
+pub mod deflate;
 mod gif;
 mod icon;
 pub mod icons;
 mod inflate;
 mod jpeg;
-mod path;
+pub mod path;
 mod png;
-mod raster;
+pub mod raster;
 mod svg;
 mod xml;
 
 pub use animation::{Animation, Frame, WeakAnimation};
 pub use bitmap::{Bitmap, Level, MAX_TEXTURE, WeakBitmap};
 pub use gif::{GifFrame, encode as encode_gif};
-pub use icon::{Coverage, Icon};
+pub use icon::{Coverage, Icon, IconOutline};
 pub use png::{ApngFrame, encode_apng};
 pub use svg::SvgError;
 

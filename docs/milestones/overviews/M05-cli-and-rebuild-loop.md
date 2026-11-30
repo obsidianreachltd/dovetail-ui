@@ -26,7 +26,7 @@ This is the first thing a new developer touches. A fast development loop also sp
 ## What it leaves out
 
 - Live updates without a restart (after the first release).
-- Packaging for installers ([R01](R01-first-release.md)).
+- Packaging for installers ([M27](M27-packaging.md)).
 - Building for another operating system from one machine (after the first release).
 
 ## Done when

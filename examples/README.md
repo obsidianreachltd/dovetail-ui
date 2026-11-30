@@ -60,6 +60,7 @@ In rough order, from the simplest:
 | [`example-multi-window`](multi-window/src/main.rs) | M19 | Several windows that keep their places, a modal settings window, and full screen. |
 | [`example-drawing`](drawing/src/main.rs) | M25 | A small drawing tool with a tool palette in a dock panel, toggle commands and menus with ticks. |
 | [`example-rich-text`](rich-text/src/main.rs) | M26 | Release notes in a rich text view, and an editor with its formatting toolbar, reading and writing Markdown. |
+| [`example-printing`](printing/src/main.rs) | M24 | A short report in a print preview, printed through the system's dialog and saved as PDF. |
 
 ### window
 
@@ -169,6 +170,18 @@ Choose a tool from the palette on the left, then drag on the canvas to draw. Eac
 `cargo run -p example-rich-text`
 
 On the left, release notes in a read-only view: select and copy them, click a link, or press Tab to reach the links and Enter to follow one. On the right, an editor with its formatting toolbar. Mod+B, Mod+I and Mod+U turn styles on and off, Enter starts a list item, and Tab and Shift+Tab nest it. Copy and paste keep styles, within the window and with other applications; Mod+Shift+V pastes plain text. Below the editor is its Markdown, kept up to date: type in it and press "Read Markdown" to read it back.
+
+### printing
+
+`cargo run -p example-printing`
+
+A short report, with styled text, a link, an image, a table and a chart, in a print preview. Page Up and Page Down move between pages, and Mod++ and Mod+- zoom. File > Print (Mod+P) and Page Setup show the system's dialogs; Save as PDF asks where to save.
+
+| Option | What it does |
+|---|---|
+| `--pictures DIR` | Writes the report as a PDF, and each page as a picture of the preview, in `DIR`, for checks by hand. |
+| `--print-to NAME --output FILE` | Windows only: prints on the printer `NAME` without the dialog. With "Microsoft Print to PDF", `--output` names the file. |
+| `--measure` | Writes a report of about a hundred pages, and says how long it took and how large it is. Use it with `--release`. |
 
 ## Environment variables
 

@@ -6,6 +6,10 @@ use std::rc::Rc;
 
 use dovetail_core::Clipboard;
 
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) mod linux_fd;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod linux_print;
 #[cfg(unix)]
 mod local_time;
 #[cfg(target_os = "macos")]
@@ -14,6 +18,8 @@ mod macos;
 pub(crate) mod macos_files;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_print;
+#[cfg(target_os = "macos")]
+mod macos_printer;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_shell;
 #[cfg(target_os = "macos")]
@@ -24,6 +30,8 @@ mod windows;
 pub(crate) mod windows_files;
 #[cfg(windows)]
 pub(crate) mod windows_print;
+#[cfg(windows)]
+pub(crate) mod windows_printer;
 #[cfg(windows)]
 pub(crate) mod windows_shell;
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -128,6 +136,28 @@ pub(crate) fn file_dialogs(
       Rc::new(crate::dialogs::ProgramDialogs(p))
         as Rc<dyn dovetail_core::FileDialogs>
     })
+  }
+}
+
+/// The system's print dialog and page setup (M24, D0034): GDI on Windows,
+/// PDFKit on macOS, and the printing portal elsewhere, owned by the window
+/// in front, whose handle `owner` holds on Windows.
+pub(crate) fn printer(
+  owner: Rc<std::cell::Cell<isize>>
+) -> Option<Rc<dyn dovetail_print::Printer>> {
+  #[cfg(windows)]
+  {
+    Some(Rc::new(windows_printer::WindowsPrinter::new(owner)))
+  }
+  #[cfg(target_os = "macos")]
+  {
+    let _ = owner;
+    Some(Rc::new(macos_printer::MacPrinter))
+  }
+  #[cfg(not(any(windows, target_os = "macos")))]
+  {
+    let _ = owner;
+    linux_print::printer()
   }
 }
 

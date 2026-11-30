@@ -76,8 +76,9 @@ jobs:
           sudo apt-get update && sudo apt-get install -y
           xvfb openbox mesa-vulkan-drivers libvulkan1
           libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2
+          fonts-dejavu-core
       - name: Build
-        run: cargo build -p example-window -p example-counter -p example-motion -p example-multi-window
+        run: cargo build -p example-window -p example-counter -p example-motion -p example-multi-window -p example-printing
       # A self-test that hangs is stopped by the step's time limit. The
       # `timeout` command is not on macOS runners.
       - name: Counter self-test (M04)
@@ -144,6 +145,15 @@ jobs:
           else
             cargo run -p example-multi-window -- --self-test
           fi
+      # The print preview, Print and Page Setup with a test printer, and
+      # Save as PDF, whose pages, text, fonts, image and link are read back
+      # (M24). Linux needs DejaVu Sans for its text, installed above.
+      - name: Printing self-test (M24)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p example-printing -- --self-test
       - name: Window self-test (M01)
         timeout-minutes: 3
         shell: bash
