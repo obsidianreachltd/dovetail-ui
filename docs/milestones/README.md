@@ -32,7 +32,7 @@ Use the `_template.md` file in each folder for a new document.
 | M18 | System settings and motion | In progress | M07, M14, M17 | [Overview](overviews/M18-system-settings-and-motion.md) | [Plan](plans/M18-system-settings-and-motion.md) | — | 4/5 |
 | M19 | Window management | In progress | M10, M11 | [Overview](overviews/M19-window-management.md) | [Plan](plans/M19-window-management.md) | — | 3/6 |
 | M20 | Testing tools | Done | M07, M15 | [Overview](overviews/M20-testing-tools.md) | [Plan](plans/M20-testing-tools.md) | [Report](reports/M20-testing-tools.md) | 6/6 |
-| M21 | Files from the system | Not started | M11, M19 | [Overview](overviews/M21-files-from-the-system.md) | — | — | 0/5 |
+| M21 | Files from the system | In progress | M11, M19 | [Overview](overviews/M21-files-from-the-system.md) | [Plan](plans/M21-files-from-the-system.md) | — | 0/5 |
 | M22 | Localisation | Not started | M13, M15, M16 | [Overview](overviews/M22-localisation.md) | — | — | 0/6 |
 | M25 | Pickers and tool palettes | In progress | M10, M15, M17 | [Overview](overviews/M25-pickers-and-tool-palettes.md) | [Plan](plans/M25-pickers-and-tool-palettes.md) | — | 7/7 |
 | M26 | Rich text | In progress | M08, M13, M15, M25 | [Overview](overviews/M26-rich-text.md) | [Plan](plans/M26-rich-text.md) | — | 4/6 |

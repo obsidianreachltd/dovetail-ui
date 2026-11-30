@@ -4,7 +4,10 @@
 //! - the work area, from the window manager's `_NET_WORKAREA` on the root
 //!   window, for the current desktop;
 //! - a modal window's owner, with `WM_TRANSIENT_FOR`, so the window manager
-//!   keeps it in front of its owner.
+//!   keeps it in front of its owner;
+//! - where the pointer is in a window, with `XQueryPointer`, which still
+//!   answers while another program's drag holds the pointer (M21
+//!   prototype).
 //!
 //! Both use one connection of their own, opened on the UI thread and kept.
 //! Window properties live in the X server, so another connection can set
@@ -12,7 +15,7 @@
 #![allow(unsafe_code)]
 
 use std::cell::OnceCell;
-use std::ffi::{CStr, c_char, c_int, c_long, c_uchar, c_ulong, c_void};
+use std::ffi::{CStr, c_char, c_int, c_long, c_uchar, c_uint, c_ulong, c_void};
 
 use dovetail_core::ScreenRect;
 
@@ -58,6 +61,17 @@ struct Xlib {
   flush: unsafe extern "C" fn(*mut Display) -> c_int,
   set_transient_for_hint:
     unsafe extern "C" fn(*mut Display, Window, Window) -> c_int,
+  query_pointer: unsafe extern "C" fn(
+    *mut Display,
+    Window,
+    *mut Window,
+    *mut Window,
+    *mut c_int,
+    *mut c_int,
+    *mut c_int,
+    *mut c_int,
+    *mut c_uint,
+  ) -> c_int,
 }
 
 /// # Safety
@@ -98,6 +112,7 @@ impl Xlib {
         free: cast(symbol(c"XFree")?),
         flush: cast(symbol(c"XFlush")?),
         set_transient_for_hint: cast(symbol(c"XSetTransientForHint")?),
+        query_pointer: cast(symbol(c"XQueryPointer")?),
       };
       let display = open_display(std::ptr::null());
       if display.is_null() {
@@ -219,4 +234,33 @@ pub(crate) fn set_transient_for(
       (x.flush)(x.display);
     }
   });
+}
+
+/// Where the pointer is in `window`, an X11 window id, in pixels from its
+/// top left (M21 prototype). It may be outside the window. `None` when
+/// the pointer is on another screen.
+pub(crate) fn pointer_in(window: c_ulong) -> Option<(f64, f64)> {
+  with_xlib(|x| {
+    let (mut root, mut child) = (0, 0);
+    let (mut root_x, mut root_y, mut x_in, mut y_in) = (0, 0, 0, 0);
+    let mut mask: c_uint = 0;
+    // SAFETY: the display is live, the window one winit made and still
+    // has open, and every out pointer points at a local of the right
+    // type. XQueryPointer only reads.
+    let same_screen = unsafe {
+      (x.query_pointer)(
+        x.display,
+        window,
+        &mut root,
+        &mut child,
+        &mut root_x,
+        &mut root_y,
+        &mut x_in,
+        &mut y_in,
+        &mut mask,
+      )
+    };
+    (same_screen != 0).then_some((f64::from(x_in), f64::from(y_in)))
+  })
+  .flatten()
 }
