@@ -61,6 +61,8 @@ The first release ([R01](../milestones/overviews/R01-first-release.md)) is kept 
 - tools for testing an application's interface
 - files dropped on a window, opened from the system, and recent files
 - translated text, local number and date formats, and mirrored layouts
+- notifications, a tray icon, and progress on the taskbar or dock ([M23](../milestones/overviews/M23-notifications-and-tray.md))
+- printing and saving as PDF ([M24](../milestones/overviews/M24-printing.md))
 - builds on Windows, Linux and macOS
 
 Later capabilities include:
@@ -68,5 +70,3 @@ Later capabilities include:
 - live UI updates without a restart
 - building for all platforms from one machine
 - a larger widget catalogue, such as date pickers, colour pickers and charts
-- notifications, a tray icon, and progress on the taskbar or dock ([M23](../milestones/overviews/M23-notifications-and-tray.md))
-- printing and saving as PDF ([M24](../milestones/overviews/M24-printing.md))

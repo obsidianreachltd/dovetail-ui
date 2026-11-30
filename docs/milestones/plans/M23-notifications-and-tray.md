@@ -1,0 +1,104 @@
+# M23 plan — Notifications and the tray
+
+| Field | Value |
+|---|---|
+| ID | M23 |
+| Status | Planned |
+| Overview | [M23 overview](../overviews/M23-notifications-and-tray.md) |
+| Last updated | 2026-11-30 |
+
+## Goal
+
+Let applications reach the user outside their windows: system notifications, an icon in the system tray or menu bar, and progress, a badge or a request for attention on the taskbar or dock icon.
+
+## Starting point
+
+- **Tasks** (M11): `dovetail_core::spawn_task` runs work off the UI thread, and reports `Progress` (a fraction and a message) and how it ended. `dovetail-documents`' `TaskProgress` shows a task in a window.
+- **Commands** (M08): a command is defined once and shown in menus, toolbars and command search. `MenuModel` describes menus. On macOS, `platform/macos.rs` builds the system menu bar from it with `NSMenu` (`NativeMenus`). On Windows and Linux menus are drawn in the window, so there is no native menu code there.
+- **Icons and images** (M17): `dovetail-image` has `Bitmap`, Dovetail's icon set, and icons drawn from SVG outlines at any size.
+- **Windows** (M19): `ExitPolicy` says whether the application ends with its last window. `KeepRunning` is already the macOS default. `bring_to_front` brings a window forward, ignoring the Alt press winit sends on Windows. winit has `request_user_attention` on all three systems.
+- **Platform code** ([D0013](../../decisions/D0013-scoped-unsafe-for-platform-code.md)): `platform/` has the clipboard, menus, dialogs, settings and windows for Windows, macOS and X11, through the systems' own interfaces. M21's prototype added OLE and COM objects written by hand on Windows (`windows_files.rs`).
+- **No D-Bus yet.** On Linux, Dovetail reads settings with the `gsettings` program and shows file dialogs with `zenity` or `kdialog`. Notifications, tray icons and taskbar progress all go through D-Bus there. AccessKit's Linux adapter already brings in zbus 5.19, but Dovetail does not use it directly.
+- **Testing** (M20): the clipboard and the file dialogs are interfaces in `dovetail-core`, with fakes kept in memory for tests. Notifications and the tray follow the same pattern.
+
+## Steps
+
+1. [ ] **Settle the open questions** below, in a decision record, D0033, after the prototype.
+2. [ ] **Interfaces in `dovetail-core`**, as the clipboard has:
+   - `Notification`: a title, text, an icon, a command run on a click, and up to two buttons, each with a label and a command;
+   - `TrayIcon`: an icon, a tooltip, a menu (`MenuModel`) and a command for a click;
+   - `TaskbarState` for each window: progress (none, a fraction, unknown, paused or failed), a badge (a count or nothing), and attention;
+   - a `SystemShell` interface the desktop installs, with a fake kept in memory that records what was shown, for tests and for systems that have none.
+3. [ ] **D-Bus on Linux**, as D0033 decides: a connection to the session bus, method calls, replies and signals, on a thread of its own, with messages handed to the UI thread. Shared with [M24](M24-printing.md)'s printing portal.
+4. [ ] **Notifications:**
+   - Windows: as D0033 decides, toast notifications through WinRT, with the application's id registered for the user, or balloon notifications from the tray icon;
+   - macOS: `UNUserNotificationCenter`, which needs the application to run from a bundle; when it does not, as with `cargo run`, notifications are logged and not shown, and the example says so;
+   - Linux: `org.freedesktop.Notifications`, with actions for the buttons, and `ActionInvoked` and `NotificationClosed` for the answers;
+   - a click brings the application's front window forward with `bring_to_front`, and runs the notification's command; a button runs its own.
+5. [ ] **The tray icon:**
+   - Windows: `Shell_NotifyIconW`, with a hidden message-only window on the UI thread for its clicks, and added again when Explorer restarts (`TaskbarCreated`);
+   - macOS: an `NSStatusItem` with an `NSMenu`, built from `MenuModel` with the code that makes the menu bar, and a template image so it follows a light or dark menu bar;
+   - Linux: a `StatusNotifierItem` registered with the watcher, with its menu through `com.canonical.dbusmenu`. GNOME shows one only with the AppIndicator extension: recorded as a known gap;
+   - the menu: as D0033 decides, the system's own menu on Windows (`TrackPopupMenuEx`) and macOS, or one drawn by Dovetail.
+6. [ ] **The taskbar and dock icon:**
+   - Windows: `ITaskbarList3`'s progress, its states, and an overlay icon for the badge;
+   - macOS: `NSDockTile`'s `badgeLabel`, and a progress bar drawn in the tile;
+   - Linux: `com.canonical.Unity.LauncherEntry`, which KDE and the Ubuntu dock show, with progress, a count and urgency. It needs the application's `.desktop` file name: recorded for packaging in R01;
+   - attention through winit's `request_user_attention`.
+7. [ ] **Running in the background:** while a tray icon shows, the application keeps running with no window open, whatever its `ExitPolicy`. The tray icon's menu can open a window again and quit.
+8. [ ] **Components:**
+   - `TrayIcon` in `dovetail-commands`, shown while the component is: its menu is made from commands, which stay enabled or disabled as elsewhere;
+   - `notify(Notification)` in `dovetail-core`, called from anywhere on the UI thread, which gives a handle to withdraw the notification;
+   - `TaskbarProgress` in `dovetail-documents`, which follows a task's progress on the taskbar or dock icon, and a `Badge` that sets the count.
+9. [ ] **Icons for the system:** a Dovetail icon or bitmap drawn at the sizes and scales each system asks for: Windows' tray and overlay sizes for the display's scale, macOS's template images, and Linux's ARGB pictures.
+10. [ ] **Accessibility:** the tray icon has its tooltip as its name. Notifications and the taskbar are read by the system's own assistive tools, which the checks by hand confirm.
+11. [ ] **Testing tools:** `TestUi` and `TestWindows` list the notifications shown, click one or its buttons, open the tray icon's menu and choose an item, and read the taskbar's state.
+12. [ ] **Example:** a new `examples/tray`, a timer that runs from its tray icon, shows its progress on the taskbar or dock icon, and notifies when it ends. Its `--self-test`:
+    - shows a notification and checks the system took it, where the system says;
+    - sets the progress and a badge;
+    - closes its window, checks it still runs, and opens the window again from the tray icon's command.
+    - Add it to `examples/README.md` and the root README.
+13. [ ] **Tests**, listed under Testing below.
+14. [ ] **Checks by hand** on Windows, Linux (GNOME and KDE, X11 and Wayland) and macOS, then the report.
+
+## Prototypes and open decisions
+
+To be decided in D0033, after a prototype in `prototypes/notify-tray`:
+
+- **D-Bus:** a small D-Bus client of Dovetail's own (the wire format, authentication, method calls and signals over a Unix socket, with no `unsafe`), or zbus, which AccessKit's Linux adapter already brings in. Using zbus directly is a new dependency, which [D0002](../../decisions/D0002-build-own-stack.md) allows only with a decision. The prototype measures how much our own client needs, and what zbus adds to build times when used directly.
+- **Notifications on Windows:** toast notifications need WinRT, called through COM by hand, and an application id registered for the user (`HKCU\Software\Classes\AppUserModelId`). Balloon notifications from the tray icon need only `Shell_NotifyIconW`, but have no buttons and need a tray icon. The prototype tries both.
+- **macOS without a bundle:** `UNUserNotificationCenter` refuses applications that do not run from a bundle. Decide whether `dovetail dev` runs the application from a bundle it makes, or whether notifications are only logged in development.
+- **The tray icon's menu:** the system's own menu on Windows and macOS (native, and expected there), or a menu drawn by Dovetail in a window of its own (themed, and the same everywhere). Linux has no choice: dbusmenu is drawn by the desktop.
+- **Where the components live:** `TrayIcon` needs commands, so it belongs in `dovetail-commands`; `TaskbarProgress` follows tasks, which `dovetail-documents` shows. Decide whether a new package is clearer.
+
+## Risks
+
+- **Linux desktops differ.** GNOME shows no tray icons without an extension, and only some docks show progress. We record what each desktop shows, and an application can tell whether its tray icon is shown.
+- **Toast notifications on Windows** need an application id and, for some features, a Start menu shortcut. If the registry key alone is not enough, notifications fall back to the tray icon's balloons until packaging in R01 adds the shortcut.
+- **COM and WinRT by hand** are easy to get wrong. Each object is small, and the prototype tests its reference counts with many notifications.
+- **A D-Bus client of our own** is a protocol to keep correct. Its messages are tested against recorded ones from the real bus, and against `dbus-monitor` in the checks by hand.
+- **Notifications are shown by the system, not the application,** so a test cannot see one on screen. Tests check what the application asked for, and the checks by hand check what was shown.
+
+## Testing
+
+- **Unit tests:** the D-Bus message format (if our own), dbusmenu's layout from a `MenuModel`, the icon sizes each system asks for, and `TaskbarState` from a task's progress.
+- **Tests without a window** (`TestUi`): a notification's command runs when it is clicked, the tray icon's menu follows its commands' state, and a task's progress reaches the taskbar.
+- **Tests with real windows** (`TestWindows`): the application keeps running with its window closed while a tray icon shows, and ends when the icon goes.
+- **Platform tests,** ignored by default and run in CI where the system allows: a notification sent and withdrawn, a tray icon added and taken away, and progress set, each checking the system's answer.
+- **The example's self-test,** run in CI on all three systems.
+- **Checks by hand,** on Windows, Linux (GNOME and KDE, X11 and Wayland) and macOS:
+  - a notification shows with its icon; a click brings the window forward and runs the command; each button runs its own;
+  - the tray icon shows, its tooltip and menu work, and it comes back after Explorer restarts on Windows;
+  - progress and the badge show on the taskbar or dock icon, and attention flashes it;
+  - closing every window leaves the application running from its tray icon; Quit ends it;
+  - a screen reader reads the tray icon's name and the notification.
+
+## Done when
+
+Copied from the overview.
+
+1. A notification shows with its title, text and icon, and clicking it brings the application to the front and runs its command, on Windows, Linux and macOS.
+2. A tray icon shows its menu, and its commands run.
+3. A task's progress shows on the taskbar or dock icon, and a badge shows a count.
+4. An application can keep running from its tray icon with no window open.
+5. The example's self-test checks what it can, and the plan lists the manual checks for the rest.

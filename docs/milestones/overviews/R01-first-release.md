@@ -4,7 +4,7 @@
 |---|---|
 | ID | R01 |
 | Status | Not started |
-| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22 |
+| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24 |
 | Plan | — |
 | Report | — |
 
@@ -33,6 +33,11 @@ The validation editor shows all ten acceptance points:
 
 The PCB-like scene supports selecting shapes, zooming, and editing the properties of a selected shape in the inspector.
 
+The editor also uses the two milestones added to the release on 2026-11-30:
+
+- it prints its board and saves it as PDF ([M24](M24-printing.md));
+- a long task, such as saving a large board, shows its progress on the taskbar or dock icon, and a notification when it ends while the window is hidden ([M23](M23-notifications-and-tray.md)).
+
 Beyond the editor:
 
 - Packaging for each operating system.
@@ -52,3 +57,4 @@ Beyond the editor:
 4. Every published crate has API documentation.
 5. The crates are published in the documented order, with one shared version.
 6. Performance results for the editor are recorded.
+7. The editor prints its board and saves it as PDF, and shows a long task's progress on the taskbar or dock icon, on Windows, Linux and macOS.

@@ -35,6 +35,8 @@ mod dev;
 mod dialogs;
 mod geometry;
 mod platform;
+#[doc(hidden)]
+pub mod prototype_files;
 mod settings;
 mod system_settings;
 

@@ -11,13 +11,17 @@ mod local_time;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+pub(crate) mod macos_files;
+#[cfg(target_os = "macos")]
 mod macos_windows;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub(crate) mod windows_files;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod x11;
 #[cfg(all(unix, not(target_os = "macos")))]
-mod x11_windows;
+pub(crate) mod x11_windows;
 
 /// The language the user reads the system in, as a tag such as `ja-JP` or
 /// `zh_TW.UTF-8`: from Windows or macOS, and elsewhere from `LC_ALL`,
