@@ -59,6 +59,7 @@ In rough order, from the simplest:
 | [`example-documents`](documents/src/main.rs) | M11 | A small board of parts kept as a document, with saving, undo and recovery. |
 | [`example-multi-window`](multi-window/src/main.rs) | M19 | Several windows that keep their places, a modal settings window, and full screen. |
 | [`example-drawing`](drawing/src/main.rs) | M25 | A small drawing tool with a tool palette in a dock panel, toggle commands and menus with ticks. |
+| [`example-rich-text`](rich-text/src/main.rs) | M26 | Release notes in a rich text view, and an editor with its formatting toolbar, reading and writing Markdown. |
 
 ### window
 
@@ -162,6 +163,12 @@ Every window keeps its place, size and state between runs, in `windows.txt` in t
 `cargo run -p example-drawing`
 
 Choose a tool from the palette on the left, then drag on the canvas to draw. Each tool's letter key is in its tooltip: V, R, L, P and H. Shift with a letter goes through the tools behind one button, and a long press, a right-click or Alt+Down opens them. The View menu and the toolbar turn the grid, snapping and the dark theme on and off. Every drawing can be undone. Drag the Tools tab out to make the palette float. A narrow window puts toolbar buttons behind a More button.
+
+### rich-text
+
+`cargo run -p example-rich-text`
+
+On the left, release notes in a read-only view: select and copy them, click a link, or press Tab to reach the links and Enter to follow one. On the right, an editor with its formatting toolbar. Mod+B, Mod+I and Mod+U turn styles on and off, Enter starts a list item, and Tab and Shift+Tab nest it. Copy and paste keep styles, within the window and with other applications; Mod+Shift+V pastes plain text. Below the editor is its Markdown, kept up to date: type in it and press "Read Markdown" to read it back.
 
 ## Environment variables
 

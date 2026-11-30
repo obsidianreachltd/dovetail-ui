@@ -2348,6 +2348,11 @@ fn start(
   let dialog_owner = Rc::new(Cell::new(0));
   // Calendars mark today in the user's time zone (M25).
   dovetail_core::set_date_source(Some(Rc::new(crate::platform::local_date)));
+  // Links open in the user's browser (M26), except in tests.
+  dovetail_core::set_url_opener(
+    (!pumped)
+      .then(|| Rc::new(crate::platform::open_url) as dovetail_core::UrlOpener),
+  );
   if pumped {
     dovetail_core::set_clipboard(None);
     dovetail_core::set_native_menus(None);
@@ -2411,6 +2416,7 @@ fn finish<A: Application>(runner: &mut Runner<A>) {
   dovetail_core::set_clipboard(None);
   dovetail_core::set_native_menus(None);
   dovetail_core::set_date_source(None);
+  dovetail_core::set_url_opener(None);
   dovetail_core::set_window_host(None);
   // Component trees, canvases and surfaces must go before the GPU.
   runner.shell.root = None;

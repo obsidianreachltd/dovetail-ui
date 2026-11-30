@@ -24,9 +24,10 @@ mod scheme;
 
 pub use data::{
   ButtonTheme, CalendarLook, CalendarTheme, CheckTheme, ColourPickerTheme,
-  DialogTheme, Extensions, GroupLook, GroupTheme, MenuTheme, Motion, RowLook,
-  RowTheme, Shapes, SliderTheme, Spacing, TabTheme, TextFieldTheme, TextStyle,
-  TextTheme, ThemeData, ToggleTheme, TooltipTheme,
+  DialogTheme, Extensions, GroupLook, GroupTheme, MenuTheme, Motion,
+  RichTextLook, RichTextTheme, RowLook, RowTheme, Shapes, SliderTheme, Spacing,
+  TabTheme, TextFieldTheme, TextStyle, TextTheme, ThemeData, ToggleTheme,
+  TooltipTheme,
 };
 use std::cell::RefCell;
 use std::rc::Rc;

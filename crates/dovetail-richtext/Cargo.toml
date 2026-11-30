@@ -1,0 +1,24 @@
+[package]
+name = "dovetail-richtext"
+description = "Rich text for Dovetail UI: a model of styled paragraphs, a view, an editor, a formatting toolbar, and Markdown, HTML and RTF."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+dovetail-core.workspace = true
+dovetail-commands.workspace = true
+dovetail-controls.workspace = true
+dovetail-image.workspace = true
+dovetail-macros.workspace = true
+dovetail-text.workspace = true
+dovetail-theme.workspace = true
+
+[dev-dependencies]
+dovetail-testing.workspace = true
+
+[lints]
+workspace = true

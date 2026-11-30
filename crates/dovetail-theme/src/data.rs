@@ -433,6 +433,32 @@ pub struct CalendarLook {
   pub hover: Color,
 }
 
+/// How rich text looks (M26), where the theme overrides the usual.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RichTextTheme {
+  /// Links' colour.
+  pub link: Option<Color>,
+  /// The size of each heading level, from 1.
+  pub headings: Option<[f32; 6]>,
+  /// Space after each paragraph.
+  pub paragraph_space: Option<f32>,
+}
+
+/// Resolved sizes and colours for rich text (M26).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RichTextLook {
+  /// Body text's size.
+  pub size: f32,
+  /// The size of each heading level, from 1.
+  pub headings: [f32; 6],
+  /// Links' colour.
+  pub link: Color,
+  /// How far each level of a list is indented.
+  pub indent: f32,
+  /// Space after each paragraph.
+  pub paragraph_space: f32,
+}
+
 /// Everything a theme holds: colours, text, shapes, spacing, the look of
 /// each kind of control, and the application's own extensions.
 #[derive(Clone, Debug, PartialEq)]
@@ -473,6 +499,8 @@ pub struct ThemeData {
   pub calendar: CalendarTheme,
   /// Colour pickers (M25).
   pub colour_picker: ColourPickerTheme,
+  /// Rich text (M26).
+  pub rich_text: RichTextTheme,
   /// The application's own values.
   pub extensions: Extensions,
 }
@@ -514,6 +542,7 @@ impl ThemeData {
       group: GroupTheme::default(),
       calendar: CalendarTheme::default(),
       colour_picker: ColourPickerTheme::default(),
+      rich_text: RichTextTheme::default(),
       extensions: Extensions::default(),
     }
   }
@@ -733,6 +762,24 @@ impl ThemeData {
       p.check_dark
         .unwrap_or(c.surface_container_highest),
     )
+  }
+
+  /// Rich text (M26): body text at the body size, headings from the
+  /// headline size down to it, links in the primary colour.
+  pub fn rich_text_look(&self) -> RichTextLook {
+    let body = self.text.body.size;
+    let top = self.text.headline.size.max(body * 1.6);
+    let step = (top - body) / 5.0;
+    let r = &self.rich_text;
+    RichTextLook {
+      size: body,
+      headings: r.headings.unwrap_or_else(|| {
+        std::array::from_fn(|i| (top - step * i as f32).max(body))
+      }),
+      link: r.link.unwrap_or(self.colors.primary),
+      indent: body * 1.8,
+      paragraph_space: r.paragraph_space.unwrap_or((body * 0.5).round()),
+    }
   }
 
   /// A dialog's box, the scrim behind it, and its corner radius.

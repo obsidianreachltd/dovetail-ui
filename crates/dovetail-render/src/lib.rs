@@ -40,21 +40,45 @@ pub struct TextMeasure {
 }
 
 impl TextMeasure {
-  /// The fonts for text of this weight: the system's fonts for that
-  /// weight, or these fonts for regular text (M14).
-  fn fonts_for(
+  /// The fonts for text of this style: these fonts for regular text, and
+  /// otherwise the system's fonts for the weight (M14), italic and family
+  /// (M26).
+  pub(crate) fn fonts_for(
     &self,
     font: TextStyle,
   ) -> dovetail_text::Fonts {
-    if font.weight == dovetail_layout::FontWeight::REGULAR {
+    let family = match font.family {
+      dovetail_layout::FontFamily::SansSerif => {
+        dovetail_text::Family::SansSerif
+      },
+      dovetail_layout::FontFamily::Serif => dovetail_text::Family::Serif,
+      dovetail_layout::FontFamily::Monospace => {
+        dovetail_text::Family::Monospace
+      },
+    };
+    if font.weight == dovetail_layout::FontWeight::REGULAR
+      && !font.italic
+      && family == dovetail_text::Family::SansSerif
+    {
       self.fonts.clone()
     } else {
-      dovetail_text::Fonts::system_weight(font.weight.0)
+      dovetail_text::Fonts::system_style(font.weight.0, font.italic, family)
     }
   }
 }
 
 impl dovetail_layout::Measure for TextMeasure {
+  fn metrics(
+    &self,
+    font: TextStyle,
+  ) -> (f32, f32) {
+    if self.fonts.is_empty() {
+      return (0.8 * font.size, font::LINE * font.size);
+    }
+    let m = self.fonts_for(font).line_metrics(font.size);
+    (m.ascent, m.line_height())
+  }
+
   fn text(
     &self,
     text: &str,

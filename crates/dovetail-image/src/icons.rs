@@ -143,6 +143,20 @@ icons! {
   align_centre => r#"<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>"#,
   /// Text lined up on the right (M25).
   align_right => r#"<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>"#,
+  /// Bold text (M26).
+  bold => r#"<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>"#,
+  /// Italic text (M26).
+  italic => r#"<path d="M10 5h8M6 19h8M14 5l-4 14"/>"#,
+  /// Underlined text (M26).
+  underline => r#"<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>"#,
+  /// Text struck through (M26).
+  strikethrough => r#"<path d="M16 7c-1-1.5-2.5-2-4-2-2.5 0-4.5 1.3-4.5 3.3M8 17c1 1.3 2.5 2 4 2 2.5 0 4.5-1.3 4.5-3.5M4 12h16"/>"#,
+  /// A list with bullets (M26).
+  list_bullet => r#"<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="5" cy="18" r="1.2" fill="currentColor" stroke="none"/>"#,
+  /// A numbered list (M26).
+  list_number => r#"<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5l1.5-1v4M4 11.3a1.2 1.2 0 0 1 2.3.5c0 .8-2.3 1.7-2.3 2.7h2.4M4 16.5h2.3l-1.2 1.3a1.1 1.1 0 1 1-1.1 1.7" stroke-width="1.3"/>"#,
+  /// A link (M26).
+  link => r#"<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>"#,
 }
 
 #[cfg(test)]
@@ -151,7 +165,7 @@ mod tests {
 
   #[test]
   fn every_icon_reads_and_draws_inside_its_box() {
-    assert_eq!(ALL.len(), 48);
+    assert_eq!(ALL.len(), 55);
     for (name, icon) in ALL {
       let c = icon().render(24, 24);
       let ink: u32 = c.alpha.iter().map(|&a| u32::from(a)).sum();

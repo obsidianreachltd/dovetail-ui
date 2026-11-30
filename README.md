@@ -96,6 +96,7 @@ Run any example from the repository root with `cargo run -p <name>`. Most also t
 | `example-docking` | An editor-like window with dockable and floating panels |
 | `example-multi-window` | Several windows that remember their places, a modal settings window, and full screen |
 | `example-documents` | A small board of parts kept as a document, with saving and recovery |
+| `example-rich-text` | Release notes in a rich text view, and an editor with its formatting toolbar, reading and writing Markdown |
 | `example-drawing` | A small drawing tool with a tool palette in a dock panel, toggle commands and menus with ticks |
 | `example-window` | The smallest program: a window cleared with wgpu |
 
@@ -119,6 +120,7 @@ Run any example from the repository root with `cargo run -p <name>`. Most also t
 | `dovetail-image` | Image decoding, animation, icons and the icon set |
 | `dovetail-docking` | Dockable panels |
 | `dovetail-documents` | Documents, saving and recovery |
+| `dovetail-richtext` | Rich text: a view, an editor, a formatting toolbar, and Markdown, HTML and RTF |
 | `dovetail-cli` | The `dovetail` command |
 
 See [crates](docs/architecture/crates.md) for how they depend on each other.

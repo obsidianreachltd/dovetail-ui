@@ -35,11 +35,14 @@ pub use bidi::{
 };
 pub use edit::TextBuffer;
 pub use font::{Font, FontError, LineMetrics};
-pub use fonts::{ClusterPlace, Fonts, ShapedGlyph, ShapedLine};
+pub use fonts::{
+  ClusterPlace, Family, Fonts, SYNTHETIC_SLANT, ShapedGlyph, ShapedLine,
+};
 pub use language::Language;
 pub use outline::{Outline, Point, Segment};
 pub use raster::{GlyphBitmap, embolden, rasterize};
 pub use unicode::{
-  BidiClass, JoiningType, UNICODE_VERSION, bidi_class, grapheme_boundaries,
-  joining_type, mirror, next_grapheme, previous_grapheme,
+  BidiClass, JoiningType, Lb, UNICODE_VERSION, bidi_class, grapheme_boundaries,
+  joining_type, line_break_class, line_breaks, mirror, next_grapheme,
+  previous_grapheme,
 };

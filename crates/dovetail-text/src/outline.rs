@@ -50,6 +50,30 @@ pub struct Outline {
 }
 
 impl Outline {
+  /// The outline slanted to the right by `slant` of its height, as an
+  /// oblique face is (M26): each point moves right by `slant` times its
+  /// height above the baseline.
+  pub fn slanted(
+    &self,
+    slant: f32,
+  ) -> Outline {
+    let s = |p: Point| Point::new(p.x + p.y * slant, p.y);
+    let mut out = Outline {
+      segments: self
+        .segments
+        .iter()
+        .map(|seg| match *seg {
+          Segment::Line(a, b) => Segment::Line(s(a), s(b)),
+          Segment::Quad(a, b, c) => Segment::Quad(s(a), s(b), s(c)),
+          Segment::Cubic(a, b, c, d) => Segment::Cubic(s(a), s(b), s(c), s(d)),
+        })
+        .collect(),
+      bounds: self.bounds,
+    };
+    out.fit_bounds();
+    out
+  }
+
   /// True when the glyph draws nothing, as for a space.
   pub fn is_empty(&self) -> bool {
     self.segments.is_empty()

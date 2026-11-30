@@ -40,6 +40,30 @@ pub(crate) fn language() -> Option<String> {
   }
 }
 
+/// Opens a web address in the user's browser (M26, D0031): with
+/// `ShellExecuteW` on Windows, `NSWorkspace` on macOS, and `xdg-open`
+/// elsewhere.
+pub(crate) fn open_url(url: &str) -> bool {
+  #[cfg(windows)]
+  {
+    windows::open_url(url)
+  }
+  #[cfg(target_os = "macos")]
+  {
+    macos::open_url(url)
+  }
+  #[cfg(not(any(windows, target_os = "macos")))]
+  {
+    std::process::Command::new("xdg-open")
+      .arg(url)
+      .stdin(std::process::Stdio::null())
+      .stdout(std::process::Stdio::null())
+      .stderr(std::process::Stdio::null())
+      .spawn()
+      .is_ok()
+  }
+}
+
 /// Today's date in the user's time zone (M25, D0030): `GetLocalTime` on
 /// Windows, and the C library's `localtime_r` elsewhere.
 pub(crate) fn local_date() -> Option<dovetail_core::Date> {
@@ -300,6 +324,9 @@ mod tests {
     }
   }
 
+  /// The tests that use the real clipboard take turns.
+  static CLIPBOARD_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
   /// Puts text on the real system clipboard and reads it back, then puts
   /// back what was there. Ignored by default, because it changes the
   /// clipboard of the person running the tests:
@@ -307,6 +334,9 @@ mod tests {
   #[test]
   #[ignore = "changes the system clipboard"]
   fn the_system_clipboard_round_trips_text() {
+    let _turn = CLIPBOARD_TURN
+      .lock()
+      .unwrap_or_else(std::sync::PoisonError::into_inner);
     let clipboard = super::clipboard().expect("a system clipboard");
     let before = clipboard.text();
     let text = "Dovetail \u{2713} 中文\nsecond line";
@@ -316,5 +346,37 @@ mod tests {
       clipboard.set_text(&before);
     }
     assert_eq!(back.as_deref(), Some(text));
+  }
+
+  /// Puts plain text, HTML and RTF on the real system clipboard together
+  /// and reads each back (M26). Ignored by default, as above. X11 offers
+  /// no RTF.
+  #[test]
+  #[ignore = "changes the system clipboard"]
+  fn the_system_clipboard_round_trips_styled_text() {
+    use dovetail_core::ClipFormat;
+    let _turn = CLIPBOARD_TURN
+      .lock()
+      .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let clipboard = super::clipboard().expect("a system clipboard");
+    let before = clipboard.text();
+    let html = "<p>caf\u{e9} <b>bold</b></p>";
+    let rtf = r"{\rtf1\ansi {\b bold}\par}";
+    assert!(clipboard.set_formats(&[
+      (ClipFormat::Text, "café bold".into()),
+      (ClipFormat::Html, html.into()),
+      (ClipFormat::Rtf, rtf.into()),
+    ]));
+    let text = clipboard.text();
+    let back_html = clipboard.format(ClipFormat::Html);
+    let back_rtf = clipboard.format(ClipFormat::Rtf);
+    if let Some(before) = before {
+      clipboard.set_text(&before);
+    }
+    assert_eq!(text.as_deref(), Some("café bold"));
+    assert_eq!(back_html.as_deref(), Some(html));
+    if cfg!(any(windows, target_os = "macos")) {
+      assert_eq!(back_rtf.as_deref(), Some(rtf));
+    }
   }
 }

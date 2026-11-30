@@ -281,9 +281,10 @@ pub fn ToolPalette(
             long_pressed.set(false);
             return;
           }
-          commands.run(&run_id);
+          // Focus first, so the tool's command can send it elsewhere.
           at.set(Some(s));
           target(s).focus();
+          commands.run(&run_id);
         }));
     } else {
       button = button.disabled(true);

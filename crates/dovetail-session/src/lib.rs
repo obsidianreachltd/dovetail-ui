@@ -19,7 +19,9 @@ use dovetail_core::{
   Modifiers, NamedKey, PointerButton, PointerEvent, PointerKind,
   SystemSettings, Tree, View, Viewport, WheelEvent, WindowStyle,
 };
-use dovetail_layout::{BoxKey, Content, Layout, Measure, Rect, Scrollbar};
+use dovetail_layout::{
+  BoxKey, Content, Layout, LineMove, Measure, Rect, Scrollbar,
+};
 
 mod access;
 mod drag;
@@ -128,6 +130,9 @@ pub struct Session {
   /// The element with a pointer handler that the pointer went down on,
   /// and the click count. It receives moves and the release.
   captured: Option<(BoxKey, u32, PointerButton)>,
+  /// Where Up and Down keep the caret across, while they are pressed one
+  /// after another (M26).
+  line_goal: Option<f32>,
   /// When and where the last press was, and its click count, for double
   /// clicks.
   last_click: Option<(Instant, (f32, f32), u32)>,
@@ -193,6 +198,7 @@ impl Session {
       focus: None,
       focus_visible: false,
       captured: None,
+      line_goal: None,
       last_click: None,
       caret_on: true,
       blink_at: None,
@@ -950,6 +956,64 @@ impl Session {
   ) -> bool {
     self.wake_caret();
     let m = event.modifiers;
+    let focused = self.focused_element().cloned();
+    let is_line_key = |e: &KeyEvent| {
+      [
+        NamedKey::ArrowUp,
+        NamedKey::ArrowDown,
+        NamedKey::Home,
+        NamedKey::End,
+      ]
+      .iter()
+      .any(|k| e.is(*k))
+    };
+    // Up and Down keep to where the caret went across before (M26).
+    if !(event.is(NamedKey::ArrowUp) || event.is(NamedKey::ArrowDown)) {
+      self.line_goal = None;
+    }
+    // Text that moves its caret by laid-out lines (M26).
+    if !m.control
+      && !m.alt
+      && !m.meta
+      && is_line_key(event)
+      && let Some(e) = focused.as_ref().filter(|e| e.line_keys)
+      && let (Some(cursor), Some(on_access), Some(focus)) =
+        (e.text_cursor, e.on_access.clone(), self.focus.clone())
+    {
+      let how = if event.is(NamedKey::ArrowUp) {
+        LineMove::Up
+      } else if event.is(NamedKey::ArrowDown) {
+        LineMove::Down
+      } else if event.is(NamedKey::Home) {
+        LineMove::Home
+      } else {
+        LineMove::End
+      };
+      let goal = self.line_goal;
+      if let Some((to, x)) = self.layout.caret_move(
+        &focus,
+        cursor.caret,
+        how,
+        goal,
+        self.measure.as_ref(),
+      ) {
+        if matches!(how, LineMove::Up | LineMove::Down) {
+          self.line_goal = Some(x);
+        }
+        let anchor = if m.shift { cursor.anchor } else { to };
+        on_access.call(AccessAction::SetSelection { anchor, caret: to });
+        return true;
+      }
+    }
+    // An element that takes Tab gets it first (M26).
+    if event.is(NamedKey::Tab)
+      && focused.as_ref().is_some_and(|e| e.takes_tab)
+      && self
+        .layout
+        .dispatch_key(self.focus.as_ref(), event)
+    {
+      return true;
+    }
     if event.is(NamedKey::Tab) && !m.control && !m.alt && !m.meta {
       let next = self
         .layout

@@ -17,11 +17,17 @@
 //!   bidirectional conformance cases. The whole files are read by the tests
 //!   from `tools/ucd/data/<version>/` when they are there.
 //!
-//! The files `bidi::FILES` lists are needed too.
+//! - `crates/dovetail-text/src/unicode/line_tables.rs`: Line_Break, East
+//!   Asian width, and the other properties UAX #14 uses (M26).
+//! - `crates/dovetail-text/tests/data/line_break_test_sample.txt`: a sample
+//!   of the line break conformance cases.
+//!
+//! The files `bidi::FILES` and `line::FILES` list are needed too.
 //!
 //! Never edit the generated files by hand: change this tool and run it.
 
 mod bidi;
+mod line;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -202,6 +208,7 @@ fn run(version: &str) -> Result<(), String> {
     root.join("crates/dovetail-text/tests/data/grapheme_break_test.txt");
   write(&test_file, &cases)?;
   bidi::run(&root, &dir, version)?;
+  line::run(&root, &dir, version, &pictographic)?;
   println!(
     "Unicode {version}: {} grapheme ranges, {} pictographic ranges, {} conjunct ranges, {} test cases",
     grapheme.len(),

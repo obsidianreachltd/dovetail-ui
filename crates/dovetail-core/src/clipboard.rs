@@ -3,9 +3,23 @@
 //! Controls call [`clipboard_text`] and [`set_clipboard_text`]. The desktop
 //! crate installs the system clipboard with [`set_clipboard`]. Until it
 //! does, as in tests, the clipboard is a string inside the application.
+//!
+//! Styled text also goes as HTML and RTF (M26, D0031), with
+//! [`clipboard_format`] and [`set_clipboard_formats`].
 
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// A form text can take on the clipboard (M26).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ClipFormat {
+  /// Plain text.
+  Text,
+  /// An HTML fragment.
+  Html,
+  /// Rich Text Format.
+  Rtf,
+}
 
 /// A place to copy plain text to and paste it from.
 pub trait Clipboard {
@@ -18,24 +32,68 @@ pub trait Clipboard {
     &self,
     text: &str,
   ) -> bool;
+
+  /// What is on the clipboard in `format`, if anything (M26). Without an
+  /// implementation of its own, a clipboard has only plain text.
+  fn format(
+    &self,
+    format: ClipFormat,
+  ) -> Option<String> {
+    match format {
+      ClipFormat::Text => self.text(),
+      ClipFormat::Html | ClipFormat::Rtf => None,
+    }
+  }
+
+  /// Puts the same content on the clipboard in several formats at once,
+  /// replacing what was there (M26). Without an implementation of its own,
+  /// a clipboard takes only the plain text. True when it worked.
+  fn set_formats(
+    &self,
+    items: &[(ClipFormat, String)],
+  ) -> bool {
+    items
+      .iter()
+      .find(|(f, _)| *f == ClipFormat::Text)
+      .is_some_and(|(_, t)| self.set_text(t))
+  }
 }
 
-/// A clipboard that lives inside the application.
+/// A clipboard that lives inside the application, with every format.
 #[derive(Debug, Default)]
 pub struct MemoryClipboard {
-  text: RefCell<Option<String>>,
+  items: RefCell<Vec<(ClipFormat, String)>>,
 }
 
 impl Clipboard for MemoryClipboard {
   fn text(&self) -> Option<String> {
-    self.text.borrow().clone()
+    self.format(ClipFormat::Text)
   }
 
   fn set_text(
     &self,
     text: &str,
   ) -> bool {
-    *self.text.borrow_mut() = Some(text.to_owned());
+    self.set_formats(&[(ClipFormat::Text, text.to_owned())])
+  }
+
+  fn format(
+    &self,
+    format: ClipFormat,
+  ) -> Option<String> {
+    self
+      .items
+      .borrow()
+      .iter()
+      .find(|(f, _)| *f == format)
+      .map(|(_, t)| t.clone())
+  }
+
+  fn set_formats(
+    &self,
+    items: &[(ClipFormat, String)],
+  ) -> bool {
+    *self.items.borrow_mut() = items.to_vec();
     true
   }
 }
@@ -68,6 +126,51 @@ pub fn set_clipboard_text(text: &str) -> bool {
   clipboard.set_text(text)
 }
 
+/// What is on the clipboard in `format`, if anything (M26). Line breaks in
+/// plain text are always `\n`.
+pub fn clipboard_format(format: ClipFormat) -> Option<String> {
+  if format == ClipFormat::Text {
+    return clipboard_text();
+  }
+  let clipboard = CLIPBOARD.with_borrow(Rc::clone);
+  clipboard.format(format)
+}
+
+/// Puts the same content on the clipboard in several formats at once
+/// (M26): plain text should always be one of them. True when it worked.
+pub fn set_clipboard_formats(items: &[(ClipFormat, String)]) -> bool {
+  let clipboard = CLIPBOARD.with_borrow(Rc::clone);
+  clipboard.set_formats(items)
+}
+
+/// Opens web addresses in the user's browser (M26).
+pub type UrlOpener = Rc<dyn Fn(&str) -> bool>;
+
+thread_local! {
+  static OPENER: RefCell<Option<UrlOpener>> = const { RefCell::new(None) };
+}
+
+/// Installs what opens web addresses, or removes it with `None`. The
+/// desktop crate installs the system's.
+pub fn set_url_opener(opener: Option<UrlOpener>) {
+  OPENER.with_borrow_mut(|o| *o = opener);
+}
+
+/// Opens `url` in the user's browser, if it is a web or mail address
+/// (`http`, `https` or `mailto`) and something can open it. True when it
+/// was opened.
+pub fn open_url(url: &str) -> bool {
+  let lower = url.trim().to_ascii_lowercase();
+  let web = ["http://", "https://", "mailto:"]
+    .iter()
+    .any(|p| lower.starts_with(p));
+  if !web {
+    return false;
+  }
+  let opener = OPENER.with_borrow(Clone::clone);
+  opener.is_some_and(|o| o(url.trim()))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -94,6 +197,41 @@ mod tests {
     set_clipboard(Some(Rc::new(Fixed)));
     assert_eq!(clipboard_text().as_deref(), Some("fixed"));
     assert!(!set_clipboard_text("x"));
+    assert_eq!(clipboard_format(ClipFormat::Html), None, "text alone");
     set_clipboard(None);
+  }
+
+  #[test]
+  fn formats_go_on_together_and_replace_what_was_there() {
+    set_clipboard(None);
+    assert!(set_clipboard_formats(&[
+      (ClipFormat::Text, "hi".into()),
+      (ClipFormat::Html, "<b>hi</b>".into()),
+    ]));
+    assert_eq!(
+      clipboard_format(ClipFormat::Html).as_deref(),
+      Some("<b>hi</b>")
+    );
+    assert_eq!(clipboard_text().as_deref(), Some("hi"));
+    set_clipboard_text("plain");
+    assert_eq!(clipboard_format(ClipFormat::Html), None);
+  }
+
+  #[test]
+  fn only_web_addresses_open() {
+    use std::cell::Cell;
+    let opened = Rc::new(Cell::new(0));
+    let o = Rc::clone(&opened);
+    set_url_opener(Some(Rc::new(move |_| {
+      o.set(o.get() + 1);
+      true
+    })));
+    assert!(open_url("https://example.com"));
+    assert!(open_url("mailto:a@example.com"));
+    assert!(!open_url("file:///etc/passwd"));
+    assert!(!open_url("javascript:alert(1)"));
+    assert_eq!(opened.get(), 2);
+    set_url_opener(None);
+    assert!(!open_url("https://example.com"));
   }
 }

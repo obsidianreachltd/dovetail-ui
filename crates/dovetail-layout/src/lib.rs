@@ -13,34 +13,48 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 mod focus;
+mod lines;
 mod scroll;
 mod text;
 
-pub use dovetail_core::{FontWeight, Picture};
+pub use dovetail_core::{FontFamily, FontWeight, Picture};
+pub use lines::{
+  Marker, Piece, PieceLook, TextLine, TextLines, lay_out, paragraphs,
+};
 pub use scroll::{SCROLLBAR_THIN, SCROLLBAR_WIDTH, Scrollbar};
-pub use text::{CursorGeometry, cursor_geometry, first_text};
+pub use text::{CursorGeometry, LineMove, cursor_geometry, first_text};
 
 use dovetail_core::{
   Align, Callback, Color, ComponentId, Element, ElementKind, Justify, Layer,
-  Size, Style, Tree, View,
+  RichText, Size, Style, Tree, View,
 };
 
 /// The default size of text with no `font_size` in any parent.
 pub const DEFAULT_FONT_SIZE: f32 = 14.0;
 
-/// The size and weight text is shown at (M14).
+/// The font text is shown in: its size and weight (M14), and whether it is
+/// italic and its family (M26).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
   /// Font size in logical pixels.
   pub size: f32,
   /// How heavy it is.
   pub weight: FontWeight,
+  /// Slanted.
+  pub italic: bool,
+  /// The family of fonts.
+  pub family: FontFamily,
 }
 
 impl From<f32> for TextStyle {
   /// Regular text at this size.
   fn from(size: f32) -> TextStyle {
-    TextStyle { size, weight: FontWeight::REGULAR }
+    TextStyle {
+      size,
+      weight: FontWeight::REGULAR,
+      italic: false,
+      family: FontFamily::SansSerif,
+    }
   }
 }
 
@@ -60,6 +74,16 @@ pub trait Measure {
     font: TextStyle,
   ) -> f32 {
     self.text("", font).1
+  }
+
+  /// From the top of a line at `font` to its baseline, and the line's
+  /// height (M26).
+  fn metrics(
+    &self,
+    font: TextStyle,
+  ) -> (f32, f32) {
+    let height = self.line_height(font);
+    (height * 0.8, height)
   }
 
   /// How far from the start of `line` (one line, with no line break) a
@@ -170,6 +194,14 @@ impl Default for FixedPitch {
 }
 
 impl Measure for FixedPitch {
+  fn metrics(
+    &self,
+    font: TextStyle,
+  ) -> (f32, f32) {
+    // The built-in font's baseline is 0.8 em down (D0012).
+    (0.8 * font.size, self.line * font.size)
+  }
+
   fn text(
     &self,
     text: &str,
@@ -277,7 +309,7 @@ pub struct BoxKey {
 pub enum Content {
   /// An element, with its style.
   Element(Rc<Element>),
-  /// A line of text, with the size, colour and weight it inherited.
+  /// Text, with the size, colour, weight and style it inherited.
   Text {
     /// The text.
     text: Rc<str>,
@@ -287,6 +319,15 @@ pub enum Content {
     color: Color,
     /// How heavy it is (M14).
     weight: FontWeight,
+    /// Slanted (M26).
+    italic: bool,
+    /// The family of fonts (M26).
+    family: FontFamily,
+    /// It wraps to the width it is given (M26).
+    wrap: bool,
+    /// Spans of style and paragraph styles, from the element it is in
+    /// (M26).
+    rich: Option<Rc<RichText>>,
   },
   /// An image or icon (M17), with the text colour and size around it.
   Picture {
@@ -300,11 +341,16 @@ pub enum Content {
 }
 
 impl Content {
-  /// The size and weight of text, or `None` for an element.
+  /// The font of text, or `None` for an element.
   pub fn text_style(&self) -> Option<TextStyle> {
     match self {
-      Content::Text { font_size, weight, .. } => {
-        Some(TextStyle { size: *font_size, weight: *weight })
+      Content::Text { font_size, weight, italic, family, .. } => {
+        Some(TextStyle {
+          size: *font_size,
+          weight: *weight,
+          italic: *italic,
+          family: *family,
+        })
       },
       Content::Element(_) | Content::Picture { .. } => None,
     }
@@ -327,6 +373,8 @@ pub struct LayoutBox {
   /// How solid it is, from 0 to 1: its own `Style::opacity` times its
   /// parents' (M18).
   pub opacity: f32,
+  /// A text box's lines (M26, D0031).
+  pub lines: Option<Rc<TextLines>>,
 }
 
 /// Counts from one [`Layout::update`], to check that only changed parts are
@@ -380,6 +428,8 @@ struct Cached {
   size: (f32, f32),
   /// Children's positions inside this box.
   offsets: Vec<(f32, f32)>,
+  /// A text box's lines.
+  lines: Option<Rc<TextLines>>,
 }
 
 struct Node {
@@ -687,12 +737,17 @@ fn root_key(root: ComponentId) -> BoxKey {
   BoxKey { owner: root, path: Rc::from([u32::MAX]) }
 }
 
-/// Text size and colour, passed down from parents.
-#[derive(Clone, Copy)]
+/// Text size, colour and style, passed down from parents.
+#[derive(Clone)]
 struct Inherited {
   font_size: f32,
   color: Color,
   weight: FontWeight,
+  italic: bool,
+  family: FontFamily,
+  wrap: bool,
+  /// The rich text of the element the text is directly in.
+  rich: Option<Rc<RichText>>,
 }
 
 impl Default for Inherited {
@@ -701,6 +756,10 @@ impl Default for Inherited {
       font_size: DEFAULT_FONT_SIZE,
       color: Color::BLACK,
       weight: FontWeight::REGULAR,
+      italic: false,
+      family: FontFamily::SansSerif,
+      wrap: false,
+      rich: None,
     }
   }
 }
@@ -763,6 +822,10 @@ impl Builder<'_> {
           font_size: inherited.font_size,
           color: inherited.color,
           weight: inherited.weight,
+          italic: inherited.italic,
+          family: inherited.family,
+          wrap: inherited.wrap,
+          rich: inherited.rich.clone(),
         };
         out.push(self.push(owner, path, content, Vec::new()));
       },
@@ -777,7 +840,7 @@ impl Builder<'_> {
       View::Fragment(views) => {
         for (i, view) in views.iter().enumerate() {
           path.push(i as u32);
-          self.view(view, owner, path, inherited, components, out);
+          self.view(view, owner, path, inherited.clone(), components, out);
           path.pop();
         }
       },
@@ -800,6 +863,13 @@ impl Builder<'_> {
             .style
             .text_color
             .unwrap_or(inherited.color),
+          italic: element.style.italic.unwrap_or(inherited.italic),
+          family: element
+            .style
+            .font_family
+            .unwrap_or(inherited.family),
+          wrap: element.style.wrap.unwrap_or(inherited.wrap),
+          rich: element.rich_text.clone(),
         };
         let is_layer = element.style.layer.is_some();
         let first_layer = self.layers.len();
@@ -809,7 +879,14 @@ impl Builder<'_> {
         let mut children = Vec::new();
         for (i, view) in element.children.iter().enumerate() {
           path.push(i as u32);
-          self.view(view, owner, path, inherited, components, &mut children);
+          self.view(
+            view,
+            owner,
+            path,
+            inherited.clone(),
+            components,
+            &mut children,
+          );
           path.pop();
         }
         if is_layer {
@@ -882,10 +959,24 @@ fn signature_of(
       0u8.hash(&mut h);
       hash_layout_style(e.kind, &e.style, &mut h);
     },
-    Content::Text { text, font_size, .. } => {
+    Content::Text {
+      text,
+      font_size,
+      weight,
+      italic,
+      family,
+      wrap,
+      rich,
+      ..
+    } => {
       1u8.hash(&mut h);
       text.hash(&mut h);
       font_size.to_bits().hash(&mut h);
+      weight.hash(&mut h);
+      italic.hash(&mut h);
+      family.hash(&mut h);
+      wrap.hash(&mut h);
+      hash_rich(rich.as_deref(), &mut h);
     },
     Content::Picture { picture, font_size, .. } => {
       2u8.hash(&mut h);
@@ -935,6 +1026,31 @@ fn hash_layout_style(
   }
 }
 
+/// Rich text's spans and paragraph styles, for a box's signature and
+/// look.
+fn hash_rich(
+  rich: Option<&RichText>,
+  h: &mut DefaultHasher,
+) {
+  let Some(rich) = rich else {
+    0u8.hash(h);
+    return;
+  };
+  1u8.hash(h);
+  for span in &rich.spans {
+    span.start.hash(h);
+    span.end.hash(h);
+    lines::hash_span(&span.style, h);
+  }
+  for p in &rich.paragraphs {
+    p.align.hash(h);
+    for v in [p.indent, p.space_before, p.space_after] {
+      v.to_bits().hash(h);
+    }
+    p.marker.hash(h);
+  }
+}
+
 /// How a box looks, apart from where it is.
 fn look_of(content: &Content) -> u64 {
   let mut h = DefaultHasher::new();
@@ -960,9 +1076,21 @@ fn look_of(content: &Content) -> u64 {
       // A canvas with new drawing is painted again.
       e.canvas.as_ref().map(|c| c.id()).hash(&mut h);
     },
-    Content::Text { text, font_size, color, weight } => {
+    Content::Text {
+      text,
+      font_size,
+      color,
+      weight,
+      italic,
+      family,
+      rich,
+      ..
+    } => {
       text.hash(&mut h);
       weight.hash(&mut h);
+      italic.hash(&mut h);
+      family.hash(&mut h);
+      hash_rich(rich.as_deref(), &mut h);
       for v in [
         *font_size, color.r, color.g, color.b, color.a,
       ] {
@@ -1011,17 +1139,27 @@ impl Solver<'_> {
       return cached.size;
     }
     self.stats.laid_out += 1;
+    let mut lines = None;
     let (size, offsets) = match &node.content {
-      Content::Text { text, .. } => {
+      Content::Text { text, wrap, rich, .. } => {
         let style = node.content.text_style().expect("text");
-        let (w, h) = self.measure.text(text, style);
-        (
-          (
-            offer.force_width.unwrap_or(w),
-            offer.force_height.unwrap_or(h),
-          ),
-          Vec::new(),
-        )
+        let wrap_width = (*wrap)
+          .then(|| offer.force_width.unwrap_or(offer.width))
+          .filter(|w| w.is_finite());
+        let laid = lines::lay_out(
+          text,
+          style,
+          rich.as_deref(),
+          wrap_width,
+          offer.force_width,
+          self.measure,
+        );
+        let size = (
+          offer.force_width.unwrap_or(laid.width),
+          offer.force_height.unwrap_or(laid.height),
+        );
+        lines = Some(Rc::new(laid));
+        (size, Vec::new())
       },
       Content::Picture { picture, font_size, .. } => {
         let (w, h) = picture.natural_size(*font_size);
@@ -1036,9 +1174,10 @@ impl Solver<'_> {
       Content::Element(element) => self.element(index, element, offer),
     };
     let signature = node.signature;
-    self
-      .new
-      .insert(node.key.clone(), Cached { signature, offer, size, offsets });
+    self.new.insert(
+      node.key.clone(),
+      Cached { signature, offer, size, offsets, lines },
+    );
     size
   }
 
@@ -1390,6 +1529,7 @@ fn place(
     clip,
     children: node.children.clone(),
     opacity,
+    lines: cached.lines.clone(),
   });
   for (&child, &(dx, dy)) in node.children.iter().zip(&cached.offsets) {
     place(

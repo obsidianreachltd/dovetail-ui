@@ -91,6 +91,7 @@ pub fn CommandButton(
         icon: info.icon,
         label: info.name,
         enabled: info.enabled,
+        mixed: info.mixed,
         on_change: move |_| {
           commands.run(&id);
         },
@@ -160,7 +161,7 @@ pub fn CommandGroup(
           ..GroupButton::text(i.name.clone())
         },
       };
-      b.enabled(i.enabled)
+      b.enabled(i.enabled).mixed(i.mixed)
     })
     .collect();
   let chosen: Vec<usize> = infos
@@ -296,6 +297,14 @@ pub fn Toolbar(
         .role(Role::Button)
         .label("More tools")
         .expanded(open.get())
+        // The layer closes when focus leaves the button and the layer, as
+        // when a command run from it sends focus back to what it acts on
+        // (M26).
+        .on_focus_within(Callback::new(move |inside: bool| {
+          if !inside {
+            open.set(false);
+          }
+        }))
         .focusable(true)
         .on_press(Callback::new(move |()| open.set(!open.get())))
         .on_size(Callback::new(move |(w, _): (f32, f32)| {
@@ -683,6 +692,8 @@ fn mark(
   let icon = match (info.on, &info.group) {
     (Some(true), Some(_)) => Some(dovetail_image::icons::dot()),
     (Some(true), None) => Some(dovetail_image::icons::check()),
+    // On for part of the selection (M26).
+    (Some(false), None) if info.mixed => Some(dovetail_image::icons::minus()),
     _ => None,
   };
   Element::new(ElementKind::Box)
@@ -771,7 +782,7 @@ pub(crate) fn menu_row(
       },
     ]);
   if let Some(on) = info.on {
-    row = row.toggled(on);
+    row = row.toggled(on).mixed(info.mixed && !on);
   }
   if info.enabled {
     row = row.on_press(Callback::new(move |()| {
