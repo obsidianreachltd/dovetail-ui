@@ -13,11 +13,15 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_files;
 #[cfg(target_os = "macos")]
+pub(crate) mod macos_shell;
+#[cfg(target_os = "macos")]
 mod macos_windows;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub(crate) mod windows_files;
+#[cfg(windows)]
+pub(crate) mod windows_shell;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod x11;
 #[cfg(all(unix, not(target_os = "macos")))]

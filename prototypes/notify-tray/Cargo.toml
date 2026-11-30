@@ -1,0 +1,17 @@
+[package]
+name = "prototype-notify-tray"
+description = "M23 prototype: a tray icon with a menu, notifications, and progress and a badge on the taskbar or dock icon, on each system, with a D-Bus client of our own for Linux."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+dovetail-desktop.workspace = true
+dovetail-render.workspace = true
+winit.workspace = true
+
+[lints]
+workspace = true

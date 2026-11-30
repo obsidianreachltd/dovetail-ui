@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M23 |
-| Status | Planned |
+| Status | In progress |
 | Depends on | M08, M11, M17, M19 |
 | Plan | [M23 plan](../plans/M23-notifications-and-tray.md) |
 | Report | — |
