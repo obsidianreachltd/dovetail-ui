@@ -31,6 +31,7 @@ Let applications reach the user outside their windows: system notifications, an 
    - `TaskbarState` for each window: progress (none, a fraction, unknown, paused or failed), a badge (a count or nothing), and attention;
    - a `SystemShell` interface the desktop installs, with a fake kept in memory that records what was shown, for tests and for systems that have none.
 3. [ ] **D-Bus on Linux**, as D0033 decides: a connection to the session bus, method calls, replies and signals, on a thread of its own, with messages handed to the UI thread. Shared with [M24](M24-printing.md)'s printing portal.
+   - M24 moved the prototype's client to `dovetail-desktop/src/dbus.rs`, with fd passing, for the printing portal. It is blocking and single-threaded; M23 still needs its own thread and signals handed to the UI thread.
 4. [ ] **Notifications:**
    - Windows: as D0033 decides, toast notifications through WinRT, with the application's id registered for the user, or balloon notifications from the tray icon;
    - macOS: `UNUserNotificationCenter`, which needs the application to run from a bundle; when it does not, as with `cargo run`, notifications are logged and not shown, and the example says so;
@@ -44,7 +45,7 @@ Let applications reach the user outside their windows: system notifications, an 
 6. [ ] **The taskbar and dock icon:**
    - Windows: `ITaskbarList3`'s progress, its states, and an overlay icon for the badge;
    - macOS: `NSDockTile`'s `badgeLabel`, and a progress bar drawn in the tile;
-   - Linux: `com.canonical.Unity.LauncherEntry`, which KDE and the Ubuntu dock show, with progress, a count and urgency. It needs the application's `.desktop` file name: recorded for packaging in R01;
+   - Linux: `com.canonical.Unity.LauncherEntry`, which KDE and the Ubuntu dock show, with progress, a count and urgency. It needs the application's `.desktop` file name: recorded for packaging in [M27](../overviews/M27-packaging.md);
    - attention through winit's `request_user_attention`.
 7. [ ] **Running in the background:** while a tray icon shows, the application keeps running with no window open, whatever its `ExitPolicy`. The tray icon's menu can open a window again and quit.
 8. [ ] **Components:**
@@ -79,7 +80,7 @@ To be decided in D0033. The prototype, `prototypes/notify-tray`, and its [report
 ## Risks
 
 - **Linux desktops differ.** GNOME shows no tray icons without an extension, and only some docks show progress. We record what each desktop shows, and an application can tell whether its tray icon is shown.
-- **Toast notifications on Windows** need an application id and, for some features, a Start menu shortcut. If the registry key alone is not enough, notifications fall back to the tray icon's balloons until packaging in R01 adds the shortcut.
+- **Toast notifications on Windows** need an application id and, for some features, a Start menu shortcut. If the registry key alone is not enough, notifications fall back to the tray icon's balloons until packaging in [M27](../overviews/M27-packaging.md) adds the shortcut.
 - **COM and WinRT by hand** are easy to get wrong. Each object is small, and the prototype tests its reference counts with many notifications.
 - **A D-Bus client of our own** is a protocol to keep correct. Its messages are tested against recorded ones from the real bus, and against `dbus-monitor` in the checks by hand.
 - **Notifications are shown by the system, not the application,** so a test cannot see one on screen. Tests check what the application asked for, and the checks by hand check what was shown.

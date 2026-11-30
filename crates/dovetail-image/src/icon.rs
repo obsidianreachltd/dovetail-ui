@@ -17,6 +17,20 @@ struct Inner {
   multicolour: bool,
 }
 
+/// One fill of an icon, from [`Icon::outlines`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct IconOutline {
+  /// The polygons, filled together.
+  pub polygons: Vec<Vec<path::P>>,
+  /// Which parts of them are inside.
+  pub rule: raster::FillRule,
+  /// Its own colour, straight sRGB from 0 to 1, or `None` for the colour
+  /// the icon is drawn in.
+  pub color: Option<[f32; 4]>,
+  /// How solid it is, from 0 to 1.
+  pub opacity: f32,
+}
+
 /// An icon: outlines read from SVG (D0023), drawn in the colour of the text
 /// around it or one it is given. Cheap to clone.
 #[derive(Clone)]
@@ -196,6 +210,57 @@ impl Icon {
         layer(&cover, shape.stroke_ink, shape.stroke_opacity);
       }
     }
+  }
+
+  /// The icon's shapes as polygons to fill, in drawing order, for a box of
+  /// `width` × `height` with the icon kept in shape and centred: each
+  /// fill, and each stroke turned into polygons filled with the nonzero
+  /// rule. Curves are flattened to within `tolerance`. Printing draws
+  /// icons this way, as vectors (M24).
+  pub fn outlines(
+    &self,
+    width: f32,
+    height: f32,
+    tolerance: f32,
+  ) -> Vec<IconOutline> {
+    let mut out = Vec::new();
+    if width <= 0.0 || height <= 0.0 {
+      return out;
+    }
+    let [vx, vy, vw, vh] = self.0.svg.view_box;
+    let scale = (width / vw).min(height / vh);
+    let (ox, oy) = ((width - vw * scale) / 2.0, (height - vh * scale) / 2.0);
+    let to_box = Affine::translate(-vx, -vy)
+      .then(Affine::scale(scale, scale))
+      .then(Affine::translate(ox, oy));
+    let ink = |ink: Ink, opacity: f32| match ink {
+      Ink::Color(c) if self.0.multicolour => (Some(c), opacity),
+      _ => (None, opacity),
+    };
+    for shape in &self.0.svg.shapes {
+      let transform = shape.transform.then(to_box);
+      let lines = path::flatten(&shape.path, &transform, tolerance);
+      if let Some(rule) = shape.fill {
+        let (color, opacity) = ink(shape.fill_ink, shape.fill_opacity);
+        out.push(IconOutline {
+          polygons: lines.iter().map(|l| l.points.clone()).collect(),
+          rule,
+          color,
+          opacity,
+        });
+      }
+      if let Some(mut stroke) = shape.stroke {
+        stroke.width *= transform.length_scale();
+        let (color, opacity) = ink(shape.stroke_ink, shape.stroke_opacity);
+        out.push(IconOutline {
+          polygons: path::stroke(&lines, &stroke, tolerance),
+          rule: raster::FillRule::NonZero,
+          color,
+          opacity,
+        });
+      }
+    }
+    out
   }
 
   /// Draws the icon to fill `width` × `height` pixels, keeping its shape

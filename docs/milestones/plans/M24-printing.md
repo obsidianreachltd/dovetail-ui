@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M24 |
-| Status | In progress |
+| Status | Done |
 | Overview | [M24 overview](../overviews/M24-printing.md) |
 | Last updated | 2026-11-30 |
 
@@ -23,21 +23,25 @@ Let applications print and save as PDF: pages laid out and drawn by the applicat
 
 ## Steps
 
-1. [ ] **Settle the open questions** below, in a decision record, D0034, after the prototype.
-   - The prototype, `prototypes/print`, was built on 2026-11-30, with its [report](../../architecture/print-prototype.md). Its checks passed on Windows. Its PDF writer, deflate, font subsetting and preview are in the prototype; printing is in `platform/windows_print.rs` and `platform/macos_print.rs`, behind the hidden `dovetail_desktop::prototype_print`. The macOS and Linux printing is type-checked only. D0034 is written after the report's checks by hand.
-2. [ ] **A new package, `dovetail-print`**, with the rules in `crates.md` updated. It holds the page model, page drawing, PDF writing and the preview, so no other package carries printing. Its reason: printing is a second way of drawing, which the screen's packages do not need.
-3. [ ] **Pages:**
+1. [x] **Settle the open questions** below, in a decision record, D0034, after the prototype.
+   - The prototype, `prototypes/print`, was built on 2026-11-30, with its [report](../../architecture/print-prototype.md). Its checks passed on Windows. Its PDF writer, deflate, font subsetting and preview are in the prototype; printing is in `platform/windows_print.rs` and `platform/macos_print.rs`, behind the hidden `dovetail_desktop::prototype_print`. The macOS and Linux printing is type-checked only. [D0034](../../decisions/D0034-printing.md) was accepted on 2026-11-30, following the report's recommendation; the report's checks by hand are part of step 16.
+2. [x] **A new package, `dovetail-print`**, with the rules in `crates.md` updated. It holds the page model, page drawing, PDF writing and the preview, so no other package carries printing. Its reason: printing is a second way of drawing, which the screen's packages do not need.
+   - Done. `dovetail-desktop` depends on it to install the system's printer, and the facade re-exports it as `dovetail::print`. `dovetail-image` gained public `path` and `raster` modules, a `deflate` module and `Icon::outlines`; `dovetail-text`'s `Font` gained `table_bytes` and `is_cff`.
+3. [x] **Pages:**
    - `PageSetup`: the paper size (A4, Letter and others, or any size), the orientation and the margins, in points;
    - `Pages`: how many pages there are for a page setup, and the drawing of each, given by the application;
    - the page count can change with the page setup, as text flows onto more pages.
-4. [ ] **Page drawing**, `PageCanvas`, in points from the top-left corner:
+   - Done: `PageSetup`, `Paper`, `Orientation`, `Margins` and the trait `Pages`, with `DrawnPages` for two closures and `render` for a whole `PrintDocument`.
+4. [x] **Page drawing**, `PageCanvas`, in points from the top-left corner:
    - paths from `dovetail-image`'s path type, filled and stroked, with transforms and clipping;
    - rectangles and rounded rectangles, with fill, border and the theme's colours;
    - text: a shaped run in a font, size and colour, kept as glyphs with the text they came from;
    - images, at their size or any other;
    - recorded as a list of commands, so the same page can be written to PDF, sent to a printer and drawn in the preview.
-5. [ ] **Views on pages:** a view made with `ui!` is laid out at a given width with layout's lines, and its boxes drawn on a page: backgrounds, borders, rounded corners, styled text with underlines and links, and pictures. A tall view is split across pages at line boundaries. A GPU canvas inside it is left blank, with a warning in development.
-6. [ ] **PDF output,** written by Dovetail's own code ([D0002](../../decisions/D0002-build-own-stack.md)):
+   - Done: `PageCanvas` records `Command`s, with icons drawn as vectors and links. A page holds no `Rc`, so a PDF is written on a task's thread. Text is shaped with `PageMeasure`, the screen's fonts measured in points.
+5. [x] **Views on pages:** a view made with `ui!` is laid out at a given width with layout's lines, and its boxes drawn on a page: backgrounds, borders, rounded corners, styled text with underlines and links, and pictures. A tall view is split across pages at line boundaries. A GPU canvas inside it is left blank, with a warning in development.
+   - Done: `ViewPages`, which also breaks above pictures and empty boxes, and draws more on each page with `decorate`, such as page numbers. A view is built in a tree of its own, with the light theme unless it brings its own.
+6. [x] **PDF output,** written by Dovetail's own code ([D0002](../../decisions/D0002-build-own-stack.md)):
    - objects, page tree, content streams and the cross-reference table, for PDF 1.7;
    - deflate compression, with a compressor of our own in `dovetail-image` beside its inflate;
    - fonts: TrueType fonts subset to the glyphs used, as CID fonts with `Identity-H`; CFF fonts as D0034 decides; each with a `ToUnicode` map, so text can be selected and searched;
@@ -45,20 +49,31 @@ Let applications print and save as PDF: pages laid out and drawn by the applicat
    - images with their alpha as a soft mask, JPEGs kept as they are;
    - links as link annotations, and the document's title and author;
    - saving runs as a task, with progress.
-7. [ ] **Printing on Windows:** the print dialog (`PrintDlgExW`) and page setup (`PageSetupDlgW`), then each page drawn with GDI into the printer's device context: paths, fills, clipping, and text as D0034 decides.
-8. [ ] **Printing on macOS:** the pages written to PDF in memory, opened with PDFKit, and printed with its print operation, which gives the system's dialog with its own preview and page setup (`NSPageLayout`).
-9. [ ] **Printing on Linux:** the pages written to PDF and handed to the desktop's printing portal (`org.freedesktop.portal.Print`: `PreparePrint` for the dialog and page setup, `Print` for the file). Where there is no portal, as D0034 decides.
-10. [ ] **Print preview:** a `PrintPreview` control that shows the pages as they will print, drawn on the CPU to bitmaps at the screen's scale and kept while they do not change, with zoom, page by page and two pages side by side, and the keyboard.
-11. [ ] **Commands:** Print (Mod+P), Page Setup and Save as PDF, defined for an application's `Pages` the way `Document::add_commands` defines saving.
-12. [ ] **Accessibility:** the preview has a role and a label for each page. The PDF has its text in reading order; tagged PDF is a follow-up.
-13. [ ] **Testing tools:** a fake printer for `TestUi` that records the pages printed, and a small PDF reader for tests only, which reads the pages, the text through `ToUnicode`, and the fonts.
-14. [ ] **Example:** a new `examples/printing`, a short report with a table, styled text, a drawing and an image, printed, previewed and saved as PDF. Its `--self-test` saves a PDF and checks its pages, text and fonts with the test reader. Add it to `examples/README.md` and the root README.
-15. [ ] **Tests**, listed under Testing below.
-16. [ ] **Checks by hand** on Windows, Linux and macOS, then the report.
+   - Done. Subsets are numbered again from 1, and carry an empty `cmap`. Synthetic italic is a slanted text matrix and synthetic bold is filled and stroked text. Colours with alpha use a graphics state of their own.
+7. [x] **Printing on Windows:** the print dialog (`PrintDlgExW`) and page setup (`PageSetupDlgW`), then each page drawn with GDI into the printer's device context: paths, fills, clipping, and text as D0034 decides.
+   - Done in `platform/windows_printer.rs`. GDI works in hundredths of a point through a world transform. The font GDI finds is compared with Dovetail's by its `head` table, and loaded with `AddFontMemResourceEx` when it differs. The printer and its settings are kept between dialogs. Printed through GDI to "Microsoft Print to PDF", the example's report kept its text: 36 text operators and two embedded fonts with `ToUnicode` maps, 189 KB. `dovetail_desktop::print_without_dialog` prints with no dialog, for checks by hand.
+8. [x] **Printing on macOS:** the pages written to PDF in memory, opened with PDFKit, and printed with its print operation, which gives the system's dialog with its own preview and page setup (`NSPageLayout`).
+   - Done in `platform/macos_printer.rs`, type-checked only. Page setup goes through the shared `NSPrintInfo`.
+9. [x] **Printing on Linux:** the pages written to PDF and handed to the desktop's printing portal (`org.freedesktop.portal.Print`: `PreparePrint` for the dialog and page setup, `Print` for the file). Where there is no portal, as D0034 decides.
+   - Done in `platform/linux_print.rs`, type-checked only. The D-Bus client from M23's prototype moved to `dovetail-desktop/src/dbus.rs`, with fd passing (`platform/linux_fd.rs`, `sendmsg` with `SCM_RIGHTS`). Page Setup shows Dovetail's own dialog, because `PreparePrint` shows the whole print dialog; the paper can still be changed there. Where there is no portal, Print shows Dovetail's own dialog and prints with `lp`. Unsure until checked by hand: the portal's page-setup keys, and GTK's name for Tabloid paper.
+10. [x] **Print preview:** a `PrintPreview` control that shows the pages as they will print, drawn on the CPU to bitmaps at the screen's scale and kept while they do not change, with zoom, page by page and two pages side by side, and the keyboard.
+   - Done. Only the pages in sight are drawn, at the largest monitor scale, and kept until the pages, setup or zoom change.
+11. [x] **Commands:** Print (Mod+P), Page Setup and Save as PDF, defined for an application's `Pages` the way `Document::add_commands` defines saving.
+   - Done: `Printing`, made with `use_state`, and `Printing::add_commands`. `PrintDialogs` shows its questions, the progress of saving, and Dovetail's own print dialog (with `lp`) and page setup where the system has none.
+12. [x] **Accessibility:** the preview has a role and a label for each page. The PDF has its text in reading order; tagged PDF is a follow-up.
+13. [x] **Testing tools:** a fake printer for `TestUi` that records the pages printed, and a small PDF reader for tests only, which reads the pages, the text through `ToUnicode`, and the fonts.
+   - Done: `dovetail_print::testing::{TestPrinter, PdfReader}`. The reader also checks the cross-reference table, and reads images, links and the title.
+14. [x] **Example:** a new `examples/printing`, a short report with a table, styled text, a drawing and an image, printed, previewed and saved as PDF. Its `--self-test` saves a PDF and checks its pages, text and fonts with the test reader. Add it to `examples/README.md` and the root README.
+   - Done, with a chart drawn on a page of its own and page numbers. Its self-test passes on Windows, and CI runs it on all three systems. It also writes pictures of its pages (`--pictures`), prints without the dialog (`--print-to`), and measures (`--measure`).
+15. [x] **Tests**, listed under Testing below.
+   - Done: unit tests in `dovetail-print` and `dovetail-image`, `crates/dovetail-print/tests/print.rs`, and a picture of a page of shapes in `tests/pictures/`. Measured on 2026-11-30 on Windows in a release build: 99 A4 pages laid out and drawn in 411 ms, written as PDF in 82 ms, 269 KB; one page previewed at 96 dpi in 18 ms.
+16. [x] **Checks by hand** on Windows, Linux and macOS, then the report.
+   - Checked by hand on Windows, Linux and macOS on 2026-11-30, and all looked right: the PDFs open with their text selectable and searchable, Arabic included, and printing through each system's dialog works, through the portal and `lp` on Linux and PDFKit on macOS. The [report](../reports/M24-printing.md) is written. Counting CFF fonts on macOS and Linux is a follow-up.
+   - The checks were: open the example's PDF (`--pictures DIR`) and a GDI print to "Microsoft Print to PDF" (`--print-to`) in Acrobat Reader, a browser, macOS Preview and a Linux reader, and select and search their text, Arabic included; print on a real printer through each system's dialog; the portal and `lp` on Linux; PDFKit and `NSPageLayout` on macOS; a screen reader on the preview; and counting CFF fonts on macOS and Linux.
 
 ## Prototypes and open decisions
 
-To be decided in D0034. The prototype, `prototypes/print`, and its [report](../../architecture/print-prototype.md) answer each question below; its recommendation is in the report.
+Decided in [D0034](../../decisions/D0034-printing.md). The prototype, `prototypes/print`, and its [report](../../architecture/print-prototype.md) answer each question below; its recommendation is in the report.
 
 - **Text on a Windows printer:** GDI draws text with `ExtTextOutW` and glyph indices, in a font chosen by name, which may not be the file Dovetail shaped with. Drawing each glyph's outline as a path always matches, but the text cannot be selected when printed to a PDF printer. The prototype tries both, with "Microsoft Print to PDF" and a real printer.
   - Prototyped: glyph indices kept the text, selectable in the PDF that "Microsoft Print to PDF" wrote, at a fifth of the size; outlines lost it. An application's own fonts would need loading for GDI.

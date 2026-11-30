@@ -1,0 +1,25 @@
+[package]
+name = "dovetail-print"
+description = "Printing for Dovetail UI: pages drawn as vectors, PDF output, the system's print dialog and a print preview."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+dovetail-commands.workspace = true
+dovetail-controls.workspace = true
+dovetail-core.workspace = true
+dovetail-image.workspace = true
+dovetail-layout.workspace = true
+dovetail-macros.workspace = true
+dovetail-text.workspace = true
+dovetail-theme.workspace = true
+
+[dev-dependencies]
+dovetail-testing.workspace = true
+
+[lints]
+workspace = true

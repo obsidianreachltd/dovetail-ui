@@ -33,7 +33,7 @@ Let applications reach the user outside their windows: system notifications, an 
 - Notifications sent from a server while the application is not running.
 - Clicking a notification after the application has ended, which needs the system to start it again.
 - Widgets on the desktop, and the system's own widget areas.
-- Registering the application with the system, such as its name and icon for notifications on Windows and its bundle on macOS, beyond what running it needs. Installers are part of packaging in [R01](R01-first-release.md).
+- Registering the application with the system, such as its name and icon for notifications on Windows and its bundle on macOS, beyond what running it needs. Installers are part of packaging in [M27](M27-packaging.md).
 
 ## Done when
 

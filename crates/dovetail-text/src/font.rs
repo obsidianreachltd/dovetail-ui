@@ -240,6 +240,25 @@ impl Font {
     }
   }
 
+  /// The bytes of one of the font's tables, such as `b"head"`, or `None`
+  /// when it has no such table. Printing reads them to embed the font in
+  /// a PDF and to match it with the printer's (M24).
+  pub fn table_bytes(
+    &self,
+    tag: &[u8; 4],
+  ) -> Option<&[u8]> {
+    self
+      .tables
+      .get(tag)
+      .map(|&(offset, length)| &self.data[offset..offset + length])
+  }
+
+  /// The font's outlines are CFF (in a `CFF ` table), not TrueType's
+  /// `glyf`.
+  pub fn is_cff(&self) -> bool {
+    self.cff.is_some()
+  }
+
   /// The font's family name, such as "Segoe UI", or empty if it has none.
   pub fn family(&self) -> &str {
     &self.family

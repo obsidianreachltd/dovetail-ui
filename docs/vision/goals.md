@@ -29,7 +29,7 @@ dovetail build --release
 
 - `dovetail new` creates a small application that works straight away and shows clearly where to add things.
 - `dovetail dev` runs the application while you work on it.
-- `dovetail build` makes builds for a platform, and later packages them for installing.
+- `dovetail build` makes builds for a platform, and packages them for installing ([M27](../milestones/overviews/M27-packaging.md)).
 
 Developers add packages of widgets and capabilities only when they need them.
 
@@ -63,6 +63,9 @@ The first release ([R01](../milestones/overviews/R01-first-release.md)) is kept 
 - translated text, local number and date formats, and mirrored layouts
 - notifications, a tray icon, and progress on the taskbar or dock ([M23](../milestones/overviews/M23-notifications-and-tray.md))
 - printing and saving as PDF ([M24](../milestones/overviews/M24-printing.md))
+- packages for installing on each system ([M27](../milestones/overviews/M27-packaging.md))
+- a guide for developers new to Dovetail ([M28](../milestones/overviews/M28-guide.md))
+- a log, and a report when an application panics ([M29](../milestones/overviews/M29-diagnostics.md))
 - builds on Windows, Linux and macOS
 
 Later capabilities include:

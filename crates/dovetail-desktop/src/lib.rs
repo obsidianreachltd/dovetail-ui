@@ -31,6 +31,8 @@ mod access;
 mod app;
 mod appearance;
 mod cf_html;
+#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+mod dbus;
 mod dev;
 mod dialogs;
 mod geometry;
@@ -52,3 +54,28 @@ pub use dovetail_core::{KeyCode, KeyEvent, Modifiers, NamedKey};
 pub use dovetail_render::PhysicalSize;
 pub use geometry::{LogicalSize, WindowInfo};
 pub use settings::settings_dir;
+
+/// Prints `doc` on the Windows printer named `printer` with its own
+/// settings, without the print dialog (M24). With `output`, a printer that
+/// writes files, such as "Microsoft Print to PDF", writes to it. Gives how
+/// many pages were printed. For checks by hand and tests; applications
+/// print with `dovetail_print::Printing`, which shows the dialog.
+///
+/// # Errors
+///
+/// When there is no such printer, the printer refuses, or not on Windows.
+pub fn print_without_dialog(
+  printer: &str,
+  output: Option<&std::path::Path>,
+  doc: &dovetail_print::PrintDocument,
+) -> Result<usize, String> {
+  #[cfg(windows)]
+  {
+    platform::windows_printer::print_to(printer, output, doc)
+  }
+  #[cfg(not(windows))]
+  {
+    let _ = (printer, output, doc);
+    Err("Printing without the dialog is for Windows only.".into())
+  }
+}

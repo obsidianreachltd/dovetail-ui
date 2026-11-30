@@ -65,7 +65,7 @@ Let files reach an application from outside it: dragged onto a window, given on 
    - Windows: `SHAddToRecentDocs`, which feeds the jump list's Recent section for file types the application is registered for;
    - macOS: `NSDocumentController`'s recent documents, which the Dock menu and Open Recent use;
    - Linux: the freedesktop list, `recently-used.xbel` in the user's data folder, written as other applications do, with a lock;
-   - registering file types, which some of these need, is part of packaging in R01. Until then the system's list may not show the files, and the checks by hand say so.
+   - registering file types, which some of these need, is part of packaging in [M27](../overviews/M27-packaging.md). Until then the system's list may not show the files, and the checks by hand say so.
 10. [ ] **A menu section for recent files:**
     - `MenuItem` gains a kind that is a list made when the menu opens, so a menu can hold items that change;
     - `recent_files_menu(recent, on_open)` gives an Open Recent submenu: up to ten files, numbered, with Clear Recent at the end, and disabled when empty;

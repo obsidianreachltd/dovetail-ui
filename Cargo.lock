@@ -702,7 +702,9 @@ dependencies = [
  "accesskit",
  "accesskit_winit",
  "dovetail-core",
+ "dovetail-image",
  "dovetail-layout",
+ "dovetail-print",
  "dovetail-render",
  "dovetail-session",
  "dovetail-text",
@@ -754,6 +756,21 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "trybuild",
+]
+
+[[package]]
+name = "dovetail-print"
+version = "0.1.0"
+dependencies = [
+ "dovetail-commands",
+ "dovetail-controls",
+ "dovetail-core",
+ "dovetail-image",
+ "dovetail-layout",
+ "dovetail-macros",
+ "dovetail-testing",
+ "dovetail-text",
+ "dovetail-theme",
 ]
 
 [[package]]
@@ -829,6 +846,7 @@ dependencies = [
  "dovetail-image",
  "dovetail-layout",
  "dovetail-macros",
+ "dovetail-print",
  "dovetail-render",
  "dovetail-richtext",
  "dovetail-text",
@@ -993,6 +1011,14 @@ dependencies = [
 
 [[package]]
 name = "example-multi-window"
+version = "0.1.0"
+dependencies = [
+ "dovetail-testing",
+ "dovetail-ui",
+]
+
+[[package]]
+name = "example-printing"
 version = "0.1.0"
 dependencies = [
  "dovetail-testing",

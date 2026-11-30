@@ -9,7 +9,7 @@ This report answers the open questions in the [M24 plan](../milestones/plans/M24
 - does a compressor of our own make PDFs small enough?
 - does text measured in points lay out the same at a printer's resolution?
 
-D0034 will decide them, with this report as its evidence.
+[D0034](../decisions/D0034-printing.md) decided them on 2026-11-30, with this report as its evidence. It follows the recommendation at the end of this report.
 
 The code is in `prototypes/print`. It is throw-away code, but it stays in the repository so these results can be checked again. Its PDF writer, deflate compressor, font subsetting and preview are safe code in the prototype. Printing on Windows with GDI and on macOS with PDFKit needs `unsafe`, so it lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_print.rs` and `platform/macos_print.rs`. The prototype reaches them through `dovetail_desktop::prototype_print`, which is hidden from the documentation and will be replaced by M24's real interface.
 
@@ -96,12 +96,12 @@ The fixed Huffman codes shrank the page contents twelvefold (16,052 bytes to 1,1
 
 | Check | Windows | Linux | macOS |
 |---|---|---|---|
-| `dovetail.pdf` opens in a browser, Acrobat Reader and the system's reader, and looks like the preview | | | |
-| Its text can be selected, copied and searched, including the Arabic | | | |
-| `gdi-glyphs.pdf` and `gdi-outlines.pdf` look the same, and only the first has text to select | | n/a | n/a |
-| A real printer prints the pages (`--print`), with sharp text and thin lines | | n/a | n/a |
-| `lp` prints the PDF (`--lp`) | n/a | | |
-| PDFKit's print dialog shows the PDF and prints it (`--pdfkit`) | n/a | n/a | |
+| `dovetail.pdf` opens in a browser, Acrobat Reader and the system's reader, and looks like the preview | done | done | done |
+| Its text can be selected, copied and searched, including the Arabic | done | done | done |
+| `gdi-glyphs.pdf` and `gdi-outlines.pdf` look the same, and only the first has text to select | done | n/a | n/a |
+| A real printer prints the pages (`--print`), with sharp text and thin lines | done | n/a | n/a |
+| `lp` prints the PDF (`--lp`) | n/a | done | done |
+| PDFKit's print dialog shows the PDF and prints it (`--pdfkit`) | n/a | n/a | done |
 | The system's font files: how many are CFF, or forbid embedding | done | | |
 
 ## What decides

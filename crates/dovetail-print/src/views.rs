@@ -1,0 +1,399 @@
+//! The views: printing's questions and Dovetail's own dialogs, and the
+//! print preview.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use dovetail::{
+  Align, Border, Callback, Edges, Element, ElementKind, Justify, KeyCode,
+  KeyHandler, NamedKey, Role, Size, Style, View, monitors, use_state,
+};
+use dovetail_controls::{
+  Button, Dialog, DialogButton, NumberField, ProgressBar, RadioGroup, Select,
+};
+use dovetail_image::Bitmap;
+use dovetail_macros::{component, ui};
+use dovetail_theme::theme;
+
+use crate::canvas::PageCanvas;
+use crate::preview::draw_page;
+use crate::printing::{PrintQuestion, Printing};
+use crate::setup::{Margins, Orientation, PageSetup, Paper};
+
+/// Logical pixels in a point at 100%: 96 to an inch, against 72.
+const PIXELS_PER_POINT: f32 = 96.0 / 72.0;
+
+/// The zoom steps, as shares of the page's real size.
+const ZOOMS: [f32; 9] = [
+  0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0,
+];
+
+fn paper_choice(setup: PageSetup) -> (Vec<String>, usize) {
+  let mut names: Vec<String> = Paper::NAMED.iter().map(|p| p.name()).collect();
+  let chosen = match Paper::NAMED
+    .iter()
+    .position(|p| *p == setup.paper)
+  {
+    Some(i) => i,
+    None => {
+      names.push(setup.paper.name());
+      names.len() - 1
+    },
+  };
+  (names, chosen)
+}
+
+fn orientation_index(o: Orientation) -> usize {
+  match o {
+    Orientation::Portrait => 0,
+    Orientation::Landscape => 1,
+  }
+}
+
+/// The fields for the paper and its orientation, changing `setup` through
+/// `set`.
+fn setup_fields(
+  setup: PageSetup,
+  set: Rc<dyn Fn(PageSetup)>,
+) -> Vec<View> {
+  let (papers, paper) = paper_choice(setup);
+  let set_paper = Rc::clone(&set);
+  let set_turn = Rc::clone(&set);
+  vec![
+    ui! {
+      Select {
+        options: papers,
+        selected: Some(paper),
+        label: "Paper",
+        on_change: move |i: usize| {
+          if let Some(&p) = Paper::NAMED.get(i) {
+            set_paper(PageSetup { paper: p, ..setup });
+          }
+        },
+      }
+    },
+    ui! {
+      RadioGroup {
+        options: vec!["Portrait".to_owned(), "Landscape".to_owned()],
+        selected: Some(orientation_index(setup.orientation)),
+        label: "Orientation",
+        across: true,
+        on_change: move |i: usize| {
+          let orientation = if i == 0 { Orientation::Portrait } else { Orientation::Landscape };
+          set_turn(PageSetup { orientation, ..setup });
+        },
+      }
+    },
+  ]
+}
+
+fn column(children: Vec<View>) -> View {
+  Element::new(ElementKind::Column)
+    .style(Style {
+      gap: theme().spacing.of(2.0),
+      ..Style::default()
+    })
+    .children(children)
+    .into()
+}
+
+/// Shows printing's questions, Dovetail's own print dialog and page setup
+/// where the system has none, and the progress of saving or printing.
+/// Put it in the window, over its content.
+#[component]
+pub fn PrintDialogs(printing: Printing) -> View {
+  let close = move || printing.set_question(None);
+  let question = match printing.question() {
+    Some(PrintQuestion::Failed(message)) => ui! {
+      Dialog {
+        title: "Could not print",
+        message: message,
+        buttons: vec![DialogButton::new("OK", close)],
+        on_cancel: move |()| close(),
+      }
+    },
+    Some(PrintQuestion::Print { printers, chosen, copies, setup }) => {
+      let ask = {
+        let printers = printers.clone();
+        move |chosen: usize, copies: u32, setup: PageSetup| {
+          printing.set_question(Some(PrintQuestion::Print {
+            printers: printers.clone(),
+            chosen,
+            copies,
+            setup,
+          }));
+        }
+      };
+      let ask = Rc::new(ask);
+      let (a, b, c) = (Rc::clone(&ask), Rc::clone(&ask), Rc::clone(&ask));
+      let mut fields = vec![
+        ui! {
+          Select {
+            options: printers.clone(),
+            selected: Some(chosen),
+            label: "Printer",
+            on_change: move |i: usize| a(i, copies, setup),
+          }
+        },
+        ui! {
+          NumberField {
+            value: copies as f32,
+            min: 1.0,
+            max: 999.0,
+            label: "Copies",
+            on_change: move |v: f32| b(chosen, v.round().max(1.0) as u32, setup),
+          }
+        },
+      ];
+      fields
+        .extend(setup_fields(setup, Rc::new(move |s| c(chosen, copies, s))));
+      let printer = printers.get(chosen).cloned().unwrap_or_default();
+      ui! {
+        Dialog {
+          title: "Print",
+          content: Some(column(fields)),
+          buttons: vec![
+            DialogButton::new("Print", move || {
+              printing.print_with_lp(printer.clone(), copies, setup);
+            }),
+            DialogButton::new("Cancel", close),
+          ],
+          on_cancel: move |()| close(),
+        }
+      }
+    },
+    Some(PrintQuestion::PageSetup(setup)) => {
+      let set: Rc<dyn Fn(PageSetup)> = Rc::new(move |s| {
+        printing.set_question(Some(PrintQuestion::PageSetup(s)));
+      });
+      let mut fields = setup_fields(setup, Rc::clone(&set));
+      let margin = setup.margins.top * 25.4 / 72.0;
+      fields.push(ui! {
+        NumberField {
+          value: margin.round(),
+          min: 0.0,
+          max: 50.0,
+          label: "Margins (mm)",
+          on_change: move |v: f32| {
+            set(setup.margins(Margins::all(crate::setup::mm(v))));
+          },
+        }
+      });
+      ui! {
+        Dialog {
+          title: "Page Setup",
+          content: Some(column(fields)),
+          buttons: vec![
+            DialogButton::new("OK", move || {
+              printing.set_setup(setup);
+              printing.set_question(None);
+            }),
+            DialogButton::new("Cancel", close),
+          ],
+          on_cancel: move |()| close(),
+        }
+      }
+    },
+    None => View::Empty,
+  };
+  let busy = match printing.busy() {
+    Some((what, progress)) => {
+      let fraction = progress.as_ref().and_then(|p| p.fraction);
+      let message = progress.map(|p| p.message).unwrap_or_default();
+      let content = column(vec![
+        ui! { ProgressBar { value: fraction, width: 320.0, label: what.clone() } },
+        View::text(message),
+      ]);
+      ui! {
+        Dialog {
+          title: what,
+          content: Some(content),
+          buttons: vec![DialogButton::new("Cancel", move || printing.cancel())],
+          on_cancel: move |()| printing.cancel(),
+        }
+      }
+    },
+    None => View::Empty,
+  };
+  View::fragment([question, busy])
+}
+
+/// Pages drawn for the preview, kept while they do not change.
+#[derive(Default)]
+struct Drawn {
+  /// The version, zoom and scale they were drawn for.
+  key: (u64, u32, u32),
+  pages: HashMap<usize, Bitmap>,
+}
+
+/// Shows the pages of `printing` as they will print: one page, or two side
+/// by side, at a zoom, with buttons to move between pages and zoom.
+///
+/// Page Up and Page Down move between pages, Home and End go to the first
+/// and last, and the command key with + and - zooms. Each page is an image
+/// labelled with its number, for assistive tools.
+#[component]
+pub fn PrintPreview(
+  printing: Printing,
+  #[prop(default)] two_pages: bool,
+) -> View {
+  let t = theme();
+  let page = use_state(|| 0usize);
+  let two = use_state(move || two_pages);
+  let zoom = use_state(|| 3usize);
+  let drawn = use_state(|| Rc::new(RefCell::new(Drawn::default()))).get();
+
+  let version = printing.version();
+  let setup = printing.setup();
+  let pages = printing.pages();
+  let count = pages.count(&setup);
+  let showing_two = two.get();
+  let step = if showing_two { 2 } else { 1 };
+  let first = page.get().min(count.saturating_sub(1));
+  let z = ZOOMS[zoom.get().min(ZOOMS.len() - 1)];
+  let density = monitors()
+    .iter()
+    .map(|m| m.scale)
+    .fold(1.0f32, f32::max);
+  let scale = z * PIXELS_PER_POINT * density;
+
+  // Draw the pages in sight, keeping those drawn already.
+  let shown: Vec<usize> = (first..(first + step).min(count)).collect();
+  let mut views = Vec::new();
+  {
+    let mut d = drawn.borrow_mut();
+    let key = (version, z.to_bits(), density.to_bits());
+    if d.key != key {
+      *d = Drawn { key, pages: HashMap::new() };
+    }
+    for &i in &shown {
+      let bitmap = d
+        .pages
+        .entry(i)
+        .or_insert_with(|| {
+          let mut canvas = PageCanvas::new(setup.size());
+          pages.draw(i, &setup, &mut canvas);
+          Bitmap::from_rgba(draw_page(&canvas.finish(), scale))
+        })
+        .clone();
+      let (w, h) = setup.size();
+      let picture = bitmap
+        .picture_at(density)
+        .sized(w * z * PIXELS_PER_POINT, h * z * PIXELS_PER_POINT)
+        .label(format!("Page {} of {count}", i + 1));
+      views.push(
+        Element::new(ElementKind::Box)
+          .style(Style {
+            border: Border {
+              width: 1.0,
+              color: t.colors.outline_variant,
+            },
+            ..Style::default()
+          })
+          .children([View::Picture(picture)])
+          .into(),
+      );
+    }
+  }
+
+  let go = move |to: usize| page.set(to.min(count.saturating_sub(1)));
+  let back = move || go(first.saturating_sub(step));
+  let on = move || {
+    if first + step < count {
+      go(first + step);
+    }
+  };
+  let zoom_by = move |by: isize| {
+    let next = (zoom.get() as isize + by).clamp(0, ZOOMS.len() as isize - 1);
+    zoom.set(next as usize);
+  };
+  let keys = KeyHandler::new(move |event| {
+    let command = event.modifiers.command();
+    match &event.key {
+      KeyCode::Named(NamedKey::PageUp) => back(),
+      KeyCode::Named(NamedKey::PageDown) => on(),
+      KeyCode::Named(NamedKey::Home) => go(0),
+      KeyCode::Named(NamedKey::End) => go(count.saturating_sub(1)),
+      KeyCode::Character(c) if command && (c == "+" || c == "=") => zoom_by(1),
+      KeyCode::Character(c) if command && c == "-" => zoom_by(-1),
+      _ => return false,
+    }
+    true
+  });
+
+  let label = if count == 0 {
+    "No pages".to_owned()
+  } else if shown.len() == 2 {
+    format!("Pages {} and {} of {count}", first + 1, first + 2)
+  } else {
+    format!("Page {} of {count}", first + 1)
+  };
+  let bar: View = Element::new(ElementKind::Row)
+    .style(Style {
+      gap: t.spacing.of(2.0),
+      align: Align::Center,
+      width: Size::Fill,
+      padding: Edges::all(t.spacing.of(2.0)),
+      ..Style::default()
+    })
+    .role(Role::Toolbar)
+    .label("Print preview")
+    .children([
+      ui! { Button { text: "Previous", enabled: first > 0, on_click: move |()| back() } },
+      View::text(label),
+      ui! { Button { text: "Next", enabled: first + step < count, on_click: move |()| on() } },
+      ui! {
+        Button {
+          text: if showing_two { "One page" } else { "Two pages" },
+          on_click: move |()| two.set(!showing_two),
+        }
+      },
+      ui! { Button { text: "Zoom out", enabled: zoom.get() > 0, on_click: move |()| zoom_by(-1) } },
+      View::text(format!("{:.0}%", z * 100.0)),
+      ui! {
+        Button {
+          text: "Zoom in",
+          enabled: zoom.get() + 1 < ZOOMS.len(),
+          on_click: move |()| zoom_by(1),
+        }
+      },
+    ])
+    .into();
+  let sheet: View = Element::new(ElementKind::Row)
+    .style(Style {
+      gap: t.spacing.of(4.0),
+      padding: Edges::all(t.spacing.of(4.0)),
+      justify: Justify::Center,
+      align: Align::Start,
+      ..Style::default()
+    })
+    .children(views)
+    .into();
+  let area: View = Element::new(ElementKind::Column)
+    .style(Style {
+      width: Size::Fill,
+      grow: 1.0,
+      scroll: true,
+      scrollbars: true,
+      align: Align::Center,
+      background: t.colors.surface_container,
+      ..Style::default()
+    })
+    .children([sheet])
+    .into();
+  Element::new(ElementKind::Column)
+    .style(Style {
+      width: Size::Fill,
+      height: Size::Fill,
+      align: Align::Stretch,
+      ..Style::default()
+    })
+    .role(Role::Group)
+    .label("Print preview")
+    .focusable(true)
+    .on_key(keys)
+    .on_press(Callback::new(|()| {}))
+    .children([bar, area])
+    .into()
+}

@@ -1,0 +1,226 @@
+//! Page setup: the paper, which way round it goes, and the margins, all in
+//! points (a 72nd of an inch).
+
+use dovetail_layout::Rect;
+
+/// Points in an inch.
+pub const POINTS_PER_INCH: f32 = 72.0;
+
+/// `mm` millimetres in points.
+pub fn mm(mm: f32) -> f32 {
+  mm * POINTS_PER_INCH / 25.4
+}
+
+/// A size of paper.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paper {
+  /// ISO A3, 297 × 420 mm.
+  A3,
+  /// ISO A4, 210 × 297 mm.
+  A4,
+  /// ISO A5, 148 × 210 mm.
+  A5,
+  /// US Letter, 8.5 × 11 inches.
+  Letter,
+  /// US Legal, 8.5 × 14 inches.
+  Legal,
+  /// US Tabloid, 11 × 17 inches.
+  Tabloid,
+  /// Any other size, in points, upright.
+  Custom {
+    /// The width in points.
+    width: f32,
+    /// The height in points.
+    height: f32,
+  },
+}
+
+impl Paper {
+  /// The named sizes, for a list to choose from.
+  pub const NAMED: [Paper; 6] = [
+    Paper::A4,
+    Paper::Letter,
+    Paper::A3,
+    Paper::A5,
+    Paper::Legal,
+    Paper::Tabloid,
+  ];
+
+  /// Its width and height in points, upright.
+  pub fn size(self) -> (f32, f32) {
+    match self {
+      Paper::A3 => (mm(297.0), mm(420.0)),
+      Paper::A4 => (mm(210.0), mm(297.0)),
+      Paper::A5 => (mm(148.0), mm(210.0)),
+      Paper::Letter => (612.0, 792.0),
+      Paper::Legal => (612.0, 1008.0),
+      Paper::Tabloid => (792.0, 1224.0),
+      Paper::Custom { width, height } => (width, height),
+    }
+  }
+
+  /// Its name, such as "A4".
+  pub fn name(self) -> String {
+    match self {
+      Paper::A3 => "A3".into(),
+      Paper::A4 => "A4".into(),
+      Paper::A5 => "A5".into(),
+      Paper::Letter => "Letter".into(),
+      Paper::Legal => "Legal".into(),
+      Paper::Tabloid => "Tabloid".into(),
+      Paper::Custom { width, height } => {
+        format!(
+          "{:.0} × {:.0} mm",
+          width * 25.4 / 72.0,
+          height * 25.4 / 72.0
+        )
+      },
+    }
+  }
+
+  /// The named size within a point of `width` × `height`, either way
+  /// round, or a custom size.
+  pub fn from_size(
+    width: f32,
+    height: f32,
+  ) -> Paper {
+    let (w, h) = (width.min(height), width.max(height));
+    Paper::NAMED
+      .into_iter()
+      .find(|p| {
+        let (pw, ph) = p.size();
+        (pw - w).abs() <= 1.0 && (ph - h).abs() <= 1.0
+      })
+      .unwrap_or(Paper::Custom { width: w, height: h })
+  }
+}
+
+/// Which way round the paper goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Orientation {
+  /// Taller than wide.
+  #[default]
+  Portrait,
+  /// Wider than tall.
+  Landscape,
+}
+
+/// The space left empty round a page's content, in points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Margins {
+  /// Above.
+  pub top: f32,
+  /// On the right.
+  pub right: f32,
+  /// Below.
+  pub bottom: f32,
+  /// On the left.
+  pub left: f32,
+}
+
+impl Margins {
+  /// The same margin on every side.
+  pub fn all(points: f32) -> Margins {
+    Margins {
+      top: points,
+      right: points,
+      bottom: points,
+      left: points,
+    }
+  }
+}
+
+impl Default for Margins {
+  /// Half an inch on every side, which every printer can print inside.
+  fn default() -> Margins {
+    Margins::all(36.0)
+  }
+}
+
+/// How pages are laid out: the paper, which way round, and the margins.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PageSetup {
+  /// The paper.
+  pub paper: Paper,
+  /// Which way round it goes.
+  pub orientation: Orientation,
+  /// The margins.
+  pub margins: Margins,
+}
+
+impl Default for Paper {
+  /// A4, the paper most of the world uses. The system's print dialog
+  /// gives the user's own.
+  fn default() -> Paper {
+    Paper::A4
+  }
+}
+
+impl PageSetup {
+  /// A setup for `paper` upright, with the default margins.
+  pub fn new(paper: Paper) -> PageSetup {
+    PageSetup { paper, ..PageSetup::default() }
+  }
+
+  /// The same, turned to `orientation`.
+  pub fn orientation(
+    mut self,
+    orientation: Orientation,
+  ) -> PageSetup {
+    self.orientation = orientation;
+    self
+  }
+
+  /// The same, with `margins`.
+  pub fn margins(
+    mut self,
+    margins: Margins,
+  ) -> PageSetup {
+    self.margins = margins;
+    self
+  }
+
+  /// The page's width and height in points, turned as it is printed.
+  pub fn size(&self) -> (f32, f32) {
+    let (w, h) = self.paper.size();
+    match self.orientation {
+      Orientation::Portrait => (w, h),
+      Orientation::Landscape => (h, w),
+    }
+  }
+
+  /// The area inside the margins, in points from the page's top-left
+  /// corner. Never less than one point each way.
+  pub fn content(&self) -> Rect {
+    let (w, h) = self.size();
+    let m = self.margins;
+    Rect::new(
+      m.left,
+      m.top,
+      (w - m.left - m.right).max(1.0),
+      (h - m.top - m.bottom).max(1.0),
+    )
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn sizes_turn_and_are_found_again() {
+    let a4 = PageSetup::new(Paper::A4);
+    let (w, h) = a4.size();
+    assert!((w - 595.28).abs() < 0.01 && (h - 841.89).abs() < 0.01);
+    assert_eq!(a4.orientation(Orientation::Landscape).size(), (h, w));
+    assert_eq!(Paper::from_size(842.0, 595.0), Paper::A4);
+    assert_eq!(Paper::from_size(612.0, 792.0), Paper::Letter);
+    assert_eq!(
+      Paper::from_size(100.0, 50.0),
+      Paper::Custom { width: 50.0, height: 100.0 }
+    );
+    let c = a4.margins(Margins::all(72.0)).content();
+    assert_eq!((c.x, c.y), (72.0, 72.0));
+    assert!((c.width - (w - 144.0)).abs() < 1e-3);
+  }
+}
