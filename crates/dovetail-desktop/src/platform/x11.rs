@@ -7,6 +7,8 @@
 //! window owns the selection and answers those requests. The UI thread
 //! sends it commands over a channel and wakes it through a pipe.
 //!
+//! Styled text goes as `text/html` beside the plain text (M26, D0031).
+//!
 //! Not yet handled: the `INCR` protocol for very large text, and handing
 //! the text to a clipboard manager when the application exits.
 #![allow(unsafe_code)]
@@ -16,7 +18,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dovetail_core::Clipboard;
+use dovetail_core::{ClipFormat, Clipboard};
 
 type Display = c_void;
 type Window = c_ulong;
@@ -231,8 +233,8 @@ impl Xlib {
 }
 
 enum Command {
-  Own(String),
-  Read(Sender<Option<String>>),
+  Own(Vec<(ClipFormat, String)>),
+  Read(ClipFormat, Sender<Option<String>>),
 }
 
 /// The selection owner: its own connection and hidden window, used only on
@@ -245,10 +247,12 @@ struct Owner {
   targets: Atom,
   utf8: Atom,
   text_atoms: [Atom; 4],
+  /// `text/html` (M26).
+  html: Atom,
   incr: Atom,
   property: Atom,
-  /// The text this program owns the clipboard with.
-  owned: Option<String>,
+  /// What this program owns the clipboard with, in each format.
+  owned: Option<Vec<(ClipFormat, String)>>,
 }
 
 impl Owner {
@@ -275,6 +279,7 @@ impl Owner {
       Some(Owner {
         clipboard: atom(c"CLIPBOARD"),
         targets: atom(c"TARGETS"),
+        html: atom(c"text/html"),
         incr: atom(c"INCR"),
         property: atom(c"DOVETAIL_CLIPBOARD"),
         utf8,
@@ -299,9 +304,9 @@ impl Owner {
       self.handle_events(false);
       loop {
         match commands.try_recv() {
-          Ok(Command::Own(text)) => self.own(text),
-          Ok(Command::Read(reply)) => {
-            let text = self.read();
+          Ok(Command::Own(items)) => self.own(items),
+          Ok(Command::Read(format, reply)) => {
+            let text = self.read(format);
             let _ = reply.send(text);
           },
           Err(TryRecvError::Empty) => break,
@@ -357,9 +362,9 @@ impl Owner {
 
   fn own(
     &mut self,
-    text: String,
+    items: Vec<(ClipFormat, String)>,
   ) {
-    self.owned = Some(text);
+    self.owned = Some(items);
     // SAFETY: the display and window are live.
     unsafe {
       (self.x.set_selection_owner)(
@@ -384,16 +389,26 @@ impl Owner {
       request.property
     };
     let mut done = false;
-    if let Some(text) = &self.owned
-      && request.selection == self.clipboard
-    {
+    let owned = |format: ClipFormat| {
+      self
+        .owned
+        .as_ref()
+        .and_then(|items| items.iter().find(|(f, _)| *f == format))
+        .map(|(_, t)| t)
+    };
+    if self.owned.is_some() && request.selection == self.clipboard {
       // SAFETY: the display is live and the data pointers and lengths
       // describe live buffers: `targets` as longs (format 32), `text` as
       // bytes (format 8).
       unsafe {
         if request.target == self.targets {
           let mut targets: Vec<c_ulong> = vec![self.targets];
-          targets.extend(self.text_atoms);
+          if owned(ClipFormat::Text).is_some() {
+            targets.extend(self.text_atoms);
+          }
+          if owned(ClipFormat::Html).is_some() {
+            targets.push(self.html);
+          }
           (self.x.change_property)(
             self.display,
             request.requestor,
@@ -405,18 +420,27 @@ impl Owner {
             targets.len() as c_int,
           );
           done = true;
-        } else if self.text_atoms.contains(&request.target) {
-          (self.x.change_property)(
-            self.display,
-            request.requestor,
-            property,
-            self.utf8,
-            8,
-            PROP_MODE_REPLACE,
-            text.as_ptr(),
-            text.len() as c_int,
-          );
-          done = true;
+        } else {
+          let found = if self.text_atoms.contains(&request.target) {
+            owned(ClipFormat::Text).map(|t| (self.utf8, t))
+          } else if request.target == self.html {
+            owned(ClipFormat::Html).map(|t| (self.html, t))
+          } else {
+            None
+          };
+          if let Some((kind, text)) = found {
+            (self.x.change_property)(
+              self.display,
+              request.requestor,
+              property,
+              kind,
+              8,
+              PROP_MODE_REPLACE,
+              text.as_ptr(),
+              text.len() as c_int,
+            );
+            done = true;
+          }
         }
       }
     }
@@ -441,8 +465,17 @@ impl Owner {
     }
   }
 
-  /// The clipboard's text, asking the program that owns it.
-  fn read(&mut self) -> Option<String> {
+  /// The clipboard's content in `format`, asking the program that owns
+  /// it. Only plain text and HTML are offered on X11.
+  fn read(
+    &mut self,
+    format: ClipFormat,
+  ) -> Option<String> {
+    let target = match format {
+      ClipFormat::Text => self.utf8,
+      ClipFormat::Html => self.html,
+      ClipFormat::Rtf => return None,
+    };
     // SAFETY: the display is live.
     let owner =
       unsafe { (self.x.get_selection_owner)(self.display, self.clipboard) };
@@ -450,14 +483,18 @@ impl Owner {
       return None;
     }
     if owner == self.window {
-      return self.owned.clone();
+      return self
+        .owned
+        .as_ref()
+        .and_then(|items| items.iter().find(|(f, _)| *f == format))
+        .map(|(_, t)| t.clone());
     }
     // SAFETY: the display and window are live.
     unsafe {
       (self.x.convert_selection)(
         self.display,
         self.clipboard,
-        self.utf8,
+        target,
         self.property,
         self.window,
         CURRENT_TIME,
@@ -510,12 +547,27 @@ impl Owner {
       }
       let text = (kind != self.incr && format == 8).then(|| {
         let bytes = std::slice::from_raw_parts(data, items as usize);
-        String::from_utf8_lossy(bytes).into_owned()
+        decode(bytes)
       });
       (self.x.free)(data.cast());
       text
     }
   }
+}
+
+/// Clipboard bytes as text: UTF-8, or UTF-16 after a byte order mark, as
+/// some browsers give HTML.
+fn decode(bytes: &[u8]) -> String {
+  if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
+    let units: Vec<u16> = rest
+      .as_chunks::<2>()
+      .0
+      .iter()
+      .map(|b| u16::from_le_bytes(*b))
+      .collect();
+    return String::from_utf16_lossy(&units);
+  }
+  String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// The system clipboard on X11.
@@ -569,8 +621,22 @@ impl X11Clipboard {
 
 impl Clipboard for X11Clipboard {
   fn text(&self) -> Option<String> {
+    self.format(ClipFormat::Text)
+  }
+
+  fn set_text(
+    &self,
+    text: &str,
+  ) -> bool {
+    self.set_formats(&[(ClipFormat::Text, text.to_owned())])
+  }
+
+  fn format(
+    &self,
+    format: ClipFormat,
+  ) -> Option<String> {
     let (reply, answer) = mpsc::channel();
-    if !self.send(Command::Read(reply)) {
+    if !self.send(Command::Read(format, reply)) {
       return None;
     }
     answer
@@ -579,10 +645,16 @@ impl Clipboard for X11Clipboard {
       .flatten()
   }
 
-  fn set_text(
+  fn set_formats(
     &self,
-    text: &str,
+    items: &[(ClipFormat, String)],
   ) -> bool {
-    self.send(Command::Own(text.to_owned()))
+    // RTF is not offered on X11.
+    let items: Vec<(ClipFormat, String)> = items
+      .iter()
+      .filter(|(f, _)| *f != ClipFormat::Rtf)
+      .cloned()
+      .collect();
+    self.send(Command::Own(items))
   }
 }

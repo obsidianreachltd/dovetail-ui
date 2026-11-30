@@ -244,6 +244,9 @@ impl Translator<'_> {
     if n.disabled {
       node.set_disabled();
     }
+    if n.read_only {
+      node.set_read_only();
+    }
     if let Some(name) = &n.label {
       node.set_label(name.clone());
     }
@@ -265,7 +268,8 @@ impl Translator<'_> {
     node
   }
 
-  /// A text field: its value, a text run for each line, and the selection.
+  /// A text field: its value, a text run for each piece of each line in
+  /// text order, each with its style (M26), and the selection.
   fn text_input(
     &mut self,
     key: &BoxKey,
@@ -274,101 +278,130 @@ impl Translator<'_> {
   ) {
     let boxes = self.layout.boxes();
     let text_box = &boxes[field.text_box];
-    let Content::Text { text, .. } = &text_box.content else {
+    let (Content::Text { text, color, .. }, Some(lines)) =
+      (&text_box.content, &text_box.lines)
+    else {
       return;
     };
     node.set_value(text.to_string());
-    let font = text_box.content.text_style().expect("text");
-    let line_height = self.measure.line_height(font);
-    let lines: Vec<&str> = text.split('\n').collect();
-    let mut runs = Vec::with_capacity(lines.len());
+    let base_colour = *color;
+    let ak_colour = |c: dovetail_core::Color| accesskit::Color {
+      red: (c.r.clamp(0.0, 1.0) * 255.0).round() as u8,
+      green: (c.g.clamp(0.0, 1.0) * 255.0).round() as u8,
+      blue: (c.b.clamp(0.0, 1.0) * 255.0).round() as u8,
+      alpha: (c.a.clamp(0.0, 1.0) * 255.0).round() as u8,
+    };
+    let mut runs = Vec::new();
     // Each run's id, start and character offsets, to place the selection.
     let mut placed: Vec<(NodeId, usize, Vec<usize>)> = Vec::new();
-    let mut start = 0;
-    for (row, line) in lines.iter().enumerate() {
-      let last = row + 1 == lines.len();
-      // Characters are grapheme clusters; a line break is one more.
-      let mut offsets = dovetail_text::grapheme_boundaries(line);
-      if offsets.first() != Some(&0) {
-        offsets.insert(0, 0);
-      }
-      if offsets.last() != Some(&line.len()) {
-        offsets.push(line.len());
-      }
-      let mut lengths: Vec<u8> = offsets
-        .windows(2)
-        .map(|w| (w[1] - w[0]).min(255) as u8)
-        .collect();
-      let mut value = (*line).to_owned();
-      // Each grapheme's place, from where the line starts in the box
-      // (right-to-left lines line up on the right).
-      let line_x = self
-        .measure
-        .line_start(line, font, text_box.rect.width);
-      let graphemes = self.measure.graphemes(line, font);
-      let place = |at: usize| {
-        graphemes
+    let last_line = lines.lines.len().saturating_sub(1);
+    for (row, line) in lines.lines.iter().enumerate() {
+      let mut pieces: Vec<&dovetail_layout::Piece> =
+        line.pieces.iter().collect();
+      pieces.sort_by_key(|p| p.range.start);
+      let last_piece = pieces.len().saturating_sub(1);
+      for (k, piece) in pieces.into_iter().enumerate() {
+        let start = piece.range.start;
+        let part = &text[piece.range.clone()];
+        // Characters are grapheme clusters; a line break is one more.
+        let mut offsets = dovetail_text::grapheme_boundaries(part);
+        if offsets.first() != Some(&0) {
+          offsets.insert(0, 0);
+        }
+        if offsets.last() != Some(&part.len()) {
+          offsets.push(part.len());
+        }
+        let mut lengths: Vec<u8> = offsets
+          .windows(2)
+          .map(|w| (w[1] - w[0]).min(255) as u8)
+          .collect();
+        let mut value = part.to_owned();
+        let graphemes = self.measure.graphemes(part, piece.style);
+        let place = |at: usize| {
+          graphemes
+            .iter()
+            .find(|b| b.0 == at)
+            .map_or((0.0, 0.0), |b| (b.1, b.2 - b.1))
+        };
+        let mut positions: Vec<f32> = offsets[..offsets.len() - 1]
           .iter()
-          .find(|b| b.0 == at)
-          .map_or((0.0, 0.0), |b| (b.1, b.2 - b.1))
-      };
-      let mut positions: Vec<f32> = offsets[..offsets.len() - 1]
-        .iter()
-        .map(|&at| line_x + place(at).0)
-        .collect();
-      let mut widths: Vec<f32> = offsets[..offsets.len() - 1]
-        .iter()
-        .map(|&at| place(at).1)
-        .collect();
-      let width = self.measure.text(line, font).0;
-      let rtl = self.measure.is_rtl(line, font);
-      if !last {
-        value.push('\n');
-        lengths.push(1);
-        positions.push(line_x + if rtl { 0.0 } else { width });
-        widths.push(0.0);
-        offsets.push(line.len() + 1);
-      }
-      // Words start after spaces.
-      let chars: Vec<char> = offsets
-        .windows(2)
-        .map(|w| value[w[0]..].chars().next().unwrap_or(' '))
-        .collect();
-      let word_starts: Vec<u8> = (0..chars.len())
-        .filter(|&i| {
-          i > 0 && !chars[i].is_whitespace() && chars[i - 1].is_whitespace()
-        })
-        .filter_map(|i| u8::try_from(i).ok())
-        .collect();
+          .map(|&at| place(at).0)
+          .collect();
+        let mut widths: Vec<f32> = offsets[..offsets.len() - 1]
+          .iter()
+          .map(|&at| place(at).1)
+          .collect();
+        if k == last_piece && line.ends_paragraph && row < last_line {
+          value.push('\n');
+          lengths.push(1);
+          positions.push(if piece.rtl { 0.0 } else { piece.width });
+          widths.push(0.0);
+          offsets.push(part.len() + 1);
+        }
+        // Words start after spaces.
+        let chars: Vec<char> = offsets
+          .windows(2)
+          .map(|w| value[w[0]..].chars().next().unwrap_or(' '))
+          .collect();
+        let word_starts: Vec<u8> = (0..chars.len())
+          .filter(|&i| {
+            i > 0 && !chars[i].is_whitespace() && chars[i - 1].is_whitespace()
+          })
+          .filter_map(|i| u8::try_from(i).ok())
+          .collect();
 
-      let run_id = node_id(AccessId::of(key, row as u32 + 1));
-      let mut run = Node::new(AkRole::TextRun);
-      run.set_value(value);
-      run.set_character_lengths(lengths);
-      run.set_character_positions(positions);
-      run.set_character_widths(widths);
-      run.set_word_starts(word_starts);
-      if rtl {
-        run.set_text_direction(accesskit::TextDirection::RightToLeft);
+        let run_id = node_id(AccessId::of(key, runs.len() as u32 + 1));
+        let mut run = Node::new(AkRole::TextRun);
+        run.set_value(value);
+        run.set_character_lengths(lengths);
+        run.set_character_positions(positions);
+        run.set_character_widths(widths);
+        run.set_word_starts(word_starts);
+        if piece.rtl {
+          run.set_text_direction(accesskit::TextDirection::RightToLeft);
+        }
+        // Its style (M26).
+        run.set_font_size(piece.style.size);
+        run.set_font_weight(f32::from(piece.style.weight.0));
+        if piece.style.italic {
+          run.set_italic();
+        }
+        let ink = piece.look.color.unwrap_or(base_colour);
+        run.set_foreground_color(ak_colour(ink));
+        if let Some(bg) = piece.look.background {
+          run.set_background_color(ak_colour(bg));
+        }
+        let decoration = accesskit::TextDecoration {
+          style: accesskit::TextDecorationStyle::Solid,
+          color: ak_colour(ink),
+        };
+        if piece.look.underline {
+          run.set_underline(decoration);
+        }
+        if piece.look.strikethrough {
+          run.set_strikethrough(decoration);
+        }
+        if let Some(link) = &piece.look.link {
+          run.set_url(link.to_string());
+        }
+        run.set_bounds(rect(Rect::new(
+          text_box.rect.x + piece.x,
+          text_box.rect.y + line.y,
+          piece.width,
+          line.height,
+        )));
+        self.nodes.push((run_id, run));
+        self.targets.insert(
+          run_id,
+          Target::Run {
+            field: key.clone(),
+            start,
+            offsets: offsets.clone(),
+          },
+        );
+        placed.push((run_id, start, offsets));
+        runs.push(run_id);
       }
-      run.set_bounds(rect(Rect::new(
-        text_box.rect.x + line_x,
-        text_box.rect.y + row as f32 * line_height,
-        width,
-        line_height,
-      )));
-      self.nodes.push((run_id, run));
-      self.targets.insert(
-        run_id,
-        Target::Run {
-          field: key.clone(),
-          start,
-          offsets: offsets.clone(),
-        },
-      );
-      placed.push((run_id, start, offsets));
-      runs.push(run_id);
-      start += line.len() + 1;
     }
     node.set_children(runs);
 
@@ -1301,5 +1334,66 @@ mod tests {
       .map(|(_, n)| n.is_selected())
       .collect();
     assert_eq!(days, [Some(false), Some(true)]);
+  }
+
+  #[test]
+  fn styled_text_runs_carry_their_styles_and_links() {
+    use dovetail_core::{FontWeight, RichText, SpanStyle, TextSpan};
+    let text = "plain bold link";
+    let rich = RichText {
+      spans: vec![
+        TextSpan {
+          start: 6,
+          end: 10,
+          style: SpanStyle {
+            weight: Some(FontWeight::BOLD),
+            italic: true,
+            ..SpanStyle::default()
+          },
+        },
+        TextSpan {
+          start: 11,
+          end: 15,
+          style: SpanStyle {
+            underline: true,
+            link: Some(std::rc::Rc::from("https://example.com")),
+            ..SpanStyle::default()
+          },
+        },
+      ],
+      paragraphs: Vec::new(),
+    };
+    let view: View = Element::new(ElementKind::Box)
+      .role(Role::MultilineTextInput)
+      .label("Notes")
+      .read_only(true)
+      .focusable(true)
+      .rich_text(rich)
+      .children([View::text(text)])
+      .into();
+    let mut w = Window::new(column([view]));
+    let update = w.update(None);
+    let (_, field) = find(&update, AkRole::MultilineTextInput)[0].clone();
+    assert!(field.is_read_only());
+    let runs = find(&update, AkRole::TextRun);
+    let values: Vec<Option<&str>> =
+      runs.iter().map(|(_, r)| r.value()).collect();
+    assert_eq!(
+      values,
+      [
+        Some("plain "),
+        Some("bold"),
+        Some(" "),
+        Some("link")
+      ]
+    );
+    let bold = &runs[1].1;
+    assert_eq!(bold.font_weight(), Some(700.0));
+    assert!(bold.is_italic());
+    assert_eq!(runs[0].1.font_weight(), Some(400.0));
+    assert!(!runs[0].1.is_italic());
+    let link = &runs[3].1;
+    assert_eq!(link.url(), Some("https://example.com"));
+    assert!(link.underline().is_some());
   }
 }

@@ -25,6 +25,9 @@ pub struct CommandInfo {
   /// Whether it is on, for a toggle or a choice (M25), or `None` for a
   /// plain command.
   pub on: Option<bool>,
+  /// A toggle is on for part of what it applies to, as bold is for a
+  /// selection that is partly bold (M26).
+  pub mixed: bool,
   /// The group a choice is one of (M25).
   pub group: Option<String>,
 }
@@ -41,6 +44,7 @@ impl CommandInfo {
       enabled: false,
       icon: None,
       on: None,
+      mixed: false,
       group: None,
     }
   }
@@ -97,6 +101,8 @@ struct Entry {
   on: bool,
   /// Whether it is on, read where it is shown, instead of `on`.
   on_when: Option<Rc<dyn Fn() -> bool>>,
+  /// Whether it is on for only part of what it applies to (M26).
+  mixed_when: Option<Rc<dyn Fn() -> bool>>,
 }
 
 #[derive(Default)]
@@ -277,6 +283,7 @@ impl Commands {
         icon: None,
         on: false,
         on_when: None,
+        mixed_when: None,
         kind,
       };
       let mut entry = entry;
@@ -442,6 +449,34 @@ impl Commands {
     self
   }
 
+  /// Makes a toggle show as mixed while `rule` returns true (M26): on for
+  /// part of what it applies to, as bold for a selection that is partly
+  /// bold. Menus and buttons show it, and assistive tools read it.
+  pub fn mixed_when(
+    self,
+    id: &str,
+    rule: impl Fn() -> bool + 'static,
+  ) -> Commands {
+    let rule: Rc<dyn Fn() -> bool> = Rc::new(rule);
+    self.0.update(|RegistryCell(r)| {
+      if let Some(e) = r.get_mut(id) {
+        e.mixed_when = Some(rule);
+      }
+    });
+    self
+  }
+
+  /// Whether a toggle is mixed (M26).
+  pub fn is_mixed(
+    self,
+    id: &str,
+  ) -> bool {
+    let rule = self
+      .0
+      .map(|RegistryCell(r)| r.get(id).and_then(|e| e.mixed_when.clone()));
+    rule.is_some_and(|r| r())
+  }
+
   /// Whether a toggle or choice is on (M25), or `None` for a plain
   /// command or one that does not exist.
   pub fn is_on(
@@ -499,6 +534,7 @@ impl Commands {
         enabled: false,
         icon: e.icon.clone(),
         on: None,
+        mixed: false,
         group: match &e.kind {
           Kind::Choice(g) => Some(g.clone()),
           _ => None,
@@ -508,6 +544,7 @@ impl Commands {
     Some(CommandInfo {
       enabled: self.is_enabled(id),
       on: self.is_on(id),
+      mixed: self.is_mixed(id),
       ..info
     })
   }

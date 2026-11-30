@@ -181,6 +181,8 @@ pub struct AccessNode {
   pub modal: bool,
   /// It is shown but cannot be used now.
   pub disabled: bool,
+  /// Its text can be read but not changed (M26).
+  pub read_only: bool,
   /// The current item inside a view that keeps focus itself (M16).
   pub active_descendant: Option<AccessId>,
   /// Its children, in order.
@@ -221,6 +223,7 @@ impl AccessNode {
       sorted: None,
       modal: false,
       disabled: false,
+      read_only: false,
       active_descendant: None,
       children: Vec::new(),
       text_field: None,
@@ -473,6 +476,7 @@ impl Builder<'_> {
     node.sorted = e.sorted;
     node.modal = e.role == Role::Dialog;
     node.disabled = e.disabled;
+    node.read_only = e.read_only;
     let name = e.label.clone().or_else(|| {
       named_by_contents(e.role).then(|| text_of(self.boxes, index))
     });

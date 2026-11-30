@@ -36,7 +36,25 @@ struct Inner {
   /// How much glyphs are thickened, as a share of the font size, for a
   /// weight with no font file of its own (M14).
   embolden: f32,
+  /// How far glyphs lean, as a share of their height, for italic with no
+  /// font file of its own (M26).
+  slant: f32,
 }
+
+/// A family of fonts (M26, D0031): the system's fonts of each kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Family {
+  /// The system's user-interface font.
+  #[default]
+  SansSerif,
+  /// Letters with serifs.
+  Serif,
+  /// Every letter the same width.
+  Monospace,
+}
+
+/// How far synthetic italic leans: a fifth of the height, about 11°.
+pub const SYNTHETIC_SLANT: f32 = 0.2;
 
 /// How many shaped lines are kept before the cache starts again.
 const SHAPED_LINES_KEPT: usize = 512;
@@ -180,6 +198,7 @@ impl Fonts {
         kerned: HashMap::new(),
         shaped: HashMap::new(),
         embolden: 0.0,
+        slant: 0.0,
         language: Language::Other,
       })),
     }
@@ -200,6 +219,7 @@ impl Fonts {
         kerned: HashMap::new(),
         shaped: HashMap::new(),
         embolden: 0.0,
+        slant: 0.0,
         language: Language::Other,
       })),
     }
@@ -236,6 +256,54 @@ impl Fonts {
     fonts.set_language(Fonts::system().language());
     WEIGHTS.with_borrow_mut(|w| w.insert(weight, fonts.clone()));
     fonts
+  }
+
+  /// The operating system's fonts for text of `weight`, italic or not, in
+  /// `family` (M26). The system's file for that family, weight and style
+  /// comes first, then the usual fonts. Where the family has no italic
+  /// file, glyphs lean by [`SYNTHETIC_SLANT`]; where it has no file of a
+  /// bold weight, they are thickened. Shared by everything on this thread.
+  pub fn system_style(
+    weight: u16,
+    italic: bool,
+    family: Family,
+  ) -> Fonts {
+    if !italic && family == Family::SansSerif {
+      return Fonts::system_weight(weight);
+    }
+    thread_local! {
+      static STYLES: RefCell<HashMap<(u16, bool, Family), Fonts>> =
+        RefCell::new(HashMap::new());
+    }
+    let key = (weight, italic, family);
+    if let Some(f) = STYLES.with_borrow(|s| s.get(&key).cloned()) {
+      return f;
+    }
+    let (first, embolden, slant) = styled_font_file(weight, italic, family);
+    let fonts = Fonts::from_files(first.into_iter().chain(system_font_files()));
+    {
+      let mut inner = fonts.inner.borrow_mut();
+      inner.embolden = embolden;
+      inner.slant = slant;
+    }
+    fonts.set_language(Fonts::system().language());
+    STYLES.with_borrow_mut(|s| s.insert(key, fonts.clone()));
+    fonts
+  }
+
+  /// How far glyphs lean, as a share of their height: more than 0 for
+  /// synthetic italic (M26).
+  pub fn slant(&self) -> f32 {
+    self.inner.borrow().slant
+  }
+
+  /// Makes these fonts lean glyphs by `share` of their height, for italic
+  /// that has no font file.
+  pub fn set_slant(
+    &self,
+    share: f32,
+  ) {
+    self.inner.borrow_mut().slant = share;
   }
 
   /// How much glyphs are thickened, as a share of the font size: more
@@ -409,7 +477,13 @@ impl Fonts {
     size: f32,
     x_offset: f32,
   ) -> GlyphBitmap {
+    let slant = self.slant();
     let bitmap = match self.font(font) {
+      Some(f) if slant != 0.0 => rasterize(
+        &f.outline(glyph).slanted(slant),
+        size / f.units_per_em(),
+        x_offset,
+      ),
       Some(f) => {
         rasterize(&f.outline(glyph), size / f.units_per_em(), x_offset)
       },
@@ -474,6 +548,194 @@ fn weighted_font_file(weight: u16) -> (Option<(PathBuf, u32)>, f32) {
     Some(&(w, path)) => (Some((PathBuf::from(path), 0)), synthetic(weight, w)),
     None => (None, synthetic(weight, 400)),
   }
+}
+
+/// The system's font files of each family, weight and style (M26): the
+/// family, the weight, italic, the path and the face in a collection.
+fn styled_files() -> &'static [(Family, u16, bool, &'static str, u32)] {
+  use Family::{Monospace as M, SansSerif as S, Serif as R};
+  if cfg!(windows) {
+    &[
+      (S, 300, true, "C:/Windows/Fonts/seguili.ttf", 0),
+      (S, 400, true, "C:/Windows/Fonts/segoeuii.ttf", 0),
+      (S, 600, true, "C:/Windows/Fonts/seguisbi.ttf", 0),
+      (S, 700, true, "C:/Windows/Fonts/segoeuiz.ttf", 0),
+      (S, 900, true, "C:/Windows/Fonts/seguibli.ttf", 0),
+      (R, 400, false, "C:/Windows/Fonts/georgia.ttf", 0),
+      (R, 700, false, "C:/Windows/Fonts/georgiab.ttf", 0),
+      (R, 400, true, "C:/Windows/Fonts/georgiai.ttf", 0),
+      (R, 700, true, "C:/Windows/Fonts/georgiaz.ttf", 0),
+      (R, 400, false, "C:/Windows/Fonts/times.ttf", 0),
+      (R, 700, false, "C:/Windows/Fonts/timesbd.ttf", 0),
+      (R, 400, true, "C:/Windows/Fonts/timesi.ttf", 0),
+      (R, 700, true, "C:/Windows/Fonts/timesbi.ttf", 0),
+      (M, 400, false, "C:/Windows/Fonts/consola.ttf", 0),
+      (M, 700, false, "C:/Windows/Fonts/consolab.ttf", 0),
+      (M, 400, true, "C:/Windows/Fonts/consolai.ttf", 0),
+      (M, 700, true, "C:/Windows/Fonts/consolaz.ttf", 0),
+      (M, 400, false, "C:/Windows/Fonts/cour.ttf", 0),
+      (M, 700, false, "C:/Windows/Fonts/courbd.ttf", 0),
+    ]
+  } else if cfg!(target_os = "macos") {
+    &[
+      (
+        R,
+        400,
+        false,
+        "/System/Library/Fonts/Supplemental/Georgia.ttf",
+        0,
+      ),
+      (
+        R,
+        700,
+        false,
+        "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+        0,
+      ),
+      (
+        R,
+        400,
+        true,
+        "/System/Library/Fonts/Supplemental/Georgia Italic.ttf",
+        0,
+      ),
+      (
+        R,
+        700,
+        true,
+        "/System/Library/Fonts/Supplemental/Georgia Bold Italic.ttf",
+        0,
+      ),
+      (R, 400, false, "/System/Library/Fonts/Times.ttc", 0),
+      (M, 400, false, "/System/Library/Fonts/Menlo.ttc", 0),
+      (M, 700, false, "/System/Library/Fonts/Menlo.ttc", 1),
+      (M, 400, true, "/System/Library/Fonts/Menlo.ttc", 2),
+      (M, 700, true, "/System/Library/Fonts/Menlo.ttc", 3),
+    ]
+  } else {
+    &[
+      (
+        S,
+        400,
+        true,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+        0,
+      ),
+      (
+        S,
+        700,
+        true,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
+        0,
+      ),
+      (
+        R,
+        400,
+        false,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+        0,
+      ),
+      (
+        R,
+        700,
+        false,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+        0,
+      ),
+      (
+        R,
+        400,
+        true,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
+        0,
+      ),
+      (
+        R,
+        700,
+        true,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-BoldItalic.ttf",
+        0,
+      ),
+      (
+        M,
+        400,
+        false,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        0,
+      ),
+      (
+        M,
+        700,
+        false,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        0,
+      ),
+      (
+        M,
+        400,
+        true,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Oblique.ttf",
+        0,
+      ),
+      (
+        M,
+        700,
+        true,
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-BoldOblique.ttf",
+        0,
+      ),
+    ]
+  }
+}
+
+/// The system font file for `family` nearest `weight`, italic or not, how
+/// much to thicken its glyphs, and how far to lean them (M26).
+fn styled_font_file(
+  weight: u16,
+  italic: bool,
+  family: Family,
+) -> (Option<(PathBuf, u32)>, f32, f32) {
+  if std::env::var_os("DOVETAIL_FONTS").is_some() {
+    return (
+      None,
+      synthetic(weight, 400),
+      if italic { SYNTHETIC_SLANT } else { 0.0 },
+    );
+  }
+  let present: Vec<(u16, bool, &str, u32)> = styled_files()
+    .iter()
+    .filter(|f| f.0 == family && std::path::Path::new(f.3).is_file())
+    .map(|f| (f.1, f.2, f.3, f.4))
+    .collect();
+  let nearest = |want_italic: bool| {
+    present
+      .iter()
+      .filter(|f| f.1 == want_italic)
+      .min_by_key(|f| {
+        let distance = (i32::from(f.0) - i32::from(weight)).unsigned_abs();
+        let lighter = (f.0 < weight && weight >= 500) as u32;
+        (lighter, distance)
+      })
+      .copied()
+  };
+  if let Some((w, _, path, index)) = nearest(italic) {
+    return (
+      Some((PathBuf::from(path), index)),
+      synthetic(weight, w),
+      0.0,
+    );
+  }
+  let slant = if italic { SYNTHETIC_SLANT } else { 0.0 };
+  if let Some((w, _, path, index)) = nearest(false) {
+    return (
+      Some((PathBuf::from(path), index)),
+      synthetic(weight, w),
+      slant,
+    );
+  }
+  // No file for the family: the sans-serif one, by weight.
+  let (first, embolden) = weighted_font_file(weight);
+  (first, embolden, slant)
 }
 
 /// How much to thicken glyphs from a file of weight `have` to show

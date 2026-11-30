@@ -229,6 +229,14 @@ pub struct Style {
   pub text_color: Option<Color>,
   /// Weight of text inside (M14). Children inherit it.
   pub font_weight: Option<FontWeight>,
+  /// Text inside is slanted (M26). Children inherit it.
+  pub italic: Option<bool>,
+  /// The family of fonts for text inside (M26). Children inherit it.
+  pub font_family: Option<crate::rich::FontFamily>,
+  /// Text inside wraps to the width it is given, at the places Unicode
+  /// allows (M26, D0031). Children inherit it. Without it, lines end only
+  /// at `\n`.
+  pub wrap: Option<bool>,
   /// Moves the element and everything in it this far from where layout
   /// puts it, in logical pixels, right and down, without moving anything
   /// else, as a CSS translate does (M18). Clicks, the focus ring and
@@ -292,6 +300,9 @@ impl Default for Style {
       font_size: None,
       text_color: None,
       font_weight: None,
+      italic: None,
+      font_family: None,
+      wrap: None,
       offset: (0.0, 0.0),
       opacity: 1.0,
     }
@@ -319,6 +330,9 @@ impl Style {
       || self.border.width != other.border.width
       || self.font_size != other.font_size
       || self.font_weight != other.font_weight
+      || self.italic != other.italic
+      || self.font_family != other.font_family
+      || self.wrap != other.wrap
       || self.layer != other.layer
       // These move or fade boxes, which layout works out, reusing the
       // sizes it has.
@@ -619,6 +633,19 @@ pub struct Element {
   pub column: Option<usize>,
   /// How a table is sorted by this [`Role::ColumnHeader`]'s column (M16).
   pub sorted: Option<SortOrder>,
+  /// Spans of style and paragraph styles for the text inside (M26).
+  pub rich_text: Option<Rc<crate::rich::RichText>>,
+  /// The text can be read and selected but not changed (M26). Assistive
+  /// tools say so.
+  pub read_only: bool,
+  /// Tab goes to the element first while it has focus, and moves focus
+  /// on only if the element does not use it (M26), as a list in a rich
+  /// text editor nests with Tab.
+  pub takes_tab: bool,
+  /// Up, Down, Home and End move the caret of the element's text by its
+  /// laid-out lines (M26): the window works out where, and asks the
+  /// element to move it with [`AccessAction::SetSelection`].
+  pub line_keys: bool,
   /// The views inside.
   pub children: Rc<[View]>,
 }
@@ -755,6 +782,10 @@ impl Element {
       table_size: None,
       column: None,
       sorted: None,
+      rich_text: None,
+      read_only: false,
+      takes_tab: false,
+      line_keys: false,
       children: Rc::from([]),
     }
   }
@@ -1123,6 +1154,33 @@ impl Element {
     order: Option<SortOrder>,
   ) -> Self {
     self.sorted = order;
+    self
+  }
+
+  /// Marks the text as read-only (M26).
+  pub fn read_only(
+    mut self,
+    read_only: bool,
+  ) -> Self {
+    self.read_only = read_only;
+    self
+  }
+
+  /// Lets the element take Tab while it has focus (M26).
+  pub fn takes_tab(
+    mut self,
+    takes_tab: bool,
+  ) -> Self {
+    self.takes_tab = takes_tab;
+    self
+  }
+
+  /// Lets the window move the caret by laid-out lines (M26).
+  pub fn line_keys(
+    mut self,
+    line_keys: bool,
+  ) -> Self {
+    self.line_keys = line_keys;
     self
   }
 

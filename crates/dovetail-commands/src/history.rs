@@ -11,6 +11,8 @@ struct Step {
   name: String,
   undo: Rc<dyn Fn()>,
   redo: Rc<dyn Fn()>,
+  /// What later edits with the same key join (M26).
+  join: Option<String>,
 }
 
 /// The steps behind the signal. (A wrapper, so the handle can derive its
@@ -19,6 +21,9 @@ pub struct Steps {
   done: Vec<Step>,
   undone: Vec<Step>,
   limit: usize,
+  /// The last step may be joined: nothing was undone, redone or sealed
+  /// since it was done.
+  open: bool,
 }
 
 impl std::fmt::Debug for Steps {
@@ -57,6 +62,7 @@ impl History {
       done: Vec::new(),
       undone: Vec::new(),
       limit: 1000,
+      open: false,
     }))
   }
 
@@ -74,14 +80,61 @@ impl History {
       name: name.into(),
       undo: Rc::new(undo),
       redo: Rc::new(redo),
+      join: None,
     };
     self.0.update(|s| {
       s.undone.clear();
       s.done.push(step);
+      s.open = false;
       if s.done.len() > s.limit {
         s.done.remove(0);
       }
     });
+  }
+
+  /// Does an edit now, as [`History::apply`] does, but joins it to the
+  /// last step when that was done with the same `key` and nothing was
+  /// undone, redone or sealed since (M26): a run of typing undoes as one
+  /// step. The joined step keeps the first edit's `undo` and takes this
+  /// edit's `redo`, so both must set the whole state, as snapshots do.
+  pub fn apply_joined(
+    self,
+    name: impl Into<String>,
+    key: &str,
+    redo: impl Fn() + 'static,
+    undo: impl Fn() + 'static,
+  ) {
+    redo();
+    let redo: Rc<dyn Fn()> = Rc::new(redo);
+    let name = name.into();
+    self.0.update(|s| {
+      s.undone.clear();
+      match s.done.last_mut() {
+        Some(last) if s.open && last.join.as_deref() == Some(key) => {
+          last.redo = redo;
+        },
+        _ => {
+          s.done.push(Step {
+            name,
+            undo: Rc::new(undo),
+            redo,
+            join: Some(key.to_owned()),
+          });
+          if s.done.len() > s.limit {
+            s.done.remove(0);
+          }
+        },
+      }
+      s.open = true;
+    });
+  }
+
+  /// Ends the run of joined edits, so the next starts a step of its own,
+  /// as when the caret moves between bursts of typing (M26).
+  pub fn seal(self) {
+    if self.0.map(|s| s.open) {
+      self.0.update(|s| s.open = false);
+    }
   }
 
   /// Takes back the last edit. Returns whether there was one.
@@ -93,7 +146,10 @@ impl History {
     };
     // The edit runs outside the history, as it changes other state.
     (step.undo)();
-    self.0.update(|s| s.undone.push(step));
+    self.0.update(|s| {
+      s.undone.push(step);
+      s.open = false;
+    });
     true
   }
 
@@ -105,7 +161,10 @@ impl History {
       return false;
     };
     (step.redo)();
-    self.0.update(|s| s.done.push(step));
+    self.0.update(|s| {
+      s.done.push(step);
+      s.open = false;
+    });
     true
   }
 
@@ -215,5 +274,37 @@ mod tests {
     assert!(!history.can_redo());
     history.clear();
     assert!(!history.can_undo());
+  }
+
+  #[test]
+  fn joined_edits_undo_as_one_step_until_sealed() {
+    let (_tree, (text, history)) =
+      crate::owned(|| (create_signal(String::new()), History::new()));
+    let type_ = move |c: char| {
+      let before = text.get();
+      let after = format!("{before}{c}");
+      history.apply_joined(
+        "Typing",
+        "typing",
+        move || text.set(after.clone()),
+        move || text.set(before.clone()),
+      );
+    };
+    type_('a');
+    type_('b');
+    type_('c');
+    assert_eq!(text.get(), "abc");
+    assert!(history.undo());
+    assert_eq!(text.get(), "", "one step");
+    assert!(history.redo());
+    assert_eq!(text.get(), "abc", "redo sets the whole run");
+    // After a redo, typing starts a new step.
+    type_('d');
+    history.seal();
+    type_('e');
+    history.undo();
+    assert_eq!(text.get(), "abcd");
+    history.undo();
+    assert_eq!(text.get(), "abc");
   }
 }

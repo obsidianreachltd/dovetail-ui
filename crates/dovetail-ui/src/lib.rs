@@ -41,6 +41,7 @@ pub use dovetail_image as image;
 pub use dovetail_layout as layout;
 pub use dovetail_macros::{component, ui};
 pub use dovetail_render as render;
+pub use dovetail_richtext as richtext;
 pub use dovetail_text as text;
 pub use dovetail_theme as theme;
 

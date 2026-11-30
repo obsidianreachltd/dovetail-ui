@@ -21,6 +21,7 @@ Each bug has its own file, `B0001-short-name.md`, written from the [template](_t
 | [B0013](B0013-macos-unmaximise-keeps-size.md) | On macOS a window does not go back to, or open at, its saved place | Fixed | Medium | M19 | macOS |
 | [B0014](B0014-macos-modal-window-shown-before-accesskit.md) | On macOS an owned window panics AccessKit when it opens | Fixed | Critical | M19 | macOS |
 | [B0015](B0015-click-lost-when-press-rebuilds.md) | A click is lost when the press builds the element again | Fixed | High | M25 | All |
+| [B0016](B0016-windows-clipboard-two-threads.md) | Two threads using the Windows clipboard at once corrupt the heap | Fixed | High | M26 | Windows |
 
 ## Status words
 

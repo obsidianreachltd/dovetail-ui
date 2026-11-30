@@ -27,6 +27,7 @@ dovetail-desktop.workspace = true
 dovetail-render.workspace = true
 dovetail-controls.workspace = true
 dovetail-data.workspace = true
+dovetail-richtext.workspace = true
 
 [lints]
 workspace = true

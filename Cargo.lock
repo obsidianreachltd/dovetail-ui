@@ -742,6 +742,7 @@ name = "dovetail-layout"
 version = "0.1.0"
 dependencies = [
  "dovetail-core",
+ "dovetail-text",
 ]
 
 [[package]]
@@ -764,6 +765,20 @@ dependencies = [
  "dovetail-layout",
  "dovetail-text",
  "wgpu",
+]
+
+[[package]]
+name = "dovetail-richtext"
+version = "0.1.0"
+dependencies = [
+ "dovetail-commands",
+ "dovetail-controls",
+ "dovetail-core",
+ "dovetail-image",
+ "dovetail-macros",
+ "dovetail-testing",
+ "dovetail-text",
+ "dovetail-theme",
 ]
 
 [[package]]
@@ -815,6 +830,7 @@ dependencies = [
  "dovetail-layout",
  "dovetail-macros",
  "dovetail-render",
+ "dovetail-richtext",
  "dovetail-text",
  "dovetail-theme",
 ]
@@ -977,6 +993,14 @@ dependencies = [
 
 [[package]]
 name = "example-multi-window"
+version = "0.1.0"
+dependencies = [
+ "dovetail-testing",
+ "dovetail-ui",
+]
+
+[[package]]
+name = "example-rich-text"
 version = "0.1.0"
 dependencies = [
  "dovetail-testing",

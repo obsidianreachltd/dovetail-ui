@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M26 |
-| Status | Planned |
+| Status | In progress |
 | Depends on | M08, M13, M15, M25 |
 | Plan | [M26 plan](../plans/M26-rich-text.md) |
 | Report | — |

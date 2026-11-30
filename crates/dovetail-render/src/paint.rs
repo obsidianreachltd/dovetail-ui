@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use dovetail_core::{Color, Fit, fit_rect};
 use dovetail_image::{Bitmap, Icon, WeakBitmap};
-use dovetail_layout::{Content, LayoutBox, Rect};
+use dovetail_layout::{Content, LayoutBox, Rect, TextStyle};
 use dovetail_text::Fonts;
 use wgpu::util::DeviceExt;
 
@@ -164,9 +164,10 @@ struct AtlasGlyph {
 /// Which glyph image an atlas entry holds.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum GlyphKey {
-  /// A real font's glyph: font number, glyph, pixel size, and weight
-  /// (each weight has its own fonts, M14).
-  Font(usize, u16, u32, u16),
+  /// A real font's glyph: font number, glyph, pixel size, and style (each
+  /// weight, italic and family has its own fonts, M14 and M26; see
+  /// `style_key`).
+  Font(usize, u16, u32, u32),
   /// The built-in stroke font (D0012), used when no font can be read.
   Stroke(char, u32),
   /// An icon drawn at a width and height in pixels (M17).
@@ -1192,116 +1193,182 @@ impl Painter {
             }
           }
         },
-        Content::Text { text, font_size, color, weight } => {
-          let color = &fade(*color);
-          // Each weight has its own fonts (M14).
-          let weighted = if *weight == dovetail_layout::FontWeight::REGULAR {
-            self.fonts.clone()
-          } else {
-            dovetail_text::Fonts::system_weight(weight.0)
+        Content::Text { text, color, .. } => {
+          let Some(lines) = &b.lines else {
+            continue;
           };
-          let pixel_size = font_size * scale;
-          let size_key = pixel_size.to_bits();
-          // Each glyph's key, pen position and baseline, in pixels. Pens and
-          // baselines sit on whole pixels, so text stays sharp.
-          let placed: Vec<(GlyphKey, f32, f32)> = if self.fonts.is_empty() {
-            let advance = font::ADVANCE * pixel_size;
-            let line_height = font::LINE * pixel_size;
-            text
-              .split('\n')
-              .enumerate()
-              .flat_map(|(row, line)| {
-                line
-                  .chars()
-                  .enumerate()
-                  .filter(|(_, c)| *c != ' ')
-                  .map(move |(i, c)| {
-                    (
-                      GlyphKey::Stroke(c, size_key),
-                      (rect[0] + i as f32 * advance).round(),
-                      (rect[1] + row as f32 * line_height).round(),
-                    )
-                  })
-              })
-              .collect()
-          } else {
-            // One line per `\n`, each one line height below the last.
-            let line_height = weighted.line_metrics(pixel_size).line_height();
-            let mut placed = Vec::new();
-            for (i, text) in text.split('\n').enumerate() {
-              let line = weighted.shape(text, pixel_size);
-              let baseline =
-                (rect[1] + i as f32 * line_height + line.metrics.ascent)
-                  .round();
-              // Right-to-left lines line up on the right of the box (M13).
-              let start = if line.rtl {
-                (rect[2] - line.width).max(0.0)
-              } else {
-                0.0
-              };
-              placed.extend(line.glyphs.iter().map(|g| {
-                (
-                  GlyphKey::Font(g.font, g.glyph, size_key, weight.0),
-                  (rect[0] + start + g.x).round(),
-                  // Marks are raised or lowered onto their letter.
-                  (baseline - g.y).round(),
-                )
-              }));
+          // Each run of glyphs to draw: its text, font, pen position and
+          // baseline in pixels, and colour.
+          let mut runs: Vec<(&str, TextStyle, f32, f32, Color)> = Vec::new();
+          // Backgrounds go under the glyphs; lines under and through text
+          // go over them.
+          let mut under: Vec<([f32; 4], Color)> = Vec::new();
+          let mut over: Vec<([f32; 4], Color)> = Vec::new();
+          for line in &lines.lines {
+            let baseline = (rect[1] + (line.y + line.ascent) * scale).round();
+            if let Some(m) = &line.marker {
+              runs.push((
+                &m.text,
+                m.style,
+                rect[0] + m.x * scale,
+                baseline,
+                fade(m.color.unwrap_or(*color)),
+              ));
             }
-            placed
-          };
-          for (key, pen, baseline) in placed {
-            let fonts = &weighted;
-            let draw = || match key {
-              GlyphKey::Font(font, glyph, _, _) => {
-                let b = fonts.rasterize(font, glyph, pixel_size, 0.0);
-                GlyphImage {
-                  width: b.width,
-                  height: b.height,
-                  left: b.left,
-                  top: b.top,
-                  coverage: b.coverage,
-                }
-              },
-              GlyphKey::Stroke(c, _) => {
-                let b = font::rasterize(c, pixel_size);
-                GlyphImage {
-                  width: b.width,
-                  height: b.height,
+            for piece in &line.pieces {
+              let ink = fade(piece.look.color.unwrap_or(*color));
+              let left = rect[0] + piece.x * scale;
+              let width = piece.width * scale;
+              if let Some(bg) = piece.look.background {
+                under.push((
+                  [
+                    left.round(),
+                    (rect[1] + line.y * scale).round(),
+                    width.round(),
+                    (line.height * scale).round(),
+                  ],
+                  fade(bg),
+                ));
+              }
+              let size = piece.style.size * scale;
+              let thickness = (size / 14.0).max(1.0).round();
+              if piece.look.underline {
+                over.push((
+                  [
+                    left.round(),
+                    baseline + (size * 0.1).round(),
+                    width.round(),
+                    thickness,
+                  ],
+                  ink,
+                ));
+              }
+              if piece.look.strikethrough {
+                over.push((
+                  [
+                    left.round(),
+                    baseline - (size * 0.3).round(),
+                    width.round(),
+                    thickness,
+                  ],
+                  ink,
+                ));
+              }
+              runs.push((
+                &text[piece.range.clone()],
+                piece.style,
+                left,
+                baseline,
+                ink,
+              ));
+            }
+          }
+          for (r, c) in under {
+            let index = (rects.len() / 16) as u32;
+            rects.extend(r);
+            rects.extend(linear(c));
+            rects.extend([0.0; 8]);
+            push(&mut batches, Pipeline::Rect, scissor, index);
+          }
+          'runs: for (run, style, pen, baseline, ink) in runs {
+            let pixel_size = style.size * scale;
+            let size_key = pixel_size.to_bits();
+            let fonts = measure.fonts_for(style);
+            // Each glyph's key and pen position, in pixels.
+            let placed: Vec<(GlyphKey, f32, f32)> = if self.fonts.is_empty() {
+              let advance = font::ADVANCE * pixel_size;
+              // The stroke font's cell starts 0.8 em above the baseline.
+              let top = baseline - (0.8f32 * pixel_size).round();
+              run
+                .chars()
+                .enumerate()
+                .filter(|(_, c)| *c != ' ')
+                .map(|(i, c)| {
+                  (
+                    GlyphKey::Stroke(c, size_key),
+                    (pen + i as f32 * advance).round(),
+                    top,
+                  )
+                })
+                .collect()
+            } else {
+              let shaped = fonts.shape(run, pixel_size);
+              shaped
+                .glyphs
+                .iter()
+                .map(|g| {
+                  (
+                    GlyphKey::Font(g.font, g.glyph, size_key, style_key(style)),
+                    (pen + g.x).round(),
+                    // Marks are raised or lowered onto their letter.
+                    (baseline - g.y).round(),
+                  )
+                })
+                .collect()
+            };
+            for (key, pen, baseline) in placed {
+              let draw = || match key {
+                GlyphKey::Font(font, glyph, _, _) => {
+                  let b = fonts.rasterize(font, glyph, pixel_size, 0.0);
+                  GlyphImage {
+                    width: b.width,
+                    height: b.height,
+                    left: b.left,
+                    top: b.top,
+                    coverage: b.coverage,
+                  }
+                },
+                GlyphKey::Stroke(c, _) => {
+                  let b = font::rasterize(c, pixel_size);
+                  GlyphImage {
+                    width: b.width,
+                    height: b.height,
+                    left: 0,
+                    top: 0,
+                    coverage: b.coverage,
+                  }
+                },
+                // Text never asks for an icon.
+                GlyphKey::Icon(..) => GlyphImage {
+                  width: 0,
+                  height: 0,
                   left: 0,
                   top: 0,
-                  coverage: b.coverage,
-                }
-              },
-              // Text never asks for an icon.
-              GlyphKey::Icon(..) => GlyphImage {
-                width: 0,
-                height: 0,
-                left: 0,
-                top: 0,
-                coverage: Vec::new(),
-              },
-            };
-            let Some(g) = self.atlas.glyph(gpu.queue(), key, draw) else {
-              atlas_full = true;
-              break;
-            };
-            if g.width == 0 {
-              continue;
+                  coverage: Vec::new(),
+                },
+              };
+              let Some(g) = self.atlas.glyph(gpu.queue(), key, draw) else {
+                atlas_full = true;
+                break 'runs;
+              };
+              if g.width == 0 {
+                continue;
+              }
+              let index = (glyphs.len() / 16) as u32;
+              let (x, y) = if matches!(key, GlyphKey::Stroke(..)) {
+                (pen, baseline)
+              } else {
+                (pen + g.left as f32, baseline - g.top as f32)
+              };
+              glyphs.extend([x, y, g.width as f32, g.height as f32]);
+              let atlas = ATLAS_SIZE as f32;
+              glyphs.extend([
+                g.x as f32 / atlas,
+                g.y as f32 / atlas,
+                g.width as f32 / atlas,
+                g.height as f32 / atlas,
+              ]);
+              glyphs.extend(linear(ink));
+              glyphs.extend(backdrop[i]);
+              push(&mut batches, Pipeline::Glyph, scissor, index);
             }
-            let index = (glyphs.len() / 16) as u32;
-            let (x, y) = (pen + g.left as f32, baseline - g.top as f32);
-            glyphs.extend([x, y, g.width as f32, g.height as f32]);
-            let atlas = ATLAS_SIZE as f32;
-            glyphs.extend([
-              g.x as f32 / atlas,
-              g.y as f32 / atlas,
-              g.width as f32 / atlas,
-              g.height as f32 / atlas,
-            ]);
-            glyphs.extend(linear(*color));
-            glyphs.extend(backdrop[i]);
-            push(&mut batches, Pipeline::Glyph, scissor, index);
+          }
+          for (r, c) in over {
+            let index = (rects.len() / 16) as u32;
+            rects.extend(r);
+            rects.extend(linear(c));
+            rects.extend([0.0; 8]);
+            push(&mut batches, Pipeline::Rect, scissor, index);
           }
         },
       }
@@ -1627,6 +1694,16 @@ impl WithAlpha for Color {
     self.a = a;
     self
   }
+}
+
+/// A number for a text style's fonts: its weight, italic and family.
+fn style_key(style: TextStyle) -> u32 {
+  let family = match style.family {
+    dovetail_layout::FontFamily::SansSerif => 0,
+    dovetail_layout::FontFamily::Serif => 1,
+    dovetail_layout::FontFamily::Monospace => 2,
+  };
+  u32::from(style.weight.0) | u32::from(style.italic) << 16 | family << 17
 }
 
 /// A colour in linear values, as the canvas blends them.

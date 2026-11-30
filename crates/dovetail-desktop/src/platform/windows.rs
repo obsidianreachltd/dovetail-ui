@@ -8,7 +8,22 @@ use std::ptr;
 use std::thread;
 use std::time::Duration;
 
-use dovetail_core::Clipboard;
+use dovetail_core::{ClipFormat, Clipboard};
+
+/// `SW_SHOWNORMAL`.
+const SW_SHOWNORMAL: i32 = 1;
+
+#[link(name = "shell32")]
+unsafe extern "system" {
+  fn ShellExecuteW(
+    window: Handle,
+    verb: *const u16,
+    file: *const u16,
+    parameters: *const u16,
+    folder: *const u16,
+    show: i32,
+  ) -> Handle;
+}
 
 type Handle = *mut c_void;
 
@@ -26,6 +41,7 @@ unsafe extern "system" {
     memory: Handle,
   ) -> Handle;
   fn GetCaretBlinkTime() -> u32;
+  fn RegisterClipboardFormatW(name: *const u16) -> u32;
   fn GetDoubleClickTime() -> u32;
   fn GetSystemMetrics(index: i32) -> i32;
 }
@@ -51,17 +67,27 @@ unsafe extern "system" {
 
 /// The clipboard while it is open. Closing it when dropped means every
 /// way out of a function closes it.
-struct Open;
+///
+/// It also holds a lock for the whole process (M26): Windows lets a second
+/// thread of the same process use the clipboard another has open, which
+/// corrupted the heap when two tests used it at once.
+struct Open(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+/// Held while this process has the clipboard open.
+static OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Open {
   /// Opens the clipboard. Another program may have it open for a moment,
   /// so this tries a few times.
   fn new() -> Option<Open> {
+    let guard = OPEN
+      .lock()
+      .unwrap_or_else(std::sync::PoisonError::into_inner);
     for _ in 0..10 {
       // SAFETY: OpenClipboard takes an optional window handle; null means
       // the clipboard is opened for this task. It has no other inputs.
       if unsafe { OpenClipboard(ptr::null_mut()) } != 0 {
-        return Some(Open);
+        return Some(Open(guard));
       }
       thread::sleep(Duration::from_millis(5));
     }
@@ -72,83 +98,198 @@ impl Open {
 impl Drop for Open {
   fn drop(&mut self) {
     // SAFETY: an `Open` exists only while this thread has the clipboard
-    // open, and it is dropped once.
+    // open, and it is dropped once. The lock is let go after this.
     unsafe {
       CloseClipboard();
     }
   }
 }
 
-/// The system clipboard on Windows.
+/// A clipboard format registered by name, such as `HTML Format` (M26).
+fn registered(name: &str) -> u32 {
+  let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+  // SAFETY: the name is a live string ending in a zero. The call returns
+  // the format's number, or 0 when it fails.
+  unsafe { RegisterClipboardFormatW(wide.as_ptr()) }
+}
+
+/// The bytes of `format` on the clipboard, which must be open.
+fn read_format(
+  _open: &Open,
+  format: u32,
+) -> Option<Vec<u8>> {
+  // SAFETY: the clipboard is open (`_open`). The handle is owned by the
+  // clipboard and stays valid until it is closed; it is only read.
+  let memory = unsafe { GetClipboardData(format) };
+  if memory.is_null() {
+    return None;
+  }
+  // SAFETY: `memory` is a global memory handle from the clipboard.
+  // GlobalSize reads its size, and GlobalLock gives a pointer to that
+  // many bytes, valid until GlobalUnlock.
+  unsafe {
+    let bytes = GlobalSize(memory);
+    let data = GlobalLock(memory) as *const u8;
+    if data.is_null() {
+      return None;
+    }
+    let out = std::slice::from_raw_parts(data, bytes).to_vec();
+    GlobalUnlock(memory);
+    Some(out)
+  }
+}
+
+/// Puts `bytes` on the clipboard, which must be open and emptied, in
+/// `format`. True when it worked.
+fn write_format(
+  _open: &Open,
+  format: u32,
+  bytes: &[u8],
+) -> bool {
+  // SAFETY: the clipboard is open (`_open`). The memory is allocated with
+  // room for every byte, filled while locked, and unlocked before it is
+  // handed over. When SetClipboardData succeeds the system owns the
+  // memory; when anything fails it is freed here, once.
+  unsafe {
+    let memory = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+    if memory.is_null() {
+      return false;
+    }
+    let data = GlobalLock(memory) as *mut u8;
+    if data.is_null() {
+      GlobalFree(memory);
+      return false;
+    }
+    ptr::copy_nonoverlapping(bytes.as_ptr(), data, bytes.len());
+    GlobalUnlock(memory);
+    if SetClipboardData(format, memory).is_null() {
+      GlobalFree(memory);
+      return false;
+    }
+  }
+  true
+}
+
+/// Text as `CF_UNICODETEXT`: UTF-16 with Windows' line breaks, ending in
+/// a zero.
+fn unicode_bytes(text: &str) -> Vec<u8> {
+  text
+    .replace('\n', "\r\n")
+    .encode_utf16()
+    .chain([0])
+    .flat_map(u16::to_le_bytes)
+    .collect()
+}
+
+/// Bytes up to the first zero, as UTF-8.
+fn until_zero(bytes: &[u8]) -> String {
+  let end = bytes
+    .iter()
+    .position(|&b| b == 0)
+    .unwrap_or(bytes.len());
+  String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
+
+/// The system clipboard on Windows: plain text as `CF_UNICODETEXT`, and
+/// styled text as `HTML Format` and `Rich Text Format` (M26).
 pub struct WindowsClipboard;
 
 impl Clipboard for WindowsClipboard {
   fn text(&self) -> Option<String> {
-    let _open = Open::new()?;
-    // SAFETY: the clipboard is open (`_open`). The handle is owned by the
-    // clipboard and stays valid until it is closed; it is only read.
-    let memory = unsafe { GetClipboardData(CF_UNICODETEXT) };
-    if memory.is_null() {
-      return None;
-    }
-    // SAFETY: `memory` is a global memory handle from the clipboard.
-    // GlobalSize reads its size, and GlobalLock gives a pointer to that
-    // many bytes, valid until GlobalUnlock.
-    unsafe {
-      let bytes = GlobalSize(memory);
-      let data = GlobalLock(memory) as *const u16;
-      if data.is_null() {
-        return None;
-      }
-      let units = std::slice::from_raw_parts(data, bytes / 2);
-      let end = units
-        .iter()
-        .position(|&u| u == 0)
-        .unwrap_or(units.len());
-      let text = String::from_utf16_lossy(&units[..end]);
-      GlobalUnlock(memory);
-      Some(text)
-    }
+    let open = Open::new()?;
+    let bytes = read_format(&open, CF_UNICODETEXT)?;
+    let units: Vec<u16> = bytes
+      .as_chunks::<2>()
+      .0
+      .iter()
+      .map(|b| u16::from_le_bytes(*b))
+      .collect();
+    let end = units
+      .iter()
+      .position(|&u| u == 0)
+      .unwrap_or(units.len());
+    Some(String::from_utf16_lossy(&units[..end]))
   }
 
   fn set_text(
     &self,
     text: &str,
   ) -> bool {
-    let units: Vec<u16> = text
-      .replace('\n', "\r\n")
-      .encode_utf16()
-      .chain([0])
-      .collect();
-    let Some(_open) = Open::new() else {
+    self.set_formats(&[(ClipFormat::Text, text.to_owned())])
+  }
+
+  fn format(
+    &self,
+    format: ClipFormat,
+  ) -> Option<String> {
+    match format {
+      ClipFormat::Text => self.text(),
+      ClipFormat::Html => {
+        let open = Open::new()?;
+        let bytes = read_format(&open, registered("HTML Format"))?;
+        crate::cf_html::unwrap(&until_zero(&bytes))
+      },
+      ClipFormat::Rtf => {
+        let open = Open::new()?;
+        let bytes = read_format(&open, registered("Rich Text Format"))?;
+        Some(until_zero(&bytes))
+      },
+    }
+  }
+
+  fn set_formats(
+    &self,
+    items: &[(ClipFormat, String)],
+  ) -> bool {
+    let Some(open) = Open::new() else {
       return false;
     };
-    // SAFETY: the clipboard is open (`_open`). The memory is allocated
-    // with room for every unit, filled while locked, and unlocked before
-    // it is handed over. When SetClipboardData succeeds the system owns
-    // the memory; when anything fails it is freed here, once.
-    unsafe {
-      if EmptyClipboard() == 0 {
-        return false;
-      }
-      let memory = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2);
-      if memory.is_null() {
-        return false;
-      }
-      let data = GlobalLock(memory) as *mut u16;
-      if data.is_null() {
-        GlobalFree(memory);
-        return false;
-      }
-      ptr::copy_nonoverlapping(units.as_ptr(), data, units.len());
-      GlobalUnlock(memory);
-      if SetClipboardData(CF_UNICODETEXT, memory).is_null() {
-        GlobalFree(memory);
-        return false;
-      }
+    // SAFETY: the clipboard is open (`open`); emptying it makes this task
+    // its owner.
+    if unsafe { EmptyClipboard() } == 0 {
+      return false;
     }
-    true
+    let mut all = true;
+    for (format, text) in items {
+      let ok = match format {
+        ClipFormat::Text => {
+          write_format(&open, CF_UNICODETEXT, &unicode_bytes(text))
+        },
+        ClipFormat::Html => {
+          let mut data = crate::cf_html::wrap(text).into_bytes();
+          data.push(0);
+          write_format(&open, registered("HTML Format"), &data)
+        },
+        ClipFormat::Rtf => {
+          let mut data = text.clone().into_bytes();
+          data.push(0);
+          write_format(&open, registered("Rich Text Format"), &data)
+        },
+      };
+      all &= ok;
+    }
+    all
   }
+}
+
+/// Opens a web address in the user's browser (M26), with `ShellExecuteW`.
+pub fn open_url(url: &str) -> bool {
+  let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain([0]).collect() };
+  let (verb, target) = (wide("open"), wide(url));
+  // SAFETY: the verb and target are live strings ending in zeros; the
+  // window, parameters and folder may be null. The call returns a value
+  // greater than 32 when it worked.
+  let result = unsafe {
+    ShellExecuteW(
+      ptr::null_mut(),
+      verb.as_ptr(),
+      target.as_ptr(),
+      ptr::null(),
+      ptr::null(),
+      SW_SHOWNORMAL,
+    )
+  };
+  result as usize > 32
 }
 
 /// The language Windows shows its own text in, as a tag such as `ja-JP`.

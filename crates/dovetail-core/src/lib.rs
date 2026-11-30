@@ -33,6 +33,7 @@ mod input;
 mod menu;
 mod picture;
 mod reactive;
+mod rich;
 mod saved;
 mod screen;
 mod settings;
@@ -47,7 +48,9 @@ pub use appearance::{
   SystemAppearance, set_system_appearance, system_appearance,
 };
 pub use clipboard::{
-  Clipboard, MemoryClipboard, clipboard_text, set_clipboard, set_clipboard_text,
+  ClipFormat, Clipboard, MemoryClipboard, UrlOpener, clipboard_format,
+  clipboard_text, open_url, set_clipboard, set_clipboard_formats,
+  set_clipboard_text, set_url_opener,
 };
 pub use clock::{Clock, TestClock, now, set_clock};
 pub use date::{
@@ -81,6 +84,9 @@ pub use picture::{Fit, ICON_SCALE, Picture, PictureKind, fit_rect};
 pub use reactive::{
   ComponentId, RuntimeStats, Signal, StateError, create_signal, runtime_stats,
   set_on_change,
+};
+pub use rich::{
+  FontFamily, ParagraphStyle, RichText, SpanStyle, TextAlign, TextSpan,
 };
 pub use saved::{SavedReadError, SavedWindows};
 pub use screen::{

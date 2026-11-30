@@ -69,10 +69,19 @@ pub fn ToggleButton(
   #[prop(default)] icon: Option<dovetail_image::Icon>,
   #[prop(into, default = "")] label: String,
   #[prop(default = true)] enabled: bool,
+  // On for part of what it applies to (M26): shown half pressed.
+  #[prop(default)] mixed: bool,
 ) -> View {
   let t = theme();
   let look = t.group_look();
-  let pressed = use_animated(if on { 1.0f32 } else { 0.0 }, t.motion.short());
+  let target = if on {
+    1.0f32
+  } else if mixed {
+    0.5
+  } else {
+    0.0
+  };
+  let pressed = use_animated(target, t.motion.short());
   let (fill, ink) = pressed_colours(&look, pressed, enabled);
   let pad = t.spacing.of(1.5);
   let button = Element::new(ElementKind::Box)
@@ -92,6 +101,7 @@ pub fn ToggleButton(
     })
     .role(Role::Button)
     .toggled(on)
+    .mixed(mixed && !on)
     .children([face(
       &text,
       icon.as_ref(),
@@ -138,6 +148,8 @@ pub struct GroupButton {
   /// It can be pressed. Buttons are enabled when made with
   /// [`GroupButton::text`] or [`GroupButton::icon`].
   pub enabled: bool,
+  /// It is on for part of what it applies to (M26), shown half pressed.
+  pub mixed: bool,
 }
 
 impl GroupButton {
@@ -161,6 +173,15 @@ impl GroupButton {
       enabled: true,
       ..GroupButton::default()
     }
+  }
+
+  /// The same button, mixed or not (M26).
+  pub fn mixed(
+    mut self,
+    mixed: bool,
+  ) -> GroupButton {
+    self.mixed = mixed;
+    self
   }
 
   /// The same button, enabled or not.
@@ -226,12 +247,14 @@ pub fn ButtonGroup(
         on_press: {
           let on_press = on_press.clone();
           Callback::new(move |()| {
-            on_press.call(i);
             // The pressed button becomes the Tab stop. (Set on press, not
             // on focus: a change between press and release would lose the
-            // click.)
+            // click.) Focus is asked for first, so what the press does can
+            // send focus elsewhere, as a formatting command sends it back
+            // to its editor (M26).
             at.set(Some(i));
             target(i).focus();
+            on_press.call(i);
           })
         },
       });
@@ -275,6 +298,8 @@ pub fn ButtonGroup(
       if choose == Choose::One {
         on_press.call(i);
       }
+      // With the arrow keys focus stays in the group, after anything the
+      // press asked for.
       at.set(Some(i));
       target(i).focus();
     }
@@ -320,7 +345,14 @@ fn GroupSegment(
 ) -> View {
   let t = theme();
   let look = t.group_look();
-  let pressed = use_animated(if on { 1.0f32 } else { 0.0 }, t.motion.short());
+  let shown = if on {
+    1.0f32
+  } else if button.mixed {
+    0.5
+  } else {
+    0.0
+  };
+  let pressed = use_animated(shown, t.motion.short());
   let (fill, ink) = pressed_colours(&look, pressed, button.enabled);
   let mut e = Element::new(ElementKind::Row)
     .style(Style {
@@ -354,7 +386,7 @@ fn GroupSegment(
     e = e.label(button.label.clone());
   }
   if stateful {
-    e = e.toggled(on);
+    e = e.toggled(on).mixed(button.mixed && !on);
   }
   if button.enabled {
     e.focusable(tab_stop).on_press(on_press).into()

@@ -36,6 +36,7 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0028](D0028-system-settings-and-animation.md) | System settings in core, animation on frames, and opacity and offsets in layout | Accepted | 2026-11-26 |
 | [D0029](D0029-window-management.md) | Windows in the component tree, saved as text, fitted onto the monitors there are | Proposed | 2026-11-26 |
 | [D0030](D0030-pickers-and-tool-palettes.md) | Command state, toolbar overflow by measuring, and pickers drawn with images | Accepted | 2026-11-27 |
+| [D0031](D0031-rich-text.md) | Rich text: wrapping in layout, styled spans in one text box, and a model of paragraphs and runs | Accepted | 2026-11-27 |
 
 ## Status words
 

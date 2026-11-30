@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M26 |
-| Status | Planned |
+| Status | In progress |
 | Overview | [M26 overview](../overviews/M26-rich-text.md) |
-| Last updated | 2026-11-27 |
+| Last updated | 2026-11-28 |
 
 ## Goal
 
@@ -31,71 +31,101 @@ Add text with styles: a rich text view and editor, with bold, italic, sizes, col
 
 ## Steps
 
-1. [ ] **Settle the open questions** below, in a decision record (D0031).
-2. [ ] **Unicode:** line break classes (UAX #14) from the UCD, made by `tools/ucd-gen` as D0014 says, with the conformance test `LineBreakTest.txt`.
-3. [ ] **Wrapping:**
+1. [x] **Settle the open questions** below, in a decision record, [D0031](../../decisions/D0031-rich-text.md), accepted on 2026-11-27.
+2. [x] **Unicode:** line break classes (UAX #14) from the UCD, made by `tools/ucd-gen` as D0014 says, with the conformance test `LineBreakTest.txt`.
+   - Done on 2026-11-27. `tools/ucd-gen/src/line.rs` reads `LineBreak.txt`, `EastAsianWidth.txt`, `DerivedGeneralCategory.txt` and the pictographic ranges, and writes `crates/dovetail-text/src/unicode/line_tables.rs` and a sample of every 12th test case. The four new UCD files were downloaded on 2026-11-27, with the user's agreement.
+   - `dovetail_text::line_breaks` applies UAX #14's rules for Unicode 17 one by one, LB4 to LB31, with marks joined to the character before them (LB9). All 19,338 cases of `LineBreakTest.txt` pass; the committed sample of 1,612 runs in every test run.
+3. [x] **Wrapping:**
    - text wraps to the width it is given, at the places UAX #14 allows, and breaks inside a word only when a word is wider than the line;
    - in both directions, with each line put in order by the bidirectional algorithm after it is broken (rules L1 to L4);
    - plain text boxes and `TextField` can ask for it too. Text that does not ask keeps its present layout.
-4. [ ] **Fonts:**
+   - Done on 2026-11-27: `Style::wrap`, inherited. `crates/dovetail-layout/src/lines.rs` lays out each text box's lines and keeps them in `LayoutBox::lines`: each line's bytes, place, height and baseline, and its pieces of one style and one direction in visual order. Spaces at a wrapped line's end hang past it. Painting, `cursor_geometry`, `text_at`, `caret_move` and the AccessKit text runs all read the lines.
+   - The bidirectional levels are found for the whole paragraph, then each line's pieces are ordered by them (L2). L1's reset of spaces at the end of each wrapped line is not done yet.
+4. [x] **Fonts:**
    - italic: find the system's italic and oblique files, and slant the glyphs where there are none, as bold does;
    - a family by name, with its weights and styles, so a run can ask for another font than the theme's.
-5. [ ] **The text model**, in a new `dovetail-richtext` package, with the rules in `crates.md` updated:
-   - a document of paragraphs, each with runs. A run has a font, a size, a weight, italic, underline, strikethrough, a colour, a background and a link;
-   - paragraph styles: alignment, indents, spacing, headings of six levels, and lists with bullets or numbers, nested;
-   - positions that stay on grapheme cluster boundaries, and ranges across paragraphs;
-   - every change as a step that can be undone, so the model goes through `History` and `Document::edit`;
-   - styles of a range: all bold, none, or mixed, for the toolbar.
-6. [ ] **Rich layout:**
+   - Done on 2026-11-27: `Fonts::system_style(weight, italic, family)`. Italic uses Segoe UI's and DejaVu Sans's italic files, and otherwise slants outlines by a fifth of their height (`Outline::slanted`). Families are the three generic ones of D0031: sans-serif, serif (Georgia or Times, DejaVu Serif) and monospace (Consolas or Courier, Menlo, DejaVu Sans Mono). Any installed font by name is a follow-up.
+5. [x] **The text model**, in a new `dovetail-richtext` package, with the rules in `crates.md` updated.
+   - Done on 2026-11-27: `RichDocument` of `Paragraph`s, each with a `ParagraphFormat` (a `Block`: body, a heading of level 1 to 6, or a bulleted or numbered list item nested up to 8 deep; and an alignment) and `Run`s with a `RunStyle`. Places are byte offsets into the text with paragraphs joined by `\n`. It inserts, deletes, slices, pastes documents, restyles, reformats, and reports a selection's `Styles`, on, off or mixed.
+   - `show` turns a document into the text and `RichText` an element shows, with heading sizes, list marks and numbers, and link colours from the theme.
+6. [x] **Rich layout:**
    - lines broken across runs of different fonts and sizes, with each line as tall as its largest run;
    - the caret, the selection and the place under the pointer across runs and lines, in both directions;
    - list marks and numbers, indents, and the space between paragraphs;
    - painting of underlines, strikethroughs and backgrounds.
-7. [ ] **`RichTextView`:**
+   - Done on 2026-11-27, with steps 3 and 5: one text box holds a whole document, and `Element::rich_text` gives it spans of style and paragraph styles.
+   - Each paragraph's lines are cached by a hash of all they depend on, so typing lays out only the paragraph that changed.
+   - Each glyph's pen is rounded to a whole pixel once, from the piece's exact place. Rounding the piece's start as well moved glyphs by a pixel at 150%, which the sharpness test (M06) found in CI on 2026-11-30.
+7. [x] **`RichTextView`:**
    - read-only, in a scroll view;
    - text can be selected with the pointer and the keyboard, and copied;
    - links can be followed by a click and by Enter, and are Tab stops. The application chooses what a link does; a web address opens in the user's browser.
-8. [ ] **Platform:** opening a web address in the browser on Windows, Linux and macOS, in `crates/dovetail-desktop/src/platform/`, with a `// SAFETY:` comment on every `unsafe` block.
-9. [ ] **`RichTextEditor`:**
+   - Done on 2026-11-27: a read-only multi-line text input. Tab and Shift+Tab select the next and previous link, and focus moves on past the last. `on_link` is given a followed link; by default a web address opens in the browser.
+8. [x] **Platform:** opening a web address in the browser on Windows, Linux and macOS, in `crates/dovetail-desktop/src/platform/`, with a `// SAFETY:` comment on every `unsafe` block.
+   - Done on 2026-11-28: `ShellExecuteW` on Windows, `NSWorkspace openURL:` on macOS, and `xdg-open` elsewhere, installed as core's `set_url_opener`. `open_url` opens only `http`, `https` and `mailto` addresses. Tests have no opener. macOS and Linux are type-checked only.
+9. [x] **`RichTextEditor`:**
    - typing, deleting, moving by character, word, line and paragraph, and selecting, as in `TextField`;
    - input methods across runs: composed text takes the style at the caret;
    - the style at the caret is used for what is typed next, and can be changed with no selection;
    - Enter starts a paragraph, and in a list a new item. Enter on an empty item, or Backspace at its start, ends the list;
    - Tab and Shift+Tab nest list items, and Ctrl+Tab leaves the editor;
    - typing runs, as one undo step each, as `TextBuffer` does now.
-10. [ ] **Commands:** bold, italic, underline and strikethrough, with their usual shortcuts; size; colour; heading levels; bullets and numbers; alignment; and making and removing a link. Each is on or off for the selection, through M25's command state.
-11. [ ] **Formatting toolbar:**
+   - Done on 2026-11-27: `RichEditor`, a state handle made with `use_state`, and `RichTextEditor`. Every change goes through `History`; `History::apply_joined` joins a run of typing or deleting into one step, and `History::seal` ends it when the caret moves.
+   - Up, Down, Home and End move by laid-out lines: an element with `line_keys` gets them from the session, which works them out from layout's lines (`Layout::caret_move`) and keeps the place across for Up and Down.
+   - Tab reaches an element with `takes_tab` first. Outside a list the editor does not use it, so Tab moves focus on; Ctrl+Tab is not needed.
+   - After a heading, Enter starts body text. A click with the shortcut modifier, or Mod+Enter, follows a link.
+10. [x] **Commands:** bold, italic, underline and strikethrough, with their usual shortcuts; size; colour; heading levels; bullets and numbers; alignment; and making and removing a link. Each is on or off for the selection, through M25's command state.
+    - Done on 2026-11-27: `define_format_commands`. Toggles show as mixed where the selection is partly styled: `Commands::mixed_when`, `CommandInfo::mixed`, and a half-pressed `ToggleButton` and `GroupButton`, read as mixed by assistive tools. Sizes come from the heading levels; a size of its own for a run is kept in the model and the formats but has no command yet.
+11. [x] **Formatting toolbar:**
     - made from M25's toggle buttons, button groups and `ColourButton`;
     - follows the selection, and shows a mixed state where the selection is mixed;
     - overflows into a menu when narrow, as M25's toolbar does.
-12. [ ] **Clipboard with styles:**
+    - Done on 2026-11-27: `FormattingToolbar`, with a box for a link's address (Mod+K). Every command sends focus back to the editor.
+    - Seven icons were added for it, 55 in all: bold, italic, underline, strikethrough, bulleted and numbered lists, and a link.
+    - Two fixes it needed: a button group now asks for focus before running a pressed button's command, so the command can send focus elsewhere; and the toolbar's More layer closes when focus leaves the More button and the layer.
+12. [x] **Clipboard with styles:**
     - `Clipboard` gains formats besides text. Plain text always goes with styled text;
     - HTML in and out: Windows' `HTML Format`, macOS's `public.html`, and X11's `text/html`;
     - RTF in and out on Windows and macOS, where word processors use it;
     - on paste, styles the model has are kept, and the rest are dropped. A plain paste command pastes text alone.
-13. [ ] **Reading and writing:**
+    - Done on 2026-11-28: `ClipFormat`, `Clipboard::format` and `set_formats` with defaults, `clipboard_format` and `set_clipboard_formats`. Windows writes `HTML Format` with its offset header (`cf_html.rs`, tested on every system) and `Rich Text Format`; macOS uses the pasteboard's HTML and RTF types; X11 offers and reads `text/html`, and UTF-16 HTML as some browsers give it. The editor pastes HTML first, then RTF, then text, and Mod+Shift+V pastes text in the style where it goes.
+    - An ignored test round-trips text, HTML and RTF through the real clipboard, and passes on Windows. It found [B0016](../../bugs/B0016-windows-clipboard-two-threads.md), now fixed.
+13. [x] **Reading and writing:**
     - Dovetail's own format, which keeps every style, with a version number;
     - Markdown in and out, for headings, bold, italic, strikethrough, links and lists;
     - HTML and RTF read only as much as step 12 needs. Each parser is Dovetail's own code ([D0002](../../decisions/D0002-build-own-stack.md)).
-14. [ ] **Accessibility:** the editor and view as AccessKit text, with their runs, so assistive tools read the text, the caret, the selection, bold and italic, and the links.
-15. [ ] **Theme:** text styles for the six headings, list marks, link colours, and the editor's look, from `theme()`, with `..._look` functions as in M15.
-16. [ ] **Example:** a new `examples/rich-text` with a view of release notes and an editor with its toolbar, reading and writing Markdown. Its `--self-test` uses every style, with `TestWindows`. Add it to `examples/README.md` and the root README.
-17. [ ] **Tests**, listed under Testing below.
+    - Done on 2026-11-27: `to_native` and `from_native` (`dovetail-rich-text 1`, lines of paragraphs and runs), `to_markdown` and `from_markdown` (with code as monospace), `to_html` and `from_html`, `to_rtf` and `from_rtf`. Each writes a document the reader gives back the same, for what the format can hold.
+14. [x] **Accessibility:** the editor and view as AccessKit text, with their runs, so assistive tools read the text, the caret, the selection, bold and italic, and the links.
+    - Done on 2026-11-27: one text run for each piece of each line, in text order, with its font size, weight, italic, underline, strikethrough, colours and link URL. The view is read-only (`Element::read_only`).
+15. [x] **Theme:** text styles for the six headings, list marks, link colours, and the editor's look, from `theme()`, with `..._look` functions as in M15.
+    - Done on 2026-11-28: `RichTextTheme` and `rich_text_look`. The editor takes the text field's look.
+16. [x] **Example:** a new `examples/rich-text` with a view of release notes and an editor with its toolbar, reading and writing Markdown. Its `--self-test` uses every style, with `TestWindows`. Add it to `examples/README.md` and the root README.
+    - Done on 2026-11-28. The self-test makes 11 checks in a real window. The README lists it, with `dovetail-richtext`.
+17. [x] **Tests**, listed under Testing below.
+    - Done on 2026-11-28: `crates/dovetail-text/tests/line_breaks.rs`, `crates/dovetail-layout/tests/lines.rs` (8), the model, show, format and editor unit tests in `dovetail-richtext` (21), `crates/dovetail-richtext/tests/controls.rs` (6), `History`'s joined edits, the clipboard and URL tests in core, `cf_html`'s, and an AccessKit test for styled runs.
+    - `crates/dovetail-richtext/tests/large.rs`, ignored, measures a document of about 100,000 words in a release build: 109 ms to open and 15.6 ms a key, with fixed-pitch measuring. Before paragraphs were cached and spans grouped by paragraph, a key took 215 ms.
 18. [ ] **Checks by hand** on Windows, Linux and macOS, then the report.
 
 ## Prototypes and open decisions
 
-- **Where wrapping lives:**
-  - either layout learns to wrap any text box, which every control could then use, or rich text has a layout of its own;
-  - a box that wraps has a height that depends on its width, so layout must measure it at the width it gets;
-  - prototype wrapping in layout first, on plain text, before the model.
-- **One editor or two:** whether `TextField` is built on the rich model with one style, or stays apart. Two editors would each need caret and input method fixes. Decide in D0031.
-- **The model's shape:** a list of paragraphs with runs, or one string with style ranges over it. The first is simpler to edit; the second is simpler to search. Prototype both against a 100,000-word text.
-- **Undo:** `TextBuffer` has its own undo. Rich text goes through `History`, so typing in it undoes with the rest of a document. Decide how runs of typing join into one step there.
-- **Clipboard formats on Linux:** X11 offers many targets for one selection. Decide which are offered and read. Wayland without XWayland is still left out.
-- **What a link does:** the application is given the link first. Decide what happens when it does nothing, and how a link that is not a web address is shown.
-- **AccessKit's text runs:** how far its runs and their properties carry bold, italic and links on each system, with the pinned version (D0015). Check with each system's screen reader before the editor is built on it.
-- **Large text:** whether layout is done again only for the paragraphs that changed. A release note is small; a long manual is not.
+All decided in [D0031](../../decisions/D0031-rich-text.md):
+
+- **Where wrapping lives:** decided, in layout, for any text box that asks with `Style::wrap`.
+- **One editor or two:** decided, two. `TextField` stays on `TextBuffer`; `RichTextEditor` is new. Both use layout's lines.
+- **The model's shape:** decided, paragraphs of runs. The prototype against 100,000 words was the measurement in step 17, which led to caching each paragraph's lines.
+- **Undo:** decided, `History::apply_joined` with a key for typing and one for deleting, sealed when the caret moves.
+- **Clipboard formats on Linux:** decided, `text/html` beside the plain text. RTF is not offered on X11.
+- **What a link does:** decided, `on_link`, whose default opens web addresses in the browser. Other links do nothing unless the application handles them.
+- **AccessKit's text runs:** decided, one run for each piece of each line, carrying its style and link. Whether each screen reader reads them is for the checks by hand.
+- **Large text:** decided, each paragraph's lines are cached, so only the paragraph that changed is laid out again.
+- **Follow-ups, after M26:**
+  - Choosing any installed font by name needs a scan of the system's font files.
+  - A size of its own for a run has no command yet.
+  - UAX #9's L1, which resets spaces at the end of each wrapped line to the paragraph's level, is not done.
+  - Undo keeps a copy of the whole document for each step. Long documents would want steps that keep only what changed.
+  - The AccessKit tree has a run for every piece of every line, which is large for long documents.
+  - A selection under a piece with a background colour is hidden by it.
+  - Text with a background that wraps shows the background only behind each line's pieces.
 
 ## Risks
 

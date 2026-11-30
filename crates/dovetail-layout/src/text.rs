@@ -32,16 +32,6 @@ pub fn first_text(
     .find_map(|&c| first_text(boxes, c))
 }
 
-/// Each line of `text` with the byte where it starts.
-fn lines(text: &str) -> impl Iterator<Item = (usize, &str)> {
-  let mut start = 0;
-  text.split('\n').map(move |line| {
-    let at = start;
-    start += line.len() + 1;
-    (at, line)
-  })
-}
-
 /// Where `cursor` is drawn over `text_box`, a text box laid out with the
 /// same `measure`.
 pub fn cursor_geometry(
@@ -49,46 +39,41 @@ pub fn cursor_geometry(
   cursor: &TextCursor,
   measure: &dyn Measure,
 ) -> CursorGeometry {
-  let Content::Text { text, font_size, .. } = &text_box.content else {
+  let (Content::Text { text, .. }, Some(lines)) =
+    (&text_box.content, &text_box.lines)
+  else {
     return CursorGeometry::default();
   };
-  let size = *font_size;
-  let font = text_box.content.text_style().expect("text");
-  let line_height = measure.line_height(font);
   let (start, end) = (
     cursor.caret.min(cursor.anchor),
     cursor.caret.max(cursor.anchor),
   );
   let r = text_box.rect;
   let mut geometry = CursorGeometry::default();
-  for (row, (at, line)) in lines(text).enumerate() {
-    let y = r.y + row as f32 * line_height;
-    let line_end = at + line.len();
-    // Right-to-left lines line up on the right of the box.
-    let x = r.x + measure.line_start(line, font, r.width);
+  for (i, line) in lines.lines.iter().enumerate() {
+    let y = r.y + line.y;
+    let h = line.height;
+    let (at, line_end) = (line.range.start, line.range.end);
+    let size = line.pieces.first().map_or(14.0, |p| p.style.size);
     if start < end && start <= line_end && end > at {
-      let from = start.max(at) - at;
-      let to = end.min(line_end) - at;
-      for (x0, x1) in measure.selection(line, font, from, to) {
+      for (x0, x1) in
+        lines.selection(text, i, start.max(at), end.min(line_end), measure)
+      {
         geometry
           .selection
-          .push(Rect::new(x + x0, y, x1 - x0, line_height));
+          .push(Rect::new(r.x + x0, y, x1 - x0, h));
       }
-      if end > line_end {
+      if end > line_end && line.ends_paragraph {
         // The line break is selected too: show a little of it, at the
         // line's end.
-        let width = measure.text(line, font).0;
-        let at_end = if measure.is_rtl(line, font) {
-          -size * 0.3
+        let x = if line.rtl {
+          line.x - size * 0.3
         } else {
-          width
+          line.x + line.width
         };
-        geometry.selection.push(Rect::new(
-          x + at_end,
-          y,
-          size * 0.3,
-          line_height,
-        ));
+        geometry
+          .selection
+          .push(Rect::new(r.x + x, y, size * 0.3, h));
       }
     }
     if let Some((from, to)) = cursor.composing
@@ -99,25 +84,78 @@ pub fn cursor_geometry(
       // Just above the bottom of the line, under the descenders.
       let thickness = (size / 16.0).max(1.0);
       for (x0, x1) in
-        measure.selection(line, font, from.max(at) - at, to.min(line_end) - at)
+        lines.selection(text, i, from.max(at), to.min(line_end), measure)
       {
         geometry.composing.push(Rect::new(
-          x + x0,
-          y + line_height - thickness * 2.0,
+          r.x + x0,
+          y + h - thickness * 2.0,
           x1 - x0,
           thickness,
         ));
       }
     }
-    if cursor.show_caret && (at..=line_end).contains(&cursor.caret) {
-      let caret = measure.caret_x(line, font, cursor.caret - at);
-      geometry.caret = Some(Rect::new(x + caret, y, 1.0, line_height));
-    }
+  }
+  if cursor.show_caret
+    && let Some(i) = lines.line_of(cursor.caret)
+  {
+    let line = &lines.lines[i];
+    let x = lines.caret_x(text, i, cursor.caret, measure);
+    geometry.caret = Some(Rect::new(r.x + x, r.y + line.y, 1.0, line.height));
   }
   geometry
 }
 
+/// A move of the caret by laid-out lines (M26).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineMove {
+  /// To the line above, at the same place across.
+  Up,
+  /// To the line below, at the same place across.
+  Down,
+  /// To the start of the line.
+  Home,
+  /// To the end of the line, before spaces where it wraps.
+  End,
+}
+
 impl Layout {
+  /// Where the caret of the first text inside the element `key` goes from
+  /// byte `caret` for `how`, and how far across it is, from the text's
+  /// left edge (M26). `goal` keeps Up and Down to the same place across
+  /// as the first of them. `None` when the element holds no text.
+  pub fn caret_move(
+    &self,
+    key: &BoxKey,
+    caret: usize,
+    how: LineMove,
+    goal: Option<f32>,
+    measure: &dyn Measure,
+  ) -> Option<(usize, f32)> {
+    let index = first_text(&self.boxes, self.index_of(key)?)?;
+    let b = &self.boxes[index];
+    let (Content::Text { text, .. }, Some(lines)) = (&b.content, &b.lines)
+    else {
+      return None;
+    };
+    let i = lines.line_of(caret)?;
+    let x = goal.unwrap_or_else(|| lines.caret_x(text, i, caret, measure));
+    let line = &lines.lines[i];
+    let to = match how {
+      LineMove::Up if i == 0 => 0,
+      LineMove::Up => lines.byte_in_line(text, i - 1, x, measure),
+      LineMove::Down if i + 1 == lines.lines.len() => text.len(),
+      LineMove::Down => lines.byte_in_line(text, i + 1, x, measure),
+      LineMove::Home => line.range.start,
+      LineMove::End if line.ends_paragraph => line.range.end,
+      LineMove::End => {
+        let t =
+          text[line.range.clone()].trim_end_matches([' ', '\u{3000}', '\t']);
+        line.range.start + t.len()
+      },
+    };
+    Some((to, x))
+  }
+
   /// The byte of the first text inside the element `key` nearest to the
   /// window point (`x`, `y`): where a click there puts the caret. `None`
   /// when there is no such element or it holds no text.
@@ -130,17 +168,13 @@ impl Layout {
   ) -> Option<usize> {
     let index = first_text(&self.boxes, self.index_of(key)?)?;
     let b = &self.boxes[index];
-    let Content::Text { text, .. } = &b.content else {
+    let (Content::Text { text, .. }, Some(lines)) = (&b.content, &b.lines)
+    else {
       return None;
     };
-    let font = b.content.text_style()?;
-    let line_height = measure.line_height(font).max(1.0);
-    let rows = lines(text).count();
-    let row = ((y - b.rect.y) / line_height).floor().max(0.0) as usize;
-    let (at, line) = lines(text).nth(row.min(rows - 1))?;
-    let start = measure.line_start(line, font, b.rect.width);
-    Some(at + measure.byte_at(line, font, x - b.rect.x - start))
+    Some(lines.byte_at(text, x - b.rect.x, y - b.rect.y, measure))
   }
+
   /// Where the caret of the element `key` is, shown or not: where an
   /// input method puts its candidate window. `None` when the element has
   /// no text cursor.

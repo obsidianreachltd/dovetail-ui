@@ -1,0 +1,305 @@
+//! M26 "Done when" items 1, 2, 5 and 6, headless: the editor and view
+//! used with the keyboard and pointer through a window's session, the
+//! formatting toolbar following the selection, lists, links, and the
+//! accessibility tree.
+
+extern crate dovetail_core as dovetail;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use dovetail::{KeyEvent, Modifiers, NamedKey, Role, View, use_state};
+use dovetail_commands::{CommandScope, Commands};
+use dovetail_controls::{Button, Column};
+use dovetail_macros::{component, ui};
+use dovetail_richtext::{
+  Block, FormattingToolbar, RichDocument, RichEditor, RichTextEditor,
+  RichTextView, define_format_commands, from_markdown, to_markdown,
+};
+use dovetail_testing::{Options, TestUi, command, role};
+
+thread_local! {
+  static EDITOR: RefCell<Option<(RichEditor, Commands)>> = const { RefCell::new(None) };
+  static LINKS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+fn editor() -> RichEditor {
+  EDITOR.with_borrow(|e| e.expect("built").0)
+}
+
+#[component]
+fn Writer() -> View {
+  let editor = use_state(|| RichEditor::new(RichDocument::new())).get();
+  let commands =
+    use_state(move || define_format_commands(Commands::new(), editor)).get();
+  EDITOR.with_borrow_mut(|e| *e = Some((editor, commands)));
+  ui! {
+    CommandScope {
+      commands: commands,
+      Column {
+        FormattingToolbar { commands: commands, editor: editor }
+        RichTextEditor {
+          editor: editor,
+          label: "Notes",
+          height: Some(300.0),
+          on_link: move |url: String| LINKS.with_borrow_mut(|l| l.push(url)),
+        }
+      }
+    }
+  }
+}
+
+fn writer() -> TestUi {
+  let mut ui = TestUi::with(
+    ui! { Writer {} },
+    Options {
+      size: (900.0, 600.0),
+      ..Options::default()
+    },
+  );
+  ui.focus(role(Role::MultilineTextInput).label("Notes"));
+  ui
+}
+
+fn shortcut_shift(c: char) -> KeyEvent {
+  let mut e =
+    KeyEvent::character(c).with(Modifiers { shift: true, ..command() });
+  e.text = None;
+  e
+}
+
+#[test]
+fn typing_with_shortcuts_makes_styles_that_undo() {
+  let mut ui = writer();
+  ui.type_text("Plain ");
+  ui.shortcut('b');
+  ui.type_text("bold");
+  ui.shortcut('b');
+  ui.type_text(" and ");
+  ui.shortcut('i');
+  ui.type_text("italic");
+  let d = editor().document();
+  assert_eq!(d.text(), "Plain bold and italic");
+  let styled: Vec<(String, bool, bool)> = d.paragraphs[0]
+    .runs
+    .iter()
+    .map(|r| (r.text.clone(), r.style.bold, r.style.italic))
+    .collect();
+  assert_eq!(
+    styled,
+    [
+      ("Plain ".into(), false, false),
+      ("bold".into(), true, false),
+      (" and ".into(), false, false),
+      ("italic".into(), false, true)
+    ]
+  );
+  // The editor reads its text and value to assistive tools.
+  let field = ui.find(role(Role::MultilineTextInput));
+  assert_eq!(field.value(), Some("Plain bold and italic"));
+  // Select "bold": Bold shows pressed; with "Plain bold", mixed.
+  editor().set_selection(6, 10);
+  ui.update();
+  assert_eq!(
+    ui.find(role(Role::Button).label("Bold")).is_on(),
+    Some(true)
+  );
+  editor().set_selection(0, 10);
+  ui.update();
+  let bold = ui.find(role(Role::Button).label("Bold"));
+  // Mixed: toggled, but neither on nor off.
+  assert!(
+    bold.node().toggled.is_some() && bold.is_on().is_none(),
+    "{:?}",
+    bold.node().toggled
+  );
+  // A click on Bold makes it all bold, and Undo takes it back.
+  ui.click(role(Role::Button).label("Bold"));
+  assert!(
+    editor().document().paragraphs[0].runs[0]
+      .style
+      .bold
+  );
+  ui.focus(role(Role::MultilineTextInput));
+  ui.shortcut('z');
+  assert!(
+    !editor().document().paragraphs[0].runs[0]
+      .style
+      .bold
+  );
+}
+
+#[test]
+fn headings_and_lists_from_the_toolbar_and_keys() {
+  let mut ui = writer();
+  ui.type_text("Title\nfirst\nsecond");
+  editor().set_selection(0, 0);
+  ui.update();
+  ui.click(role(Role::RadioButton).label("Heading 1"));
+  assert_eq!(
+    editor().document().paragraphs[0].format.block,
+    Block::Heading(1)
+  );
+  // Select the two lines below and make them a numbered list.
+  editor().set_selection(6, 18);
+  ui.update();
+  ui.click(role(Role::Button).label("Numbered list"));
+  let blocks: Vec<Block> = editor()
+    .document()
+    .paragraphs
+    .iter()
+    .map(|p| p.format.block)
+    .collect();
+  assert_eq!(
+    blocks,
+    [
+      Block::Heading(1),
+      Block::Numbered(0),
+      Block::Numbered(0)
+    ]
+  );
+  // Tab nests the second item; Shift+Tab takes it out again.
+  editor().set_selection(18, 18);
+  ui.focus(role(Role::MultilineTextInput));
+  ui.key(NamedKey::Tab);
+  assert_eq!(
+    editor().document().paragraphs[2].format.block,
+    Block::Numbered(1)
+  );
+  ui.press(
+    KeyEvent::named(NamedKey::Tab)
+      .with(Modifiers { shift: true, ..Modifiers::default() }),
+  );
+  assert_eq!(
+    editor().document().paragraphs[2].format.block,
+    Block::Numbered(0)
+  );
+  // Enter twice ends the list.
+  ui.key(NamedKey::Enter);
+  ui.key(NamedKey::Enter);
+  let d = editor().document();
+  assert_eq!(d.paragraphs.len(), 4);
+  assert_eq!(d.paragraphs[3].format.block, Block::Body);
+  assert_eq!(to_markdown(&d), "# Title\n\n1. first\n2. second\n\n\n");
+}
+
+#[test]
+fn up_and_down_move_by_lines_and_home_and_end_by_line_ends() {
+  let mut ui = writer();
+  ui.type_text("one\ntwo three\nfour");
+  editor().set_selection(5, 5);
+  ui.update();
+  ui.key(NamedKey::ArrowUp);
+  assert_eq!(editor().selection(), (1, 1));
+  ui.key(NamedKey::ArrowDown);
+  ui.key(NamedKey::ArrowDown);
+  assert_eq!(editor().selection().1, 15, "the same place across");
+  ui.key(NamedKey::Home);
+  assert_eq!(editor().selection().1, 14);
+  ui.press(
+    KeyEvent::named(NamedKey::End)
+      .with(Modifiers { shift: true, ..Modifiers::default() }),
+  );
+  assert_eq!(editor().selection(), (14, 18));
+}
+
+#[test]
+fn copy_and_paste_keep_styles_and_plain_paste_drops_them() {
+  let mut ui = writer();
+  ui.type_text("a ");
+  ui.shortcut('b');
+  ui.type_text("bold");
+  ui.shortcut('a');
+  ui.shortcut('c');
+  ui.key(NamedKey::End);
+  ui.press(KeyEvent::named(NamedKey::End).with(command()));
+  ui.key(NamedKey::Enter);
+  ui.shortcut('v');
+  let d = editor().document();
+  assert_eq!(d.text(), "a bold\na bold");
+  assert!(d.paragraphs[1].runs[1].style.bold);
+  // A plain paste takes the style where it goes: at the start, plain.
+  ui.press(KeyEvent::named(NamedKey::Home).with(command()));
+  ui.press(shortcut_shift('v'));
+  let d = editor().document();
+  assert_eq!(d.paragraphs[0].text(), "a bolda bold");
+  assert!(!d.paragraphs[0].runs[0].style.bold);
+  assert_eq!(d.paragraphs[0].runs[0].text, "a bolda ");
+}
+
+#[test]
+fn links_are_made_from_the_toolbar_and_followed_with_the_modifier() {
+  let mut ui = writer();
+  ui.type_text("see the site");
+  editor().set_selection(8, 12);
+  ui.update();
+  ui.click(role(Role::Button).label("Link"));
+  ui.focus(role(Role::TextInput).label("Link address"));
+  ui.type_text("https://example.com\n");
+  assert_eq!(
+    editor().document().paragraphs[0].runs[1]
+      .style
+      .link
+      .as_deref(),
+    Some("https://example.com")
+  );
+  // Mod+Enter in the link follows it, to the application's handler.
+  editor().set_selection(10, 10);
+  ui.focus(role(Role::MultilineTextInput));
+  ui.press(KeyEvent::named(NamedKey::Enter).with(command()));
+  assert_eq!(LINKS.with_borrow(Clone::clone), ["https://example.com"]);
+}
+
+#[component]
+fn Notes() -> View {
+  let doc = from_markdown(
+    "# Release notes\n\nVersion **2** is out. See [the site](https://example.com) and [the docs](https://example.com/docs).\n\n- faster\n- smaller\n",
+  );
+  ui! {
+    Column {
+      RichTextView {
+        document: doc,
+        label: "Release notes",
+        on_link: move |url: String| LINKS.with_borrow_mut(|l| l.push(url)),
+      }
+      Button { text: "after" }
+    }
+  }
+}
+
+#[test]
+fn a_view_wraps_and_its_links_are_reached_with_tab_and_followed() {
+  LINKS.with_borrow_mut(Vec::clear);
+  let mut ui = TestUi::with(
+    ui! { Notes {} },
+    Options {
+      size: (260.0, 600.0),
+      ..Options::default()
+    },
+  );
+  let view = ui.find(role(Role::MultilineTextInput).label("Release notes"));
+  assert!(view.node().read_only, "read-only");
+  // The narrow window wraps the paragraph onto several lines.
+  assert!(view.rect().height > 120.0, "{:?}", view.rect());
+  ui.focus(role(Role::MultilineTextInput));
+  ui.key(NamedKey::Tab);
+  ui.key(NamedKey::Enter);
+  ui.key(NamedKey::Tab);
+  ui.key(NamedKey::Enter);
+  assert_eq!(
+    LINKS.with_borrow(Clone::clone),
+    [
+      "https://example.com",
+      "https://example.com/docs"
+    ]
+  );
+  // Past the last link, Tab moves focus on.
+  ui.key(NamedKey::Tab);
+  assert_eq!(
+    ui.focused()
+      .and_then(|f| f.label().map(str::to_owned))
+      .as_deref(),
+    Some("after")
+  );
+  let _ = Rc::new(());
+}

@@ -30,6 +30,7 @@
 mod access;
 mod app;
 mod appearance;
+mod cf_html;
 mod dev;
 mod dialogs;
 mod geometry;

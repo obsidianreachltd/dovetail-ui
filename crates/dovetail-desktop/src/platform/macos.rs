@@ -14,7 +14,8 @@ use std::ffi::{CStr, c_char, c_void};
 use std::cell::RefCell;
 
 use dovetail_core::{
-  Callback, Clipboard, MenuIcon, MenuItemSpec, MenuKey, MenuModel, NativeMenus,
+  Callback, ClipFormat, Clipboard, MenuIcon, MenuItemSpec, MenuKey, MenuModel,
+  NativeMenus,
 };
 
 type Id = *mut c_void;
@@ -64,6 +65,8 @@ unsafe extern "C" {
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {
   static NSPasteboardTypeString: Id;
+  static NSPasteboardTypeHTML: Id;
+  static NSPasteboardTypeRTF: Id;
   static NSDeviceRGBColorSpace: Id;
 }
 
@@ -211,92 +214,177 @@ fn pasteboard() -> Id {
   }
 }
 
-/// The system clipboard on macOS.
+/// The string on the general pasteboard of `kind`, such as
+/// `NSPasteboardTypeString`.
+fn read_string(kind: Id) -> Option<String> {
+  let _pool = Pool::new();
+  let board = pasteboard();
+  if board.is_null() || kind.is_null() {
+    return None;
+  }
+  // SAFETY: `-[NSPasteboard stringForType:]` takes one object and returns
+  // an NSString or nil; `-[NSString UTF8String]` takes nothing and
+  // returns a C string that lives as long as the pool (`_pool`), which
+  // outlives the copy made here. Each objc_msgSend cast matches the
+  // method's signature.
+  unsafe {
+    let send_id: unsafe extern "C" fn(Id, Sel, Id) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let string = send_id(board, sel(c"stringForType:"), kind);
+    if string.is_null() {
+      return None;
+    }
+    let send_str: unsafe extern "C" fn(Id, Sel) -> *const c_char =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let utf8 = send_str(string, sel(c"UTF8String"));
+    if utf8.is_null() {
+      return None;
+    }
+    Some(
+      CStr::from_ptr(utf8)
+        .to_string_lossy()
+        .into_owned(),
+    )
+  }
+}
+
+/// An NSString of `text`, owned by the caller, or null.
+fn ns_string_owned(text: &str) -> Id {
+  let string_class = class(c"NSString");
+  if string_class.is_null() {
+    return std::ptr::null_mut();
+  }
+  // SAFETY: `alloc` takes nothing; `initWithBytes:length:encoding:` takes
+  // a pointer to `text`'s bytes (read during the call only), their length
+  // and an encoding. Each objc_msgSend cast matches the method.
+  unsafe {
+    let send: unsafe extern "C" fn(Id, Sel) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let init: unsafe extern "C" fn(Id, Sel, *const c_void, usize, usize) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    init(
+      send(string_class, sel(c"alloc")),
+      sel(c"initWithBytes:length:encoding:"),
+      text.as_ptr().cast(),
+      text.len(),
+      UTF8,
+    )
+  }
+}
+
+/// Clears the general pasteboard and puts each string on it as its kind.
+fn write_strings(items: &[(Id, &str)]) -> bool {
+  let _pool = Pool::new();
+  let board = pasteboard();
+  if board.is_null() {
+    return false;
+  }
+  // SAFETY: `clearContents` takes nothing; `setString:forType:` takes two
+  // objects and returns a BOOL. Each string made here is owned and
+  // released once, after the pasteboard has copied it.
+  unsafe {
+    let send: unsafe extern "C" fn(Id, Sel) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let set: unsafe extern "C" fn(Id, Sel, Id, Id) -> i8 =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    send(board, sel(c"clearContents"));
+    let mut all = true;
+    for (kind, text) in items {
+      let string = ns_string_owned(text);
+      if string.is_null() || kind.is_null() {
+        all = false;
+        continue;
+      }
+      all &= set(board, sel(c"setString:forType:"), string, *kind) != 0;
+      send(string, sel(c"release"));
+    }
+    all
+  }
+}
+
+/// The system clipboard on macOS: plain text, and styled text as
+/// `public.html` and `public.rtf` (M26).
 pub struct MacClipboard;
 
 impl Clipboard for MacClipboard {
   fn text(&self) -> Option<String> {
-    let _pool = Pool::new();
-    let board = pasteboard();
-    if board.is_null() {
-      return None;
-    }
-    // SAFETY: `-[NSPasteboard stringForType:]` takes one object and returns
-    // an NSString or nil; `-[NSString UTF8String]` takes nothing and
-    // returns a C string that lives as long as the pool (`_pool`), which
-    // outlives the copy made here. Each objc_msgSend cast matches the
-    // method's signature.
-    unsafe {
-      let send_id: unsafe extern "C" fn(Id, Sel, Id) -> Id =
-        std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-      let string =
-        send_id(board, sel(c"stringForType:"), NSPasteboardTypeString);
-      if string.is_null() {
-        return None;
-      }
-      let send_str: unsafe extern "C" fn(Id, Sel) -> *const c_char =
-        std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-      let utf8 = send_str(string, sel(c"UTF8String"));
-      if utf8.is_null() {
-        return None;
-      }
-      Some(
-        CStr::from_ptr(utf8)
-          .to_string_lossy()
-          .into_owned(),
-      )
-    }
+    // SAFETY: the type is an AppKit constant, alive for the process.
+    read_string(unsafe { NSPasteboardTypeString })
   }
 
   fn set_text(
     &self,
     text: &str,
   ) -> bool {
-    let _pool = Pool::new();
-    let board = pasteboard();
-    let string_class = class(c"NSString");
-    if board.is_null() || string_class.is_null() {
+    self.set_formats(&[(ClipFormat::Text, text.to_owned())])
+  }
+
+  fn format(
+    &self,
+    format: ClipFormat,
+  ) -> Option<String> {
+    // SAFETY: the types are AppKit constants, alive for the process.
+    let kind = unsafe {
+      match format {
+        ClipFormat::Text => NSPasteboardTypeString,
+        ClipFormat::Html => NSPasteboardTypeHTML,
+        ClipFormat::Rtf => NSPasteboardTypeRTF,
+      }
+    };
+    read_string(kind)
+  }
+
+  fn set_formats(
+    &self,
+    items: &[(ClipFormat, String)],
+  ) -> bool {
+    let typed: Vec<(Id, &str)> = items
+      .iter()
+      .map(|(format, text)| {
+        // SAFETY: the types are AppKit constants, alive for the process.
+        let kind = unsafe {
+          match format {
+            ClipFormat::Text => NSPasteboardTypeString,
+            ClipFormat::Html => NSPasteboardTypeHTML,
+            ClipFormat::Rtf => NSPasteboardTypeRTF,
+          }
+        };
+        (kind, text.as_str())
+      })
+      .collect();
+    write_strings(&typed)
+  }
+}
+
+/// Opens a web address in the user's browser (M26), with `NSWorkspace`.
+pub fn open_url(url: &str) -> bool {
+  let _pool = Pool::new();
+  let (url_class, workspace_class) = (class(c"NSURL"), class(c"NSWorkspace"));
+  if url_class.is_null() || workspace_class.is_null() {
+    return false;
+  }
+  let string = ns_string_owned(url);
+  if string.is_null() {
+    return false;
+  }
+  // SAFETY: `+URLWithString:` takes an NSString and returns an NSURL or
+  // nil, autoreleased into the pool (`_pool`); `+sharedWorkspace` takes
+  // nothing; `-openURL:` takes an NSURL and returns a BOOL. The string
+  // made here is released once. Each objc_msgSend cast matches its method.
+  unsafe {
+    let send: unsafe extern "C" fn(Id, Sel) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let send_id: unsafe extern "C" fn(Id, Sel, Id) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let send_bool: unsafe extern "C" fn(Id, Sel, Id) -> i8 =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let ns_url = send_id(url_class, sel(c"URLWithString:"), string);
+    send(string, sel(c"release"));
+    if ns_url.is_null() {
       return false;
     }
-    // SAFETY: each objc_msgSend cast matches its method's signature:
-    // `alloc` and `clearContents` take nothing; `initWithBytes:length:
-    // encoding:` takes a pointer to `text`'s bytes (read during the call
-    // only), their length and an encoding; `setString:forType:` takes two
-    // objects and returns a BOOL. The string made with alloc/init is owned
-    // here and released once.
-    unsafe {
-      let send: unsafe extern "C" fn(Id, Sel) -> Id =
-        std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-      let init: unsafe extern "C" fn(
-        Id,
-        Sel,
-        *const c_void,
-        usize,
-        usize,
-      ) -> Id = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-      let set: unsafe extern "C" fn(Id, Sel, Id, Id) -> i8 =
-        std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-
-      let string = init(
-        send(string_class, sel(c"alloc")),
-        sel(c"initWithBytes:length:encoding:"),
-        text.as_ptr().cast(),
-        text.len(),
-        UTF8,
-      );
-      if string.is_null() {
-        return false;
-      }
-      send(board, sel(c"clearContents"));
-      let done = set(
-        board,
-        sel(c"setString:forType:"),
-        string,
-        NSPasteboardTypeString,
-      );
-      send(string, sel(c"release"));
-      done != 0
-    }
+    let workspace = send(workspace_class, sel(c"sharedWorkspace"));
+    !workspace.is_null() && send_bool(workspace, sel(c"openURL:"), ns_url) != 0
   }
 }
 
