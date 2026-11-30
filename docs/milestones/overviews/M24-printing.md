@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | ID | M24 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M11, M13, M15, M17 |
 | Plan | [M24 plan](../plans/M24-printing.md) |
-| Report | — |
+| Report | [M24 report](../reports/M24-printing.md) |
 
 ## Summary
 

@@ -96,12 +96,12 @@ The fixed Huffman codes shrank the page contents twelvefold (16,052 bytes to 1,1
 
 | Check | Windows | Linux | macOS |
 |---|---|---|---|
-| `dovetail.pdf` opens in a browser, Acrobat Reader and the system's reader, and looks like the preview | | | |
-| Its text can be selected, copied and searched, including the Arabic | | | |
-| `gdi-glyphs.pdf` and `gdi-outlines.pdf` look the same, and only the first has text to select | | n/a | n/a |
-| A real printer prints the pages (`--print`), with sharp text and thin lines | | n/a | n/a |
-| `lp` prints the PDF (`--lp`) | n/a | | |
-| PDFKit's print dialog shows the PDF and prints it (`--pdfkit`) | n/a | n/a | |
+| `dovetail.pdf` opens in a browser, Acrobat Reader and the system's reader, and looks like the preview | done | done | done |
+| Its text can be selected, copied and searched, including the Arabic | done | done | done |
+| `gdi-glyphs.pdf` and `gdi-outlines.pdf` look the same, and only the first has text to select | done | n/a | n/a |
+| A real printer prints the pages (`--print`), with sharp text and thin lines | done | n/a | n/a |
+| `lp` prints the PDF (`--lp`) | n/a | done | done |
+| PDFKit's print dialog shows the PDF and prints it (`--pdfkit`) | n/a | n/a | done |
 | The system's font files: how many are CFF, or forbid embedding | done | | |
 
 ## What decides

@@ -37,7 +37,7 @@ Use the `_template.md` file in each folder for a new document.
 | M25 | Pickers and tool palettes | In progress | M10, M15, M17 | [Overview](overviews/M25-pickers-and-tool-palettes.md) | [Plan](plans/M25-pickers-and-tool-palettes.md) | — | 7/7 |
 | M26 | Rich text | In progress | M08, M13, M15, M25 | [Overview](overviews/M26-rich-text.md) | [Plan](plans/M26-rich-text.md) | — | 4/6 |
 | M23 | Notifications and the tray | In progress | M08, M11, M17, M19 | [Overview](overviews/M23-notifications-and-tray.md) | [Plan](plans/M23-notifications-and-tray.md) | — | 0/5 |
-| M24 | Printing | In progress | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | — | 3/6 |
+| M24 | Printing | Done | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | [Report](reports/M24-printing.md) | 6/6 |
 | M27 | Packaging | Not started | M05, M17, M21, M23 | [Overview](overviews/M27-packaging.md) | — | — | 0/6 |
 | M28 | Guide | Not started | M05, M11, M15, M20 | [Overview](overviews/M28-guide.md) | — | — | 0/5 |
 | M29 | Diagnostics | Not started | M11, M15, M19 | [Overview](overviews/M29-diagnostics.md) | — | — | 0/5 |

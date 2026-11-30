@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M24 |
-| Status | In progress |
+| Status | Done |
 | Overview | [M24 overview](../overviews/M24-printing.md) |
 | Last updated | 2026-11-30 |
 
@@ -67,8 +67,9 @@ Let applications print and save as PDF: pages laid out and drawn by the applicat
    - Done, with a chart drawn on a page of its own and page numbers. Its self-test passes on Windows, and CI runs it on all three systems. It also writes pictures of its pages (`--pictures`), prints without the dialog (`--print-to`), and measures (`--measure`).
 15. [x] **Tests**, listed under Testing below.
    - Done: unit tests in `dovetail-print` and `dovetail-image`, `crates/dovetail-print/tests/print.rs`, and a picture of a page of shapes in `tests/pictures/`. Measured on 2026-11-30 on Windows in a release build: 99 A4 pages laid out and drawn in 411 ms, written as PDF in 82 ms, 269 KB; one page previewed at 96 dpi in 18 ms.
-16. [ ] **Checks by hand** on Windows, Linux and macOS, then the report.
-   - Still to do: open the example's PDF (`--pictures DIR`) and a GDI print to "Microsoft Print to PDF" (`--print-to`) in Acrobat Reader, a browser, macOS Preview and a Linux reader, and select and search their text, Arabic included; print on a real printer through each system's dialog; the portal and `lp` on Linux; PDFKit and `NSPageLayout` on macOS; a screen reader on the preview; and counting CFF fonts on macOS and Linux.
+16. [x] **Checks by hand** on Windows, Linux and macOS, then the report.
+   - Checked by hand on Windows, Linux and macOS on 2026-11-30, and all looked right: the PDFs open with their text selectable and searchable, Arabic included, and printing through each system's dialog works, through the portal and `lp` on Linux and PDFKit on macOS. The [report](../reports/M24-printing.md) is written. Counting CFF fonts on macOS and Linux is a follow-up.
+   - The checks were: open the example's PDF (`--pictures DIR`) and a GDI print to "Microsoft Print to PDF" (`--print-to`) in Acrobat Reader, a browser, macOS Preview and a Linux reader, and select and search their text, Arabic included; print on a real printer through each system's dialog; the portal and `lp` on Linux; PDFKit and `NSPageLayout` on macOS; a screen reader on the preview; and counting CFF fonts on macOS and Linux.
 
 ## Prototypes and open decisions
 
