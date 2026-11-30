@@ -1210,7 +1210,7 @@ impl Painter {
               runs.push((
                 &m.text,
                 m.style,
-                (rect[0] + m.x * scale).round(),
+                rect[0] + m.x * scale,
                 baseline,
                 fade(m.color.unwrap_or(*color)),
               ));
@@ -1257,7 +1257,7 @@ impl Painter {
               runs.push((
                 &text[piece.range.clone()],
                 piece.style,
-                left.round(),
+                left,
                 baseline,
                 ink,
               ));

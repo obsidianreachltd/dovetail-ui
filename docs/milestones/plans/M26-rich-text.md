@@ -55,6 +55,7 @@ Add text with styles: a rich text view and editor, with bold, italic, sizes, col
    - painting of underlines, strikethroughs and backgrounds.
    - Done on 2026-11-27, with steps 3 and 5: one text box holds a whole document, and `Element::rich_text` gives it spans of style and paragraph styles.
    - Each paragraph's lines are cached by a hash of all they depend on, so typing lays out only the paragraph that changed.
+   - Each glyph's pen is rounded to a whole pixel once, from the piece's exact place. Rounding the piece's start as well moved glyphs by a pixel at 150%, which the sharpness test (M06) found in CI on 2026-11-30.
 7. [x] **`RichTextView`:**
    - read-only, in a scroll view;
    - text can be selected with the pointer and the keyboard, and copied;
