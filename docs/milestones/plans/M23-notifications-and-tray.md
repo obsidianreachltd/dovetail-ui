@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M23 |
-| Status | Planned |
+| Status | In progress |
 | Overview | [M23 overview](../overviews/M23-notifications-and-tray.md) |
 | Last updated | 2026-11-30 |
 
@@ -24,6 +24,7 @@ Let applications reach the user outside their windows: system notifications, an 
 ## Steps
 
 1. [ ] **Settle the open questions** below, in a decision record, D0033, after the prototype.
+   - The prototype, `prototypes/notify-tray`, was built on 2026-11-30, with its [report](../../architecture/notify-tray-prototype.md). Its automatic check passed on Windows. Its platform code is in `platform/windows_shell.rs` and `platform/macos_shell.rs`, behind the hidden `dovetail_desktop::prototype_shell`; its D-Bus client is in the prototype. The macOS and Linux code is type-checked only. D0033 is written after the report's checks by hand.
 2. [ ] **Interfaces in `dovetail-core`**, as the clipboard has:
    - `Notification`: a title, text, an icon, a command run on a click, and up to two buttons, each with a label and a command;
    - `TrayIcon`: an icon, a tooltip, a menu (`MenuModel`) and a command for a click;
@@ -63,12 +64,16 @@ Let applications reach the user outside their windows: system notifications, an 
 
 ## Prototypes and open decisions
 
-To be decided in D0033, after a prototype in `prototypes/notify-tray`:
+To be decided in D0033. The prototype, `prototypes/notify-tray`, and its [report](../../architecture/notify-tray-prototype.md) answer each question below; its recommendation is in the report.
 
 - **D-Bus:** a small D-Bus client of Dovetail's own (the wire format, authentication, method calls and signals over a Unix socket, with no `unsafe`), or zbus, which AccessKit's Linux adapter already brings in. Using zbus directly is a new dependency, which [D0002](../../decisions/D0002-build-own-stack.md) allows only with a decision. The prototype measures how much our own client needs, and what zbus adds to build times when used directly.
+  - Prototyped: our own client is about 840 lines, with 340 more for notifications, the tray icon and the taskbar entry. zbus adds no build time, since AccessKit builds it already, but it is asynchronous, with its own executor.
 - **Notifications on Windows:** toast notifications need WinRT, called through COM by hand, and an application id registered for the user (`HKCU\Software\Classes\AppUserModelId`). Balloon notifications from the tray icon need only `Shell_NotifyIconW`, but have no buttons and need a tray icon. The prototype tries both.
+  - Prototyped: both show. Toasts show for an application started with `cargo run` once its id and name are registered for the user, but their clicks did not come back. Naming a COM activator for the id stopped toasts showing at all. Balloons' clicks come back. With a Start menu shortcut carrying the id and the activator's class, toasts show and their buttons' clicks come back, through both the activator and the `Activated` event.
 - **macOS without a bundle:** `UNUserNotificationCenter` refuses applications that do not run from a bundle. Decide whether `dovetail dev` runs the application from a bundle it makes, or whether notifications are only logged in development.
+  - Prototyped: the code checks for a bundle and says so; not yet run on a Mac.
 - **The tray icon's menu:** the system's own menu on Windows and macOS (native, and expected there), or a menu drawn by Dovetail in a window of its own (themed, and the same everywhere). Linux has no choice: dbusmenu is drawn by the desktop.
+  - Prototyped: the system's menus on Windows and macOS. On Linux, an item with no dbusmenu is asked to show a menu of its own at `ContextMenu`, where one drawn by Dovetail could open.
 - **Where the components live:** `TrayIcon` needs commands, so it belongs in `dovetail-commands`; `TaskbarProgress` follows tasks, which `dovetail-documents` shows. Decide whether a new package is clearer.
 
 ## Risks

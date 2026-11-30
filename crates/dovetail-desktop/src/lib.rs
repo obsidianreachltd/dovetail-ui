@@ -37,6 +37,8 @@ mod geometry;
 mod platform;
 #[doc(hidden)]
 pub mod prototype_files;
+#[doc(hidden)]
+pub mod prototype_shell;
 mod settings;
 mod system_settings;
 
