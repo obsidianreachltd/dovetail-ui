@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M27 |
-| Status | Not started |
+| Status | In progress |
 | Depends on | M05, M17, M21, M23 |
-| Plan | — |
+| Plan | [M27 plan](../plans/M27-packaging.md) |
 | Report | — |
 
 ## Summary
@@ -42,7 +42,7 @@ Make `dovetail build` package an application for installing on Windows, Linux an
   - a `.desktop` file, icons at the usual sizes, and a MIME type for each file type;
   - an archive that installs into the user's own folders, and one packaging format to be chosen in the plan, such as AppImage or Flatpak.
 - **The command:** `dovetail build --package`, which builds in release and makes the package for the system it runs on.
-- **CI:** packages the validation editor on each system and keeps the packages.
+- **CI:** packages an example with file types on each system, installs it, checks it and uninstalls it, and keeps the packages. R01 packages the validation editor the same way.
 - **Checks by hand:** installing, running, opening a file from the file manager, and uninstalling, on a clean machine of each system.
 
 ## What it leaves out
@@ -60,4 +60,4 @@ Make `dovetail build` package an application for installing on Windows, Linux an
 3. Opening a file of a declared type from the system's file manager opens it in the application, on all three systems.
 4. On Windows, clicking a notification brings the installed application to the front and runs its command.
 5. Uninstalling removes the application, its shortcut and its file types.
-6. CI packages the validation editor on all three systems.
+6. CI packages an example application with file types on all three systems, as R01 will package the validation editor.

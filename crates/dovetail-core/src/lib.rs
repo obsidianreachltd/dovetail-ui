@@ -29,6 +29,7 @@ mod drag;
 mod element;
 mod focus;
 mod frame;
+mod identity;
 mod input;
 mod menu;
 mod picture;
@@ -72,6 +73,7 @@ pub use element::{
 };
 pub use focus::{FocusTarget, focus_done, pending_focus};
 pub use frame::{frame_requested, request_frame, start_frame};
+pub use identity::{Identity, identity, set_identity};
 pub use input::{
   AccessAction, ImeEvent, KeyCode, KeyEvent, KeyHandler, Modifiers, NamedKey,
   PointerButton, PointerEvent, PointerHandler, PointerKind, WheelEvent,

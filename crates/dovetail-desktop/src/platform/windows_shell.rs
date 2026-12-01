@@ -30,15 +30,15 @@ const S_OK: HResult = 0;
 const E_NOINTERFACE: HResult = 0x8000_4002_u32 as i32;
 
 #[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Guid {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Guid {
   data1: u32,
   data2: u16,
   data3: u16,
   data4: [u8; 8],
 }
 
-const fn guid(
+pub(crate) const fn guid(
   data1: u32,
   data2: u16,
   data3: u16,
@@ -1118,7 +1118,7 @@ unsafe extern "system" fn factory_lock_server(
 
 /// Sets a string value under `HKEY_CURRENT_USER`, making the key if it is
 /// not there. `None` sets the key's default value.
-fn set_user_string(
+pub(crate) fn set_user_string(
   path: &str,
   name: Option<&str>,
   value: &str,
@@ -1199,6 +1199,14 @@ struct PropVariant {
   padding: usize,
 }
 
+/// Sets this process's application id, which windows, the taskbar and
+/// notifications use (M27).
+pub(crate) fn set_app_id(id: &str) {
+  let id = wide(id);
+  // SAFETY: a wide string ending in a zero, read during the call.
+  unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+}
+
 /// Where the prototype's Start menu shortcut goes.
 pub(crate) fn shortcut_path(name: &str) -> Option<std::path::PathBuf> {
   std::env::var_os("APPDATA").map(|d| {
@@ -1217,8 +1225,43 @@ fn make_shortcut(
 ) -> Result<(), String> {
   let path = shortcut_path(name).ok_or("no APPDATA folder")?;
   let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+  shortcut_to(&path, &exe, app_id, CLSID_ACTIVATOR)
+}
+
+/// A GUID from its text, such as `{6D1A1F0B-5C2E-4E8B-9F3A-2B7C1D0E4A51}`.
+pub(crate) fn parse_guid(text: &str) -> Option<Guid> {
+  let hex: String = text
+    .chars()
+    .filter(char::is_ascii_hexdigit)
+    .collect();
+  if hex.len() != 32 {
+    return None;
+  }
+  let n = |from: usize, len: usize| {
+    u64::from_str_radix(&hex[from..from + len], 16).ok()
+  };
+  let mut tail = [0u8; 8];
+  for (i, b) in tail.iter_mut().enumerate() {
+    *b = n(16 + i * 2, 2)? as u8;
+  }
+  Some(guid(
+    n(0, 8)? as u32,
+    n(8, 4)? as u16,
+    n(12, 4)? as u16,
+    tail,
+  ))
+}
+
+/// Makes a shortcut at `path` to `target`, carrying the application id
+/// `app_id` and the toast activator's class `activator` (M23, M27).
+pub(crate) fn shortcut_to(
+  path: &std::path::Path,
+  target: &std::path::Path,
+  app_id: &str,
+  activator: Guid,
+) -> Result<(), String> {
   let (exe, path, id) = (
-    wide(&exe.to_string_lossy()),
+    wide(&target.to_string_lossy()),
     wide(&path.to_string_lossy()),
     wide(app_id),
   );
@@ -1263,7 +1306,7 @@ fn make_shortcut(
       pointer: id.as_ptr().cast(),
       padding: 0,
     };
-    let class = CLSID_ACTIVATOR;
+    let class = activator;
     let class_value = PropVariant {
       kind: VT_CLSID,
       reserved: [0; 3],

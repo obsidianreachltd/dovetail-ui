@@ -18,6 +18,7 @@ This folder holds all project documents. Start with [goals](vision/goals.md), th
 | [architecture/file-drop-prototype.md](architecture/file-drop-prototype.md) | M21 prototype report: files dropped from the system, dragged out, and sent by a second copy |
 | [architecture/notify-tray-prototype.md](architecture/notify-tray-prototype.md) | M23 prototype report: notifications, the tray icon and the taskbar, and D-Bus on Linux |
 | [architecture/print-prototype.md](architecture/print-prototype.md) | M24 prototype report: our own PDF writer, printing with GDI and PDFKit, and the preview |
+| [architecture/package-prototype.md](architecture/package-prototype.md) | M27 prototype report: the identity, icons, Windows resources, an installer for one user, a macOS bundle and a Linux archive |
 | [decisions/](decisions/README.md) | Records of important decisions |
 | [milestones/](milestones/README.md) | Milestone overviews, plans and completion reports, with the completion matrix |
 | [bugs/](bugs/README.md) | Bug records |

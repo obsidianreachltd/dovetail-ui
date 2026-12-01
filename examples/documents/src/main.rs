@@ -396,6 +396,8 @@ fn recovery_dir() -> Option<PathBuf> {
 }
 
 fn main() -> ExitCode {
+  // Board Editor's name and id, from [package.metadata.dovetail] (M27).
+  dovetail::set_identity(dovetail::identity!());
   let args: Vec<String> = std::env::args().collect();
   if let Some(code) = self_test::run(&args) {
     return code;

@@ -29,6 +29,8 @@ mod windows;
 #[cfg(windows)]
 pub(crate) mod windows_files;
 #[cfg(windows)]
+pub(crate) mod windows_install;
+#[cfg(windows)]
 pub(crate) mod windows_print;
 #[cfg(windows)]
 pub(crate) mod windows_printer;
@@ -137,6 +139,18 @@ pub(crate) fn file_dialogs(
         as Rc<dyn dovetail_core::FileDialogs>
     })
   }
+}
+
+/// Tells the system the application's identity (M27, D0035): on Windows,
+/// its id as the process's application id, which its Start menu shortcut
+/// carries, so the taskbar and notifications match it.
+pub(crate) fn use_identity(identity: &dovetail_core::Identity) {
+  #[cfg(windows)]
+  if !identity.id.is_empty() {
+    windows_shell::set_app_id(&identity.id);
+  }
+  #[cfg(not(windows))]
+  let _ = identity;
 }
 
 /// The system's print dialog and page setup (M24, D0034): GDI on Windows,

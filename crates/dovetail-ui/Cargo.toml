@@ -28,6 +28,7 @@ dovetail-render.workspace = true
 dovetail-controls.workspace = true
 dovetail-data.workspace = true
 dovetail-print.workspace = true
+dovetail-package.workspace = true
 dovetail-richtext.workspace = true
 
 [lints]

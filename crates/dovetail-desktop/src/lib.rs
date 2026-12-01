@@ -36,9 +36,13 @@ mod dbus;
 mod dev;
 mod dialogs;
 mod geometry;
+pub mod install;
 mod platform;
 #[doc(hidden)]
 pub mod prototype_files;
+/// The M27 prototype's name for [`install`].
+#[doc(hidden)]
+pub use install as prototype_package;
 #[doc(hidden)]
 pub mod prototype_print;
 #[doc(hidden)]

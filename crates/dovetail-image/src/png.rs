@@ -594,29 +594,29 @@ pub fn crc32(data: &[u8]) -> u32 {
   c ^ 0xffff_ffff
 }
 
-/// Writes straight sRGB pixels as a PNG file. The data is stored, not
-/// compressed, so the file is large: for tests and tools, such as saving
-/// what was painted.
+/// Writes straight sRGB pixels as a PNG file, compressed with Dovetail's
+/// deflate (M27), each row filtered by its difference from the one above.
 pub fn encode(image: &Rgba) -> Vec<u8> {
   let row = image.width as usize * 4;
   let mut raw = Vec::with_capacity((row + 1) * image.height as usize);
   for y in 0..image.height as usize {
-    raw.push(0);
-    raw.extend_from_slice(&image.pixels[y * row..(y + 1) * row]);
+    let this = &image.pixels[y * row..(y + 1) * row];
+    if y == 0 {
+      raw.push(0);
+      raw.extend_from_slice(this);
+    } else {
+      // Filter "Up": each byte less the one above it.
+      let above = &image.pixels[(y - 1) * row..y * row];
+      raw.push(2);
+      raw.extend(
+        this
+          .iter()
+          .zip(above)
+          .map(|(a, b)| a.wrapping_sub(*b)),
+      );
+    }
   }
-  let mut z = vec![0x78, 0x01];
-  let blocks: Vec<&[u8]> = raw.chunks(65535).collect();
-  for (i, block) in blocks.iter().enumerate() {
-    z.push(u8::from(i + 1 == blocks.len()));
-    let len = block.len() as u16;
-    z.extend(len.to_le_bytes());
-    z.extend((!len).to_le_bytes());
-    z.extend_from_slice(block);
-  }
-  if blocks.is_empty() {
-    z.extend([1, 0, 0, 0xff, 0xff]);
-  }
-  z.extend(crate::inflate::adler32(&raw).to_be_bytes());
+  let z = crate::deflate::compress(&raw);
   let mut out = SIGNATURE.to_vec();
   let mut header = image.width.to_be_bytes().to_vec();
   header.extend(image.height.to_be_bytes());
@@ -657,7 +657,7 @@ pub struct ApngFrame {
 
 /// Writes an APNG file of `width` × `height` whose default image is the
 /// first frame, which must cover the canvas, played `plays` times (0 for
-/// ever). The data is stored, not compressed. For tests and tools.
+/// ever), compressed as `encode` does. For tests and tools.
 pub fn encode_apng(
   width: u32,
   height: u32,

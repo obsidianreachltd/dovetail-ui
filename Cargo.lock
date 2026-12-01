@@ -651,6 +651,10 @@ dependencies = [
 [[package]]
 name = "dovetail-cli"
 version = "0.1.0"
+dependencies = [
+ "dovetail-package",
+ "dovetail-ui",
+]
 
 [[package]]
 name = "dovetail-commands"
@@ -759,6 +763,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dovetail-package"
+version = "0.1.0"
+dependencies = [
+ "dovetail-desktop",
+ "dovetail-image",
+]
+
+[[package]]
 name = "dovetail-print"
 version = "0.1.0"
 dependencies = [
@@ -846,6 +858,7 @@ dependencies = [
  "dovetail-image",
  "dovetail-layout",
  "dovetail-macros",
+ "dovetail-package",
  "dovetail-print",
  "dovetail-render",
  "dovetail-richtext",
@@ -1915,6 +1928,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "package-check"
+version = "0.1.0"
+dependencies = [
+ "dovetail-desktop",
+ "dovetail-package",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2117,6 +2138,18 @@ dependencies = [
  "dovetail-render",
  "winit",
 ]
+
+[[package]]
+name = "prototype-package"
+version = "0.1.0"
+dependencies = [
+ "dovetail-desktop",
+ "dovetail-image",
+]
+
+[[package]]
+name = "prototype-package-probe"
+version = "0.1.0"
 
 [[package]]
 name = "prototype-print"

@@ -96,8 +96,8 @@ pub fn decode_rgba(data: &[u8]) -> Result<Rgba, Error> {
   }
 }
 
-/// Writes straight sRGB pixels as a PNG file, stored rather than
-/// compressed: for tests and tools, such as saving what was painted.
+/// Writes straight sRGB pixels as a PNG file, compressed with Dovetail's
+/// deflate: for icons in packages (M27), and for tests and tools.
 pub fn encode_png(image: &Rgba) -> Vec<u8> {
   png::encode(image)
 }

@@ -1,0 +1,16 @@
+[package]
+name = "dovetail-package"
+description = "Packaging for Dovetail UI: an application's identity, icons, Windows resources and installer, macOS bundles and Linux archives."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+dovetail-desktop.workspace = true
+dovetail-image.workspace = true
+
+[lints]
+workspace = true

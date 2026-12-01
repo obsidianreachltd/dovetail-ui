@@ -1246,6 +1246,18 @@ impl Shell {
         options.size.width,
         options.size.height,
       ));
+    // On Linux the window's class is the application's id, which its
+    // `.desktop` file names, so the taskbar matches them (M27).
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if let Some(id) = dovetail_core::identity().filter(|i| !i.id.is_empty()) {
+      attributes = winit::platform::x11::WindowAttributesExtX11::with_name(
+        attributes, &id.id, &id.id,
+      );
+      attributes =
+        winit::platform::wayland::WindowAttributesExtWayland::with_name(
+          attributes, &id.id, &id.id,
+        );
+    }
     let first = self.primary.is_none();
     if let Some(min) = options.limits.min_size {
       attributes = attributes.with_min_inner_size(logical(min));
@@ -2346,6 +2358,10 @@ fn start(
   let flag = Rc::clone(&state_changed);
   dovetail_core::set_on_change(Some(Box::new(move || flag.set(true))));
   let dialog_owner = Rc::new(Cell::new(0));
+  // The application's id names it to the system (M27).
+  if let Some(identity) = dovetail_core::identity() {
+    crate::platform::use_identity(&identity);
+  }
   // Calendars mark today in the user's time zone (M25).
   dovetail_core::set_date_source(Some(Rc::new(crate::platform::local_date)));
   // Links open in the user's browser (M26), except in tests.

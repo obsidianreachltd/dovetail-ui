@@ -38,6 +38,7 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0030](D0030-pickers-and-tool-palettes.md) | Command state, toolbar overflow by measuring, and pickers drawn with images | Accepted | 2026-11-27 |
 | [D0031](D0031-rich-text.md) | Rich text: wrapping in layout, styled spans in one text box, and a model of paragraphs and runs | Accepted | 2026-11-27 |
 | [D0034](D0034-printing.md) | Printing: a page list in points, our own PDF writer, GDI on Windows, PDFKit on macOS and the portal on Linux | Accepted | 2026-11-30 |
+| [D0035](D0035-packaging.md) | Packaging: the identity in Cargo.toml, a dovetail-package crate, our own Windows installer, macOS bundles and Linux archives | Accepted | 2026-12-01 |
 
 ## Status words
 

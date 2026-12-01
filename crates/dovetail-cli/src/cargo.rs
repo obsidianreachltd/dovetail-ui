@@ -31,6 +31,15 @@ pub(crate) fn build(
   root: &Path,
   release: bool,
 ) -> Result<Built, String> {
+  build_for(root, release, None)
+}
+
+/// Builds the project in `root`, for the Rust `target` when given.
+pub(crate) fn build_for(
+  root: &Path,
+  release: bool,
+  target: Option<&str>,
+) -> Result<Built, String> {
   let mut command =
     Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
   command
@@ -43,6 +52,9 @@ pub(crate) fn build(
     .stderr(Stdio::inherit());
   if release {
     command.arg("--release");
+  }
+  if let Some(target) = target {
+    command.args(["--target", target]);
   }
   let mut child = command
     .spawn()

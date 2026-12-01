@@ -49,6 +49,21 @@ pub(crate) fn check_name(name: &str) -> Result<(), String> {
   Ok(())
 }
 
+/// `my-app` as "My App", for the name people see.
+fn title_case(name: &str) -> String {
+  name
+    .split(['-', '_'])
+    .filter(|w| !w.is_empty())
+    .map(|w| {
+      let mut c = w.chars();
+      c.next()
+        .map(|f| f.to_uppercase().chain(c).collect::<String>())
+        .unwrap_or_default()
+    })
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
 /// A TOML string with backslashes and quotes escaped.
 fn toml_string(text: &str) -> String {
   format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
@@ -74,9 +89,31 @@ dovetail = {{ package = "dovetail-ui", path = {path} }}
 # Tests that run the window's components with no window, in `cargo test`.
 dovetail-testing = {{ path = {testing} }}
 
+# Who the application is, for `dovetail build --package` and for the
+# system while it runs. The id never changes once people have installed it.
+[package.metadata.dovetail]
+name = {title}
+id = {id}
+publisher = "Your name"
+icon = "icon.svg"
+description = "A Dovetail UI application"
+
+# A kind of file the application opens, which the system then opens with
+# it. Uncomment and edit it, and add more as needed.
+# [[package.metadata.dovetail.file-types]]
+# name = "Drawing"
+# extensions = ["drawing"]
+# mime = "application/x-drawing"
+# role = "editor"
+
 # This project builds on its own, even inside another Cargo workspace.
 [workspace]
 "#,
+    title = toml_string(&title_case(name)),
+    id = toml_string(&format!(
+      "com.example.{}",
+      name.to_ascii_lowercase().replace('_', "-")
+    )),
     path = toml_string(&dovetail_ui.display().to_string()),
     testing = toml_string(
       &dovetail_ui
@@ -110,6 +147,8 @@ fn App() -> View {{
 }}
 
 fn main() {{
+    // The name and id in Cargo.toml's [package.metadata.dovetail].
+    dovetail::set_identity(dovetail::identity!());
     if let Err(error) = dovetail::run({title}, ui! {{ App {{}} }}) {{
         eprintln!("{{error}}");
         std::process::exit(1);
@@ -141,6 +180,10 @@ mod tests {{
     ("Cargo.toml", cargo_toml),
     ("src/main.rs", main_rs),
     (".gitignore", "/target\n".to_owned()),
+    (
+      "icon.svg",
+      dovetail::package::icons::DEFAULT_ICON.to_owned(),
+    ),
   ]
 }
 
@@ -224,12 +267,25 @@ mod tests {
       "{cargo}"
     );
     assert!(cargo.contains("\n[workspace]\n"));
+    // Its identity, for packaging, and the icon it names.
+    assert!(
+      cargo.contains(
+        "[package.metadata.dovetail]\nname = \"My App\"\nid = \"com.example.my-app\""
+      ),
+      "{cargo}"
+    );
+    assert!(
+      files
+        .iter()
+        .any(|(f, c)| *f == "icon.svg" && c.starts_with("<svg"))
+    );
     let main = &files
       .iter()
       .find(|(f, _)| *f == "src/main.rs")
       .unwrap()
       .1;
     assert!(main.contains(r#"dovetail::run("my-app""#));
+    assert!(main.contains("dovetail::set_identity(dovetail::identity!());"));
     assert!(main.contains("format!(\"Clicked {count} times\")"));
     // A test comes with it, and what it needs: the testing package, next
     // to dovetail-ui.
