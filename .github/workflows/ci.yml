@@ -213,7 +213,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
-          $RUN cargo run -p package-check -- --project examples/documents
+          $RUN cargo run -p package-check -- --project examples/documents --open examples/documents/sample.board
       - uses: actions/upload-artifact@v4
         with:
           name: board-editor-${{ runner.os }}

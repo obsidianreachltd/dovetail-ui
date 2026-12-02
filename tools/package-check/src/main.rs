@@ -14,7 +14,14 @@
 //! - Linux: the `.tar.gz` installed with its script into a temporary home;
 //!   the files and `.desktop` file; then its uninstall script.
 //!
-//! `--no-self-test` leaves the self-test out, where there is no display.
+//! `--open FILE` also hands a copy of `FILE` to the installed program as
+//! the system does: on Windows through its registered open command, on
+//! macOS with `open`, and on Linux through its `.desktop` file's `Exec`
+//! line. The program is started with `PACKAGE_CHECK_OPENED` naming a file,
+//! where it writes the path it opened before it ends.
+//!
+//! `--no-self-test` leaves the self-test and `--open` out, where there is
+//! no display.
 //! Each check prints PASS or FAIL; any FAIL makes the exit code 1.
 
 use std::path::{Path, PathBuf};
@@ -97,11 +104,136 @@ fn self_test(
   }
 }
 
+/// Splits a command line as a shell would, keeping quoted words whole, and
+/// puts `file` in place of `%1`, `%f`, `%F`, `%u` and `%U`. Other field
+/// codes are dropped.
+fn command_line(
+  line: &str,
+  file: &Path,
+) -> Vec<std::ffi::OsString> {
+  let mut words = Vec::new();
+  let (mut word, mut quoted, mut any) = (String::new(), false, false);
+  for c in line.chars().chain([' ']) {
+    if c == '"' {
+      quoted = !quoted;
+      any = true;
+    } else if c.is_whitespace() && !quoted {
+      if any {
+        words.push(std::mem::take(&mut word));
+      }
+      any = false;
+    } else {
+      word.push(c);
+      any = true;
+    }
+  }
+  words
+    .into_iter()
+    .filter_map(|w| match w.as_str() {
+      "%1" | "%f" | "%F" | "%u" | "%U" => Some(file.as_os_str().to_owned()),
+      w if w.len() == 2 && w.starts_with('%') => None,
+      _ => Some(w.into()),
+    })
+    .collect()
+}
+
+/// What the checks need to hand a file over: the file, and where the
+/// program says what it opened.
+struct Handover {
+  file: PathBuf,
+  report: PathBuf,
+}
+
+impl Handover {
+  /// A copy of `sample` in a folder of its own.
+  fn new(sample: &Path) -> Result<Handover, String> {
+    let dir = std::env::temp_dir()
+      .join(format!("package-check-open-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let name = sample.file_name().ok_or("--open needs a file")?;
+    let file = dir.join(name);
+    std::fs::copy(sample, &file)
+      .map_err(|e| format!("{}: {e}", sample.display()))?;
+    // The program may name the file with links followed, as macOS gives
+    // it, so both are compared that way.
+    let file = std::fs::canonicalize(&file).map_err(|e| e.to_string())?;
+    Ok(Handover { file, report: dir.join("opened.txt") })
+  }
+
+  /// Runs `command`, which hands the file over, and checks the program
+  /// opened it and ended.
+  fn check(
+    &self,
+    checks: &mut Checks,
+    how: &str,
+    mut command: Command,
+  ) {
+    let _ = std::fs::remove_file(&self.report);
+    command.env("PACKAGE_CHECK_OPENED", &self.report);
+    let mut child = match command.spawn() {
+      Ok(c) => c,
+      Err(e) => {
+        checks.check(&format!("{how} starts the program ({e})"), false);
+        return;
+      },
+    };
+    let t = Instant::now();
+    let mut opened = None;
+    while t.elapsed() < Duration::from_secs(60) {
+      if let Ok(text) = std::fs::read_to_string(&self.report)
+        && !text.is_empty()
+      {
+        opened = Some(PathBuf::from(text.trim()));
+        break;
+      }
+      std::thread::sleep(Duration::from_millis(200));
+    }
+    // The program ends once it has said, and `open -W` with it.
+    let mut ended = false;
+    while t.elapsed() < Duration::from_secs(70) {
+      if let Ok(Some(_)) = child.try_wait() {
+        ended = true;
+        break;
+      }
+      std::thread::sleep(Duration::from_millis(100));
+    }
+    if !ended {
+      let _ = child.kill();
+    }
+    let same = opened
+      .as_deref()
+      .and_then(|p| std::fs::canonicalize(p).ok())
+      .is_some_and(|p| p == self.file);
+    checks.check(
+      &format!(
+        "{how} opens the file it is handed in the program ({:.1?})",
+        t.elapsed()
+      ),
+      same && ended,
+    );
+    if !same {
+      println!("      it opened {opened:?}, not {}", self.file.display());
+    } else if !ended {
+      println!("      it did not end");
+    }
+  }
+}
+
+impl Drop for Handover {
+  fn drop(&mut self) {
+    if let Some(dir) = self.file.parent() {
+      let _ = std::fs::remove_dir_all(dir);
+    }
+  }
+}
+
 fn windows(
   checks: &mut Checks,
   id: &Identity,
   out: &Path,
   run_self_test: bool,
+  handover: Option<&Handover>,
 ) -> Result<(), String> {
   use dovetail_desktop::install::user_string;
   use dovetail_package::windows::Installed;
@@ -199,6 +331,25 @@ fn windows(
   if run_self_test {
     self_test(checks, &exe, None);
   }
+  if let Some(h) = handover
+    && let Some(ext) = h.file.extension().and_then(|e| e.to_str())
+  {
+    // As Explorer does: the open command registered for the file's type.
+    let line = user_string(
+      &format!(r"{classes}\{}\shell\open\command", app.prog_id(ext)),
+      None,
+    )
+    .unwrap_or_default();
+    let words = command_line(&line, &h.file);
+    if let Some((program, rest)) = words.split_first() {
+      let mut c = Command::new(program);
+      c.args(rest);
+      h.check(checks, "Explorer's open command", c);
+    } else {
+      checks
+        .check(&format!("there is an open command for .{ext} files"), false);
+    }
+  }
   let t = Instant::now();
   let ran = tools::run(
     Command::new(folder.join("uninstall.exe")).args(["--uninstall", "--quiet"]),
@@ -246,6 +397,7 @@ fn macos(
   id: &Identity,
   out: &Path,
   run_self_test: bool,
+  handover: Option<&Handover>,
 ) -> Result<(), String> {
   let dmg = newest(out, ".dmg").ok_or("no disk image in the package folder")?;
   let mount =
@@ -298,6 +450,18 @@ fn macos(
   if run_self_test {
     self_test(checks, &program, None);
   }
+  if let Some(h) = handover {
+    // As the Finder does: Launch Services starts the bundle and sends the
+    // file in an Apple event, not on the command line. `open` passes the
+    // environment on with `--env`.
+    let mut c = Command::new("open");
+    c.args(["-n", "-W", "--env"])
+      .arg(format!("PACKAGE_CHECK_OPENED={}", h.report.display()))
+      .arg("-a")
+      .arg(&app)
+      .arg(&h.file);
+    h.check(checks, "open", c);
+  }
   let detached = tools::hdiutil(&["detach".as_ref(), mount.as_os_str()]);
   checks.check("the disk image closes", detached.is_ok());
   Ok(())
@@ -308,6 +472,7 @@ fn linux(
   id: &Identity,
   out: &Path,
   run_self_test: bool,
+  handover: Option<&Handover>,
 ) -> Result<(), String> {
   let tgz = newest(out, ".tar.gz").ok_or("no .tar.gz in the package folder")?;
   let work =
@@ -372,6 +537,22 @@ fn linux(
   if run_self_test {
     self_test(checks, &program, Some(&home));
   }
+  if let Some(h) = handover {
+    // As a file manager does: the installed `.desktop` file's Exec line.
+    let line = std::fs::read_to_string(&desktop)
+      .unwrap_or_default()
+      .lines()
+      .find_map(|l| l.strip_prefix("Exec=").map(str::to_owned))
+      .unwrap_or_default();
+    let words = command_line(&line, &h.file);
+    if let Some((program, rest)) = words.split_first() {
+      let mut c = Command::new(program);
+      c.args(rest).env("HOME", &home);
+      h.check(checks, "the .desktop file's Exec line", c);
+    } else {
+      checks.check("the .desktop file has an Exec line", false);
+    }
+  }
   checks.check("uninstall.sh runs", in_home("uninstall.sh").is_ok());
   checks.check(
     "nothing is left",
@@ -407,12 +588,23 @@ fn main() -> ExitCode {
     });
   println!("Checking {} {} in {}", id.name, id.version, out.display());
   let mut checks = Checks { failed: 0 };
+  let handover = match arg(&args, "--open").filter(|_| run_self_test) {
+    Some(sample) => match Handover::new(Path::new(&sample)) {
+      Ok(h) => Some(h),
+      Err(e) => {
+        eprintln!("package-check: {e}");
+        return ExitCode::FAILURE;
+      },
+    },
+    None => None,
+  };
+  let h = handover.as_ref();
   let result = if cfg!(windows) {
-    windows(&mut checks, &id, &out, run_self_test)
+    windows(&mut checks, &id, &out, run_self_test, h)
   } else if cfg!(target_os = "macos") {
-    macos(&mut checks, &id, &out, run_self_test)
+    macos(&mut checks, &id, &out, run_self_test, h)
   } else {
-    linux(&mut checks, &id, &out, run_self_test)
+    linux(&mut checks, &id, &out, run_self_test, h)
   };
   if let Err(e) = result {
     println!("FAIL  {e}");
@@ -424,5 +616,35 @@ fn main() -> ExitCode {
   } else {
     println!("{} checks failed", checks.failed);
     ExitCode::FAILURE
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_command_line_takes_the_file_in_place_of_its_field_code() {
+    let file = Path::new("/tmp/a b.board");
+    let words = |line| {
+      command_line(line, file)
+        .into_iter()
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+      words(r#""C:\Program Files\Board\documents.exe" "%1""#),
+      [
+        r"C:\Program Files\Board\documents.exe",
+        "/tmp/a b.board"
+      ]
+    );
+    assert_eq!(
+      words("/home/u/.local/share/x/documents %F %i"),
+      [
+        "/home/u/.local/share/x/documents",
+        "/tmp/a b.board"
+      ]
+    );
   }
 }

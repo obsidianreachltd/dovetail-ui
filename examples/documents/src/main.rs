@@ -386,6 +386,14 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
     })
     .children(content)
     .into();
+  // package-check (M27) hands the installed copy a board as the system
+  // does, and asks which file it opened.
+  if let (Some(report), Some(path)) =
+    (std::env::var_os("PACKAGE_CHECK_OPENED"), doc.file().path())
+  {
+    let _ = std::fs::write(report, path.display().to_string());
+    std::process::exit(0);
+  }
   ui! {
     DocumentFrame {
       file: doc.file(),

@@ -74,6 +74,7 @@ Let applications reach the user outside their windows: system notifications, an 
     - closes its window, checks it still runs, and opens the window again from the tray icon's command.
     - Add it to `examples/README.md` and the root README.
     - Done, with a CI step. A test cannot read what the system did with a notification, so the self-test checks what the application asked for. The prototype's `--check` asks the real systems.
+   - The self-test passed in CI on Windows, Linux and macOS on commit `da79344` (2026-12-02), which meets criterion 5. Its first macOS run read the taskbar a moment before the notification's change reached it, so the self-test now waits for each change.
 13. [x] **Tests**, listed under Testing below.
     - Done: unit tests in `dovetail-core`, `dovetail-image`, `dovetail-desktop` (toast XML and arguments, the menu, inking and the activator, and on Linux the dbusmenu layout and ARGB pictures) and `dovetail-documents`; `dovetail-testing/tests/shell.rs` without a window; and the example's self-test with real windows. The platform tests that ask the real systems are the prototype's `--check` for now. Tests of our own, ignored by default, are a follow-up.
 14. [ ] **Checks by hand** on Windows, Linux (GNOME and KDE, X11 and Wayland) and macOS, then the report.

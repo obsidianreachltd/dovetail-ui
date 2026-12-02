@@ -60,12 +60,13 @@ Make `dovetail build --package` package an application for installing on Windows
    - **Starting values:** `dovetail new` writes a section with a name, an id made from the project's name, and Dovetail's icon.
    - **Reading the file:** the command reads the manifest through `cargo metadata`, so workspaces and inherited fields work.
    - Done. Each mistake names its key and what to give. `dovetail new` writes the section, an `icon.svg` and a commented file type. With no `icon`, Dovetail's own is used.
-4. [ ] **The identity at run time,** as D0035 decides:
+4. [x] **The identity at run time,** as D0035 decides:
    - the desktop crate knows the application's name and id;
    - winit gets the id as its application id, and as the class on X11;
    - M21's single running copy and M23's notifications use the id instead of their own names;
    - without packaging, as under `cargo run`, the same values hold.
-   - Done, apart from M21 and M23, which read `dovetail::identity()` when they are built: `dovetail::identity!()` and `set_identity` in `dovetail-core`; the desktop sets the process's application id on Windows, and the window class (X11 and Wayland) on Linux. Under `cargo run` and `dovetail dev` the identity is the same, compiled in.
+   - Done: `dovetail::identity!()` and `set_identity` in `dovetail-core`; the desktop sets the process's application id on Windows, and the window class (X11 and Wayland) on Linux. Under `cargo run` and `dovetail dev` the identity is the same, compiled in.
+   - With M21 and M23 built, the single running copy (`files.rs`) and the notifications (`shell.rs`) take their names from `dovetail::identity()`.
 5. [x] **Icons from one picture:**
    - `.ico` with PNG images at 16, 24, 32, 48, 64 and 256 pixels;
    - `.icns` with PNG images at 16 to 1024 pixels (`icp4` to `ic10`);
@@ -115,9 +116,10 @@ Make `dovetail build --package` package an application for installing on Windows
     - **Errors:** errors name what is wrong and how to fix it, such as a missing system tool.
     - **`dovetail dev`:** it gives the program the identity too, so M21 and M23 behave as when installed, apart from what needs installing.
    - Done. On Windows the installer program is taken from beside an installed `dovetail`, or built for size from the command's own source.
-12. [ ] **Packaging the example:** `example-documents` gets an identity, with its board files as a file type, and Dovetail's own icon set.
+12. [x] **Packaging the example:** `example-documents` gets an identity, with its board files as a file type, and Dovetail's own icon set.
     - Its self-test, run from the installed copy, opens a board file passed by the system, once M21 has that.
-   - Done, apart from opening a board file the system passes, which waits for M21. Its `main` sets its identity, and its icon is `examples/documents/icon.svg`.
+   - Done. Its `main` sets its identity, and its icon is `examples/documents/icon.svg`.
+   - With M21 built, `package-check --open` hands the installed copy `examples/documents/sample.board` as each system does: Explorer's registered open command on Windows, `open` (an Apple event) on macOS, and the `.desktop` file's `Exec` line on Linux. The program writes the file it opened to the file `PACKAGE_CHECK_OPENED` names, and ends. CI runs it on each system. It passed here on Windows on 2026-12-02.
 13. [x] **CI:** a job on each system packages `example-documents` and keeps the package as an artifact.
     - **Windows:** installs it for the runner's user, checks the shortcut, the registry and the program's details, runs its self-test, and uninstalls it, checking that everything went.
     - **macOS:** mounts the disk image, copies the bundle, checks `Info.plist`, `codesign --verify` and `lipo -info`, and runs its self-test.
@@ -134,6 +136,7 @@ Make `dovetail build --package` package an application for installing on Windows
 16. [ ] **Checks by hand** on a clean machine of each system, then the report.
    - Checked by hand on Windows, macOS and Linux on 2026-12-01, and all worked: packaging, installing, the launcher and its icon, Installed apps, opening a `.board` file from the file manager, and uninstalling.
    - The `package` job's first run in CI, on commit `4153540`, passed on all three systems, which meets criterion 6.
+   - A later run on macOS failed when `hdiutil` answered "Resource temporarily unavailable" while opening the new disk image. The image was sound: CI's Macs sometimes hold an image for a moment. `dovetail-package` now runs `hdiutil` through `tools::hdiutil`, which tries again up to six times, waiting longer each time, and CI passed on all three systems on commit `da79344`.
    - Before the report, three things wait:
      - criterion 2's notifications and criterion 4's click need M23's notifications. The prototype's toasts and balloons work on Windows (2026-12-01), but the installed example shows none until M23 is built;
      - criterion 3 needed M21. With M21 done, Board Editor opens the board it is given and keeps one running copy. On 2026-12-02 a double-clicked `.board` opened in the packaged Board Editor on Windows, Linux and macOS, before it ran and while it ran, which meets criterion 3.

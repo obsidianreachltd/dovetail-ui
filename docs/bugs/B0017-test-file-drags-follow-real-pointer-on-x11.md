@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | B0017 |
-| Status | In progress |
+| Status | Fixed |
 | Severity | Medium |
 | Milestone | M21 |
 | Found on | 2026-12-02 |
@@ -38,4 +38,4 @@ The windows have received:
 
 ## Fix
 
-`poll_files_pointer` in `dovetail-desktop/src/app/system_drop.rs` does nothing in tests, which take no drops from the system. The files self-test covers it in CI on Linux. Fixed once CI passes on Linux with the change.
+`poll_files_pointer` in `dovetail-desktop/src/app/system_drop.rs` does nothing in tests, which take no drops from the system. The files self-test covers it in CI on Linux, where it passed with the change on commit `da79344` (2026-12-02).
