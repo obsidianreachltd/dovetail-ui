@@ -1016,6 +1016,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-guide"
+version = "0.1.0"
+dependencies = [
+ "dovetail-testing",
+ "dovetail-ui",
+]
+
+[[package]]
 name = "example-images"
 version = "0.1.0"
 dependencies = [

@@ -39,7 +39,7 @@ Use the `_template.md` file in each folder for a new document.
 | M23 | Notifications and the tray | In progress | M08, M11, M17, M19 | [Overview](overviews/M23-notifications-and-tray.md) | [Plan](plans/M23-notifications-and-tray.md) | — | 1/5 |
 | M24 | Printing | Done | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | [Report](reports/M24-printing.md) | 6/6 |
 | M27 | Packaging | In progress | M05, M17, M21, M23 | [Overview](overviews/M27-packaging.md) | [Plan](plans/M27-packaging.md) | — | 4/6 |
-| M28 | Guide | Not started | M05, M11, M15, M20 | [Overview](overviews/M28-guide.md) | — | — | 0/5 |
+| M28 | Guide | In progress | M05, M11, M15, M20 | [Overview](overviews/M28-guide.md) | [Plan](plans/M28-guide.md) | — | 2/5 |
 | M29 | Diagnostics | Not started | M11, M15, M19 | [Overview](overviews/M29-diagnostics.md) | — | — | 0/5 |
 | R01 | First release | Not started | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29 | [Overview](overviews/R01-first-release.md) | — | — | 0/7 |
 

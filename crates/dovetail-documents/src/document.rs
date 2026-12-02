@@ -247,6 +247,40 @@ impl<T: Clone + 'static> Document<T> {
     );
   }
 
+  /// Changes the data as [`Document::edit`] does, but joins the change to
+  /// the last step when that was made with the same `key` and nothing was
+  /// undone, redone or sealed since (M28), as
+  /// [`History::apply_joined`] does. A run of typing in one field then
+  /// undoes as one step. Use a key for each field, such as `name 7`.
+  pub fn edit_joined(
+    self,
+    name: impl Into<String>,
+    key: &str,
+    change: impl FnOnce(&mut T),
+  ) {
+    let before = self.data.get();
+    let mut after = before.clone();
+    change(&mut after);
+    let file = self.file;
+    let (was, now) = file.0.map(|s| (s.version, s.next));
+    file.0.update(|s| s.next += 1);
+    let data = self.data;
+    // A joined step keeps the first change's undo and this one's redo,
+    // so each sets the whole data and its version.
+    file.history().apply_joined(
+      name,
+      key,
+      move || {
+        data.set(after.clone());
+        file.set_version(now);
+      },
+      move || {
+        data.set(before.clone());
+        file.set_version(was);
+      },
+    );
+  }
+
   /// The file side: saving, opening, unsaved changes and recovery.
   pub fn file(self) -> DocumentFile {
     self.file

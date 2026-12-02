@@ -1,0 +1,4 @@
+# The guide's code is laid out as a new project's is, with rustfmt's own
+# settings, not the workspace's, so what readers copy looks like their code.
+edition = "2024"
+style_edition = "2024"

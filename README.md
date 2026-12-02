@@ -57,6 +57,8 @@ Applications add only the packages they need. A small utility doesn't carry dock
 
 ## Getting started
 
+The [guide](docs/guide/README.md) builds a whole application, step by step, from here. In short:
+
 You need [Rust](https://rustup.rs) 1.89 or later, and a graphics driver that supports Vulkan, DirectX 12 or Metal. Inside this repository, rustup uses the version pinned in `rust-toolchain.toml`.
 
 Until the first release, Dovetail is used from a copy of this repository. Clone it, then install the `dovetail` command from it:
@@ -104,6 +106,7 @@ Run any example from the repository root with `cargo run -p <name>`. Most also t
 | `example-files` | A text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files |
 | `example-tray` | A timer that runs from its tray icon, shows its progress on the taskbar and notifies when it ends |
 | `example-window` | The smallest program: a window cleared with wgpu |
+| `example-guide` | Garden Planner, the [guide](docs/guide/README.md)'s worked example, with a program for each chapter |
 
 ## Packages
 
@@ -151,6 +154,7 @@ Dovetail is built in milestones. The [completion matrix](docs/milestones/README.
 
 ## Documentation
 
+- [The guide](docs/guide/README.md): build a desktop application with Dovetail, step by step
 - [Goals](docs/vision/goals.md) and [principles](docs/vision/principles.md)
 - [Architecture](docs/architecture/overview.md) and [syntax](docs/architecture/syntax.md)
 - [Milestones](docs/milestones/README.md), [decisions](docs/decisions/README.md) and [bugs](docs/bugs/README.md)

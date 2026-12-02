@@ -119,7 +119,7 @@ Make `dovetail build --package` package an application for installing on Windows
 12. [x] **Packaging the example:** `example-documents` gets an identity, with its board files as a file type, and Dovetail's own icon set.
     - Its self-test, run from the installed copy, opens a board file passed by the system, once M21 has that.
    - Done. Its `main` sets its identity, and its icon is `examples/documents/icon.svg`.
-   - With M21 built, `package-check --open` hands the installed copy `examples/documents/sample.board` as each system does: Explorer's registered open command on Windows, `open` (an Apple event) on macOS, and the `.desktop` file's `Exec` line on Linux. The program writes the file it opened to the file `PACKAGE_CHECK_OPENED` names, and ends. CI runs it on each system. It passed here on Windows on 2026-12-02.
+   - With M21 built, `package-check --open` hands the installed copy `examples/documents/sample.board` as each system does: Explorer's registered open command on Windows, `open` (an Apple event) on macOS, and the `.desktop` file's `Exec` line on Linux. The program writes the file it opened to the file `PACKAGE_CHECK_OPENED` names, and ends. It passed here on Windows, and in CI on all three systems, on 2026-12-02.
 13. [x] **CI:** a job on each system packages `example-documents` and keeps the package as an artifact.
     - **Windows:** installs it for the runner's user, checks the shortcut, the registry and the program's details, runs its self-test, and uninstalls it, checking that everything went.
     - **macOS:** mounts the disk image, copies the bundle, checks `Info.plist`, `codesign --verify` and `lipo -info`, and runs its self-test.
