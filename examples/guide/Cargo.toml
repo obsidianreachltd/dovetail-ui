@@ -1,0 +1,79 @@
+[package]
+name = "example-guide"
+description = "M28 example: Garden Planner, the guide's worked example, as it stands at the end of each chapter."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# `cargo run -p example-guide` runs Garden Planner as the guide leaves it.
+default-run = "chapter-10"
+license.workspace = true
+authors.workspace = true
+publish = false
+
+# One program for the end of each chapter of docs/guide. Each is whole, so
+# it can be copied on its own, and each has a --self-test.
+[[bin]]
+name = "chapter-01"
+path = "src/bin/chapter-01.rs"
+
+[[bin]]
+name = "chapter-02"
+path = "src/bin/chapter-02.rs"
+
+[[bin]]
+name = "chapter-03"
+path = "src/bin/chapter-03.rs"
+
+[[bin]]
+name = "chapter-04"
+path = "src/bin/chapter-04.rs"
+
+[[bin]]
+name = "chapter-05"
+path = "src/bin/chapter-05.rs"
+
+[[bin]]
+name = "chapter-06"
+path = "src/bin/chapter-06.rs"
+
+[[bin]]
+name = "chapter-07"
+path = "src/bin/chapter-07.rs"
+
+[[bin]]
+name = "chapter-08"
+path = "src/bin/chapter-08.rs"
+
+[[bin]]
+name = "chapter-09"
+path = "src/bin/chapter-09.rs"
+
+[[bin]]
+name = "chapter-10"
+path = "src/bin/chapter-10.rs"
+
+[dependencies]
+dovetail-ui.workspace = true
+# The self-tests drive real windows (M20).
+dovetail-testing = { workspace = true, features = ["windows"] }
+
+[lints]
+workspace = true
+
+# guide: identity
+# Who the application is, for `dovetail build --package` and for the
+# system while it runs. The id never changes once people have installed it.
+[package.metadata.dovetail]
+name = "Garden Planner"
+id = "dev.dovetailui.examples.garden"
+publisher = "Dovetail UI examples"
+icon = "icon.svg"
+description = "Plan what grows where in a garden"
+
+# Gardens are saved as .garden files, which the system opens with it.
+[[package.metadata.dovetail.file-types]]
+name = "Garden"
+extensions = ["garden"]
+mime = "application/x-dovetail-garden"
+role = "editor"
+# guide: end

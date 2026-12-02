@@ -62,6 +62,7 @@ In rough order, from the simplest:
 | [`example-rich-text`](rich-text/src/main.rs) | M26 | Release notes in a rich text view, and an editor with its formatting toolbar, reading and writing Markdown. |
 | [`example-printing`](printing/src/main.rs) | M24 | A short report in a print preview, printed through the system's dialog and saved as PDF. |
 | [`example-files`](files/src/main.rs) | M21 | A text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files. |
+| [`example-guide`](guide/src/bin/) | M28 | Garden Planner, the [guide](../docs/guide/README.md)'s worked example: a program for each chapter, from an empty window to a packaged application. |
 | [`example-tray`](tray/src/main.rs) | M23 | A timer that runs from its tray icon, shows its progress on the taskbar or dock icon, and notifies when it ends. |
 
 ### window
@@ -204,6 +205,12 @@ Some systems need more before they show it all (D0033):
 - **Windows:** toasts need a Start menu shortcut with the application's ID. The installer makes one, and so does `dovetail dev`. Without it, a click on a toast may do nothing. When toasts cannot be shown at all, the tray icon shows a balloon instead.
 - **macOS:** notifications need an application bundle. Without one they are only written to the log.
 - **Linux:** GNOME shows tray icons only with the AppIndicator extension. The progress and count show in docks that read them, such as Ubuntu's.
+
+### guide
+
+`cargo run -p example-guide` runs Garden Planner as the guide leaves it. `cargo run -p example-guide --bin chapter-NN`, with `NN` from `01` to `10`, runs it as it is at the end of that chapter, and each takes `--self-test`. Chapter 11 packages the finished program and has no program of its own.
+
+The [guide](../docs/guide/README.md) explains each one. Its samples are copied from regions of these programs marked `// guide: name` and `// guide: end`, and a test checks that they match (see [CONTRIBUTING.md](../CONTRIBUTING.md#other-tests-and-tools)).
 
 ## Environment variables
 

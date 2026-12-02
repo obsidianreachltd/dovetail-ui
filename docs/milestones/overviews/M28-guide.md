@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M28 |
-| Status | Not started |
+| Status | In progress |
 | Depends on | M05, M11, M15, M20 |
-| Plan | — |
+| Plan | [M28 plan](../plans/M28-guide.md) |
 | Report | — |
 
 ## Summary

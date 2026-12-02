@@ -1,0 +1,80 @@
+//! Garden Planner at the end of chapter 1, "Getting started": the project
+//! that `dovetail new garden` makes, as it makes it.
+//!
+//! - `cargo run -p example-guide --bin chapter-01` opens it.
+//! - `cargo run -p example-guide --bin chapter-01 -- --self-test` clicks
+//!   through it in a real window and checks what it shows.
+
+// guide: whole
+use dovetail::prelude::*;
+
+/// The application's window. Edit it while `dovetail dev` runs: each save
+/// rebuilds and restarts it.
+#[component]
+fn App() -> View {
+    let count = use_state(|| 0);
+
+    ui! {
+        Column {
+            Text {
+                value: count.map(|count| format!("Clicked {count} times")),
+                size: Some(24.0),
+            }
+
+            Button {
+                text: "Click me",
+                on_click: move |_| count.update(|count| *count += 1),
+            }
+        }
+    }
+}
+
+fn main() {
+    // guide: end
+    // The guide's own check, which CI runs (chapter 10).
+    if std::env::args().any(|a| a == "--self-test") {
+        self_test::run();
+        return;
+    }
+    // guide: whole
+    // The name and id in Cargo.toml's [package.metadata.dovetail].
+    dovetail::set_identity(dovetail::identity!());
+    if let Err(error) = dovetail::run("garden", ui! { App {} }) {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}
+
+/// Run these with `cargo test`. They run the window's components with no
+/// window, find what is shown as a screen reader would, and click through
+/// the window's own input.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dovetail_testing::{TestUi, label, text};
+
+    #[test]
+    fn clicking_the_button_counts() {
+        let mut ui = TestUi::new(ui! { App {} });
+        ui.find(text("Clicked 0 times"));
+        ui.click(label("Click me"));
+        ui.find(text("Clicked 1 times"));
+    }
+}
+// guide: end
+
+mod self_test {
+    use dovetail::prelude::*;
+    use dovetail_testing::text;
+    use dovetail_testing::windows::TestWindows;
+
+    pub fn run() {
+        let mut t = TestWindows::new();
+        let w = t.open("garden", (400.0, 300.0), ui! { super::App {} });
+        t.find(w, text("Clicked 0 times"));
+        t.click(w, dovetail_testing::label("Click me"));
+        t.find(w, text("Clicked 1 times"));
+        println!("PASS  the button counts its clicks");
+        t.close(w);
+    }
+}

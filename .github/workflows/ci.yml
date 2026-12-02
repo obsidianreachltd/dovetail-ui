@@ -171,6 +171,25 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p example-files -- --self-test
+      # Garden Planner as it stands at the end of each chapter of the
+      # guide (M28). Chapter 7's settings window is modal, so Linux has a
+      # window manager, as for the multi-window self-test.
+      - name: Guide self-tests (M28)
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          cargo build -p example-guide --bins
+          failed=""
+          for n in 01 02 03 04 05 06 07 08 09 10; do
+            echo "::group::chapter-$n"
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              xvfb-run -a sh -c "openbox & sleep 1; cargo run -q -p example-guide --bin chapter-$n -- --self-test" || failed="$failed $n"
+            else
+              cargo run -q -p example-guide --bin chapter-$n -- --self-test || failed="$failed $n"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "Failed chapters:$failed"; exit 1; fi
       - name: Window self-test (M01)
         timeout-minutes: 3
         shell: bash

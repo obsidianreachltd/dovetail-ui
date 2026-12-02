@@ -86,6 +86,30 @@ fn edits_undo_and_unsaved_changes() {
 }
 
 #[test]
+fn typing_in_one_field_undoes_as_one_step() {
+  let (_tree, doc) = owned(|| Document::new(kind()));
+  let file = doc.file();
+  add(doc, "to");
+  for typed in ["tom", "toma", "tomato"] {
+    doc.edit_joined("Rename", "item 0", move |l| l[0] = typed.into());
+  }
+  // Another field's key starts a step of its own.
+  doc.edit_joined("Add note", "item 1", |l| l.push("note".into()));
+  assert_eq!(doc.get(), ["tomato", "note"]);
+  let history = file.history();
+  history.undo();
+  assert_eq!(doc.get(), ["tomato"]);
+  history.undo();
+  assert_eq!(doc.get(), ["to"], "the typing is one step");
+  assert!(file.is_dirty());
+  history.undo();
+  assert!(!file.is_dirty(), "back to the start is unchanged");
+  history.redo();
+  history.redo();
+  assert_eq!(doc.get(), ["tomato"], "redone to the end of the typing");
+}
+
+#[test]
 fn saving_and_opening_give_the_same_document() {
   let dir = folder("round-trip");
   let path = dir.join("a.list");

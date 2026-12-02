@@ -1,11 +1,12 @@
 # Documentation
 
-This folder holds all project documents. Start with [goals](vision/goals.md), then the [architecture overview](architecture/overview.md), then the [milestones](milestones/README.md).
+This folder holds all project documents. To build an application with Dovetail, start with the [guide](guide/README.md). To work on Dovetail itself, start with [goals](vision/goals.md), then the [architecture overview](architecture/overview.md), then the [milestones](milestones/README.md).
 
 ## Contents
 
 | Folder or file | What it holds |
 |---|---|
+| [guide/](guide/README.md) | The guide: building a desktop application with Dovetail, chapter by chapter |
 | [vision/goals.md](vision/goals.md) | What we are building, who it is for, and what the first release covers |
 | [vision/principles.md](vision/principles.md) | Rules that guide design choices |
 | [architecture/overview.md](architecture/overview.md) | The layers, component model, rendering, development loop, repository layout, testing and risks |

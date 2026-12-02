@@ -69,6 +69,16 @@ fn toml_string(text: &str) -> String {
   format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// The guide's contents, in the copy of the repository that `dovetail_ui`
+/// is in: `docs/guide/README.md`, two folders above it.
+fn guide_path(dovetail_ui: &Path) -> PathBuf {
+  let root = dovetail_ui
+    .parent()
+    .and_then(Path::parent)
+    .unwrap_or(dovetail_ui);
+  root.join("docs").join("guide").join("README.md")
+}
+
 /// The files of a new project called `name`.
 pub(crate) fn files(
   name: &str,
@@ -123,7 +133,11 @@ description = "A Dovetail UI application"
     ),
   );
   let main_rs = format!(
-    r#"use dovetail::prelude::*;
+    r#"//! Made with Dovetail UI. The guide, in your copy of Dovetail, explains
+//! each part, starting from a program like this one:
+//! {guide}
+
+use dovetail::prelude::*;
 
 /// The application's window. Edit it while `dovetail dev` runs: each save
 /// rebuilds and restarts it.
@@ -175,6 +189,7 @@ mod tests {{
     // Names are letters, digits, `-` and `_` (`check_name`), so this is a
     // valid Rust string literal too.
     title = toml_string(name),
+    guide = guide_path(dovetail_ui).display(),
   );
   vec![
     ("Cargo.toml", cargo_toml),
@@ -250,6 +265,35 @@ mod tests {
         .unwrap_err()
         .contains("reserved")
     );
+  }
+
+  #[test]
+  fn the_program_points_to_the_guide() {
+    let ui = Path::new("src")
+      .join("dovetail")
+      .join("crates")
+      .join("dovetail-ui");
+    let files = files("my-app", &ui);
+    let main = &files
+      .iter()
+      .find(|(f, _)| *f == "src/main.rs")
+      .unwrap()
+      .1;
+    let guide = Path::new("src")
+      .join("dovetail")
+      .join("docs")
+      .join("guide")
+      .join("README.md");
+    assert!(
+      main.contains(&format!(
+        "//! {}
+",
+        guide.display()
+      )),
+      "{main}"
+    );
+    // The guide is where the path says, in this repository.
+    assert!(guide_path(&dovetail_ui_path()).exists());
   }
 
   #[test]
