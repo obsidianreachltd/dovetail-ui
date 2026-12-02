@@ -251,17 +251,14 @@ fn macos(
   let mount =
     std::env::temp_dir().join(format!("package-check-{}", std::process::id()));
   std::fs::create_dir_all(&mount).map_err(|e| e.to_string())?;
-  let attached = tools::run(
-    Command::new("hdiutil")
-      .args([
-        "attach",
-        "-nobrowse",
-        "-readonly",
-        "-mountpoint",
-      ])
-      .arg(&mount)
-      .arg(&dmg),
-  );
+  let attached = tools::hdiutil(&[
+    "attach".as_ref(),
+    "-nobrowse".as_ref(),
+    "-readonly".as_ref(),
+    "-mountpoint".as_ref(),
+    mount.as_os_str(),
+    dmg.as_os_str(),
+  ]);
   checks.check("the disk image opens", attached.is_ok());
   attached?;
   let app = mount.join(format!("{}.app", id.name));
@@ -301,7 +298,7 @@ fn macos(
   if run_self_test {
     self_test(checks, &program, None);
   }
-  let detached = tools::run(Command::new("hdiutil").arg("detach").arg(&mount));
+  let detached = tools::hdiutil(&["detach".as_ref(), mount.as_os_str()]);
   checks.check("the disk image closes", detached.is_ok());
   Ok(())
 }

@@ -22,6 +22,30 @@ pub fn run(c: &mut Command) -> Result<String, String> {
   }
 }
 
+/// Runs `hdiutil` with `args`, trying again a few times when it answers
+/// that it is busy, as it sometimes does just after a disk image is made
+/// or closed, notably on CI's Macs.
+pub fn hdiutil(args: &[&std::ffi::OsStr]) -> Result<String, String> {
+  const BUSY: [&str; 2] = [
+    "Resource temporarily unavailable",
+    "Resource busy",
+  ];
+  let mut wait = std::time::Duration::from_millis(500);
+  let mut tries = 1;
+  loop {
+    let result = run(Command::new("hdiutil").args(args));
+    match result {
+      Err(e) if tries < 6 && BUSY.iter().any(|b| e.contains(b)) => {
+        // real time: the system frees the image in its own time.
+        std::thread::sleep(wait);
+        wait *= 2;
+        tries += 1;
+      },
+      other => return other,
+    }
+  }
+}
+
 /// Whether a command is on the path.
 pub fn has(tool: &str) -> bool {
   Command::new(if cfg!(windows) { "where" } else { "which" })
@@ -93,18 +117,17 @@ pub fn finish_mac(
       .map_err(|e| e.to_string())?;
   }
   let _ = std::fs::remove_file(dmg);
-  run(
-    Command::new("hdiutil")
-      .args([
-        "create",
-        "-volname",
-        volume,
-        "-srcfolder",
-      ])
-      .arg(staging)
-      .args(["-ov", "-format", "UDZO"])
-      .arg(dmg),
-  )?;
+  hdiutil(&[
+    "create".as_ref(),
+    "-volname".as_ref(),
+    volume.as_ref(),
+    "-srcfolder".as_ref(),
+    staging.as_os_str(),
+    "-ov".as_ref(),
+    "-format".as_ref(),
+    "UDZO".as_ref(),
+    dmg.as_os_str(),
+  ])?;
   let size = std::fs::metadata(dmg)
     .map(|m| m.len())
     .unwrap_or(0);
