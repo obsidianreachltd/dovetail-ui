@@ -5,10 +5,14 @@
 //!   whenever a source file is saved.
 //! - `dovetail build [--release]` builds the project and prints where the
 //!   program is.
+//! - `dovetail build --package` builds it in release mode and packages it
+//!   for installing on this system (M27): an installer on Windows, a disk
+//!   image on macOS, and a `.tar.gz` (and an AppImage) on Linux.
 
 mod cargo;
 mod dev;
 mod new;
+mod package;
 
 use std::process::ExitCode;
 
@@ -19,10 +23,15 @@ Commands:
   new <name>          Create a new application in the folder <name>
   dev                 Run the application, and rebuild and restart it on save
   build [--release]   Build the application
+  build --package     Build it in release mode and package it for installing:
+                      --target <rust-target>  build for that target only
+                      --no-sign               leave a macOS bundle unsigned
   --version           Show the version
   --help              Show this help
 
-Run `dev` and `build` inside a project folder (one with a Cargo.toml).";
+Run `dev` and `build` inside a project folder (one with a Cargo.toml).
+Packaging reads [package.metadata.dovetail] in its Cargo.toml: the name, id,
+publisher, icon and file types (see the dovetail-package crate).";
 
 /// What the user asked for.
 #[derive(Debug, PartialEq, Eq)]
@@ -30,6 +39,7 @@ enum Command {
   New(String),
   Dev,
   Build { release: bool },
+  Package(package::Options),
   Version,
   Help,
 }
@@ -49,6 +59,31 @@ fn parse(args: &[String]) -> Result<Command, String> {
     ["dev"] => Ok(Command::Dev),
     ["build"] => Ok(Command::Build { release: false }),
     ["build", "--release" | "-r"] => Ok(Command::Build { release: true }),
+    ["build", "--package", rest @ ..] => {
+      let mut options = package::Options::default();
+      let mut rest = rest.iter();
+      while let Some(word) = rest.next() {
+        match *word {
+          "--target" => match rest.next() {
+            Some(t) if !t.starts_with('-') => {
+              options.target = Some((*t).to_owned())
+            },
+            _ => {
+              return Err(
+                "`--target` needs a Rust target, such as x86_64-apple-darwin"
+                  .into(),
+              );
+            },
+          },
+          "--no-sign" => options.no_sign = true,
+          "--release" | "-r" => {},
+          other => {
+            return Err(format!("`build --package` does not take `{other}`"));
+          },
+        }
+      }
+      Ok(Command::Package(options))
+    },
     [command, rest @ ..] if ["new", "dev", "build"].contains(command) => {
       Err(format!("`{command}` does not take `{}`", rest.join(" ")))
     },
@@ -76,6 +111,7 @@ fn main() -> ExitCode {
     },
     Command::New(name) => new::run(&name),
     Command::Build { release } => cargo::build_command(release),
+    Command::Package(options) => package::run(&options),
     Command::Dev => dev::run(),
   };
   match result {
@@ -112,6 +148,19 @@ mod tests {
       parse(&args(&["build", "--release"])),
       Ok(Command::Build { release: true })
     );
+    assert_eq!(
+      parse(&args(&[
+        "build",
+        "--package",
+        "--target",
+        "x86_64-apple-darwin",
+        "--no-sign"
+      ])),
+      Ok(Command::Package(package::Options {
+        target: Some("x86_64-apple-darwin".into()),
+        no_sign: true,
+      }))
+    );
   }
 
   #[test]
@@ -132,5 +181,15 @@ mod tests {
         .contains("not a dovetail command")
     );
     assert!(parse(&args(&["new", "--release"])).is_err());
+    assert!(
+      parse(&args(&["build", "--package", "--target"]))
+        .unwrap_err()
+        .contains("needs a Rust target")
+    );
+    assert!(
+      parse(&args(&["build", "--package", "--fast"]))
+        .unwrap_err()
+        .contains("does not take `--fast`")
+    );
   }
 }

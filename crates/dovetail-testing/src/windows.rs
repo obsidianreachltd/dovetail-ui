@@ -490,6 +490,48 @@ impl TestWindows {
     });
   }
 
+  /// Drags `files` over the element `search` finds, as if from another
+  /// program, through the window (M21): its drop targets are offered a
+  /// drag of `DroppedFiles`. True when one would take them there. They
+  /// stay over the window until [`TestWindows::drop_files`] or
+  /// [`TestWindows::files_left`].
+  #[track_caller]
+  pub fn drag_files_over(
+    &mut self,
+    w: TestWindow,
+    search: Find,
+    files: &[std::path::PathBuf],
+  ) -> bool {
+    let at = self.find(w, search).centre();
+    let files = files.to_vec();
+    self.act(w, move |cx| cx.drag_files_over(w.0, at, &files))
+  }
+
+  /// The files dragged over a window with
+  /// [`TestWindows::drag_files_over`] leave it.
+  #[track_caller]
+  pub fn files_left(
+    &mut self,
+    w: TestWindow,
+  ) {
+    self.act(w, |cx| cx.files_left());
+  }
+
+  /// Drops `files` on the element `search` finds, as if dragged there from
+  /// another program, through the window (M21): they come over it, then
+  /// are let go. True when a drop target took them.
+  #[track_caller]
+  pub fn drop_files(
+    &mut self,
+    w: TestWindow,
+    search: Find,
+    files: &[std::path::PathBuf],
+  ) -> bool {
+    let at = self.find(w, search).centre();
+    let files = files.to_vec();
+    self.act(w, move |cx| cx.drop_files(w.0, at, &files))
+  }
+
   /// Presses the main button on the element `search` finds, and holds it
   /// there until [`TestWindows::pointer_up`], as a long press does (M25).
   /// Returns where it pressed.
@@ -609,6 +651,85 @@ impl TestWindows {
   /// What is on the clipboard.
   pub fn clipboard(&self) -> Option<String> {
     dovetail_core::clipboard_text()
+  }
+
+  // The system's shell (M23).
+
+  /// The notifications the application showed and has not withdrawn,
+  /// oldest first.
+  pub fn notifications(&self) -> Vec<dovetail_core::NotificationSpec> {
+    crate::shell::notifications()
+      .into_iter()
+      .map(|(_, n)| n)
+      .collect()
+  }
+
+  /// Clicks the newest notification titled `title`, or with `button`, the
+  /// button labelled so, and waits for the loop to hand the click over.
+  ///
+  /// # Panics
+  ///
+  /// When no such notification or button is shown.
+  #[track_caller]
+  pub fn click_notification(
+    &mut self,
+    title: &str,
+    button: Option<&str>,
+  ) {
+    crate::shell::queue_notification_click(title, button);
+    self.wait_for_shell();
+  }
+
+  /// The tray icon the application shows, if any.
+  pub fn tray(&self) -> Option<dovetail_core::TraySpec> {
+    crate::shell::tray()
+  }
+
+  /// Clicks the tray icon.
+  ///
+  /// # Panics
+  ///
+  /// When none is shown.
+  #[track_caller]
+  pub fn click_tray(&mut self) {
+    crate::shell::queue_tray_click();
+    self.wait_for_shell();
+  }
+
+  /// Chooses the item labelled `label` from the tray icon's menu.
+  ///
+  /// # Panics
+  ///
+  /// When there is no tray icon, or no such item, or it is disabled.
+  #[track_caller]
+  pub fn choose_from_tray(
+    &mut self,
+    label: &str,
+  ) {
+    crate::shell::queue_tray_choice(label);
+    self.wait_for_shell();
+  }
+
+  /// What the application's taskbar buttons or dock icon show.
+  pub fn taskbar(&self) -> dovetail_core::TaskbarState {
+    dovetail_core::taskbar().0
+  }
+
+  /// True when the application, if it were not a test, would end now: no
+  /// windows are open, its exit policy ends it after its last, and no
+  /// tray icon keeps it running.
+  pub fn would_end(&mut self) -> bool {
+    self.with(|cx| cx.would_end())
+  }
+
+  /// Lets the loop go round until the events queued are handed over.
+  #[track_caller]
+  fn wait_for_shell(&mut self) {
+    self.wait_until("the click to be handed over", |_| {
+      !dovetail_core::shell_events_waiting()
+    });
+    // One more turn, to show what the click changed.
+    self.with(|_| ());
   }
 
   // Waiting.

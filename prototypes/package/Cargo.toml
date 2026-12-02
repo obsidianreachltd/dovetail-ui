@@ -1,0 +1,29 @@
+[package]
+name = "prototype-package"
+description = "M27 prototype: an application's identity, icons, Windows resources, an installer for one user, a macOS bundle and a Linux archive."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+default-run = "prototype-package"
+
+[lib]
+name = "package"
+path = "src/lib.rs"
+
+[[bin]]
+name = "prototype-package"
+path = "src/main.rs"
+
+[[bin]]
+name = "installer"
+path = "src/bin/installer.rs"
+
+[dependencies]
+dovetail-desktop.workspace = true
+dovetail-image.workspace = true
+
+[lints]
+workspace = true

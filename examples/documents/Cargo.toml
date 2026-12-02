@@ -15,5 +15,20 @@ path = "src/main.rs"
 [dependencies]
 dovetail-ui.workspace = true
 
+# The application's identity, for packaging and at run time (M27,
+# D0035).
+[package.metadata.dovetail]
+name = "Board Editor"
+id = "dev.dovetailui.examples.documents"
+publisher = "Dovetail UI examples"
+icon = "icon.svg"
+description = "Boards of parts, saved as documents"
+
+[[package.metadata.dovetail.file-types]]
+name = "Board"
+extensions = ["board"]
+mime = "application/x-dovetail-board"
+role = "editor"
+
 [lints]
 workspace = true

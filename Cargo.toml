@@ -31,6 +31,7 @@ dovetail-data = { path = "crates/dovetail-data", version = "0.1.0" }
 dovetail-image = { path = "crates/dovetail-image", version = "0.1.0" }
 dovetail-richtext = { path = "crates/dovetail-richtext", version = "0.1.0" }
 dovetail-print = { path = "crates/dovetail-print", version = "0.1.0" }
+dovetail-package = { path = "crates/dovetail-package", version = "0.1.0" }
 
 # Foundation libraries (D0002). Pinned to a minor version; see M01.
 winit = "=0.30.13"

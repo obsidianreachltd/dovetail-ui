@@ -124,6 +124,17 @@ impl Value {
     Value::dict(Vec::new())
   }
 
+  /// An array of strings, `as`.
+  pub(crate) fn strings(items: &[&str]) -> Value {
+    Value::Array(
+      "s".into(),
+      items
+        .iter()
+        .map(|s| Value::Str((*s).into()))
+        .collect(),
+    )
+  }
+
   /// In a dictionary with string keys, the value for `key`, outside its
   /// variant.
   pub(crate) fn get(
@@ -491,6 +502,53 @@ impl Message {
     }
   }
 
+  /// A signal from `path` (M23).
+  pub(crate) fn signal(
+    path: &str,
+    interface: &str,
+    member: &str,
+    body: Vec<Value>,
+  ) -> Message {
+    Message {
+      kind: Kind::Signal,
+      destination: None,
+      ..Message::call("", path, interface, member, body)
+    }
+  }
+
+  /// A reply to the call `to` (M23).
+  pub(crate) fn reply(
+    to: &Message,
+    body: Vec<Value>,
+  ) -> Message {
+    Message {
+      kind: Kind::Return,
+      serial: 0,
+      path: None,
+      interface: None,
+      member: None,
+      error_name: None,
+      reply_serial: Some(to.serial),
+      destination: to.sender.clone(),
+      sender: None,
+      unix_fds: None,
+      body,
+    }
+  }
+
+  /// An error answering the call `to` (M23).
+  pub(crate) fn error(
+    to: &Message,
+    name: &str,
+    text: &str,
+  ) -> Message {
+    Message {
+      kind: Kind::Error,
+      error_name: Some(name.into()),
+      ..Message::reply(to, vec![Value::Str(text.into())])
+    }
+  }
+
   /// The message's bytes, with `serial`.
   pub(crate) fn encode(
     &self,
@@ -695,13 +753,15 @@ pub(crate) fn agrees_to_fds(line: &str) -> bool {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-pub(crate) use connection::Connection;
+pub(crate) use connection::{Connection, Sender};
 
 #[cfg(all(unix, not(target_os = "macos")))]
 mod connection {
   use std::io::{self, BufRead, BufReader, Read, Write};
   use std::os::fd::BorrowedFd;
   use std::os::unix::net::UnixStream;
+  use std::sync::atomic::{AtomicU32, Ordering};
+  use std::sync::{Arc, Mutex};
   use std::time::Duration;
 
   use super::{
@@ -709,15 +769,49 @@ mod connection {
     auth_line, session_address,
   };
 
-  /// A connection to the session bus, used from one thread.
+  /// A connection to the session bus: one reader, and a writer that any
+  /// thread can use through a [`Sender`] (M23).
   pub(crate) struct Connection {
-    stream: UnixStream,
+    stream: Arc<Mutex<UnixStream>>,
     reader: BufReader<UnixStream>,
-    serial: u32,
+    serial: Arc<AtomicU32>,
     /// The name the bus gave this connection.
     pub(crate) name: String,
     /// Whether the bus agreed to pass file descriptors.
     pub(crate) fds: bool,
+  }
+
+  /// Writes messages on a connection, from any thread (M23).
+  #[derive(Clone)]
+  pub(crate) struct Sender {
+    stream: Arc<Mutex<UnixStream>>,
+    serial: Arc<AtomicU32>,
+  }
+
+  impl Sender {
+    /// Sends `message`, and gives its serial.
+    pub(crate) fn send(
+      &self,
+      message: &Message,
+    ) -> io::Result<u32> {
+      let serial = next_serial(&self.serial);
+      self
+        .stream
+        .lock()
+        .map_err(|_| io::Error::other("the connection is poisoned"))?
+        .write_all(&message.encode(serial))?;
+      Ok(serial)
+    }
+  }
+
+  /// The next serial: never 0.
+  fn next_serial(serial: &AtomicU32) -> u32 {
+    loop {
+      let n = serial.fetch_add(1, Ordering::Relaxed);
+      if n != 0 {
+        return n;
+      }
+    }
   }
 
   fn connect(address: &str) -> io::Result<UnixStream> {
@@ -768,9 +862,9 @@ mod connection {
       let fds = agrees_to_fds(&line);
       stream.write_all(b"BEGIN\r\n")?;
       let mut c = Connection {
-        stream,
+        stream: Arc::new(Mutex::new(stream)),
         reader,
-        serial: 1,
+        serial: Arc::new(AtomicU32::new(1)),
         name: String::new(),
         fds,
       };
@@ -795,13 +889,15 @@ mod connection {
       &self,
       timeout: Option<Duration>,
     ) -> io::Result<()> {
-      self.stream.set_read_timeout(timeout)
+      self.reader.get_ref().set_read_timeout(timeout)
     }
 
-    fn next_serial(&mut self) -> u32 {
-      let serial = self.serial;
-      self.serial = self.serial.wrapping_add(1).max(1);
-      serial
+    /// A writer for other threads (M23).
+    pub(crate) fn sender(&self) -> Sender {
+      Sender {
+        stream: Arc::clone(&self.stream),
+        serial: Arc::clone(&self.serial),
+      }
     }
 
     /// Sends `message`, and gives its serial.
@@ -809,9 +905,7 @@ mod connection {
       &mut self,
       message: &Message,
     ) -> io::Result<u32> {
-      let serial = self.next_serial();
-      self.stream.write_all(&message.encode(serial))?;
-      Ok(serial)
+      self.sender().send(message)
     }
 
     /// Sends `message` with one file descriptor, which its body refers to
@@ -824,10 +918,14 @@ mod connection {
       if !self.fds {
         return Err(io::Error::other("the bus does not pass file descriptors"));
       }
-      let serial = self.next_serial();
+      let serial = next_serial(&self.serial);
       let message = Message { unix_fds: Some(1), ..message.clone() };
+      let stream = self
+        .stream
+        .lock()
+        .map_err(|_| io::Error::other("the connection is poisoned"))?;
       crate::platform::linux_fd::send_with_fd(
-        &self.stream,
+        &stream,
         &message.encode(serial),
         fd,
       )?;

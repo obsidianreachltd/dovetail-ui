@@ -40,6 +40,7 @@ pub use dovetail_documents as documents;
 pub use dovetail_image as image;
 pub use dovetail_layout as layout;
 pub use dovetail_macros::{component, ui};
+pub use dovetail_package as package;
 pub use dovetail_print as print;
 pub use dovetail_render as render;
 pub use dovetail_richtext as richtext;
@@ -59,7 +60,7 @@ pub mod prelude {
   pub use dovetail_macros::{component, ui};
 }
 
-pub use desktop::{ExitPolicy, run_windows};
+pub use desktop::{ExitPolicy, run_windows, single_instance};
 
 /// Opens one window titled `title` that shows `root`, and runs until it is
 /// closed. `root` must be a component view, such as `ui! { App {} }`.

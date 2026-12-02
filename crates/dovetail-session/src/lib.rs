@@ -27,8 +27,8 @@ mod access;
 mod drag;
 
 pub use access::{
-  AccessId, AccessKind, AccessNode, AccessTree, Actions, Numeric, Scroll,
-  TextField, Toggle, access_tree, named_by_contents,
+  AccessId, AccessKind, AccessNode, AccessTree, Actions, FILES_OVER, Numeric,
+  Scroll, TextField, Toggle, access_tree, named_by_contents,
 };
 pub use drag::Drag;
 
@@ -111,6 +111,10 @@ pub struct Update {
 
 /// One window's component tree, layout, focus and input state.
 pub struct Session {
+  /// The drop target that files from another program are over, which
+  /// assistive tools are told (M21). Set through a shared reference, by
+  /// the drag.
+  files_over: std::cell::RefCell<Option<BoxKey>>,
   settings: Settings,
   measure: Box<dyn Measure>,
   /// The window's title, which names it for assistive tools.
@@ -204,6 +208,7 @@ impl Session {
       blink_at: None,
       focus_history: Vec::new(),
       autofocused: HashSet::new(),
+      files_over: std::cell::RefCell::new(None),
       active: true,
       sizes: HashMap::new(),
       viewports: HashMap::new(),

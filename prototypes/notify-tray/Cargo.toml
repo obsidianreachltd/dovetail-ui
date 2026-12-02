@@ -13,5 +13,11 @@ dovetail-desktop.workspace = true
 dovetail-render.workspace = true
 winit.workspace = true
 
+[package.metadata.dovetail]
+name = "Notify Tray Prototype"
+id = "dev.dovetailui.prototypes.notify-tray"
+publisher = "Dovetail UI prototypes"
+description = "M23 prototype: notifications, the tray and the taskbar"
+
 [lints]
 workspace = true

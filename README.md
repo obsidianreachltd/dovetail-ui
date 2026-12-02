@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   - dockable panels with tabs, splits and floating windows, and layouts that are saved between runs;
   - documents with saving, opening, unsaved-change questions and crash recovery.
 - **Testing tools:** tests that run components with no window, find elements by role and label as screen readers do, click and type through the window, and move time. They can also compare pictures and drive real windows. See [testing](docs/architecture/testing.md).
-- **A command-line tool:** `dovetail new`, `dovetail dev` (rebuilds and restarts on save) and `dovetail build`.
+- **A command-line tool:** `dovetail new`, `dovetail dev` (rebuilds and restarts on save), `dovetail build`, and `dovetail build --package` for installers.
 
 Applications add only the packages they need. A small utility doesn't carry docking or documents.
 
@@ -77,6 +77,8 @@ dovetail dev
 
 `dovetail build --release` makes a release build and prints where it is.
 
+`dovetail build --package` packages the application for installing on the system it runs on: an installer for one user on Windows, a disk image on macOS, and a `.tar.gz` (and an AppImage where `appimagetool` is installed) on Linux. The name, id, publisher, icon and file types come from `[package.metadata.dovetail]` in `Cargo.toml`, which `dovetail new` writes.
+
 ## Examples
 
 Run any example from the repository root with `cargo run -p <name>`. Most also take `--self-test`, which drives the window by itself and checks the result.
@@ -99,6 +101,8 @@ Run any example from the repository root with `cargo run -p <name>`. Most also t
 | `example-rich-text` | Release notes in a rich text view, and an editor with its formatting toolbar, reading and writing Markdown |
 | `example-drawing` | A small drawing tool with a tool palette in a dock panel, toggle commands and menus with ticks |
 | `example-printing` | A short report in a print preview, printed through the system's dialog and saved as PDF |
+| `example-files` | A text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files |
+| `example-tray` | A timer that runs from its tray icon, shows its progress on the taskbar and notifies when it ends |
 | `example-window` | The smallest program: a window cleared with wgpu |
 
 ## Packages
@@ -123,6 +127,7 @@ Run any example from the repository root with `cargo run -p <name>`. Most also t
 | `dovetail-documents` | Documents, saving and recovery |
 | `dovetail-richtext` | Rich text: a view, an editor, a formatting toolbar, and Markdown, HTML and RTF |
 | `dovetail-print` | Printing: pages drawn as vectors, PDF output, the system's print dialog and a print preview |
+| `dovetail-package` | Packaging: an application's identity, icons, Windows resources and installer, macOS bundles and Linux archives |
 | `dovetail-cli` | The `dovetail` command |
 
 See [crates](docs/architecture/crates.md) for how they depend on each other.

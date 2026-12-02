@@ -16,6 +16,8 @@
 //!   that stopped left behind.
 //! - [`TaskProgress`] shows a task's progress, from
 //!   `dovetail_core::spawn_task`, with a Cancel button.
+//! - [`TaskbarTask`] shows a task's progress on the taskbar button or dock
+//!   icon, and [`Badge`] a count (M23).
 //!
 //! Open and Save As use the system's file dialogs where there are some,
 //! and a dialog of Dovetail's own elsewhere.
@@ -24,13 +26,17 @@
 extern crate dovetail_core as dovetail;
 
 mod document;
+mod recent;
 mod recovery;
+mod taskbar;
 mod views;
 
 pub use document::{
   After, Document, DocumentFile, DocumentKind, FileState, Question,
 };
+pub use recent::{MENU_FILES, RecentFiles, recent_files_menu};
 pub use recovery::{Recovered, Recovery};
+pub use taskbar::{Badge, TaskbarTask};
 pub use views::{DocumentFrame, TaskProgress};
 
 /// State for tests: made while a component builds, as all state must be,

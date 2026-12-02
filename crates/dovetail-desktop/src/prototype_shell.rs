@@ -17,52 +17,9 @@ use crate::platform::macos_shell as system;
 #[cfg(windows)]
 use crate::platform::windows_shell as system;
 
-/// What happened to the tray icon or a notification.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ShellEvent {
-  /// The tray icon was clicked, or chosen with the keyboard.
-  TrayClicked,
-  /// The tray icon's menu opened.
-  MenuOpened,
-  /// An item of the tray icon's menu was chosen, by its id.
-  MenuChosen(u32),
-  /// A balloon notification was clicked (Windows).
-  BalloonClicked,
-  /// The taskbar was made again, as when Explorer restarts (Windows): the
-  /// tray icon must be added again.
-  TaskbarRestarted,
-}
+pub use dovetail_core::TaskbarProgress;
 
-/// One line of the tray icon's menu.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum MenuEntry {
-  /// An item with an id, its text, and whether it can be chosen.
-  Item {
-    /// Given back when it is chosen. Not 0.
-    id: u32,
-    /// What it says.
-    text: String,
-    /// Whether it can be chosen.
-    enabled: bool,
-  },
-  /// A line between items.
-  Separator,
-}
-
-/// Progress on the taskbar button.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TaskbarProgress {
-  /// None shown.
-  None,
-  /// Going on, but how far is not known.
-  Unknown,
-  /// This far, from 0 to 1.
-  Normal(f32),
-  /// Paused this far.
-  Paused(f32),
-  /// Failed this far.
-  Failed(f32),
-}
+pub use crate::shell::{Activation, MenuEntry, PlatformEvent as ShellEvent};
 
 /// A picture: its width and height in pixels, and straight RGBA.
 #[derive(Clone, Copy, Debug)]
@@ -130,7 +87,13 @@ pub fn set_tray(
   #[cfg(target_os = "macos")]
   {
     let _ = adding;
-    if system::set_tray(picture.width, picture.height, picture.rgba, tooltip) {
+    if system::set_tray(
+      picture.width,
+      picture.height,
+      picture.rgba,
+      tooltip,
+      true,
+    ) {
       Ok(TrayIcon {})
     } else {
       Err("no status item".into())
@@ -192,19 +155,6 @@ pub fn balloon(
     let _ = (title, text);
     false
   }
-}
-
-/// How Windows is told where to send a clicked toast.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Activation {
-  /// Not at all: only the toast's `Activated` event.
-  None,
-  /// A class of our own, named as the application id's `CustomActivator`
-  /// in the registry.
-  Registry,
-  /// The same class, named on a Start menu shortcut with the application
-  /// id (`ToastActivatorCLSID`).
-  Shortcut,
 }
 
 /// Shows the system's notifications: toasts on Windows, and the
@@ -311,7 +261,10 @@ impl Notifier {
             },
           );
         });
-      self.notifier.show(title, body, buttons, on_click)
+      self
+        .notifier
+        .show(title, body, buttons, on_click)
+        .map(|_| ())
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {

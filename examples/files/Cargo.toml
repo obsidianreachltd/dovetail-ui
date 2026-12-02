@@ -1,0 +1,21 @@
+[package]
+name = "example-files"
+description = "M21 example: a text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "files"
+path = "src/main.rs"
+
+[dependencies]
+dovetail-ui.workspace = true
+# The self-test drives a real window (M20).
+dovetail-testing = { workspace = true, features = ["windows"] }
+
+[lints]
+workspace = true

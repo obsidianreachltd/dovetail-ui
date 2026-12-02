@@ -11,6 +11,7 @@ use dovetail_controls::{
 };
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
+use std::rc::Rc;
 
 use crate::commands::{CommandInfo, Commands};
 
@@ -387,6 +388,166 @@ pub enum MenuItem {
   Command(String),
   /// A line between groups of items.
   Separator,
+  /// An item that is not a command, such as a recent file (M21). It is
+  /// not found by command search.
+  Action(MenuAction),
+  /// Items made each time the menu opens, such as the recent files
+  /// (M21).
+  List(MenuList),
+}
+
+/// An item that is not a command (M21).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuAction {
+  /// The text shown.
+  pub text: String,
+  /// What assistive tools read, when it should say more than the text,
+  /// such as a file's folder.
+  pub label: Option<String>,
+  /// It can be chosen now.
+  pub enabled: bool,
+  /// Called when it is chosen.
+  pub on_choose: Callback<()>,
+}
+
+impl MenuAction {
+  /// An item showing `text` that calls `on_choose`.
+  pub fn new(
+    text: impl Into<String>,
+    on_choose: impl Fn(()) + 'static,
+  ) -> MenuAction {
+    MenuAction {
+      text: text.into(),
+      label: None,
+      enabled: true,
+      on_choose: Callback::new(on_choose),
+    }
+  }
+
+  /// What assistive tools read instead of the text.
+  pub fn label(
+    mut self,
+    label: impl Into<String>,
+  ) -> MenuAction {
+    self.label = Some(label.into());
+    self
+  }
+
+  /// Whether it can be chosen now.
+  pub fn enabled(
+    mut self,
+    enabled: bool,
+  ) -> MenuAction {
+    self.enabled = enabled;
+    self
+  }
+}
+
+/// Items made each time a menu opens, or each time the system's menu bar
+/// is given its menus (M21).
+#[derive(Clone)]
+pub struct MenuList(Rc<dyn Fn() -> Vec<MenuItem>>);
+
+impl MenuList {
+  /// A list made by `items`.
+  pub fn new(items: impl Fn() -> Vec<MenuItem> + 'static) -> MenuList {
+    MenuList(Rc::new(items))
+  }
+}
+
+impl PartialEq for MenuList {
+  fn eq(
+    &self,
+    other: &Self,
+  ) -> bool {
+    Rc::ptr_eq(&self.0, &other.0)
+  }
+}
+
+impl std::fmt::Debug for MenuList {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.write_str("MenuList")
+  }
+}
+
+/// `items` with each list made now, in its place.
+pub(crate) fn expand(items: &[MenuItem]) -> Vec<MenuItem> {
+  let mut out = Vec::with_capacity(items.len());
+  for item in items {
+    match item {
+      MenuItem::List(list) => out.extend(
+        (list.0)()
+          .into_iter()
+          // A list inside a list is left out.
+          .filter(|i| !matches!(i, MenuItem::List(_))),
+      ),
+      other => out.push(other.clone()),
+    }
+  }
+  out
+}
+
+impl MenuItem {
+  /// True when it can be chosen now.
+  pub(crate) fn can_choose(
+    &self,
+    commands: Commands,
+  ) -> bool {
+    match self {
+      MenuItem::Command(id) => commands.is_enabled(id),
+      MenuItem::Action(a) => a.enabled,
+      MenuItem::Separator | MenuItem::List(_) => false,
+    }
+  }
+
+  /// Runs its command, or calls its action.
+  pub(crate) fn choose(
+    &self,
+    commands: Commands,
+  ) {
+    match self {
+      MenuItem::Command(id) => {
+        commands.run(id);
+      },
+      MenuItem::Action(a) if a.enabled => a.on_choose.call(()),
+      _ => {},
+    }
+  }
+}
+
+/// The row for an item that is not a command: drawn as a command's is.
+pub(crate) fn action_row(
+  commands: Commands,
+  action: &MenuAction,
+  lit: bool,
+  close: Option<Signal<Option<usize>>>,
+  marks: bool,
+) -> View {
+  let mut info = CommandInfo::missing("");
+  info.name.clone_from(&action.text);
+  info.enabled = action.enabled;
+  match menu_row(commands, &info, lit, close, marks) {
+    View::Element(e) => {
+      let mut e = (*e).clone();
+      if let Some(label) = &action.label {
+        e.label = Some(label.clone());
+      }
+      if action.enabled {
+        let choose = action.on_choose.clone();
+        e.on_press = Some(Callback::new(move |()| {
+          if let Some(open) = close {
+            open.set(None);
+          }
+          choose.call(());
+        }));
+      }
+      e.into()
+    },
+    other => other,
+  }
 }
 
 impl Menu {
@@ -409,23 +570,49 @@ impl Menu {
     self.items.push(MenuItem::Separator);
     self
   }
+
+  /// Adds items made each time the menu opens, such as the recent files
+  /// (M21).
+  pub fn list(
+    mut self,
+    list: MenuList,
+  ) -> Menu {
+    self.items.push(MenuItem::List(list));
+    self
+  }
 }
 
-/// The menus as the system menu bar takes them.
-fn model(
+/// The id a system menu item that is not a command is chosen by.
+pub(crate) const ACTION_ID: &str = "dovetail.menu-action.";
+
+/// The menus as the system menu bar takes them, and the items that are not
+/// commands, by the number in their ids.
+pub(crate) fn model(
   commands: Commands,
   menus: &[Menu],
-) -> MenuModel {
-  MenuModel {
+) -> (MenuModel, Vec<MenuAction>) {
+  let mut actions = Vec::new();
+  let model = MenuModel {
     menus: menus
       .iter()
       .map(|m| MenuSpec {
         title: m.title.clone(),
-        items: m
-          .items
+        items: expand(&m.items)
           .iter()
           .filter_map(|item| match item {
             MenuItem::Separator => Some(MenuItemSpec::Separator),
+            MenuItem::List(_) => None,
+            MenuItem::Action(a) => {
+              actions.push(a.clone());
+              Some(MenuItemSpec::Command {
+                id: format!("{ACTION_ID}{}", actions.len() - 1),
+                label: a.text.clone(),
+                enabled: a.enabled,
+                key: None,
+                icon: None,
+                checked: None,
+              })
+            },
             MenuItem::Command(id) => {
               commands.info(id).map(|c| MenuItemSpec::Command {
                 id: c.id,
@@ -440,7 +627,8 @@ fn model(
           .collect(),
       })
       .collect(),
-  }
+  };
+  (model, actions)
 }
 
 /// A command's icon for the system menu bar: 16 points, drawn at twice
@@ -480,18 +668,16 @@ pub(crate) fn menu_icon(icon: &dovetail_image::Icon) -> dovetail::MenuIcon {
   }
 }
 
-/// The commands of a menu that can be chosen, by item position.
+/// The items of a menu that can be chosen, by position once its lists
+/// are made.
 fn choosable(
   commands: Commands,
   menu: &Menu,
 ) -> Vec<usize> {
-  menu
-    .items
+  expand(&menu.items)
     .iter()
     .enumerate()
-    .filter(|(_, item)| {
-      matches!(item, MenuItem::Command(id) if commands.is_enabled(id))
-    })
+    .filter(|(_, item)| item.can_choose(commands))
     .map(|(i, _)| i)
     .collect()
 }
@@ -524,10 +710,23 @@ pub fn MenuBar(
   menus: Vec<Menu>,
 ) -> View {
   if let Some(host) = native_menus() {
+    let (model, actions) = model(commands, &menus);
     host.set_menus(
-      &model(commands, &menus),
+      &model,
       Callback::new(move |id: String| {
-        commands.run(&id);
+        match id
+          .strip_prefix(ACTION_ID)
+          .and_then(|n| n.parse::<usize>().ok())
+        {
+          Some(n) => {
+            if let Some(a) = actions.get(n).filter(|a| a.enabled) {
+              a.on_choose.call(());
+            }
+          },
+          None => {
+            commands.run(&id);
+          },
+        }
       }),
     );
     return View::Empty;
@@ -618,9 +817,9 @@ fn drop_down(
 ) -> View {
   let menu = &menus[index];
   let lit = highlight.get();
-  let marks = has_marks(commands, &menu.items);
-  let rows: Vec<View> = menu
-    .items
+  let items = expand(&menu.items);
+  let marks = has_marks(commands, &items);
+  let rows: Vec<View> = items
     .iter()
     .enumerate()
     .map(|(i, item)| match item {
@@ -637,6 +836,10 @@ fn drop_down(
           .unwrap_or_else(|| CommandInfo::missing(id));
         menu_row(commands, &info, lit == Some(i), Some(open), marks)
       },
+      MenuItem::Action(a) => {
+        action_row(commands, a, lit == Some(i), Some(open), marks)
+      },
+      MenuItem::List(_) => View::Empty,
     })
     .collect();
   let keys = {
@@ -807,6 +1010,7 @@ fn menu_key(
   event: &dovetail::KeyEvent,
 ) -> bool {
   let menu = &menus[index];
+  let all = expand(&menu.items);
   let items = choosable(commands, menu);
   let at = highlight
     .get()
@@ -837,11 +1041,13 @@ fn menu_key(
     ),
     KeyCode::Named(NamedKey::Escape | NamedKey::Tab) => open.set(None),
     KeyCode::Named(NamedKey::Enter | NamedKey::Space) => {
-      if let Some(MenuItem::Command(id)) =
-        highlight.get().and_then(|h| menu.items.get(h))
+      if let Some(item) = highlight
+        .get()
+        .and_then(|h| all.get(h))
+        .filter(|i| i.can_choose(commands))
       {
         open.set(None);
-        commands.run(id);
+        item.choose(commands);
       }
     },
     _ => return false,

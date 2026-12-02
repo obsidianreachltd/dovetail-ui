@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::ffi::{CStr, c_char, c_void};
 use std::path::PathBuf;
 
-use crate::prototype_files::SystemDrop;
+use crate::files::SystemDrop;
 
 type Id = *mut c_void;
 type Sel = *const c_void;
@@ -193,6 +193,12 @@ pub(crate) fn track_drags(
     });
   }
   true
+}
+
+/// Stops telling of drags over the window of `view`, before it closes, so
+/// its delegate's address can be used again.
+pub(crate) fn untrack_drags(view: *mut c_void) {
+  TRACKED.with_borrow_mut(|t| t.retain(|_, tracked| tracked.view != view));
 }
 
 /// Where the pointer is in the window of `view`, in points from its top

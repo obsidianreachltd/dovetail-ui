@@ -1,0 +1,16 @@
+[package]
+name = "package-check"
+description = "Installs a package `dovetail build --package` made, checks what was installed, runs the installed copy's self-test, and uninstalls it (M27)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+dovetail-desktop.workspace = true
+dovetail-package.workspace = true
+
+[lints]
+workspace = true

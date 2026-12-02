@@ -29,6 +29,8 @@ mod windows;
 #[cfg(windows)]
 pub(crate) mod windows_files;
 #[cfg(windows)]
+pub(crate) mod windows_install;
+#[cfg(windows)]
 pub(crate) mod windows_print;
 #[cfg(windows)]
 pub(crate) mod windows_printer;
@@ -137,6 +139,18 @@ pub(crate) fn file_dialogs(
         as Rc<dyn dovetail_core::FileDialogs>
     })
   }
+}
+
+/// Tells the system the application's identity (M27, D0035): on Windows,
+/// its id as the process's application id, which its Start menu shortcut
+/// carries, so the taskbar and notifications match it.
+pub(crate) fn use_identity(identity: &dovetail_core::Identity) {
+  #[cfg(windows)]
+  if !identity.id.is_empty() {
+    windows_shell::set_app_id(&identity.id);
+  }
+  #[cfg(not(windows))]
+  let _ = identity;
 }
 
 /// The system's print dialog and page setup (M24, D0034): GDI on Windows,
@@ -347,6 +361,42 @@ pub(crate) fn on_reopen(reopen: Box<dyn Fn()>) {
   #[cfg(not(target_os = "macos"))]
   {
     let _ = reopen;
+  }
+}
+
+/// Adds `path` to the system's list of recent files (M21): the jump list
+/// on Windows, the recent documents on macOS, and the freedesktop list on
+/// Linux.
+pub(crate) fn add_to_recent(path: &std::path::Path) {
+  #[cfg(windows)]
+  {
+    windows_files::add_to_recent(path);
+  }
+  #[cfg(target_os = "macos")]
+  {
+    macos::add_to_recent(path);
+  }
+  #[cfg(all(unix, not(target_os = "macos")))]
+  {
+    if let Err(e) = crate::xbel::add(path) {
+      eprintln!("dovetail: the file could not be added to recent files: {e}");
+    }
+  }
+}
+
+/// Listens for files the system asks the application to open, and hands
+/// them in (M21, D0032). Only macOS sends them as events, starting with
+/// the files the application was opened with, before the loop's first
+/// events: call it after the event loop is made and before it runs.
+/// Elsewhere files come on the command line.
+pub(crate) fn listen_for_open_files() {
+  #[cfg(target_os = "macos")]
+  {
+    if macos_files::listen_for_open_files() {
+      macos_files::on_open_files(Box::new(|files| {
+        crate::files::hand_in(files, false);
+      }));
+    }
   }
 }
 

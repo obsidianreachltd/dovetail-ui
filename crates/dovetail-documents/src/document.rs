@@ -10,6 +10,7 @@ use dovetail::{
 };
 use dovetail_commands::{Commands, History};
 
+use crate::recent::RecentFiles;
 use crate::recovery::{Recovered, Recovery, Snapshots};
 
 /// Turns a document into bytes.
@@ -54,12 +55,14 @@ impl<T> DocumentKind<T> {
 }
 
 /// What to do once a question about unsaved changes is answered.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum After {
   /// Start a new, empty document.
   New,
   /// Choose a file and open it.
   Open,
+  /// Open this file, such as a recent one or one the system sent (M21).
+  OpenFile(PathBuf),
   /// Close the window.
   Close,
 }
@@ -102,6 +105,8 @@ pub struct FileState {
   question: Option<Question>,
   recovery: Option<Recovery>,
   snapshots: Option<Snapshots>,
+  /// Where files opened and saved are listed (M21).
+  recent: Option<RecentFiles>,
 }
 
 impl std::fmt::Debug for FileState {
@@ -195,6 +200,7 @@ impl<T: Clone + 'static> Document<T> {
       question: None,
       recovery: None,
       snapshots: None,
+      recent: None,
     }));
     Document { data, file }
   }
@@ -374,7 +380,35 @@ impl DocumentFile {
       s.saved = s.version;
     });
     self.clear_snapshot();
+    self.note_recent(path);
     Ok(())
+  }
+
+  /// Lists the files this document opens and saves in `recent` (M21).
+  pub fn use_recent(
+    self,
+    recent: RecentFiles,
+  ) {
+    self.0.update(|s| s.recent = Some(recent));
+  }
+
+  fn note_recent(
+    self,
+    path: &Path,
+  ) {
+    if let Some(recent) = self.0.map(|s| s.recent) {
+      recent.add(path);
+    }
+  }
+
+  /// Opens `path` in place of the document, asking first when there are
+  /// unsaved changes, as for a recent file or one the system sent (M21).
+  /// A failure is shown as a question.
+  pub fn open_file(
+    self,
+    path: PathBuf,
+  ) {
+    self.ask(After::OpenFile(path));
   }
 
   /// Opens `path` in place of the document, forgetting its undo history.
@@ -389,6 +423,7 @@ impl DocumentFile {
     load(&bytes)
       .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
     self.became(Some(path.to_owned()));
+    self.note_recent(path);
     Ok(())
   }
 
@@ -469,6 +504,11 @@ impl DocumentFile {
           }
         });
       },
+      After::OpenFile(path) => {
+        if let Err(e) = self.open_from(&path) {
+          self.set_question(Some(Question::Failed(e)));
+        }
+      },
       After::Close => {
         // Closed on purpose: the unsaved work is not kept for recovery.
         self.clear_snapshot();
@@ -502,7 +542,7 @@ impl DocumentFile {
         ext.map_or_else(|| "Untitled".into(), |e| format!("Untitled.{e}")),
       );
     }
-    self.choose(dialog, move |path| self.save_and(&path, after));
+    self.choose(dialog, move |path| self.save_and(&path, after.clone()));
   }
 
   fn save_and(

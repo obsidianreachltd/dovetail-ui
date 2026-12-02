@@ -329,5 +329,7 @@ impl Shell {
     self.windows.is_empty()
       && !self.pumped
       && self.exit_policy == ExitPolicy::AfterLastWindow
+      // An application with a tray icon runs on from it (M23).
+      && !dovetail_core::tray_shown()
   }
 }

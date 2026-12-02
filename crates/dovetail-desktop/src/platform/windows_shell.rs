@@ -19,9 +19,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::prototype_shell::{
-  Activation, MenuEntry, ShellEvent, TaskbarProgress,
-};
+use dovetail_core::TaskbarProgress;
+
+use crate::shell::{Activation, MenuEntry, PlatformEvent as ShellEvent};
 
 type Handle = *mut c_void;
 type HResult = i32;
@@ -30,15 +30,15 @@ const S_OK: HResult = 0;
 const E_NOINTERFACE: HResult = 0x8000_4002_u32 as i32;
 
 #[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Guid {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Guid {
   data1: u32,
   data2: u16,
   data3: u16,
   data4: [u8; 8],
 }
 
-const fn guid(
+pub(crate) const fn guid(
   data1: u32,
   data2: u16,
   data3: u16,
@@ -944,7 +944,7 @@ unsafe extern "system" fn activated_invoke(
 }
 
 /// What the activator calls with a clicked toast's arguments.
-type OnActivate = Arc<dyn Fn(String) + Send + Sync>;
+pub(crate) type OnActivate = Arc<dyn Fn(String) + Send + Sync>;
 
 static ON_ACTIVATE: Mutex<Option<OnActivate>> = Mutex::new(None);
 
@@ -1118,7 +1118,7 @@ unsafe extern "system" fn factory_lock_server(
 
 /// Sets a string value under `HKEY_CURRENT_USER`, making the key if it is
 /// not there. `None` sets the key's default value.
-fn set_user_string(
+pub(crate) fn set_user_string(
   path: &str,
   name: Option<&str>,
   value: &str,
@@ -1199,6 +1199,14 @@ struct PropVariant {
   padding: usize,
 }
 
+/// Sets this process's application id, which windows, the taskbar and
+/// notifications use (M27).
+pub(crate) fn set_app_id(id: &str) {
+  let id = wide(id);
+  // SAFETY: a wide string ending in a zero, read during the call.
+  unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+}
+
 /// Where the prototype's Start menu shortcut goes.
 pub(crate) fn shortcut_path(name: &str) -> Option<std::path::PathBuf> {
   std::env::var_os("APPDATA").map(|d| {
@@ -1217,8 +1225,43 @@ fn make_shortcut(
 ) -> Result<(), String> {
   let path = shortcut_path(name).ok_or("no APPDATA folder")?;
   let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+  shortcut_to(&path, &exe, app_id, CLSID_ACTIVATOR)
+}
+
+/// A GUID from its text, such as `{6D1A1F0B-5C2E-4E8B-9F3A-2B7C1D0E4A51}`.
+pub(crate) fn parse_guid(text: &str) -> Option<Guid> {
+  let hex: String = text
+    .chars()
+    .filter(char::is_ascii_hexdigit)
+    .collect();
+  if hex.len() != 32 {
+    return None;
+  }
+  let n = |from: usize, len: usize| {
+    u64::from_str_radix(&hex[from..from + len], 16).ok()
+  };
+  let mut tail = [0u8; 8];
+  for (i, b) in tail.iter_mut().enumerate() {
+    *b = n(16 + i * 2, 2)? as u8;
+  }
+  Some(guid(
+    n(0, 8)? as u32,
+    n(8, 4)? as u16,
+    n(12, 4)? as u16,
+    tail,
+  ))
+}
+
+/// Makes a shortcut at `path` to `target`, carrying the application id
+/// `app_id` and the toast activator's class `activator` (M23, M27).
+pub(crate) fn shortcut_to(
+  path: &std::path::Path,
+  target: &std::path::Path,
+  app_id: &str,
+  activator: Guid,
+) -> Result<(), String> {
   let (exe, path, id) = (
-    wide(&exe.to_string_lossy()),
+    wide(&target.to_string_lossy()),
     wide(&path.to_string_lossy()),
     wide(app_id),
   );
@@ -1263,7 +1306,7 @@ fn make_shortcut(
       pointer: id.as_ptr().cast(),
       padding: 0,
     };
-    let class = CLSID_ACTIVATOR;
+    let class = activator;
     let class_value = PropVariant {
       kind: VT_CLSID,
       reserved: [0; 3],
@@ -1318,8 +1361,9 @@ pub(crate) struct Toaster {
   factory: *mut c_void,
   /// The activator's registration, taken away when the Toaster goes.
   cookie: Option<u32>,
-  /// Toasts shown, kept so their events still come.
-  shown: Vec<*mut c_void>,
+  /// Toasts shown, each with its key, kept so their events still come
+  /// and so they can be hidden.
+  shown: Vec<(u64, *mut c_void)>,
 }
 
 impl Toaster {
@@ -1370,6 +1414,51 @@ impl Toaster {
     if !registered {
       return Err("could not register the application id".into());
     }
+    Toaster::make(
+      app_id,
+      (activation != Activation::None).then_some(CLSID_ACTIVATOR),
+    )
+  }
+
+  /// Sets up toasts for an application with an identity (M23, D0033):
+  /// `app_id` is registered for the user with `name`, and its activator's
+  /// class `activator`, such as `{6D1A…}`, with this program to start for
+  /// it. The Start menu shortcut that carries both is made by its
+  /// installer, or by [`ensure_shortcut`] while developing. No
+  /// `CustomActivator` is named: with it, Windows showed no toasts.
+  pub(crate) fn for_app(
+    app_id: &str,
+    name: &str,
+    activator: &str,
+  ) -> Result<Toaster, String> {
+    let class = parse_guid(activator).ok_or("the activator is not a GUID")?;
+    let key = format!(r"Software\Classes\AppUserModelId\{app_id}");
+    let (path, value) = (wide(&key), wide("CustomActivator"));
+    // SAFETY: wide strings ending in zeros. A value that is not there
+    // gives an error, which does not matter.
+    unsafe {
+      RegDeleteKeyValueW(HKEY_CURRENT_USER, path.as_ptr(), value.as_ptr())
+    };
+    let registered = set_user_string(&key, Some("DisplayName"), name)
+      && std::env::current_exe().is_ok_and(|exe| {
+        set_user_string(
+          &format!(r"Software\Classes\CLSID\{activator}\LocalServer32"),
+          None,
+          &format!("\"{}\"", exe.display()),
+        )
+      });
+    if !registered {
+      return Err("could not register the application id".into());
+    }
+    Toaster::make(app_id, Some(class))
+  }
+
+  /// Makes the notifier for `app_id`, and registers the activator's
+  /// class `activator`, if any, while this program runs.
+  fn make(
+    app_id: &str,
+    activator: Option<Guid>,
+  ) -> Result<Toaster, String> {
     let id = wide(app_id);
     // SAFETY: a wide string ending in a zero.
     unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
@@ -1415,16 +1504,15 @@ impl Toaster {
       // The activator, while this program runs. COM calls it on this
       // thread, through the messages winit's loop hands on.
       let mut cookie = 0;
-      let result = if activation == Activation::None {
-        -1
-      } else {
-        CoRegisterClassObject(
-          &CLSID_ACTIVATOR,
+      let result = match activator {
+        None => -1,
+        Some(class) => CoRegisterClassObject(
+          &class,
           (&raw const FACTORY).cast_mut().cast(),
           CLSCTX_LOCAL_SERVER,
           REGCLS_MULTIPLEUSE,
           &mut cookie,
-        )
+        ),
       };
       let cookie = (result >= 0).then_some(cookie);
       Ok(Toaster {
@@ -1463,14 +1551,92 @@ impl Toaster {
     on_activated: Arc<dyn Fn(String) + Send + Sync>,
   ) -> Result<(), String> {
     let by_activator = Arc::clone(&on_activated);
-    if let Ok(mut a) = ON_ACTIVATE.lock() {
-      *a = Some(Arc::new(move |arguments: String| {
-        by_activator(format!("{arguments} (activator)"));
+    set_on_activate(Some(Arc::new(move |arguments: String| {
+      by_activator(format!("{arguments} (activator)"));
+    })));
+    let toast = self.create(xml)?;
+    // SAFETY: add_Activated is IToastNotification's method 11, given a
+    // handler that it holds a reference to.
+    unsafe {
+      let handler = Box::into_raw(Box::new(Activated {
+        methods: &ACTIVATED_METHODS,
+        references: AtomicU32::new(1),
+        on_activated,
       }));
+      let mut token = 0i64;
+      let add: unsafe extern "system" fn(
+        *mut c_void,
+        *mut Activated,
+        *mut i64,
+      ) -> HResult = method(toast, 11);
+      let result = add(toast, handler, &mut token);
+      activated_release(handler);
+      if result < 0 {
+        release(toast);
+        return Err(format!("add_Activated: {result:#x}"));
+      }
     }
+    self.show_toast(0, toast)
+  }
+
+  /// Shows a toast made from `xml`, known by `key`. Its clicks come back
+  /// through the activator only (D0033), set with [`set_on_activate`].
+  pub(crate) fn show_keyed(
+    &mut self,
+    key: u64,
+    xml: &str,
+  ) -> Result<(), String> {
+    let toast = self.create(xml)?;
+    self.show_toast(key, toast)
+  }
+
+  /// Hides the toast known by `key`, if it is still shown.
+  pub(crate) fn hide(
+    &mut self,
+    key: u64,
+  ) {
+    let Some(at) = self.shown.iter().position(|(k, _)| *k == key) else {
+      return;
+    };
+    let (_, toast) = self.shown.remove(at);
+    // SAFETY: Hide is IToastNotifier's method 7, given a toast it showed,
+    // which is ours and released once.
+    unsafe {
+      let hide: unsafe extern "system" fn(*mut c_void, *mut c_void) -> HResult =
+        method(self.notifier, 7);
+      hide(self.notifier, toast);
+      release(toast);
+    }
+  }
+
+  fn show_toast(
+    &mut self,
+    key: u64,
+    toast: *mut c_void,
+  ) -> Result<(), String> {
+    // SAFETY: Show is IToastNotifier's method 6; the toast is kept until
+    // the Toaster goes, or released here if it was refused.
+    unsafe {
+      let show: unsafe extern "system" fn(*mut c_void, *mut c_void) -> HResult =
+        method(self.notifier, 6);
+      let result = show(self.notifier, toast);
+      if result < 0 {
+        release(toast);
+        return Err(format!("Show: {result:#x}"));
+      }
+    }
+    self.shown.push((key, toast));
+    Ok(())
+  }
+
+  /// A toast made from `xml`, ours to release.
+  fn create(
+    &self,
+    xml: &str,
+  ) -> Result<*mut c_void, String> {
     // SAFETY: each object is made by WinRT, used through its own methods at
     // the indexes its interface declares, and released here, except the
-    // toast, which is kept until the Toaster goes.
+    // toast, which is given to the caller.
     unsafe {
       let class = HString::new("Windows.Data.Xml.Dom.XmlDocument")
         .map_err(|e| format!("a string: {e:#x}"))?;
@@ -1511,41 +1677,41 @@ impl Toaster {
       if result < 0 {
         return Err(format!("CreateToastNotification: {result:#x}"));
       }
-      let handler = Box::into_raw(Box::new(Activated {
-        methods: &ACTIVATED_METHODS,
-        references: AtomicU32::new(1),
-        on_activated,
-      }));
-      let mut token = 0i64;
-      let add: unsafe extern "system" fn(
-        *mut c_void,
-        *mut Activated,
-        *mut i64,
-      ) -> HResult = method(toast, 11);
-      let result = add(toast, handler, &mut token);
-      activated_release(handler);
-      if result < 0 {
-        release(toast);
-        return Err(format!("add_Activated: {result:#x}"));
-      }
-      let show: unsafe extern "system" fn(*mut c_void, *mut c_void) -> HResult =
-        method(self.notifier, 6);
-      let result = show(self.notifier, toast);
-      if result < 0 {
-        release(toast);
-        return Err(format!("Show: {result:#x}"));
-      }
-      self.shown.push(toast);
-      Ok(())
+      Ok(toast)
     }
   }
+}
+
+/// Sets what a clicked toast's arguments are given to, on a thread of the
+/// system's, or nothing.
+pub(crate) fn set_on_activate(on_activate: Option<OnActivate>) {
+  if let Ok(mut a) = ON_ACTIVATE.lock() {
+    *a = on_activate;
+  }
+}
+
+/// Makes the Start menu shortcut named `name` to this program, carrying
+/// `app_id` and the activator's class `activator`, unless one is there:
+/// what `dovetail dev` needs for toasts' clicks to come back (D0033).
+pub(crate) fn ensure_shortcut(
+  app_id: &str,
+  name: &str,
+  activator: &str,
+) -> Result<(), String> {
+  let path = shortcut_path(name).ok_or("no APPDATA folder")?;
+  if path.exists() {
+    return Ok(());
+  }
+  let class = parse_guid(activator).ok_or("the activator is not a GUID")?;
+  let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+  shortcut_to(&path, &exe, app_id, class)
 }
 
 impl Drop for Toaster {
   fn drop(&mut self) {
     // SAFETY: each is ours, released once.
     unsafe {
-      for toast in self.shown.drain(..) {
+      for (_, toast) in self.shown.drain(..) {
         release(toast);
       }
       release(self.factory);

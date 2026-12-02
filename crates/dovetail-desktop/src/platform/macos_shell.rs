@@ -16,7 +16,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI8, Ordering};
 
-use crate::prototype_shell::{MenuEntry, ShellEvent};
+use dovetail_core::TaskbarProgress;
+
+use crate::shell::{MenuEntry, PlatformEvent as ShellEvent};
 
 type Id = *mut c_void;
 type Sel = *const c_void;
@@ -359,11 +361,14 @@ pub(crate) fn stop() {
 }
 
 /// Shows the status item with an image and a tooltip, or changes them.
+/// `rgba` is premultiplied. A `template` image is one colour, which the
+/// menu bar colours as its text.
 pub(crate) fn set_tray(
   width: u32,
   height: u32,
   rgba: &[u8],
   tooltip: &str,
+  template: bool,
 ) -> bool {
   SHELL.with_borrow_mut(|s| {
     let Some(s) = s else {
@@ -388,7 +393,7 @@ pub(crate) fn set_tray(
       let button = send(s.item, c"button");
       // Menu bar pictures are 18 points high, and template images follow
       // a light or dark menu bar.
-      let picture = image(width, height, rgba, 18.0, true);
+      let picture = image(width, height, rgba, 18.0, template);
       send_with(button, c"setImage:", picture);
       send(picture, c"release");
       let tip = ns_string(tooltip);
@@ -499,6 +504,102 @@ pub(crate) fn badge(count: Option<u32>) -> bool {
     if !label.is_null() {
       send(label, c"release");
     }
+    true
+  }
+}
+
+/// A rectangle, as AppKit takes it.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct NsRect {
+  x: f64,
+  y: f64,
+  width: f64,
+  height: f64,
+}
+
+thread_local! {
+  /// The progress bar drawn in the dock tile, while one shows.
+  static DOCK_BAR: std::cell::Cell<Id> = const { std::cell::Cell::new(std::ptr::null_mut()) };
+}
+
+/// Shows `progress` in the dock tile, as a bar over the application's
+/// icon, or takes it away (M23, D0033).
+pub(crate) fn dock_progress(progress: TaskbarProgress) -> bool {
+  let value = match progress {
+    TaskbarProgress::None => None,
+    TaskbarProgress::Unknown => Some(None),
+    TaskbarProgress::Normal(f)
+    | TaskbarProgress::Paused(f)
+    | TaskbarProgress::Failed(f) => Some(Some(f64::from(f.clamp(0.0, 1.0)))),
+  };
+  // SAFETY: `NSApp`'s dock tile takes a content view, or nil, and draws it
+  // when told to `display`. The view is an NSImageView showing the
+  // application's icon, made with initWithFrame: (which takes an NSRect),
+  // holding an NSProgressIndicator as its subview; both are released once
+  // the tile and the view hold them. The bar is kept, unretained, while
+  // the tile holds the view, to change its value.
+  unsafe {
+    let app = send(class(c"NSApplication"), c"sharedApplication");
+    let tile = send(app, c"dockTile");
+    if tile.is_null() {
+      return false;
+    }
+    let init_frame: unsafe extern "C" fn(Id, Sel, NsRect) -> Id = msg();
+    let set_double: unsafe extern "C" fn(Id, Sel, f64) = msg();
+    let set_bool: unsafe extern "C" fn(Id, Sel, i8) = msg();
+    match value {
+      None => {
+        send_with(tile, c"setContentView:", std::ptr::null_mut());
+        DOCK_BAR.set(std::ptr::null_mut());
+      },
+      Some(fraction) => {
+        let mut bar = DOCK_BAR.get();
+        if bar.is_null() {
+          let size: unsafe extern "C" fn(Id, Sel) -> NsSize = msg();
+          let side = size(tile, sel(c"size"));
+          let view = init_frame(
+            send(class(c"NSImageView"), c"alloc"),
+            sel(c"initWithFrame:"),
+            NsRect {
+              x: 0.0,
+              y: 0.0,
+              width: side.width,
+              height: side.height,
+            },
+          );
+          send_with(view, c"setImage:", send(app, c"applicationIconImage"));
+          bar = init_frame(
+            send(class(c"NSProgressIndicator"), c"alloc"),
+            sel(c"initWithFrame:"),
+            NsRect {
+              x: side.width * 0.1,
+              y: side.height * 0.08,
+              width: side.width * 0.8,
+              height: side.height * 0.14,
+            },
+          );
+          // NSProgressIndicatorStyleBar.
+          msg::<unsafe extern "C" fn(Id, Sel, usize)>()(
+            bar,
+            sel(c"setStyle:"),
+            0,
+          );
+          set_double(bar, sel(c"setMinValue:"), 0.0);
+          set_double(bar, sel(c"setMaxValue:"), 1.0);
+          send_with(view, c"addSubview:", bar);
+          send(bar, c"release");
+          send_with(tile, c"setContentView:", view);
+          send(view, c"release");
+          DOCK_BAR.set(bar);
+        }
+        set_bool(bar, sel(c"setIndeterminate:"), i8::from(fraction.is_none()));
+        if let Some(f) = fraction {
+          set_double(bar, sel(c"setDoubleValue:"), f);
+        }
+      },
+    }
+    send(tile, c"display");
     true
   }
 }
@@ -646,17 +747,43 @@ impl Notifier {
     }
   }
 
-  /// Shows a notification with up to two buttons, each an id and a label.
-  /// `on_click` is called on the main thread with the button's id, or
-  /// `com.apple.UNNotificationDefaultActionIdentifier` for the
-  /// notification itself.
+  /// Takes the notification `id`, as `show` gave it, away from the
+  /// notification centre, shown or still waiting.
+  pub(crate) fn withdraw(
+    &self,
+    id: &str,
+  ) {
+    CLICKS.with_borrow_mut(|c| c.retain(|(i, _)| i != id));
+    // SAFETY: an autoreleased array of one string, which each method
+    // reads during the call.
+    unsafe {
+      let text = ns_string(id);
+      let ids = send_with(class(c"NSArray"), c"arrayWithObject:", text);
+      send(text, c"release");
+      send_with(
+        self.center,
+        c"removeDeliveredNotificationsWithIdentifiers:",
+        ids,
+      );
+      send_with(
+        self.center,
+        c"removePendingNotificationRequestsWithIdentifiers:",
+        ids,
+      );
+    }
+  }
+
+  /// Shows a notification with up to two buttons, each an id and a label,
+  /// and gives its id. `on_click` is called on the main thread with the
+  /// button's id, or `com.apple.UNNotificationDefaultActionIdentifier`
+  /// for the notification itself.
   pub(crate) fn show(
     &mut self,
     title: &str,
     body: &str,
     buttons: &[(&str, &str)],
     on_click: Arc<dyn Fn(String) + Send + Sync>,
-  ) -> Result<(), String> {
+  ) -> Result<String, String> {
     self.next += 1;
     let id = format!("dovetail-{}", self.next);
     // SAFETY: each object is made with its class's own constructors, given
@@ -753,7 +880,7 @@ impl Notifier {
         std::ptr::null_mut(),
       );
     }
-    CLICKS.with_borrow_mut(|c| c.push((id, on_click)));
-    Ok(())
+    CLICKS.with_borrow_mut(|c| c.push((id.clone(), on_click)));
+    Ok(id)
   }
 }

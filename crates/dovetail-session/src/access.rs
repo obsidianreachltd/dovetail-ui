@@ -323,6 +323,7 @@ fn is_text_input(role: Role) -> bool {
 struct Builder<'a> {
   boxes: &'a [LayoutBox],
   layout: &'a Layout,
+  files_over: Option<&'a BoxKey>,
   /// A description from an element with no node, for the next node made
   /// inside it.
   description: Option<String>,
@@ -450,6 +451,12 @@ impl Builder<'_> {
       .clone()
       .or_else(|| self.description.take());
     node.description = description.filter(|d| !d.is_empty());
+    if self.files_over == Some(&b.key) {
+      node.description = Some(match node.description.take() {
+        Some(d) => format!("{d}. {FILES_OVER}"),
+        None => FILES_OVER.to_owned(),
+      });
+    }
     if let Some(((x, y), (max_x, max_y))) = self.layout.scroll_extent(&b.key) {
       if max_x > 0.0 {
         node.scroll_x = Some(Scroll { at: x, max: max_x });
@@ -529,17 +536,22 @@ impl Builder<'_> {
   }
 }
 
+pub use dovetail_core::FILES_OVER;
+
 /// The accessibility tree of `layout`, with focus on `focus`, in a window
-/// called `title`.
+/// called `title`. `files_over` is the drop target that files from
+/// another program are over, which says so in its description (M21).
 pub fn access_tree(
   layout: &Layout,
   focus: Option<&BoxKey>,
   title: &str,
+  files_over: Option<&BoxKey>,
 ) -> AccessTree {
   let boxes = layout.boxes();
   let mut builder = Builder {
     boxes,
     layout,
+    files_over,
     description: None,
     nodes: Vec::new(),
     by_key: HashMap::new(),
@@ -569,6 +581,25 @@ impl Session {
   /// The window's accessibility tree, as last laid out: what assistive
   /// tools are told.
   pub fn access_tree(&self) -> AccessTree {
-    access_tree(&self.layout, self.focus.as_ref(), &self.title)
+    access_tree(
+      &self.layout,
+      self.focus.as_ref(),
+      &self.title,
+      self.files_over().as_ref(),
+    )
+  }
+
+  /// The drop target that files from another program are over (M21).
+  pub fn files_over(&self) -> Option<BoxKey> {
+    self.files_over.borrow().clone()
+  }
+
+  /// Says which drop target files from another program are over, or
+  /// none. The drag does this as it moves.
+  pub fn set_files_over(
+    &self,
+    target: Option<BoxKey>,
+  ) {
+    *self.files_over.borrow_mut() = target;
   }
 }

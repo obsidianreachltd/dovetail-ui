@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "dovetail-cli"
 description = "The dovetail command: create, run and build Dovetail UI applications."
 version.workspace = true
@@ -11,6 +11,16 @@ publish.workspace = true
 [[bin]]
 name = "dovetail"
 path = "src/main.rs"
+
+# The installer `dovetail build --package` puts the application in, on
+# Windows (M27, D0035). It is installed beside `dovetail`.
+[[bin]]
+name = "dovetail-installer"
+path = "src/installer/main.rs"
+
+[dependencies]
+dovetail-package.workspace = true
+dovetail-ui.workspace = true
 
 [lints]
 workspace = true

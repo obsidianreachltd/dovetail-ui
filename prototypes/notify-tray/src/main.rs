@@ -165,12 +165,28 @@ struct App {
   shown_ids: Vec<u32>,
 }
 
+/// The file the log is also written to.
+fn log_file() -> std::path::PathBuf {
+  std::env::temp_dir().join("dovetail-notify-tray.log")
+}
+
 impl App {
   fn log(
     &self,
     text: &str,
   ) {
-    eprintln!("{:>8.3} {text}", self.start.elapsed().as_secs_f64());
+    let line = format!("{:>8.3} {text}", self.start.elapsed().as_secs_f64());
+    eprintln!("{line}");
+    // Also kept in a file, for a copy started from its package, whose
+    // standard error goes nowhere a person can see.
+    use std::io::Write as _;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+      .create(true)
+      .append(true)
+      .open(log_file())
+    {
+      let _ = writeln!(f, "[{}] {line}", std::process::id());
+    }
   }
 
   fn fail(

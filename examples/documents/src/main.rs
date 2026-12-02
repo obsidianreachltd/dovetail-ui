@@ -275,6 +275,15 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
     status,
     check,
   };
+  // Boards the system asks it to open: from a second copy, or the Finder.
+  dovetail::on_open_files(move |files: Vec<PathBuf>| {
+    if let Some(board) = files
+      .into_iter()
+      .find(|f| f.extension().is_some_and(|e| e == "board"))
+    {
+      doc.file().open_file(board);
+    }
+  });
   use_state(move || {
     define_commands(parts);
     if let Some(r) = recovery {
@@ -377,6 +386,14 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
     })
     .children(content)
     .into();
+  // package-check (M27) hands the installed copy a board as the system
+  // does, and asks which file it opened.
+  if let (Some(report), Some(path)) =
+    (std::env::var_os("PACKAGE_CHECK_OPENED"), doc.file().path())
+  {
+    let _ = std::fs::write(report, path.display().to_string());
+    std::process::exit(0);
+  }
   ui! {
     DocumentFrame {
       file: doc.file(),
@@ -396,10 +413,19 @@ fn recovery_dir() -> Option<PathBuf> {
 }
 
 fn main() -> ExitCode {
+  // Board Editor's name and id, from [package.metadata.dovetail] (M27).
+  dovetail::set_identity(dovetail::identity!());
   let args: Vec<String> = std::env::args().collect();
   if let Some(code) = self_test::run(&args) {
     return code;
   }
+  // One Board Editor at a time: a board opened from the file manager
+  // while it runs opens in the running one (M21).
+  if !dovetail::single_instance(None) {
+    return ExitCode::SUCCESS;
+  }
+  // Boards it was started with, as the file manager starts it, open first.
+  dovetail::open_files(dovetail::args().files);
   let recovery = recovery_dir().map(Recovery::new);
   if let Some(r) = &recovery {
     println!("documents: unsaved work is kept in {}", r.dir().display());

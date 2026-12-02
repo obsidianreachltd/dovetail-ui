@@ -145,6 +145,15 @@ jobs:
           else
             cargo run -p example-multi-window -- --self-test
           fi
+      # A timer run from its tray icon: notifications, the tray menu, the
+      # taskbar's progress and count, and running with no window (M23).
+      # What would reach the system is recorded instead.
+      - name: Tray self-test (M23)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p example-tray -- --self-test
       # The print preview, Print and Page Setup with a test printer, and
       # Save as PDF, whose pages, text, fonts, image and link are read back
       # (M24). Linux needs DejaVu Sans for its text, installed above.
@@ -154,9 +163,63 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p example-printing -- --self-test
+      # Files dropped through the window, a second copy that hands its file
+      # to the first, and the recent files (M21).
+      - name: Files self-test (M21)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p example-files -- --self-test
       - name: Window self-test (M01)
         timeout-minutes: 3
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p example-window -- --self-test
+
+  # Packages the documents example with `dovetail build --package`,
+  # installs it as a user would, checks what was installed, runs the
+  # installed copy's self-test, and uninstalls it (M27). The packages are
+  # kept as artifacts.
+  package:
+    name: package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          # Both processors, for a universal macOS program.
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install a display server, X11 libraries, fonts and desktop-file-utils (Linux)
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          xvfb mesa-vulkan-drivers libvulkan1
+          libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2
+          fonts-dejavu-core desktop-file-utils
+      - name: Package the documents example
+        shell: bash
+        working-directory: examples/documents
+        run: cargo run -p dovetail-cli --bin dovetail -- build --package
+      - name: Install, check, self-test and uninstall it
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p package-check -- --project examples/documents --open examples/documents/sample.board
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-editor-${{ runner.os }}
+          path: |
+            target/dovetail/package/*setup.exe
+            target/dovetail/package/*.dmg
+            target/dovetail/package/*.tar.gz
+            target/dovetail/package/*.AppImage
+          if-no-files-found: error

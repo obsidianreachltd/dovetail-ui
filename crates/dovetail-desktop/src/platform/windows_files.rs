@@ -16,7 +16,7 @@ use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::ptr;
 
-use crate::prototype_files::{DragOutEnd, SystemDrop};
+use crate::files::{DragOutEnd, SystemDrop};
 
 type Handle = *mut c_void;
 type HResult = i32;
@@ -39,6 +39,9 @@ const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
 const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x0000_0008;
 const INVALID_HANDLE: Handle = -1_isize as Handle;
 const ERROR_PIPE_CONNECTED: u32 = 535;
+/// A client connected, wrote and closed its end before the pipe waited:
+/// what it wrote can still be read.
+const ERROR_NO_DATA: u32 = 232;
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -147,6 +150,10 @@ unsafe extern "system" {
     effects: u32,
     effect: *mut u32,
   ) -> HResult;
+  fn SHAddToRecentDocs(
+    flags: u32,
+    item: *const c_void,
+  );
 }
 
 #[link(name = "user32")]
@@ -769,6 +776,22 @@ pub(crate) fn is_in_front(window: isize) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// Recent files.
+
+/// `SHARD_PATHW`: the item is a path, as a wide string.
+const SHARD_PATHW: u32 = 3;
+
+/// Adds `path` to the user's recent files, which the jump list's Recent
+/// section shows for the file types the application is registered for
+/// (M21).
+pub(crate) fn add_to_recent(path: &Path) {
+  let wide = wide(path.as_os_str());
+  // SAFETY: the item is a wide string ending in a zero, read during the
+  // call only.
+  unsafe { SHAddToRecentDocs(SHARD_PATHW, wide.as_ptr().cast()) };
+}
+
+// ---------------------------------------------------------------------------
 // One running copy.
 
 /// A named pipe that later copies of the application write to. Only one
@@ -806,12 +829,13 @@ impl Pipe {
   /// when the pipe failed.
   pub(crate) fn next(&self) -> Option<Vec<u8>> {
     // SAFETY: the pipe is live. ConnectNamedPipe waits for a client; if
-    // one came between, it fails with ERROR_PIPE_CONNECTED, which is
+    // one came between, it fails with ERROR_PIPE_CONNECTED, or with
+    // ERROR_NO_DATA if that one has closed its end already, which is
     // fine. ReadFile reads into a local buffer of the size given, until
     // the client closes its end.
     unsafe {
       if ConnectNamedPipe(self.0, ptr::null_mut()) == 0
-        && GetLastError() != ERROR_PIPE_CONNECTED
+        && !matches!(GetLastError(), ERROR_PIPE_CONNECTED | ERROR_NO_DATA)
       {
         return None;
       }

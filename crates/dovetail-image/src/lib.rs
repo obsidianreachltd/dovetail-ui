@@ -96,8 +96,8 @@ pub fn decode_rgba(data: &[u8]) -> Result<Rgba, Error> {
   }
 }
 
-/// Writes straight sRGB pixels as a PNG file, stored rather than
-/// compressed: for tests and tools, such as saving what was painted.
+/// Writes straight sRGB pixels as a PNG file, compressed with Dovetail's
+/// deflate: for icons in packages (M27), and for tests and tools.
 pub fn encode_png(image: &Rgba) -> Vec<u8> {
   png::encode(image)
 }
@@ -149,6 +149,102 @@ impl Icon {
   }
 }
 
+impl Icon {
+  /// The icon for the system's tray, notifications and badges (M23),
+  /// drawn at whatever size the system asks for. A one-colour icon is a
+  /// template, drawn in black, which macOS colours as its menu bar's
+  /// text; on other systems the desktop colours it to suit the taskbar.
+  pub fn system_icon(&self) -> dovetail::SystemIcon {
+    let icon = self.clone();
+    let template = !icon.is_multicolour();
+    dovetail::SystemIcon::new(template, move |side| {
+      let rgba: Vec<u8> = if template {
+        icon
+          .render(side, side)
+          .alpha
+          .iter()
+          .flat_map(|&a| [0, 0, 0, a])
+          .collect()
+      } else {
+        icon
+          .render_rgba(side, side, [0.0, 0.0, 0.0, 1.0])
+          .pixels
+      };
+      dovetail::IconPixels {
+        width: side,
+        height: side,
+        rgba: rgba.into(),
+      }
+    })
+  }
+}
+
+impl Bitmap {
+  /// The image for the system's tray, notifications and badges (M23),
+  /// scaled to fit the square the system asks for and centred in it.
+  pub fn system_icon(&self) -> dovetail::SystemIcon {
+    let image = self.to_rgba();
+    dovetail::SystemIcon::new(false, move |side| dovetail::IconPixels {
+      width: side,
+      height: side,
+      rgba: fit_square(&image, side).into(),
+    })
+  }
+}
+
+/// `image` scaled to fit a square `side` pixels across, keeping its shape,
+/// centred on clear pixels. Each pixel is the average of the image pixels
+/// it covers, weighted by their alpha.
+fn fit_square(
+  image: &Rgba,
+  side: u32,
+) -> Vec<u8> {
+  let mut out = vec![0u8; (side * side * 4) as usize];
+  if image.width == 0 || image.height == 0 {
+    return out;
+  }
+  let scale =
+    (side as f32 / image.width as f32).min(side as f32 / image.height as f32);
+  let (w, h) = (
+    ((image.width as f32 * scale).round() as u32).clamp(1, side),
+    ((image.height as f32 * scale).round() as u32).clamp(1, side),
+  );
+  let (left, top) = ((side - w) / 2, (side - h) / 2);
+  for y in 0..h {
+    let (y0, y1) = (
+      y * image.height / h,
+      ((y + 1) * image.height / h).max(y * image.height / h + 1),
+    );
+    for x in 0..w {
+      let (x0, x1) = (
+        x * image.width / w,
+        ((x + 1) * image.width / w).max(x * image.width / w + 1),
+      );
+      let mut sum = [0u64; 4];
+      let mut count = 0u64;
+      for sy in y0..y1.min(image.height) {
+        for sx in x0..x1.min(image.width) {
+          let i = ((sy * image.width + sx) * 4) as usize;
+          let a = u64::from(image.pixels[i + 3]);
+          for (c, total) in sum.iter_mut().take(3).enumerate() {
+            *total += u64::from(image.pixels[i + c]) * a;
+          }
+          sum[3] += a;
+          count += 1;
+        }
+      }
+      let o = (((top + y) * side + left + x) * 4) as usize;
+      for c in 0..3 {
+        if let Some(v) = sum[c].checked_div(sum[3]) {
+          out[o + c] = v as u8;
+        }
+      }
+      out[o + 3] = (sum[3] / count.max(1)) as u8;
+    }
+  }
+  out
+}
+
 impl From<Bitmap> for View {
   fn from(bitmap: Bitmap) -> View {
     View::Picture(bitmap.picture())
@@ -164,5 +260,43 @@ impl From<&Icon> for View {
 impl From<Icon> for View {
   fn from(icon: Icon) -> View {
     View::Picture(icon.picture())
+  }
+}
+
+#[cfg(test)]
+mod system_icon_tests {
+  use super::*;
+
+  #[test]
+  fn a_bitmap_is_fitted_into_the_square_and_centred() {
+    // Two pixels across, one down: red then clear.
+    let image = Rgba {
+      width: 2,
+      height: 1,
+      pixels: vec![255, 0, 0, 255, 0, 0, 0, 0],
+    };
+    let icon = Bitmap::from_rgba(image).system_icon();
+    assert!(!icon.template);
+    let drawn = icon.draw(4);
+    assert_eq!((drawn.width, drawn.height), (4, 4));
+    // Rows 1 and 2 hold the picture; the left half is red.
+    let at =
+      |x: usize, y: usize| &drawn.rgba[(y * 4 + x) * 4..(y * 4 + x) * 4 + 4];
+    assert_eq!(at(0, 0), [0, 0, 0, 0], "clear above");
+    assert_eq!(at(0, 1), [255, 0, 0, 255]);
+    assert_eq!(at(3, 2)[3], 0, "the clear half stays clear");
+  }
+
+  #[test]
+  fn a_one_colour_icon_is_a_template() {
+    let icon = Icon::from_svg(
+      r#"<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>"#,
+    )
+    .expect("an icon");
+    let system = icon.system_icon();
+    assert!(system.template);
+    let drawn = system.draw(16);
+    assert_eq!(drawn.rgba.len(), 16 * 16 * 4);
+    assert_eq!(&drawn.rgba[..4], [0, 0, 0, 255]);
   }
 }

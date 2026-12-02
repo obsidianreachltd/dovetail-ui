@@ -1,0 +1,79 @@
+name: Feature request
+description: Suggest something Dovetail should do, or do better.
+title: "Feature: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the suggestion. Dovetail is built in milestones: the [completion matrix](https://github.com/obsidianreachltd/dovetail-ui/blob/main/docs/milestones/README.md) shows what is built and what is planned, so please check it first.
+
+        Accepted requests become a step in a milestone's plan, or a new milestone.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to build, and what stops you or makes it hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could work, from the point of view of someone writing an application. A short code sketch helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: The parts of Dovetail it touches, if you know. Choose all that apply.
+      multiple: true
+      options:
+        - "Components and state (dovetail-core, ui! and #[component])"
+        - Layout and painting
+        - Windows, input and the desktop
+        - Controls
+        - Text and rich text
+        - Data views (lists, trees, tables)
+        - Images and icons
+        - Theming and animation
+        - Commands, menus and undo
+        - Docking
+        - Documents
+        - Printing
+        - Notifications, the tray and the taskbar
+        - Accessibility
+        - Testing tools
+        - The dovetail command and packaging
+        - Documentation
+        - Not sure
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: The systems it matters on.
+      multiple: true
+      options:
+        - All
+        - Windows
+        - macOS
+        - Linux
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways to get the same result, including what you do today.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else, such as other frameworks that do it well, or the milestone you think it belongs to.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I checked the completion matrix and the open issues for the same request.
+          required: true
+        - label: I understand that a new dependency beyond winit, wgpu and AccessKit needs a decision record first.

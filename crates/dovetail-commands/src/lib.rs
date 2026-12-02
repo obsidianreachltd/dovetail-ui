@@ -11,6 +11,8 @@
 //! - [`MenuBar`], [`ContextMenu`], [`Toolbar`] with [`CommandButton`]s,
 //!   and [`CommandSearch`] show the commands. A command that is disabled is
 //!   greyed out in all of them.
+//! - [`TrayIcon`] shows an icon in the system tray or menu bar, with a
+//!   menu of commands (M23).
 //!
 //! On macOS the menu bar goes to the system's own menu bar.
 
@@ -22,6 +24,7 @@ mod context;
 mod history;
 mod palette;
 mod shortcut;
+mod tray;
 mod views;
 mod window;
 
@@ -30,9 +33,10 @@ pub use context::ContextMenu;
 pub use history::History;
 pub use palette::{LONG_PRESS, ToolPalette};
 pub use shortcut::{Shortcut, ShortcutError, ShortcutKey};
+pub use tray::TrayIcon;
 pub use views::{
-  CommandButton, CommandGroup, CommandScope, CommandSearch, Menu, MenuBar,
-  MenuItem, Toolbar,
+  CommandButton, CommandGroup, CommandScope, CommandSearch, Menu, MenuAction,
+  MenuBar, MenuItem, MenuList, Toolbar,
 };
 pub use window::{FULL_SCREEN, add_full_screen, full_screen_shortcut};
 

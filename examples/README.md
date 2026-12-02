@@ -61,6 +61,8 @@ In rough order, from the simplest:
 | [`example-drawing`](drawing/src/main.rs) | M25 | A small drawing tool with a tool palette in a dock panel, toggle commands and menus with ticks. |
 | [`example-rich-text`](rich-text/src/main.rs) | M26 | Release notes in a rich text view, and an editor with its formatting toolbar, reading and writing Markdown. |
 | [`example-printing`](printing/src/main.rs) | M24 | A short report in a print preview, printed through the system's dialog and saved as PDF. |
+| [`example-files`](files/src/main.rs) | M21 | A text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files. |
+| [`example-tray`](tray/src/main.rs) | M23 | A timer that runs from its tray icon, shows its progress on the taskbar or dock icon, and notifies when it ends. |
 
 ### window
 
@@ -182,6 +184,26 @@ A short report, with styled text, a link, an image, a table and a chart, in a pr
 | `--pictures DIR` | Writes the report as a PDF, and each page as a picture of the preview, in `DIR`, for checks by hand. |
 | `--print-to NAME --output FILE` | Windows only: prints on the printer `NAME` without the dialog. With "Microsoft Print to PDF", `--output` names the file. |
 | `--measure` | Writes a report of about a hundred pages, and says how long it took and how large it is. Use it with `--release`. |
+
+### files
+
+`cargo run -p example-files -- notes.txt`
+
+A text viewer. Drop text files on the page from the file manager: it is highlighted while it would take them, its border turns to the theme's error colour while it would not, and it opens the first text file. Start it again with a file while it runs, and the file opens in the running copy, which comes to the front, while the new copy ends. File > Open uses the system's dialog, and the recent files below it are kept between runs in `recent.txt` in the application's settings folder. They also go on the system's recent list: the jump list on Windows, once the file type is registered, the Dock menu on macOS, and a file manager's Recent on Linux.
+
+Dropping files works on Windows, macOS and X11. Wayland has no file drops yet (D0032).
+
+### tray
+
+`cargo run -p example-tray`
+
+A ten-second timer with an icon in the system tray, or the menu bar on macOS. The icon's menu starts and stops the timer, shows its window and quits. While the timer runs, its progress shows on the taskbar button or dock icon. When it ends, a notification says so, and a count of timers that ended unseen shows on the button or icon. A click on the notification opens the window, and its Start again button starts the timer again. Closing the window does not end the application: it runs on from its tray icon until Quit.
+
+Some systems need more before they show it all (D0033):
+
+- **Windows:** toasts need a Start menu shortcut with the application's ID. The installer makes one, and so does `dovetail dev`. Without it, a click on a toast may do nothing. When toasts cannot be shown at all, the tray icon shows a balloon instead.
+- **macOS:** notifications need an application bundle. Without one they are only written to the log.
+- **Linux:** GNOME shows tray icons only with the AppIndicator extension. The progress and count show in docks that read them, such as Ubuntu's.
 
 ## Environment variables
 

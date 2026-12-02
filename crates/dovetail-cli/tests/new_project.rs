@@ -1,6 +1,7 @@
 //! M05 "Done when" items 1 and 4: a new project builds with no changes, in
 //! debug and release. M20 "Done when" item 6: its test passes. It compiles
-//! a whole project, including wgpu, so it is ignored by default:
+//! a whole project, including wgpu, so it is ignored by default. M27: it
+//! is packaged for installing with `build --package`.
 //! `cargo test -p dovetail-cli --test new_project -- --ignored`.
 //!
 //! The project's target folder is shared between runs, in this workspace's
@@ -80,6 +81,29 @@ fn a_new_project_builds_in_debug_and_release_with_no_changes() {
 {out}
 {}",
     String::from_utf8_lossy(&tested.stderr)
+  );
+
+  // It packages for installing, with the identity `new` gave it (M27).
+  let packaged = dovetail(&project, &["build", "--package", "--no-sign"]);
+  let stdout = String::from_utf8_lossy(&packaged.stdout);
+  assert!(
+    packaged.status.success(),
+    "build --package failed:
+{stdout}
+{}",
+    String::from_utf8_lossy(&packaged.stderr)
+  );
+  let package = stdout
+    .lines()
+    .find_map(|l| l.strip_prefix("Package: "))
+    .and_then(|l| l.rsplit_once(" (").map(|(p, _)| PathBuf::from(p)))
+    .unwrap_or_else(|| panic!("no `Package` line in {stdout:?}"));
+  assert!(package.exists(), "{} exists", package.display());
+  assert!(
+    package.to_string_lossy().contains("Sample App")
+      || package.to_string_lossy().contains("sample-app"),
+    "{}",
+    package.display()
   );
 
   let again = dovetail(&parent, &["new", "sample-app"]);
