@@ -35,8 +35,11 @@ mod cf_html;
 mod dbus;
 mod dev;
 mod dialogs;
+mod files;
 mod geometry;
 pub mod install;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod linux_shell;
 mod platform;
 #[doc(hidden)]
 pub mod prototype_files;
@@ -48,7 +51,9 @@ pub mod prototype_print;
 #[doc(hidden)]
 pub mod prototype_shell;
 mod settings;
+mod shell;
 mod system_settings;
+mod xbel;
 
 pub use app::{
   Application, Context, Error, ExitPolicy, Frame, Pumped, WindowId,
@@ -56,8 +61,10 @@ pub use app::{
 };
 pub use dovetail_core::{KeyCode, KeyEvent, Modifiers, NamedKey};
 pub use dovetail_render::PhysicalSize;
+pub use files::single_instance;
 pub use geometry::{LogicalSize, WindowInfo};
 pub use settings::settings_dir;
+pub use shell::toast_activator;
 
 /// Prints `doc` on the Windows printer named `printer` with its own
 /// settings, without the print dialog (M24). With `output`, a printer that

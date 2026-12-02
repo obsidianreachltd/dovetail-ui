@@ -145,6 +145,15 @@ jobs:
           else
             cargo run -p example-multi-window -- --self-test
           fi
+      # A timer run from its tray icon: notifications, the tray menu, the
+      # taskbar's progress and count, and running with no window (M23).
+      # What would reach the system is recorded instead.
+      - name: Tray self-test (M23)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p example-tray -- --self-test
       # The print preview, Print and Page Setup with a test printer, and
       # Save as PDF, whose pages, text, fonts, image and link are read back
       # (M24). Linux needs DejaVu Sans for its text, installed above.
@@ -154,6 +163,14 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p example-printing -- --self-test
+      # Files dropped through the window, a second copy that hands its file
+      # to the first, and the recent files (M21).
+      - name: Files self-test (M21)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p example-files -- --self-test
       - name: Window self-test (M01)
         timeout-minutes: 3
         shell: bash

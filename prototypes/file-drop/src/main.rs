@@ -157,7 +157,23 @@ fn log(
   start: Instant,
   text: &str,
 ) {
-  eprintln!("{:>8.3} {text}", start.elapsed().as_secs_f64());
+  let line = format!("{:>8.3} {text}", start.elapsed().as_secs_f64());
+  eprintln!("{line}");
+  // Also kept in a file, for a copy the Finder or Explorer started, whose
+  // standard error goes nowhere a person can see.
+  use std::io::Write as _;
+  if let Ok(mut f) = std::fs::OpenOptions::new()
+    .create(true)
+    .append(true)
+    .open(log_file())
+  {
+    let _ = writeln!(f, "[{}] {line}", std::process::id());
+  }
+}
+
+/// The file the log is also written to.
+fn log_file() -> std::path::PathBuf {
+  std::env::temp_dir().join("dovetail-file-drop.log")
 }
 
 /// Whether files at `point` would be taken: only on the left half.

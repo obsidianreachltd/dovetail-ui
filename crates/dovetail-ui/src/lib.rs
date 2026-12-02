@@ -60,7 +60,7 @@ pub mod prelude {
   pub use dovetail_macros::{component, ui};
 }
 
-pub use desktop::{ExitPolicy, run_windows};
+pub use desktop::{ExitPolicy, run_windows, single_instance};
 
 /// Opens one window titled `title` that shows `root`, and runs until it is
 /// closed. `root` must be a component view, such as `ui! { App {} }`.

@@ -27,6 +27,7 @@ mod date;
 mod dialogs;
 mod drag;
 mod element;
+mod files;
 mod focus;
 mod frame;
 mod identity;
@@ -38,6 +39,7 @@ mod rich;
 mod saved;
 mod screen;
 mod settings;
+mod shell;
 mod task;
 mod toplevel;
 mod tree;
@@ -71,6 +73,11 @@ pub use element::{
   ItemPlace, Justify, Layer, Role, ScrollRequest, Size, SortOrder, Style,
   TextCursor, ValueRange, Viewport, WindowStyle,
 };
+pub use files::{
+  Args, DroppedFiles, FILES_OVER, SystemRecent, add_to_system_recent, args,
+  clear_open_files_handler, deliver_open_files, on_open_files, open_files,
+  set_system_recent, settings_dir,
+};
 pub use focus::{FocusTarget, focus_done, pending_focus};
 pub use frame::{frame_requested, request_frame, start_frame};
 pub use identity::{Identity, identity, set_identity};
@@ -99,6 +106,14 @@ pub use settings::{
   MAX_TEXT_SCALE, MIN_TEXT_SCALE, SystemSettings, caret_blink,
   double_click_distance, double_click_time, overlay_scrollbars, reduce_motion,
   set_system_settings, system_settings, text_scale,
+};
+pub use shell::{
+  IconPixels, MemoryShell, Notification, NotificationHandle, NotificationSpec,
+  ShellEvent, ShellWaker, SystemIcon, SystemShell, TaskbarProgress,
+  TaskbarState, Tray, TraySpec, deliver_shell_events, memory_shell,
+  notifications_waiting, notify, queue_shell_event, set_attention, set_badge,
+  set_shell_waker, set_system_shell, set_taskbar_progress, set_tray,
+  shell_events_waiting, system_shell, taskbar, tray_shown,
 };
 pub use task::{
   Progress, Task, TaskContext, TaskEnd, next_timer, run_task_messages,

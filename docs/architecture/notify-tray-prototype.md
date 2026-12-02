@@ -7,7 +7,7 @@ This report answers the open questions in the [M23 plan](../milestones/plans/M23
 - what happens on macOS when the application does not run from a bundle?
 - the system's own menu for the tray icon, or one drawn by Dovetail?
 
-D0033 will decide them, with this report as its evidence.
+[D0033](../decisions/D0033-notifications-and-tray.md) decides them, with this report as its evidence.
 
 The code is in `prototypes/notify-tray`. It is throw-away code, but it stays in the repository so these results can be checked again. Its `unsafe` code lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_shell.rs` and `platform/macos_shell.rs`. The prototype reaches them through `dovetail_desktop::prototype_shell`, which is hidden from the documentation and will be replaced by M23's real interface. Linux's parts use a D-Bus client in the prototype itself, `dbus.rs` and `linux.rs`, which need no `unsafe`.
 
@@ -25,6 +25,17 @@ The application runs from its tray icon. The icon's menu shows the window again,
 Run it without a person with `--check`. It shows each in turn, checks what the system answers, closes the window, opens it again through the menu's command, and ends. It moves no pointer and presses nothing, so it cannot click a notification or the tray icon: those are checks by hand.
 
 `--slow` runs the same check with eight seconds between the toast, the balloon and the rest, so a person can watch each, and keeps running from the tray icon until Quit. It also logs whether Windows is holding notifications back (`SHQueryUserNotificationState`).
+
+Every event is also added to `dovetail-notify-tray.log` in the temporary folder (`$TMPDIR` on macOS, `%TEMP%` on Windows, `/tmp` on Linux), with each copy's process id.
+
+macOS shows notifications only for an application that runs from a bundle. To check them, package the prototype with M27's command. It has its own identity, so no other application is touched. Then open it from the Applications folder and read the log file:
+
+```sh
+cd prototypes/notify-tray
+cargo run -p dovetail-cli --bin dovetail -- build --package
+```
+
+On Windows, use `--shortcut` from `cargo run` instead. The installed package's shortcut carries the identity's id, not the prototype's own.
 
 ## The question
 
@@ -101,7 +112,7 @@ With it, run with `--slow` on 2026-11-30:
 
 So an application whose toasts are clicked needs the shortcut, which packaging in R01 makes, and `dovetail dev` can make while developing. The real code takes clicks from one of the two ways only: the activator, which also serves a click after the application has ended, once that is wanted. A balloon's click is told apart from a toast's by its empty arguments.
 
-Clicking a toast's body, not a button, is still to check with the shortcut.
+Clicking a toast's body, not a button, also came back with the shortcut, checked by hand on 2026-12-02.
 
 The prototype leaves these, which can be deleted: under `HKCU\Software\Classes`, `AppUserModelId\Dovetail.Prototype.NotifyTray` and `CLSID\{6D1A1F0B-5C2E-4E8B-9F3A-2B7C1D0E4A51}`; and the shortcut `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Dovetail tray prototype.lnk`, which a run without `--shortcut` takes away.
 
@@ -128,23 +139,23 @@ The StatusNotifierItem specification says a host calls `ContextMenu(x, y)` on a 
 | Linux: D-Bus client | 837 |
 | Linux: notifications, tray icon and taskbar entry | 342 |
 
-### Still to check by hand
+### Checks by hand
 
 | Check | Windows | Linux (GNOME) | Linux (KDE) | macOS |
 |---|---|---|---|---|
-| The tray icon shows, with its tooltip, and is sharp at 100 % and 150 % | | | | |
-| A click on the icon opens the window | Seen (once each click after the fix: to check again) | | | n/a: the menu opens |
-| A right click opens the menu, and each item works | The menu and Quit seen; the other items still to check | | | |
-| The menu closes when clicking elsewhere | | n/a | n/a | |
-| A notification shows with the application's name, title and text | Seen, 2026-11-30 | | | from a bundle only |
-| Clicking it opens the window; each button logs its id | Buttons received with the Start menu shortcut; the body still to check | | | from a bundle only |
-| A balloon shows, and clicking it opens the window | Seen (the click is still to check) | n/a | n/a | n/a |
-| Progress shows on the taskbar button or dock, in each state | | Ubuntu dock only | | n/a yet |
-| The badge shows on the taskbar button or dock | | Ubuntu dock only | | |
-| Attention flashes the taskbar button or bounces the dock icon | | | | |
-| Restart Explorer: the tray icon comes back | | n/a | n/a | n/a |
-| Without the AppIndicator extension, GNOME's answer to registering the icon | n/a | | n/a | n/a |
-| A screen reader reads the tray icon's name and the notification | | | | |
+| The tray icon shows, with its tooltip, and is sharp at 100 % and 150 % | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 |
+| A click on the icon opens the window | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 | n/a: the menu opens |
+| A right click opens the menu, and each item works | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 |
+| The menu closes when clicking elsewhere | Passed, 2026-12-02 | n/a | n/a | Passed, 2026-12-02 |
+| A notification shows with the application's name, title and text | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 |
+| Clicking it opens the window; each button logs its id | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 |
+| A balloon shows, and clicking it opens the window | Passed, 2026-12-02 | n/a | n/a | n/a |
+| Progress shows on the taskbar button or dock, in each state | Passed, 2026-12-02 | Passed on the Ubuntu dock, 2026-12-02 | Passed, 2026-12-02 | n/a yet |
+| The badge shows on the taskbar button or dock | Passed, 2026-12-02 | Passed on the Ubuntu dock, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 |
+| Attention flashes the taskbar button or bounces the dock icon | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 |
+| Restart Explorer: the tray icon comes back | Passed, 2026-12-02 | n/a | n/a | n/a |
+| Without the AppIndicator extension, GNOME's answer to registering the icon | n/a | Passed, 2026-12-02 | n/a | n/a |
+| A screen reader reads the tray icon's name and the notification | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 | Passed, 2026-12-02 |
 
 ## What decides
 
@@ -155,7 +166,7 @@ The StatusNotifierItem specification says a host calls `ContextMenu(x, y)` on a 
 
 ## Recommendation
 
-For D0033:
+For D0033, which accepted it on 2026-12-02 ([D0033](../decisions/D0033-notifications-and-tray.md)):
 
 1. **D-Bus:** our own client, in `dovetail-desktop`, with no `unsafe`, on a thread of its own with a writer any thread can use. It serves M23's notifications, tray icon and taskbar entry, and [M24](../milestones/overviews/M24-printing.md)'s printing portal. If it grows past what is measured here, D0033 is replaced with a decision to use zbus.
 2. **Windows notifications:** toasts, with the application's id, a Start menu shortcut carrying it and the activator's class, and the class registered while the application runs; clicks taken from the activator only. Packaging in R01 makes the shortcut, and `dovetail dev` makes one while developing. Balloons only when the system refuses toasts. No `CustomActivator` in the registry: with it, Windows showed no toasts.

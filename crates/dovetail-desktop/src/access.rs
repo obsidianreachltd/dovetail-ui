@@ -444,10 +444,11 @@ impl Access {
     layout: &Layout,
     focus: Option<&BoxKey>,
     title: &str,
+    files_over: Option<&BoxKey>,
     scale: f32,
     measure: &dyn Measure,
   ) -> TreeUpdate {
-    let tree = dovetail_session::access_tree(layout, focus, title);
+    let tree = dovetail_session::access_tree(layout, focus, title, files_over);
     let mut t = Translator {
       layout,
       measure,
@@ -670,6 +671,7 @@ mod tests {
         &self.layout,
         focus,
         "Test",
+        None,
         1.5,
         &FixedPitch::default(),
       )

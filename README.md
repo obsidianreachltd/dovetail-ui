@@ -101,6 +101,8 @@ Run any example from the repository root with `cargo run -p <name>`. Most also t
 | `example-rich-text` | Release notes in a rich text view, and an editor with its formatting toolbar, reading and writing Markdown |
 | `example-drawing` | A small drawing tool with a tool palette in a dock panel, toggle commands and menus with ticks |
 | `example-printing` | A short report in a print preview, printed through the system's dialog and saved as PDF |
+| `example-files` | A text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files |
+| `example-tray` | A timer that runs from its tray icon, shows its progress on the taskbar and notifies when it ends |
 | `example-window` | The smallest program: a window cleared with wgpu |
 
 ## Packages

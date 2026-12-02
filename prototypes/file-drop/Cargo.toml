@@ -15,3 +15,17 @@ winit.workspace = true
 
 [lints]
 workspace = true
+
+# So `dovetail build --package` makes an application bundle, for the check
+# by hand that the Finder's open-file events arrive (M21, D0035).
+[package.metadata.dovetail]
+name = "File Drop Prototype"
+id = "dev.dovetailui.prototypes.file-drop"
+publisher = "Dovetail UI prototypes"
+description = "M21 prototype: files from the system"
+
+[[package.metadata.dovetail.file-types]]
+name = "File drop test"
+extensions = ["filedrop"]
+mime = "application/x-dovetail-file-drop"
+role = "viewer"

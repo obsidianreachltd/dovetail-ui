@@ -252,6 +252,94 @@ fn a_drag_and_drop_runs_with_no_window() {
   assert_eq!(*log.borrow(), ["Leave card", "ended Cancelled"]);
 }
 
+/// Files dragged from another program reach a drop target as a drag of
+/// `DroppedFiles` (M21): a target that takes them sees them over it and
+/// dropped, and one that refuses them leaves them to the target around it.
+#[test]
+fn files_from_another_program_reach_the_target_that_takes_them() {
+  use std::cell::RefCell;
+  use std::path::PathBuf;
+  use std::rc::Rc;
+
+  use dovetail::{Element, ElementKind, Size, Style};
+  use dovetail_core::{DropHandler, DropKind, DroppedFiles};
+
+  let log = Rc::new(RefCell::new(Vec::<String>::new()));
+  let (outer_log, inner_log) = (Rc::clone(&log), Rc::clone(&log));
+  let sized = |height: f32| Style {
+    width: Size::Fixed(100.0),
+    height: Size::Fixed(height),
+    ..Style::default()
+  };
+  // Takes text files only.
+  let inner = Element::new(ElementKind::Box)
+    .style(sized(40.0))
+    .role(Role::Group)
+    .label("Text files")
+    .on_drop(DropHandler::new(move |e| {
+      let Some(files) = e.data.get::<DroppedFiles>() else {
+        return false;
+      };
+      let takes = files
+        .0
+        .iter()
+        .all(|f| f.extension().is_some_and(|x| x == "txt"));
+      if takes {
+        inner_log.borrow_mut().push(format!(
+          "text {:?} {}",
+          e.kind,
+          files.0.len()
+        ));
+      }
+      takes
+    }));
+  // Takes any files.
+  let outer = Element::new(ElementKind::Column)
+    .style(sized(100.0))
+    .role(Role::Group)
+    .label("Any files")
+    .on_drop(DropHandler::new(move |e| {
+      let taken = e.data.get::<DroppedFiles>().is_some();
+      if e.kind != DropKind::Over {
+        outer_log
+          .borrow_mut()
+          .push(format!("any {:?}", e.kind));
+      }
+      taken
+    }))
+    .children([inner.into()]);
+  let mut ui = TestUi::new(outer.into());
+
+  let text_files = [
+    PathBuf::from("a.txt"),
+    PathBuf::from("b é.txt"),
+  ];
+  assert!(ui.drag_files_over(label("Text files"), &text_files));
+  // Assistive tools are told the files are over it, and no longer once
+  // they leave.
+  assert_eq!(
+    ui.find(label("Text files")).description(),
+    Some(dovetail_session::FILES_OVER)
+  );
+  ui.files_left();
+  assert_eq!(ui.find(label("Text files")).description(), None);
+  assert!(ui.drop_files(label("Text files"), &text_files));
+  assert_eq!(
+    *log.borrow(),
+    [
+      "text Over 2",
+      "text Leave 2",
+      "text Over 2",
+      "text Drop 2"
+    ]
+  );
+
+  // A picture is refused by the inner target, so the outer one takes it.
+  log.borrow_mut().clear();
+  assert!(ui.drop_files(label("Text files"), &[PathBuf::from("c.png")]));
+  assert_eq!(*log.borrow(), ["any Drop"]);
+}
+
 thread_local! {
   static TIPPED: std::cell::Cell<Option<Signal<bool>>> = const { std::cell::Cell::new(None) };
 }

@@ -10,7 +10,8 @@ use dovetail_theme::theme;
 
 use crate::commands::{CommandInfo, Commands};
 use crate::views::{
-  MenuItem, bar_colour, edge, has_marks, menu_background, menu_row,
+  MenuItem, action_row, bar_colour, edge, expand, has_marks, menu_background,
+  menu_row,
 };
 
 /// The positions of the items that can be chosen now.
@@ -21,9 +22,7 @@ fn choosable(
   items
     .iter()
     .enumerate()
-    .filter(|(_, item)| {
-      matches!(item, MenuItem::Command(id) if commands.is_enabled(id))
-    })
+    .filter(|(_, item)| item.can_choose(commands))
     .map(|(i, _)| i)
     .collect()
 }
@@ -80,12 +79,20 @@ fn row(
         .into();
     },
     MenuItem::Command(id) => id,
+    MenuItem::List(_) => return View::Empty,
+    MenuItem::Action(_) => "",
   };
-  let info = commands
-    .info(id)
-    .unwrap_or_else(|| CommandInfo::missing(id));
   let lit = highlight.get() == Some(i);
-  match menu_row(commands, &info, lit, None, marks) {
+  let drawn = match item {
+    MenuItem::Action(a) => action_row(commands, a, lit, None, marks),
+    _ => {
+      let info = commands
+        .info(id)
+        .unwrap_or_else(|| CommandInfo::missing(id));
+      menu_row(commands, &info, lit, None, marks)
+    },
+  };
+  match drawn {
     View::Element(e) if e.on_press.is_some() => {
       let mut e = (*e).clone();
       let run = e.on_press.take();
@@ -116,6 +123,7 @@ fn menu(
   open: Signal<Option<(f32, f32)>>,
   highlight: Signal<Option<usize>>,
 ) -> [View; 2] {
+  let items = &expand(items);
   let marks = has_marks(commands, items);
   let rows: Vec<View> = items
     .iter()
@@ -147,12 +155,13 @@ fn menu(
         KeyCode::Named(NamedKey::End) => highlight.set(can.last().copied()),
         KeyCode::Named(NamedKey::Escape | NamedKey::Tab) => open.set(None),
         KeyCode::Named(NamedKey::Enter | NamedKey::Space) => {
-          if let Some(MenuItem::Command(id)) =
-            highlight.get().and_then(|h| items.get(h))
-            && commands.is_enabled(id)
+          if let Some(item) = highlight
+            .get()
+            .and_then(|h| items.get(h))
+            .filter(|i| i.can_choose(commands))
           {
             open.set(None);
-            commands.run(id);
+            item.choose(commands);
           }
         },
         _ => return false,

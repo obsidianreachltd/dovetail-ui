@@ -8,7 +8,7 @@ This report answers the open questions in the [M21 plan](../milestones/plans/M21
 - how does a second copy of an application hand its files to the first?
 - do macOS's open-file events reach the application, including the files it was opened with?
 
-D0032 will decide them, with this report as its evidence.
+[D0032](../decisions/D0032-files-from-the-system.md) decides them, with this report as its evidence.
 
 The code is in `prototypes/file-drop`. It is throw-away code, but it stays in the repository so these results can be checked again. Its `unsafe` code lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_files.rs`, `platform/macos_files.rs` and `XQueryPointer` in `platform/x11_windows.rs`. The prototype reaches them through `dovetail_desktop::prototype_files`, which is hidden from the documentation and will be replaced by M21's real interface.
 
@@ -21,7 +21,16 @@ cargo run -p prototype-file-drop -- --target own --drag ole
 cargo run -p prototype-file-drop -- some-file.txt
 ```
 
-The left half of each window takes files, and turns green while they are over it. The right half refuses them, and turns red. A drop flashes blue. Press and drag inside a window to drag a file out. Every event is logged to stderr.
+The left half of each window takes files, and turns green while they are over it. The right half refuses them, and turns red. A drop flashes blue. Press and drag inside a window to drag a file out. Every event is logged to stderr, and also added to `dovetail-file-drop.log` in the temporary folder (`$TMPDIR` on macOS, `%TEMP%` on Windows, `/tmp` on Linux), with each copy's process id.
+
+For the checks of files opened from the file manager, package the prototype with M27's command. It declares its own file type, `.filedrop`, so no other application's files are touched:
+
+```sh
+cd prototypes/file-drop
+cargo run -p dovetail-cli --bin dovetail -- build --package
+```
+
+Install the package from `target/dovetail/package`, make an empty file such as `test.filedrop`, and open it from the file manager. Then read the log file.
 
 Run it without a person with `--check`. On Windows it moves the pointer and presses the primary button inside its own windows, so leave the mouse alone for about 15 seconds. It checks that its window is in front before it moves the pointer, and always lets the button go.
 
@@ -84,7 +93,7 @@ At first the data object was made with no folder and each file's full path. The 
 
 When our drop target refused files, OLE called `DragLeave` and not `Drop`, as it should. But both `SHDoDragDrop` and `DoDragDrop` still returned `DRAGDROP_S_DROP` with the copy effect. This happened with the button held through a real drag as well as with a drop let go at once.
 
-So a Dovetail drag that leaves the window cannot be told reliably that it was refused. Here the source and the target are in the same process. Whether it is the same with Explorer, or another program, as the target is a check by hand. Until then, `DragEnd` for a drag out on Windows can say "dropped" or "given up", but not "refused".
+So a target in the same process cannot tell the source it refused the files. With another program as the target it is different: in the checks by hand on 2026-12-01, a place that refused the file made the log say "given up". So only a refusal by a target in the same process is reported as copied. That case is a Dovetail drag, which never goes through the system. A drag out on Windows can say "dropped" or "given up", and a refusal is "given up".
 
 ### Reading the pointer later is wrong when the pointer moves
 
@@ -94,19 +103,19 @@ With winit's events, the pointer is read when the event is handled, not when the
 
 A drag started while the window has not yet seen the button go down sees no button. It then drops at once, where the pointer is. A drag started from the press event itself works. Applications start drags from pointer events, so this matters only for tests. The check starts its held drags from the press, as an application would.
 
-### Still to check by hand
+### Checks by hand
 
 | Check | Windows | Linux (X11) | Linux (Wayland) | macOS |
 |---|---|---|---|---|
-| Drag a file from the file manager over both halves: green and red, the "no" cursor on the right, and a drop only on the left (`--target own`) | | n/a | n/a | |
-| The same with `--target winit`: the colour follows the pointer from the readings, and a drop on either half | | | n/a | |
-| The pointer readings while dragging match where the pointer is, at a display scale of 1.5 too | | | n/a | |
-| Drag a file out to the file manager, the desktop, a text editor, and a place that refuses it: what the log says | | n/a | n/a | n/a |
-| Drag a file out with `--drag ole`: the same, with no picture | | n/a | n/a | n/a |
-| Start the prototype, then start it again with a file from another terminal: the first logs the file, the second ends | | | | |
-| Kill the first copy, then start again: the new copy becomes the first | | | | |
-| Open a file with the prototype from the Finder, before and while it runs: the log shows the file (needs an application bundle) | n/a | n/a | n/a | |
-| Wayland: winit gives no file events; check what the system shows when files are dragged over the window | n/a | n/a | | n/a |
+| Drag a file from the file manager over both halves: green and red, the "no" cursor on the right, and a drop only on the left (`--target own`) | Passed, 2026-12-01 | n/a | n/a | Passed, 2026-12-01 |
+| The same with `--target winit`: the colour follows the pointer from the readings, and a drop on either half | Passed, 2026-12-01 | Passed, 2026-12-01 | n/a | Passed, 2026-12-01 |
+| The pointer readings while dragging match where the pointer is, at a display scale of 1.5 too | Passed, 2026-12-01 | Passed, 2026-12-01 | n/a | Passed, 2026-12-01 |
+| Drag a file out to the file manager, the desktop, a text editor, and a place that refuses it: what the log says | Passed, 2026-12-01: copied where taken, "given up" where refused | n/a | n/a | n/a |
+| Drag a file out with `--drag ole`: the same, with no picture | Passed, 2026-12-01 | n/a | n/a | n/a |
+| Start the prototype, then start it again with a file from another terminal: the first logs the file, the second ends | Passed, 2026-12-01 | Passed, 2026-12-01 | Passed, 2026-12-01 | Passed, 2026-12-01 |
+| Kill the first copy, then start again: the new copy becomes the first | Passed, 2026-12-01 | Passed, 2026-12-01 | Passed, 2026-12-01 | Passed, 2026-12-01 |
+| Open a file with the prototype from the Finder, before and while it runs: the log shows the file (needs an application bundle) | n/a | n/a | n/a | Passed, 2026-12-01 |
+| Wayland: winit gives no file events; check what the system shows when files are dragged over the window | n/a | n/a | Passed, 2026-12-01 | n/a |
 
 ## Measurements
 

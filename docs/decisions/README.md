@@ -37,6 +37,8 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0029](D0029-window-management.md) | Windows in the component tree, saved as text, fitted onto the monitors there are | Proposed | 2026-11-26 |
 | [D0030](D0030-pickers-and-tool-palettes.md) | Command state, toolbar overflow by measuring, and pickers drawn with images | Accepted | 2026-11-27 |
 | [D0031](D0031-rich-text.md) | Rich text: wrapping in layout, styled spans in one text box, and a model of paragraphs and runs | Accepted | 2026-11-27 |
+| [D0032](D0032-files-from-the-system.md) | Files from the system: our own drop target on Windows, one copy through a pipe or socket, macOS open-file events, and our own recent list | Accepted | 2026-12-01 |
+| [D0033](D0033-notifications-and-tray.md) | Notifications and the tray: our own D-Bus client, toasts with a shortcut on Windows, bundles on macOS, and the system's menus | Accepted | 2026-12-02 |
 | [D0034](D0034-printing.md) | Printing: a page list in points, our own PDF writer, GDI on Windows, PDFKit on macOS and the portal on Linux | Accepted | 2026-11-30 |
 | [D0035](D0035-packaging.md) | Packaging: the identity in Cargo.toml, a dovetail-package crate, our own Windows installer, macOS bundles and Linux archives | Accepted | 2026-12-01 |
 

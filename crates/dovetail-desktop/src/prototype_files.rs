@@ -15,46 +15,8 @@ use winit::window::Window;
 use crate::platform::macos_files;
 #[cfg(windows)]
 use crate::platform::windows_files;
-#[cfg(all(unix, not(target_os = "macos")))]
-use crate::platform::x11_windows;
 
-/// What a drag of files from the system did over a window. Points are in
-/// physical pixels from the window's top-left corner.
-#[derive(Clone, Debug, PartialEq)]
-pub enum SystemDrop {
-  /// Files came over the window.
-  Enter {
-    /// The files.
-    files: Vec<PathBuf>,
-    /// Where.
-    point: (f64, f64),
-  },
-  /// The files moved over the window.
-  Over {
-    /// Where.
-    point: (f64, f64),
-  },
-  /// The files left the window, or the drag was given up.
-  Leave,
-  /// The files were let go over the window.
-  Drop {
-    /// The files.
-    files: Vec<PathBuf>,
-    /// Where.
-    point: (f64, f64),
-  },
-}
-
-/// How a drag out of the application ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DragOutEnd {
-  /// Another program took a copy.
-  Taken,
-  /// Let go somewhere that does not take files.
-  Refused,
-  /// Given up with Escape.
-  Cancelled,
-}
+pub use crate::files::{DragOutEnd, SystemDrop};
 
 fn raw(window: &Window) -> Option<RawWindowHandle> {
   window.window_handle().ok().map(|h| h.as_raw())
@@ -147,24 +109,7 @@ pub fn track_drags(
 /// corner, read from the system rather than from window events. `None`
 /// where the system does not say, as on Wayland.
 pub fn pointer_in(window: &Window) -> Option<(f64, f64)> {
-  match raw(window)? {
-    #[cfg(windows)]
-    RawWindowHandle::Win32(h) => windows_files::pointer_in(h.hwnd.get()),
-    #[cfg(target_os = "macos")]
-    RawWindowHandle::AppKit(h) => {
-      let scale = window.scale_factor();
-      let height = f64::from(window.inner_size().height) / scale;
-      macos_files::pointer_in(h.ns_view.as_ptr(), height)
-        .map(|(x, y)| (x * scale, y * scale))
-    },
-    #[cfg(all(unix, not(target_os = "macos")))]
-    RawWindowHandle::Xlib(h) => x11_windows::pointer_in(h.window),
-    #[cfg(all(unix, not(target_os = "macos")))]
-    RawWindowHandle::Xcb(h) => {
-      x11_windows::pointer_in(std::ffi::c_ulong::from(h.window.get()))
-    },
-    _ => None,
-  }
+  crate::files::pointer_in(window)
 }
 
 /// Drags `files` out of `window` to other programs, until the buttons are

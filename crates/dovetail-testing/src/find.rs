@@ -272,6 +272,12 @@ impl Found {
     self.node.value.as_deref()
   }
 
+  /// What assistive tools read after its name, if anything, such as a
+  /// tooltip's text, or that files are being dragged over it (M21).
+  pub fn description(&self) -> Option<&str> {
+    self.node.description.as_deref()
+  }
+
   /// Its text: its name, or else its value.
   pub fn text(&self) -> Option<&str> {
     text_of(&self.node)

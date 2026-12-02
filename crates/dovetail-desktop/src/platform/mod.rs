@@ -364,6 +364,42 @@ pub(crate) fn on_reopen(reopen: Box<dyn Fn()>) {
   }
 }
 
+/// Adds `path` to the system's list of recent files (M21): the jump list
+/// on Windows, the recent documents on macOS, and the freedesktop list on
+/// Linux.
+pub(crate) fn add_to_recent(path: &std::path::Path) {
+  #[cfg(windows)]
+  {
+    windows_files::add_to_recent(path);
+  }
+  #[cfg(target_os = "macos")]
+  {
+    macos::add_to_recent(path);
+  }
+  #[cfg(all(unix, not(target_os = "macos")))]
+  {
+    if let Err(e) = crate::xbel::add(path) {
+      eprintln!("dovetail: the file could not be added to recent files: {e}");
+    }
+  }
+}
+
+/// Listens for files the system asks the application to open, and hands
+/// them in (M21, D0032). Only macOS sends them as events, starting with
+/// the files the application was opened with, before the loop's first
+/// events: call it after the event loop is made and before it runs.
+/// Elsewhere files come on the command line.
+pub(crate) fn listen_for_open_files() {
+  #[cfg(target_os = "macos")]
+  {
+    if macos_files::listen_for_open_files() {
+      macos_files::on_open_files(Box::new(|files| {
+        crate::files::hand_in(files, false);
+      }));
+    }
+  }
+}
+
 #[cfg(test)]
 mod tests {
   /// Reading the system's language and settings changes nothing, so it

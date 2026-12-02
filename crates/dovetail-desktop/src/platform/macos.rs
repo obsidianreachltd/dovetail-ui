@@ -388,6 +388,44 @@ pub fn open_url(url: &str) -> bool {
   }
 }
 
+/// Adds `path` to the application's recent documents, which the Dock
+/// menu and the system's Open Recent show (M21).
+pub fn add_to_recent(path: &std::path::Path) {
+  let _pool = Pool::new();
+  let (url_class, controller_class) =
+    (class(c"NSURL"), class(c"NSDocumentController"));
+  let Some(text) = path.to_str() else {
+    return;
+  };
+  if url_class.is_null() || controller_class.is_null() {
+    return;
+  }
+  let string = ns_string_owned(text);
+  if string.is_null() {
+    return;
+  }
+  // SAFETY: `+fileURLWithPath:` takes an NSString and returns an NSURL,
+  // autoreleased into the pool (`_pool`); `+sharedDocumentController`
+  // takes nothing; `-noteNewRecentDocumentURL:` takes an NSURL and
+  // returns nothing. The string made here is released once. Each
+  // objc_msgSend cast matches its method.
+  unsafe {
+    let send: unsafe extern "C" fn(Id, Sel) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let send_id: unsafe extern "C" fn(Id, Sel, Id) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let ns_url = send_id(url_class, sel(c"fileURLWithPath:"), string);
+    send(string, sel(c"release"));
+    if ns_url.is_null() {
+      return;
+    }
+    let controller = send(controller_class, sel(c"sharedDocumentController"));
+    if !controller.is_null() {
+      send_id(controller, sel(c"noteNewRecentDocumentURL:"), ns_url);
+    }
+  }
+}
+
 /// The user's first preferred language, as a tag such as `ja-JP`.
 pub fn language() -> Option<String> {
   /// `kCFStringEncodingUTF8`.

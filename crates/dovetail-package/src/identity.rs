@@ -64,23 +64,8 @@ impl Identity {
   /// The toast activator's COM class on Windows: a GUID made from the id,
   /// so every version of the application keeps it.
   pub fn activator(&self) -> String {
-    let hash = |seed: u64| {
-      self.id.bytes().fold(seed, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3)
-      })
-    };
-    let (a, b) = (hash(0xCBF2_9CE4_8422_2325), hash(0x6C62_272E_07BB_0142));
-    // A version 5 (named) GUID's variant and version bits.
-    let b = (b & !0xC000_0000_0000_0000) | 0x8000_0000_0000_0000;
-    let a = (a & !0xF000) | 0x5000;
-    format!(
-      "{{{:08X}-{:04X}-{:04X}-{:04X}-{:012X}}}",
-      a >> 32,
-      (a >> 16) & 0xFFFF,
-      a & 0xFFFF,
-      b >> 48,
-      b & 0xFFFF_FFFF_FFFF
-    )
+    // The application registers the same class while it runs (M23).
+    dovetail_desktop::toast_activator(&self.id)
   }
 
   /// The version as four numbers, for Windows.

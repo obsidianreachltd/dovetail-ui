@@ -143,7 +143,7 @@ pub(super) fn place_of(window: &Window) -> WindowPlace {
 }
 
 impl Shell {
-  fn session(
+  pub(super) fn session(
     &self,
     id: WinitId,
   ) -> Option<&Session> {
@@ -261,7 +261,16 @@ impl Shell {
       .map_or(1.0, |e| e.window.scale_factor());
     let screen = screen.map(|(x, y)| ((x / scale) as f32, (y / scale) as f32));
     let at = found.and_then(|(w, point)| Some((w, self.session(w)?, point)));
+    let outside = at.is_none();
     drag.moved(at, screen, |w| self.session(w));
+    // Files dragged out of every window go to the system, which takes the
+    // drag over until it ends (M21).
+    if outside {
+      match self.drag_files_out(id, drag) {
+        Ok(()) => return,
+        Err(kept) => drag = kept,
+      }
+    }
     self.drag = Some(drag);
   }
 

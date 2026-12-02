@@ -120,6 +120,59 @@ fn two_windows_work_at_once(t: &mut TestWindows) {
   t.close(a);
 }
 
+/// A box that takes files from other programs, and says how many came
+/// (M21).
+#[component]
+fn FileBin() -> View {
+  use dovetail::{DropHandler, DropKind, DroppedFiles, Element, ElementKind};
+  let dropped = use_state(|| 0usize);
+  let bin = Element::new(ElementKind::Box)
+    .style(dovetail::Style {
+      width: dovetail::Size::Fixed(200.0),
+      height: dovetail::Size::Fixed(80.0),
+      ..dovetail::Style::default()
+    })
+    .role(Role::Group)
+    .label("Bin")
+    .on_drop(DropHandler::new(move |e| {
+      let Some(files) = e.data.get::<DroppedFiles>() else {
+        return false;
+      };
+      if e.kind == DropKind::Drop {
+        dropped.update(|n| *n += files.0.len());
+      }
+      true
+    }));
+  ui! {
+    Column {
+      Text { value: dropped.map(|n| format!("Dropped {n}")) }
+      { View::from(bin) }
+    }
+  }
+}
+
+fn files_dropped_through_a_real_window_reach_the_target(t: &mut TestWindows) {
+  let w = t.open("Files", (300.0, 200.0), ui! { FileBin {} });
+  let files = [
+    std::env::temp_dir().join("one.txt"),
+    std::env::temp_dir().join("two.txt"),
+  ];
+  assert!(t.drag_files_over(w, label("Bin"), &files));
+  t.files_left(w);
+  assert!(t.drop_files(w, label("Bin"), &files));
+  t.find(w, text("Dropped 2"));
+  // Over the text, nothing takes them.
+  assert!(!t.drop_files(w, text("Dropped 2"), &files));
+  t.find(w, text("Dropped 2"));
+  // In a second window, the drop goes to that window only.
+  let other = t.open("More files", (300.0, 200.0), ui! { FileBin {} });
+  assert!(t.drop_files(other, label("Bin"), &files[..1]));
+  t.find(other, text("Dropped 1"));
+  t.find(w, text("Dropped 2"));
+  t.close(other);
+  t.close(w);
+}
+
 fn a_tooltip_shows_after_a_real_wait(t: &mut TestWindows) {
   let w = t.open("Tooltip", (300.0, 200.0), ui! { Tipped {} });
   t.hover(w, label("Save"));
@@ -226,6 +279,10 @@ fn main() -> ExitCode {
       typing_and_pasting_go_to_the_window,
     ),
     ("two_windows_work_at_once", two_windows_work_at_once),
+    (
+      "files_dropped_through_a_real_window_reach_the_target",
+      files_dropped_through_a_real_window_reach_the_target,
+    ),
     (
       "a_tooltip_shows_after_a_real_wait",
       a_tooltip_shows_after_a_real_wait,

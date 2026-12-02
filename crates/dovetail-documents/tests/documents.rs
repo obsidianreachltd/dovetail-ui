@@ -334,3 +334,74 @@ fn unsaved_work_is_recovered_after_the_program_stops() {
   let _ = Path::new(&dir);
   let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Recent files (M21): newest first, with no copies, kept to the limit,
+/// read back from their file in a later run, and fed by the document's
+/// opening and saving. Opening a recent file asks first about unsaved
+/// changes.
+#[test]
+fn recent_files_are_kept_in_order_and_between_runs() {
+  use dovetail_documents::RecentFiles;
+
+  let dir = folder("recent");
+  let list = dir.join("settings").join("recent.txt");
+  let (tree, (doc, recent)) = owned({
+    let list = list.clone();
+    move || {
+      let recent = RecentFiles::kept_in(Some(list), 3);
+      let doc = Document::new(kind());
+      doc.file().use_recent(recent);
+      (doc, recent)
+    }
+  });
+  let file = doc.file();
+  let (a, b, c, d) = (
+    dir.join("a.list"),
+    dir.join("b.list"),
+    dir.join("c.list"),
+    dir.join("d.list"),
+  );
+  for p in [&a, &b] {
+    add(doc, "x");
+    file.save_to(p).expect("saved");
+  }
+  assert_eq!(recent.files(), [b.clone(), a.clone()]);
+  // Opening one moves it first; nothing is copied.
+  file.open_from(&a).expect("opened");
+  assert_eq!(recent.files(), [a.clone(), b.clone()]);
+  // The limit holds.
+  for p in [&c, &d] {
+    std::fs::write(p, "y").expect("written");
+    recent.add(p);
+  }
+  assert_eq!(recent.files(), [d.clone(), c.clone(), a.clone()]);
+  // A file that went is kept until missing ones are taken out.
+  std::fs::remove_file(&c).expect("removed");
+  recent.remove_missing();
+  assert_eq!(recent.files(), [d.clone(), a.clone()]);
+  drop(tree);
+
+  // A later run reads the list back.
+  let (_tree, again) = owned({
+    let list = list.clone();
+    move || RecentFiles::kept_in(Some(list), 3)
+  });
+  assert_eq!(again.files(), [d.clone(), a.clone()]);
+  again.clear();
+  let (_tree, cleared) = owned(move || RecentFiles::kept_in(Some(list), 3));
+  assert!(cleared.is_empty());
+
+  // Opening a recent file over unsaved changes asks first.
+  let (_tree, doc) = owned(|| Document::new(kind()));
+  let file = doc.file();
+  add(doc, "unsaved");
+  file.open_file(a.clone());
+  assert_eq!(
+    file.question(),
+    Some(Question::Unsaved(After::OpenFile(a.clone())))
+  );
+  file.carry_out(After::OpenFile(a.clone()));
+  assert_eq!(file.path(), Some(a));
+  assert!(!file.is_dirty());
+  let _ = std::fs::remove_dir_all(dir);
+}

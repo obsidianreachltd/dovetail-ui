@@ -58,18 +58,26 @@ fn question_view(
   let cancel = move |()| file.set_question(None);
   match question {
     Question::Unsaved(after) => {
-      let doing = match after {
-        After::New => "starting a new one",
-        After::Open => "opening another",
-        After::Close => "closing",
+      let doing = match &after {
+        After::New => "starting a new one".to_owned(),
+        After::Open => "opening another".to_owned(),
+        After::OpenFile(path) => format!(
+          "opening {}",
+          path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| { n.to_string_lossy().into_owned() }
+          )
+        ),
+        After::Close => "closing".to_owned(),
       };
+      let (save_after, drop_after) = (after.clone(), after);
       ui! {
         Dialog {
           title: "Unsaved changes",
           message: format!("Save the changes to {} before {doing}?", file.name()),
           buttons: vec![
-            DialogButton::new("Save", move || file.save(Some(after))),
-            DialogButton::new("Don't save", move || file.carry_out(after)),
+            DialogButton::new("Save", move || file.save(Some(save_after.clone()))),
+            DialogButton::new("Don't save", move || file.carry_out(drop_after.clone())),
             DialogButton::new("Cancel", move || file.set_question(None)),
           ],
           on_cancel: cancel,

@@ -31,13 +31,14 @@
 //! session, the clipboard is kept in memory, and time stands still until
 //! the test moves it with [`TestUi::advance`].
 
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use dovetail_core::{
-  BuildContext, Component, DragEnd, HostWindow, KeyCode, KeyEvent, Modifiers,
-  NamedKey, PointerButton, SystemSettings, TestClock, View, WindowPlace,
-  WindowState,
+  BuildContext, Callback, Component, DragData, DragEnd, DroppedFiles,
+  HostWindow, KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton,
+  SystemSettings, TestClock, View, WindowPlace, WindowState,
 };
 use dovetail_layout::{FixedPitch, Layout, Measure};
 use dovetail_session::{AccessTree, Drag, Request, Session, Settings};
@@ -46,6 +47,7 @@ mod find;
 mod host;
 #[cfg(feature = "pictures")]
 mod pictures;
+mod shell;
 #[cfg(feature = "windows")]
 pub mod windows;
 
@@ -147,6 +149,8 @@ pub struct TestUi {
   drag: Option<Drag<()>>,
   /// How the last drag ended.
   drag_end: Option<DragEnd>,
+  /// Files dragged over the window as if from another program (M21).
+  files_over: Option<Drag<()>>,
   /// When the last frame for animation started, or when a component
   /// first asked for one; `None` while none is asked for.
   last_frame: Option<Instant>,
@@ -208,6 +212,7 @@ impl TestUi {
       painting: pictures::Cache::default(),
       drag: None,
       drag_end: None,
+      files_over: None,
       last_frame: None,
     };
     ui.update();
@@ -843,6 +848,69 @@ impl TestUi {
       self.move_to(at, none);
     }
     self.release(PointerButton::Primary, none);
+  }
+
+  /// Drags `files` over the element `search` finds, as if from another
+  /// program (M21): the drop targets there are offered a drag of
+  /// [`DroppedFiles`], from the nearest out. True when one would take
+  /// them. The files stay over the window until [`TestUi::drop_files`] or
+  /// [`TestUi::files_left`].
+  ///
+  /// # Panics
+  ///
+  /// As [`TestUi::find`].
+  #[track_caller]
+  pub fn drag_files_over(
+    &mut self,
+    search: Find,
+    files: &[PathBuf],
+  ) -> bool {
+    let at = self.find(search).centre();
+    let mut drag = match self.files_over.take() {
+      Some(d) => d,
+      None => Drag::new(
+        DragData::new(DroppedFiles(files.to_vec())),
+        Callback::new(|_| {}),
+      ),
+    };
+    drag.moved(Some(((), &self.session, at)), None, |()| {
+      Some(&self.session)
+    });
+    let taken = drag.taken_here();
+    self.files_over = Some(drag);
+    self.update();
+    taken
+  }
+
+  /// The files dragged over the window with [`TestUi::drag_files_over`]
+  /// leave it: the target they were over is told.
+  pub fn files_left(&mut self) {
+    if let Some(drag) = self.files_over.take() {
+      drag.cancel(|()| Some(&self.session));
+    }
+    self.update();
+  }
+
+  /// Drops `files` on the element `search` finds, as if dragged there
+  /// from another program (M21): they come over it, then are let go.
+  /// True when a drop target took them.
+  ///
+  /// # Panics
+  ///
+  /// As [`TestUi::find`].
+  #[track_caller]
+  pub fn drop_files(
+    &mut self,
+    search: Find,
+    files: &[PathBuf],
+  ) -> bool {
+    self.drag_files_over(search, files);
+    let Some(drag) = self.files_over.take() else {
+      return false;
+    };
+    let end = drag.release(|()| Some(&self.session));
+    self.update();
+    end == DragEnd::Dropped
   }
 
   /// Turns the wheel over the element `search` finds, by (`dx`, `dy`)

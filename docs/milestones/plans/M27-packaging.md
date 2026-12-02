@@ -5,7 +5,7 @@
 | ID | M27 |
 | Status | In progress |
 | Overview | [M27 overview](../overviews/M27-packaging.md) |
-| Last updated | 2026-12-01 |
+| Last updated | 2026-12-02 |
 
 ## Goal
 
@@ -133,11 +133,11 @@ Make `dovetail build --package` package an application for installing on Windows
    - Done: the command's help, CONTRIBUTING, the README, `crates.md`, the identity keys in `dovetail-package`'s `identity` module and in the template's comments. The guide's chapter is M28's.
 16. [ ] **Checks by hand** on a clean machine of each system, then the report.
    - Checked by hand on Windows, macOS and Linux on 2026-12-01, and all worked: packaging, installing, the launcher and its icon, Installed apps, opening a `.board` file from the file manager, and uninstalling.
-   - Before the report, four things wait:
-     - criterion 2's notifications and criterion 4's click need M23's notifications;
-     - criterion 3 needs M21, so the application opens the file it is given, not only itself;
-     - criterion 6 needs the `package` job's first run in CI.
-   - Met so far: criteria 1 and 5.
+   - The `package` job's first run in CI, on commit `4153540`, passed on all three systems, which meets criterion 6.
+   - Before the report, three things wait:
+     - criterion 2's notifications and criterion 4's click need M23's notifications. The prototype's toasts and balloons work on Windows (2026-12-01), but the installed example shows none until M23 is built;
+     - criterion 3 needed M21. With M21 done, Board Editor opens the board it is given and keeps one running copy. On 2026-12-02 a double-clicked `.board` opened in the packaged Board Editor on Windows, Linux and macOS, before it ran and while it ran, which meets criterion 3.
+   - Met so far: criteria 1, 3, 5 and 6.
 
 ## Prototypes and open decisions
 

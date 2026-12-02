@@ -27,6 +27,7 @@ mod manage;
 mod multi;
 mod pumped;
 mod root;
+mod system_drop;
 
 pub use manage::ExitPolicy;
 pub use root::{run_windows, run_windows_with};
@@ -452,6 +453,7 @@ impl Context<'_> {
   pub fn would_end(&self) -> bool {
     self.shell.windows.is_empty()
       && self.shell.exit_policy == ExitPolicy::AfterLastWindow
+      && !dovetail_core::tray_shown()
   }
 
   /// The modal window that blocks a window's input, if one does (M19).
@@ -881,6 +883,7 @@ impl Context<'_> {
     &mut self,
     window: WindowId,
   ) {
+    self.shell.forget_files_over(window.0);
     self.shell.windows.remove(&window.0);
     // Without a root, the first window's own windows close with it. With
     // one, each window closes when its component goes (M19).
@@ -1076,6 +1079,8 @@ struct WindowEntry {
   /// Where it is in its normal state, to go back to from maximised. AppKit
   /// does not always take a window back there (M19).
   normal: std::cell::Cell<Option<manage::NormalPlace>>,
+  /// Its link to files dragged from other programs (M21).
+  drops: Option<crate::files::WindowDrops>,
 }
 
 /// What a window has received from the system and the GPU, so a test that
@@ -1190,6 +1195,8 @@ struct Shell {
   dev: DevState,
   /// The drag in progress (M10).
   drag: Option<multi::DragState>,
+  /// Files dragged from other programs (M21).
+  files: system_drop::SystemDrops,
   /// Windows that components asked for (M10).
   host: Rc<multi::HostQueue>,
   /// The loop is pumped by a test (`Pumped`), which ends it itself:
@@ -1200,6 +1207,13 @@ struct Shell {
   /// The application's root, a tree with no window, when it has one
   /// (M19, `run_windows`).
   root: Option<Session>,
+  /// The system's notifications, tray icon and taskbar, except in tests
+  /// (M23).
+  system_shell: Option<Rc<crate::shell::DesktopShell>>,
+  /// The taskbar state last shown, by its number, on how many windows,
+  /// and whether it asked for attention, so it is shown again when any
+  /// changes.
+  taskbar_shown: (u64, usize, bool),
 }
 
 impl Shell {
@@ -1256,6 +1270,14 @@ impl Shell {
       attributes =
         winit::platform::wayland::WindowAttributesExtWayland::with_name(
           attributes, &id.id, &id.id,
+        );
+    }
+    // Our own drop target replaces winit's on Windows (M21, D0032).
+    #[cfg(windows)]
+    if !self.pumped {
+      attributes =
+        winit::platform::windows::WindowAttributesExtWindows::with_drag_and_drop(
+          attributes, false,
         );
     }
     let first = self.primary.is_none();
@@ -1356,6 +1378,7 @@ impl Shell {
       self.primary = Some(id);
     }
     window.request_redraw();
+    let drops = self.attach_drops(id, &window);
     self.windows.insert(
       id,
       WindowEntry {
@@ -1383,6 +1406,7 @@ impl Shell {
           }),
         ),
         title: options.title,
+        drops,
         wanted: std::cell::Cell::new(
           (options.state != WindowState::Normal || check_place)
             .then(|| manage::Wanted::new(options.state)),
@@ -1427,6 +1451,7 @@ impl Shell {
         bool,
         Option<String>,
         String,
+        Option<crate::files::WindowDrops>,
       ),
     );
     let windows: Vec<Kept> = self
@@ -1448,6 +1473,7 @@ impl Shell {
             entry.modal,
             entry.dev_name,
             entry.title,
+            entry.drops,
           ),
         )
       })
@@ -1459,8 +1485,13 @@ impl Shell {
 
     // 3. Make a new GPU with the first window, and surfaces for the others.
     let mut new_gpu: Option<Gpu> = None;
-    for (id, window, ui, hosted, (limits, owner, modal, dev_name, title)) in
-      windows
+    for (
+      id,
+      window,
+      ui,
+      hosted,
+      (limits, owner, modal, dev_name, title, drops),
+    ) in windows
     {
       let size = physical(window.inner_size());
       let surface = match &new_gpu {
@@ -1496,6 +1527,7 @@ impl Shell {
               focus_alt_until: None,
               dev_name,
               title,
+              drops,
               normal: std::cell::Cell::new(None),
               wanted: std::cell::Cell::new(None),
             },
@@ -1634,6 +1666,11 @@ pub(crate) enum UserEvent {
   Tasks,
   /// The user clicked the Dock icon with no window open (macOS, M19).
   Reopen,
+  /// The system said something about files dragged over a window, or
+  /// files came to be opened (M21).
+  Files,
+  /// A notification or the tray icon was clicked (M23).
+  Shell,
 }
 
 impl From<accesskit_winit::Event> for UserEvent {
@@ -1817,6 +1854,7 @@ impl<A: Application> Runner<A> {
           session.layout(),
           session.focus(),
           session.title(),
+          session.files_over().as_ref(),
           info.scale_factor as f32,
           session.measure(),
         )
@@ -1956,6 +1994,14 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
           .reopen(&mut Self::context(&mut self.shell, event_loop));
         return;
       },
+      UserEvent::Files => {
+        self.shell.take_system_drops();
+        return;
+      },
+      UserEvent::Shell => {
+        self.shell.take_shell_events();
+        return;
+      },
     };
     let Some(entry) = self.shell.windows.get_mut(&event.window_id) else {
       return;
@@ -1986,6 +2032,11 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
     for work in std::mem::take(&mut self.queued) {
       work(&mut Self::context(&mut self.shell, event_loop));
     }
+    // Files from other programs and other copies (M21).
+    self.shell.take_system_drops();
+    // Clicks on notifications and the tray icon (M23).
+    self.shell.take_shell_events();
+    let poll_files = self.shell.poll_files_pointer();
     // The root, which has no window, builds what changed: it may open or
     // close windows (M19).
     if let Some(root) = &mut self.shell.root
@@ -1995,6 +2046,8 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
     }
     self.shell.serve_host(event_loop);
     self.shell.publish_windows();
+    // Progress, a badge and attention on the taskbar or dock (M23).
+    self.shell.show_taskbar();
     if self.started && self.shell.should_end() {
       event_loop.exit();
     }
@@ -2035,6 +2088,8 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
       .chain(frame_at)
       // States asked for that the system has not shown yet (M19).
       .chain(self.shell.ask_wanted_states())
+      // The pointer while files are over a window, on X11 (M21).
+      .chain(poll_files)
       .min();
     event_loop.set_control_flow(match next {
       Some(at) => ControlFlow::WaitUntil(at),
@@ -2323,6 +2378,22 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
           },
         }
       },
+      // Files from other programs, where winit says (macOS and X11).
+      WindowEvent::HoveredFile(path) => {
+        self
+          .shell
+          .winit_file(id, system_drop::WinitFile::Hovered(path));
+      },
+      WindowEvent::DroppedFile(path) => {
+        self
+          .shell
+          .winit_file(id, system_drop::WinitFile::Dropped(path));
+      },
+      WindowEvent::HoveredFileCancelled => {
+        self
+          .shell
+          .winit_file(id, system_drop::WinitFile::Cancelled);
+      },
       _ => {},
     }
   }
@@ -2416,6 +2487,7 @@ fn start(
     proxy: event_loop.create_proxy(),
     dev: DevState::from_env(),
     drag: None,
+    files: system_drop::SystemDrops::default(),
     host,
     dialog_owner,
     pumped,
@@ -2423,10 +2495,43 @@ fn start(
     // as they always have; `run_windows` chooses by the system.
     exit_policy: ExitPolicy::AfterLastWindow,
     root: None,
+    system_shell: None,
+    taskbar_shown: (0, 0, false),
   };
+  let mut shell = shell;
+  // Notifications, the tray icon and the taskbar reach the system, except
+  // in tests, which read what was asked for from the memory shell (M23).
+  if pumped {
+    dovetail_core::set_system_shell(None);
+  } else {
+    let system = Rc::new(crate::shell::DesktopShell::new());
+    dovetail_core::set_system_shell(Some(
+      Rc::clone(&system) as Rc<dyn dovetail_core::SystemShell>
+    ));
+    shell.system_shell = Some(system);
+  }
+  let proxy = event_loop.create_proxy();
+  dovetail_core::set_shell_waker(Some(Box::new(move || {
+    let _ = proxy.send_event(UserEvent::Shell);
+  })));
   // Themes follow the system's light or dark mode, accent colour and
   // contrast (M14).
   lifecycle::refresh_appearance();
+  // Files opened and saved go on the system's recent list (M21), except
+  // in tests.
+  dovetail_core::set_system_recent((!pumped).then(|| {
+    Rc::new(crate::platform::add_to_recent) as dovetail_core::SystemRecent
+  }));
+  // Files from other copies and from the system wake the loop (M21). On
+  // macOS the files the application was opened with come before the
+  // loop's first events, so they are listened for now.
+  let proxy = event_loop.create_proxy();
+  crate::files::set_waker(Some(Box::new(move || {
+    let _ = proxy.send_event(UserEvent::Files);
+  })));
+  if !pumped {
+    crate::platform::listen_for_open_files();
+  }
   // Tasks wake the event loop while it runs.
   let tasks = lifecycle::TaskWaker::install(event_loop.create_proxy());
   (shell, tasks)
@@ -2440,6 +2545,12 @@ fn finish<A: Application>(runner: &mut Runner<A>) {
   dovetail_core::set_date_source(None);
   dovetail_core::set_url_opener(None);
   dovetail_core::set_window_host(None);
+  crate::files::set_waker(None);
+  dovetail_core::set_system_recent(None);
+  // The tray icon goes, and toasts' clicks are no longer taken (M23).
+  dovetail_core::set_shell_waker(None);
+  dovetail_core::set_system_shell(None);
+  runner.shell.system_shell = None;
   // Component trees, canvases and surfaces must go before the GPU.
   runner.shell.root = None;
   runner.shell.windows.clear();

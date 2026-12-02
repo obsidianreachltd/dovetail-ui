@@ -12,7 +12,8 @@
 //! own [`Session`]. A test with one window uses `()`.
 
 use dovetail_core::{
-  Callback, DragData, DragEnd, DropEvent, DropKind, take_started_drag,
+  Callback, DragData, DragEnd, DropEvent, DropKind, DroppedFiles,
+  take_started_drag,
 };
 use dovetail_layout::BoxKey;
 
@@ -64,18 +65,33 @@ impl<W: Copy + PartialEq> Drag<W> {
   /// ([`Session::cancel_press`]), and tell the drag where the pointer is.
   pub fn take_started() -> Option<Self> {
     let started = take_started_drag()?;
-    Some(Self {
-      data: started.data,
-      on_end: started.on_end,
+    Some(Self::new(started.data, started.on_end))
+  }
+
+  /// A drag of `data` that did not start in a pointer handler, such as
+  /// files dragged from another program (M21). `on_end` is told how it
+  /// ends.
+  pub fn new(
+    data: DragData,
+    on_end: Callback<DragEnd>,
+  ) -> Self {
+    Self {
+      data,
+      on_end,
       over: None,
       inside: true,
       screen: None,
-    })
+    }
   }
 
   /// What is being dragged.
   pub fn data(&self) -> &DragData {
     &self.data
+  }
+
+  /// True when a drop target under the pointer would take the drag there.
+  pub fn taken_here(&self) -> bool {
+    self.over.is_some()
   }
 
   /// The pointer moved. `at` is the window it is over, that window's
@@ -100,6 +116,13 @@ impl<W: Copy + PartialEq> Drag<W> {
     }
     self.inside = at.is_some();
     self.screen = screen;
+    // Files from another program: the target they are over says so to
+    // assistive tools (M21).
+    if self.data.get::<DroppedFiles>().is_some()
+      && let Some((_, session, _)) = &at
+    {
+      session.set_files_over(over.as_ref().map(|o| o.1.clone()));
+    }
     let old = std::mem::replace(&mut self.over, over);
     if let Some(old) = old
       && !self
@@ -118,6 +141,9 @@ impl<W: Copy + PartialEq> Drag<W> {
   ) {
     if let Some(session) = session_of(*w) {
       offer(session, key, DropKind::Leave, *point, &self.data);
+      if session.files_over().as_ref() == Some(key) {
+        session.set_files_over(None);
+      }
     }
   }
 
@@ -131,6 +157,7 @@ impl<W: Copy + PartialEq> Drag<W> {
     let end = match &self.over {
       Some(over) => {
         let taken = session_of(over.0).is_some_and(|session| {
+          session.set_files_over(None);
           offer(session, &over.1, DropKind::Drop, over.2, &self.data)
         });
         if taken {
@@ -157,6 +184,20 @@ impl<W: Copy + PartialEq> Drag<W> {
       self.leave(over, &session_of);
     }
     self.on_end.call(DragEnd::Cancelled);
+  }
+
+  /// Ends the drag as something outside Dovetail decided, such as the
+  /// program files were dragged out to (M21): the target under the
+  /// pointer, if any, is told the drag left, and the source is told `end`.
+  pub fn finish<'a>(
+    self,
+    end: DragEnd,
+    session_of: impl Fn(W) -> Option<&'a Session>,
+  ) {
+    if let Some(over) = &self.over {
+      self.leave(over, &session_of);
+    }
+    self.on_end.call(end);
   }
 
   /// Window `w` closed: the drag is no longer over anything in it.

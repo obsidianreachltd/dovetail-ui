@@ -993,6 +993,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-files"
+version = "0.1.0"
+dependencies = [
+ "dovetail-testing",
+ "dovetail-ui",
+]
+
+[[package]]
 name = "example-form"
 version = "0.1.0"
 dependencies = [
@@ -1057,6 +1065,14 @@ dependencies = [
 name = "example-themes"
 version = "0.1.0"
 dependencies = [
+ "dovetail-ui",
+]
+
+[[package]]
+name = "example-tray"
+version = "0.1.0"
+dependencies = [
+ "dovetail-testing",
  "dovetail-ui",
 ]
 
