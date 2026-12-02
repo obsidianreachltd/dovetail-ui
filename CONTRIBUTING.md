@@ -68,7 +68,7 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 
 ## Reporting a bug
 
-Follow the steps in the [bug list](docs/bugs/README.md#reporting-a-bug).
+Follow the steps in the [bug list](docs/bugs/README.md#reporting-a-bug). If you are not working on the code, open an issue on GitHub with the Bug report form instead, and a maintainer makes the bug record. Ask for a new feature with the Feature request form.
 
 ## Proposing a decision
 

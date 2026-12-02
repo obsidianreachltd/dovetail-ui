@@ -105,8 +105,12 @@ pub fn run() -> ExitCode {
   let done = shown.iter().find(|n| n.title == DONE).unwrap();
   assert_eq!(done.text, "5 seconds have passed.");
   assert_eq!(done.buttons, [AGAIN]);
-  assert_eq!(t.taskbar().progress, TaskbarProgress::None);
-  assert_eq!(t.taskbar().badge, Some(1));
+  // The taskbar follows on the next rebuild, which may come a frame after
+  // the notification (it did on macOS CI).
+  t.wait_until("no progress and a count of one", |t| {
+    t.taskbar().progress == TaskbarProgress::None
+      && t.taskbar().badge == Some(1)
+  });
   t.wait_until("the window to say so", move |t| {
     t.has(w, text("The timer is stopped."))
   });
@@ -154,7 +158,7 @@ pub fn run() -> ExitCode {
   t.wait_until("progress on the taskbar", running);
   assert!(t.windows().is_empty(), "the button opens no window");
   t.wait_until("the next notification", |t| !t.notifications().is_empty());
-  assert_eq!(t.taskbar().badge, Some(2));
+  t.wait_until("a count of two", |t| t.taskbar().badge == Some(2));
   println!(
     "PASS  with no window it ran on, the notification and tray menu \
      opened its window, and the notification's button started the timer"

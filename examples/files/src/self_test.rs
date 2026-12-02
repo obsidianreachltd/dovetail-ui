@@ -93,13 +93,16 @@ fn steps(
     t.drag_files_over(w, label("Page"), std::slice::from_ref(&a)),
     "the page takes a text file"
   );
-  let page = t.find(w, role(Role::Group).label("Page"));
-  assert!(
-    page
-      .description()
-      .is_some_and(|d| d.contains(dovetail::FILES_OVER)),
-    "assistive tools are told the files are over the page: {:?}",
-    page.description()
+  // The description follows on the next rebuild, which may come a frame
+  // after the drag (it did on Linux CI).
+  expect(
+    t,
+    "assistive tools are told the files are over the page",
+    |t| {
+      t.find(w, role(Role::Group).label("Page"))
+        .description()
+        .is_some_and(|d| d.contains(dovetail::FILES_OVER))
+    },
   );
   t.files_left(w);
   assert!(t.drop_files(w, label("Page"), std::slice::from_ref(&a)));

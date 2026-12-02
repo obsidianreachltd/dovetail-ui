@@ -1,0 +1,86 @@
+name: Bug report
+description: Something in Dovetail does not work as it should.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. Please check the [bug list](https://github.com/obsidianreachltd/dovetail-ui/blob/main/docs/bugs/README.md) and the open issues first, in case it is already known.
+
+        Keep the steps to reproduce as short as you can. A maintainer copies the report into a bug record (`docs/bugs/Bnnnn-….md`) when it is confirmed.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences on what goes wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that shows the bug. If an example shows it, name the example, such as `cargo run -p example-tray`.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happens instead. Paste error messages and logs here; they are shown as code.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: The systems you saw it on. Choose all that apply.
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux (X11)
+        - Linux (Wayland)
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System version
+      description: For example, Windows 11 24H2, macOS 15.2, or Ubuntu 24.04 with GNOME.
+  - type: input
+    id: version
+    attributes:
+      label: Dovetail version or commit
+      description: The crate version, or the commit you built from (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: How bad is it?
+      options:
+        - Critical (a crash, lost data, or no way round it)
+        - High (a main feature does not work)
+        - Medium (it works, but wrongly or with a workaround)
+        - Low (a small or cosmetic problem)
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else that helps, such as screenshots, the GPU, a screen reader or input method in use, a suspected cause, or a workaround. `DOVETAIL_LOG_INPUT=1` logs every key, input-method and focus event, which helps with typing bugs.
