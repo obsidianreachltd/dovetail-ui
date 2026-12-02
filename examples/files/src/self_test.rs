@@ -43,7 +43,14 @@ fn folder() -> PathBuf {
     .join(format!("dovetail-files-self-test-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
   std::fs::create_dir_all(&dir).expect("a folder for the test");
-  dir
+  // The second copy names its file from its working folder, which macOS
+  // gives with links followed (`/private/var`, not `/var`), so the test
+  // names its files the same way. Windows would add `\\?\` instead.
+  if cfg!(unix) {
+    std::fs::canonicalize(&dir).expect("the test's folder")
+  } else {
+    dir
+  }
 }
 
 /// Starts this program again with `file`, named as this copy is, in

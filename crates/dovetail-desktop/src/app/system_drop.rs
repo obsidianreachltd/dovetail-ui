@@ -225,7 +225,9 @@ impl Shell {
   /// While files are over a window and the system does not say where,
   /// reads the pointer, and gives when to read it next.
   pub(super) fn poll_files_pointer(&mut self) -> Option<Instant> {
-    if files::EXACT_DROPS {
+    // Tests drag files through the window, not the system, so the real
+    // pointer, wherever it is, does not move them.
+    if files::EXACT_DROPS || self.pumped {
       return None;
     }
     let over = self.files.over.as_ref()?;
