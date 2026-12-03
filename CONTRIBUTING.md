@@ -38,6 +38,7 @@ Keep the status the same in the overview, the plan, the report and the matrix.
 
 4. Open a pull request against `main`. Say which milestone step or bug it covers, and update the related documents in the same pull request.
 5. CI must pass on Windows, Linux and macOS before it is merged.
+6. A maintainer approves it and squashes it into `main`. See [Repository rules](#repository-rules).
 
 ## Other tests and tools
 
@@ -68,7 +69,7 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 The `dovetail` command is released by `.github/workflows/release.yml` when `main` is tagged ([M31](docs/milestones/overviews/M31-cli-releases.md), [D0039](docs/decisions/D0039-cli-releases.md)).
 
 1. Change `version` in the root `Cargo.toml`'s `[workspace.package]`, and the `version` of each crate in `[workspace.dependencies]`, to the new version. Merge that to `main` as an ordinary change.
-2. Tag that commit on `main` and push the tag:
+2. Tag that commit on `main` and push the tag. Only repository admins can push `v*` tags:
 
    ```sh
    git tag v0.2.0
@@ -89,6 +90,24 @@ The macOS programs are signed with the developer's identity and notarised when t
 - `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_ISSUER`: the key's id and its issuer id.
 
 The repository variable `DOVETAIL_RELEASE_SOURCE` says where new projects get the framework from: `git` (the default) until the crates are published in R01, then `crates-io`.
+
+## Repository rules
+
+GitHub rulesets protect `main` and the release tags. They are kept in `.github/rulesets/`, and imported in the repository's Settings, under Rules, then Rulesets, with "Import a ruleset". GitHub does not read the files from there: after changing one, import it again and remove the old ruleset.
+
+- **`protect-main.json`,** on `main`:
+  - every change comes through a pull request, approved by someone with write access to the repository;
+  - a push after the approval needs a new approval, from someone other than who pushed;
+  - every review conversation is resolved;
+  - pull requests are squashed, so `main` has one signed commit per pull request and no merge commits;
+  - every job of `ci.yml` passes, on a branch that is up to date with `main`;
+  - nobody can push to `main` directly, force-push to it or delete it;
+  - repository admins may merge a pull request without an approval, so a maintainer working alone is not stopped, but still only through a pull request.
+- **`protect-release-tags.json`,** on tags that start with `v`:
+  - only repository admins can create, move or delete them, since a tag starts a release;
+  - the release workflow makes no tags, so it needs no exception.
+
+The required checks are named by the jobs' `name:` in `ci.yml`. When a job is added or renamed, or the Rust version in its name changes, change `protect-main.json` too and import it again. Otherwise pull requests wait for a check that never runs.
 
 ## Code style
 
