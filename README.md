@@ -62,11 +62,23 @@ The [guide](docs/guide/README.md) builds a whole application, step by step, from
 
 You need [Rust](https://rustup.rs) 1.89 or later, and a graphics driver that supports Vulkan, DirectX 12 or Metal. Inside this repository, rustup uses the version pinned in `rust-toolchain.toml`.
 
-Until the first release, Dovetail is used from a copy of this repository. Clone it, then install the `dovetail` command from it:
+Install the `dovetail` command with one line. It installs for you alone, with no administrator, and adds `dovetail` to your `PATH`.
+
+On macOS and Linux:
 
 ```sh
-cargo install --path crates/dovetail-cli
+curl -fsSL https://github.com/obsidianreachltd/dovetail-ui/releases/latest/download/install.sh | sh
 ```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/obsidianreachltd/dovetail-ui/releases/latest/download/install.ps1 | iex
+```
+
+Each release also has the archives and their `SHA256SUMS` on its [releases page](https://github.com/obsidianreachltd/dovetail-ui/releases), if you would rather download, check and unpack one yourself. `dovetail update` installs a newer release, and so does running the line again. To build the command from a copy of this repository instead, see [CONTRIBUTING](CONTRIBUTING.md#setup).
+
+To remove it, run the line again with `--uninstall` on macOS and Linux (`… | sh -s -- --uninstall`), or with `$env:DOVETAIL_UNINSTALL = 1` set first on Windows. The programs are not yet signed on Windows, so a copy downloaded in a browser may be warned about by SmartScreen; the one-line install is not.
 
 Create an application and run it:
 
@@ -76,7 +88,7 @@ cd my-app
 dovetail dev
 ```
 
-`dovetail dev` builds and runs the application, then rebuilds and restarts it whenever you save a source file. New projects use the framework from your copy of the repository, so keep it where it is.
+`dovetail dev` builds and runs the application, then rebuilds and restarts it whenever you save a source file. A new project depends on the version of Dovetail its `dovetail` came from. Until the crates are published, that is this repository at the release's tag, so the first build downloads it.
 
 `dovetail build --release` makes a release build and prints where it is.
 

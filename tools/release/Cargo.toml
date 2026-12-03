@@ -1,0 +1,12 @@
+[package]
+name = "release"
+description = "Builds the dovetail command for a release, and puts it in an archive for downloading (M31)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true

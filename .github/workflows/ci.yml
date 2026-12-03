@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The release workflow runs these checks before it publishes (M31).
+  workflow_call:
 
 # The Rust version is pinned in rust-toolchain.toml. Keep the versions below
 # the same as it, so new lints and compiler messages arrive only when it is
@@ -242,3 +244,44 @@ jobs:
             target/dovetail/package/*.tar.gz
             target/dovetail/package/*.AppImage
           if-no-files-found: error
+
+  # Builds the `dovetail` command's release archive for this system, then
+  # installs it with the install script, makes and builds a new project
+  # with it, and uninstalls it (M31). The release workflow does the same,
+  # with the size settings, before it publishes.
+  cli-release:
+    name: CLI release archive (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          # Both processors, for a universal macOS program.
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the install script (Linux)
+        if: runner.os == 'Linux'
+        run: shellcheck -S warning install/install.sh tools/release/try.sh tools/release/mac-signing.sh
+      - name: Check the install script (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/install/install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: Archive the command
+        shell: bash
+        run: cargo run -p release -- --quick --out dist
+      # The project shares this checkout's target folder, so the framework
+      # is not built again.
+      - name: Install it, make and build a project with it, and uninstall it
+        timeout-minutes: 20
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: sh tools/release/try.sh dist/dovetail-* --path "$GITHUB_WORKSPACE"

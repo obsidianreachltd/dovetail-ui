@@ -9,6 +9,7 @@ Thank you for helping. This guide explains how to set up, how work is organised,
    - To upgrade the pinned version, change it in `rust-toolchain.toml` and `.github/workflows/ci.yml`, fix any new clippy lints, and regenerate the macro error snapshots.
 2. Add the tools: `rustup component add rustfmt clippy`.
 3. Clone the repository and run `cargo build`.
+4. To use the `dovetail` command you are working on, install it from your copy with `cargo install --path crates/dovetail-cli`. Projects it makes use your copy by path. A released command does the same with `dovetail new <name> --path <your copy>`.
 
 Dovetail supports Windows, Linux and macOS. On Linux, test with both X11 and Wayland when your change affects windows or input.
 
@@ -52,6 +53,7 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 - **The clipboard test** is `#[ignore]`d because it changes the real clipboard: `cargo test -p dovetail-desktop -- --ignored clipboard`.
 - **Accessibility checks on Windows**, through UI Automation, are in `tools/access-check/`.
 - **Packaging (M27):** in `examples/documents`, `cargo run -p dovetail-cli --bin dovetail -- build --package` makes the package for this system in `target/dovetail/package/`. Then `cargo run -p package-check -- --project examples/documents` installs it for you, checks it, runs the installed copy's self-test and uninstalls it. On Windows this writes to your registry and Start menu, and takes it all away again. The new-project test (`cargo test -p dovetail-cli --test new_project -- --ignored`) also packages a new project.
+- **The command's release archive (M31):** `cargo run -p release -- --quick` builds `dovetail` and `dovetail-installer` and puts them in `target/dovetail/release/dovetail-<version>-<target>.zip` or `.tar.gz`. Without `--quick` it uses the release's size settings, which take longer. `sh tools/release/try.sh <archive> --path .` then installs it with the install script into a temporary folder, makes and builds a new project with it, and uninstalls it. On Windows, run it in Git Bash. It never touches your own install or your `PATH`.
 - **Another language:** `DOVETAIL_LOCALE=ar cargo run -p example-languages` runs an application in Arabic, or any other locale, without changing the system's language. Tests run in English unless they choose a locale.
 - **The guide's samples:** every Rust, TOML and Fluent sample in `docs/guide/` is copied from a marked region of `examples/guide`, and `cargo test -p example-guide --test samples` fails when one differs. After changing the code, run it with `GUIDE_SAMPLES=write` to copy the regions into the guide again, and read the changed text around them. Each chapter's program has its own self-test: `cargo run -p example-guide --bin chapter-NN -- --self-test`.
 - **Macro error messages:** after a deliberate change, run `TRYBUILD=overwrite cargo test -p dovetail-macros --test compile_fail`, and review every `.stderr` difference.
@@ -60,6 +62,33 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 - **Test files that are not committed**, in git-ignored folders. The tests that use them are skipped when the files are missing:
   - `tools/fonts/`: two Adobe CFF fonts for `crates/dovetail-text/tests/cff_fonts.rs` (the links are in the [M06 plan](docs/milestones/plans/M06-text-and-input.md), step 3);
   - `tools/images/`: test images from the Go source tree, for the image decoder tests (see the [M17 plan](docs/milestones/plans/M17-icons-and-images.md)).
+
+## Making a release
+
+The `dovetail` command is released by `.github/workflows/release.yml` when `main` is tagged ([M31](docs/milestones/overviews/M31-cli-releases.md), [D0039](docs/decisions/D0039-cli-releases.md)).
+
+1. Change `version` in the root `Cargo.toml`'s `[workspace.package]`, and the `version` of each crate in `[workspace.dependencies]`, to the new version. Merge that to `main` as an ordinary change.
+2. Tag that commit on `main` and push the tag:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+3. The workflow checks that the tag is on `main` and matches the version, runs CI's checks, builds and tries the command on each system, and publishes the release with the archives, `SHA256SUMS` and the install scripts.
+
+If it fails, nothing is published. Fix the cause on `main`, delete the tag (`git push --delete origin v0.2.0`, then `git tag -d v0.2.0`), and tag again. Once a release is published, never move its tag: publish a new patch version instead.
+
+To try the workflow without publishing, run it by hand from the Actions tab on any branch. It does everything but publish.
+
+The macOS programs are signed with the developer's identity and notarised when the repository has these secrets; without them they are signed ad hoc:
+
+- `MACOS_CERTIFICATE`: a Developer ID Application certificate with its private key, exported as a `.p12` file, in base64 (`base64 -i certificate.p12`);
+- `MACOS_CERTIFICATE_PASSWORD`: that file's password;
+- `MACOS_NOTARY_KEY`: the text of an App Store Connect API key's `.p8` file;
+- `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_ISSUER`: the key's id and its issuer id.
+
+The repository variable `DOVETAIL_RELEASE_SOURCE` says where new projects get the framework from: `git` (the default) until the crates are published in R01, then `crates-io`.
 
 ## Code style
 
