@@ -527,6 +527,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
+name = "cldr-gen"
+version = "0.1.0"
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -653,6 +657,7 @@ name = "dovetail-cli"
 version = "0.1.0"
 dependencies = [
  "dovetail-package",
+ "dovetail-testing",
  "dovetail-ui",
 ]
 
@@ -664,6 +669,7 @@ dependencies = [
  "dovetail-core",
  "dovetail-image",
  "dovetail-layout",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-testing",
  "dovetail-theme",
@@ -676,6 +682,7 @@ dependencies = [
  "dovetail-core",
  "dovetail-image",
  "dovetail-layout",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-testing",
  "dovetail-text",
@@ -695,6 +702,7 @@ dependencies = [
  "dovetail-core",
  "dovetail-image",
  "dovetail-layout",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-theme",
 ]
@@ -721,6 +729,7 @@ version = "0.1.0"
 dependencies = [
  "dovetail-core",
  "dovetail-layout",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-theme",
 ]
@@ -732,6 +741,7 @@ dependencies = [
  "dovetail-commands",
  "dovetail-controls",
  "dovetail-core",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-theme",
 ]
@@ -749,6 +759,15 @@ version = "0.1.0"
 dependencies = [
  "dovetail-core",
  "dovetail-text",
+]
+
+[[package]]
+name = "dovetail-locale"
+version = "0.1.0"
+dependencies = [
+ "dovetail-core",
+ "dovetail-macros",
+ "dovetail-testing",
 ]
 
 [[package]]
@@ -779,6 +798,7 @@ dependencies = [
  "dovetail-core",
  "dovetail-image",
  "dovetail-layout",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-testing",
  "dovetail-text",
@@ -804,6 +824,7 @@ dependencies = [
  "dovetail-controls",
  "dovetail-core",
  "dovetail-image",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-testing",
  "dovetail-text",
@@ -816,6 +837,7 @@ version = "0.1.0"
 dependencies = [
  "dovetail-core",
  "dovetail-layout",
+ "dovetail-locale",
 ]
 
 [[package]]
@@ -857,6 +879,7 @@ dependencies = [
  "dovetail-documents",
  "dovetail-image",
  "dovetail-layout",
+ "dovetail-locale",
  "dovetail-macros",
  "dovetail-package",
  "dovetail-print",
@@ -1027,6 +1050,14 @@ dependencies = [
 name = "example-images"
 version = "0.1.0"
 dependencies = [
+ "dovetail-ui",
+]
+
+[[package]]
+name = "example-languages"
+version = "0.1.0"
+dependencies = [
+ "dovetail-testing",
  "dovetail-ui",
 ]
 

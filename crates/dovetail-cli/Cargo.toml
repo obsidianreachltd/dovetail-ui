@@ -26,5 +26,8 @@ path = "src/installer/main.rs"
 dovetail-package.workspace = true
 dovetail-ui.workspace = true
 
+[dev-dependencies]
+dovetail-testing.workspace = true
+
 [lints]
 workspace = true

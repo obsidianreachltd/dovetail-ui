@@ -1,6 +1,6 @@
 # 9. Accessibility and localisation
 
-An application is accessible when people can use it however they work: with a screen reader, with the keyboard alone, with larger text, or with less motion on the screen. Most of this comes from Dovetail's controls without any work from you. In this chapter Garden Planner fixes the one part that does not: its own canvas. It also looks at text in other languages, and at what is still to come.
+An application is accessible when people can use it however they work: with a screen reader, with the keyboard alone, with larger text, or with less motion on the screen. Most of this comes from Dovetail's controls without any work from you. In this chapter Garden Planner fixes the one part that does not: its own canvas. It also moves Garden Planner's words into message files, so it can be used in other languages.
 
 ## What the controls already do
 
@@ -20,19 +20,16 @@ A canvas is different, because Dovetail cannot know what is drawn on it. The cha
 
 ### Say what is shown
 
-The label says what the plan shows now, including the chosen plant and where it is. It is made again on every build, so it is never stale:
+The label says what the plan shows now, including the chosen plant and where it is. It is made again on every build, so it is never stale. Its words come from Garden Planner's message files, which [Text in other languages](#text-in-other-languages) explains:
 
 <!-- sample: src/bin/chapter-09.rs#label -->
 ```rust
 // The label says what is shown, and changes with it.
-let count = count_text(doc.read(|g| g.plants.len())).to_lowercase();
+let plan = tr!("plan", count = doc.read(|g| g.plants.len()));
 let chosen = chosen.and_then(|id| doc.read(|g| g.plants.iter().find(|p| p.id == id).cloned()));
 let label = match chosen {
-    Some(p) => format!(
-        "Plan of the garden: {count}. {} chosen, {} across and {} down",
-        p.name, p.x, p.y
-    ),
-    None => format!("Plan of the garden: {count}"),
+    Some(p) => tr!("plan-chosen", plan = plan, name = p.name, x = p.x, y = p.y),
+    None => plan,
 };
 ```
 
@@ -74,7 +71,7 @@ let keys = KeyHandler::new(move |e| {
         return false;
     };
     // Presses in a row join one step, as typing in a field does.
-    doc.edit_joined("Move plant", &format!("keys {id}"), |g| {
+    doc.edit_joined(&tr!("step-move"), &format!("keys {id}"), |g| {
         if let Some(p) = g.plants.iter_mut().find(|p| p.id == id) {
             p.x = (p.x + by.0).clamp(0.0, BED.0);
             p.y = (p.y + by.1).clamp(0.0, BED.1);
@@ -93,10 +90,7 @@ The element takes focus, receives the keys, and says how to use them in its desc
 ```rust
 .role(Role::Canvas)
 .label(label)
-.description(
-    "Arrow keys move the chosen plant; Shift moves it less. \
-     Plus and minus zoom, 0 shows the whole bed, Escape chooses nothing.",
-)
+.description(tr!("plan-help"))
 .focusable(true)
 .on_key(keys)
 ```
@@ -144,21 +138,200 @@ Text in any script is shown properly. Dovetail shapes Arabic, Hebrew, Indic scri
 
 Try it: add a plant called ريحان (basil in Arabic). The table, the details and the plan's label all show it as written.
 
+Garden Planner's own words, such as "Add plant" and "Choose a plant to see it here.", can be translated too. In this chapter they move out of the code into message files, one for each language, and the code looks them up by name.
+
+### Message files
+
+The messages are in a folder called `messages`, beside `Cargo.toml`. There is a file for each language, named by its locale: `en.ftl`, `de.ftl` and `ar.ftl` for English, German and Arabic. English must be there. It is the base: the build checks the code against it, and a message that another language lacks is shown in English.
+
+The files are written in [Fluent](https://projectfluent.org), a simple format for messages. Each message has a name, then `=`, then its text. A comment above it tells translators where it is shown:
+
+<!-- sample: messages/en.ftl#kinds -->
+```ftl
+# The kinds of plant, in the Kind menu and the table.
+vegetable = Vegetable
+herb = Herb
+fruit = Fruit
+flower = Flower
+```
+
+A message can depend on a number. It chooses one of its variants by the number: `[0]` matches only 0, and `[one]` and `[other]` are plural forms. Which numbers are "one" depends on the language, by the rules of the Unicode CLDR. The variant marked `*` is used when no other matches. `{ $count }` is a placeholder, which the code fills in:
+
+<!-- sample: messages/en.ftl#count -->
+```ftl
+# How many plants the garden has, shown above the table.
+plant-count = { $count ->
+    [0] No plants yet
+    [one] { $count } plant
+   *[other] { $count } plants
+}
+```
+
+German has the same two forms as English:
+
+<!-- sample: messages/de.ftl#count -->
+```ftl
+plant-count = { $count ->
+    [0] Noch keine Pflanzen
+    [one] { $count } Pflanze
+   *[other] { $count } Pflanzen
+}
+```
+
+Arabic has six, and uses them all:
+
+<!-- sample: messages/ar.ftl#count -->
+```ftl
+plant-count = { $count ->
+    [0] لا نباتات بعد
+    [one] نبتة واحدة
+    [two] نبتتان
+    [few] { $count } نباتات
+    [many] { $count } نبتة
+   *[other] { $count } نبتة
+}
+```
+
+Dovetail reads a subset of Fluent: messages, attributes, placeholders, and variants chosen by a number or by text. It does not read Fluent's terms or functions, or variants inside variants.
+
+The translations in `de.ftl` and `ar.ftl` are drafts. Before an application is released, someone who reads each language should check its file.
+
+### Looking messages up
+
+At the root of the crate, `messages!` builds the files into the program, so an installed application needs no files beside it:
+
+<!-- sample: src/bin/chapter-09.rs#messages -->
+```rust
+// Garden Planner's words, from the files in `messages`.
+dovetail::locale::messages!();
+```
+
+It also adds a test, which fails when a file cannot be read, or has a message or a placeholder that English lacks. Each program in `examples/guide` is a crate of its own, so chapters 9 and 10 each call it.
+
+Then `tr!` gives a message in the user's language. The kinds of plant were a constant, but the language is known only while the program runs, so they are now a function:
+
+<!-- sample: src/bin/chapter-09.rs#kinds -->
+```rust
+/// The names of the kinds of plant, in the order the menu shows them, in
+/// the language of the component that is building.
+fn kinds() -> [String; KINDS] {
+    [tr!("vegetable"), tr!("herb"), tr!("fruit"), tr!("flower")]
+}
+```
+
+A placeholder's value follows the message's name. A number chooses the variant, and is written in the user's way:
+
+<!-- sample: src/bin/chapter-09.rs#count -->
+```rust
+/// How many plants there are, in words: "No plants yet", "1 plant" or
+/// "2 plants" in English.
+fn count_text(count: usize) -> String {
+    tr!("plant-count", count = count)
+}
+```
+
+The build checks each `tr!`. It fails when `en.ftl` has no message of that name, or when the names given are not the message's placeholders, so a mistyped name is found before the program runs.
+
+`tr!` reads the language while a component builds, as `theme()` reads the theme. When the language changes, the components that read it are built again.
+
+A message can use several placeholders, and put them in its own order. The plan's label, earlier in this chapter, joins two messages: `plan` says how many plants there are, and `plan-chosen` adds the chosen one:
+
+<!-- sample: messages/en.ftl#plan -->
+```ftl
+# The plan, as assistive tools name it: what it shows.
+plan = { $count ->
+    [0] Plan of the garden: no plants yet
+    [one] Plan of the garden: { $count } plant
+   *[other] Plan of the garden: { $count } plants
+}
+# The plan's name when a plant is chosen. $plan is what `plan` says; $x
+# and $y are how far the plant is across and down the bed, in centimetres.
+plan-chosen = { $plan }. { $name } chosen, { $x } across and { $y } down
+```
+
+Give each sentence a message of its own, with placeholders for what changes, rather than joining words in the code. Other languages put words in other orders, and a translator can move a placeholder but not the code.
+
+### Numbers and dates
+
+A number given to a placeholder is written as the user writes numbers: 1,234.5 in English, 1.234,5 in German. For a number the code writes itself, `NumberFormat::current()` gives the user's format. The table reads it while it builds:
+
+<!-- sample: src/bin/chapter-09.rs#spacing -->
+```rust
+// Numbers in the user's way: "12.5" in English, "12,5" in German.
+let numbers = NumberFormat::current();
+```
+
+Each spacing is then shown with at most one figure after the decimal mark:
+
+<!-- sample: src/bin/chapter-09.rs#spacing-cell -->
+```rust
+// At most one figure after the decimal mark.
+_ => tr!("spacing-cm", spacing = numbers.decimal(plant.spacing.into(), 1)),
+```
+
+The number is given to the message as text, so it is not written again. `DateFormat::current()` does the same for dates and times, with the order, the names of the months and days, and the clock of the user's region. Dovetail's number and date fields already read and write them this way.
+
+### Choosing the language
+
+`Localised` gives a locale to everything inside it, as `Theme` gives a theme. Garden Planner puts one round the whole application:
+
+<!-- sample: src/bin/chapter-09.rs#app -->
+```rust
+/// The whole application: the planner, in the theme chosen in its
+/// settings, and in `locale`, or the system's language when it is `None`.
+/// Recent files, unsaved work and the windows' places are kept in
+/// `settings`.
+#[component]
+fn App(
+    #[prop(default)] settings: Option<PathBuf>,
+    #[prop(default)] locale: Option<Locale>,
+) -> View {
+    let mode = use_state(|| 0usize);
+    ui! {
+        Localised {
+            locale: locale,
+            Theme {
+                data: ThemeData::light(),
+                dark: Some(ThemeData::dark()),
+                mode: MODES[mode.get()],
+                Planner { mode: mode, settings: settings }
+            }
+        }
+    }
+}
+```
+
+- **With no locale,** as `main` leaves it, it follows the system: the language the user reads the system in for messages, and their region's settings for numbers and dates. When the user changes them, the planner changes too.
+- **With a locale,** such as `Locale::parse("de").ok()`, it uses that one for both. An application that lets its users choose a language does this. The self-test opens a second planner in German this way.
+
+Dovetail's own words, such as Undo, the File menu's commands and the buttons of its dialogs, come from its own message files, in the same languages.
+
+### Right to left
+
+Arabic and Hebrew are read from right to left, and in those languages the layout is mirrored. Rows run from the right, alignment and padding are mirrored, scroll bars move to the left, and icons that point a way, such as Undo and Redo, point the other way. Keys that move across, such as Left and Right in tabs and menus, still move towards the side they name.
+
+Garden Planner needs no change for this. The plan is not mirrored: a canvas draws by its own coordinates, and a plan of the garden looks the same in any language.
+
+### Trying it
+
+`DOVETAIL_LOCALE` makes a program run in a locale, whatever the system's language:
+
+```sh
+DOVETAIL_LOCALE=ar cargo run -p example-guide --bin chapter-09
+```
+
+In PowerShell, set it first with `$env:DOVETAIL_LOCALE = "ar"`. Try `de` for German, and a language with no messages, such as `fr`, to see English, with French numbers.
+
+Tests run in English, whatever the system's language, so they give the same result on every computer. `Options::default().in_locale(..)` runs a `TestUi` in another locale. Chapter 10's program has a test that runs the planner in German.
+
 ## What is still to come
 
-Garden Planner's own text, such as "Add plant" and "Choose a plant to see it here.", is written in English in its code, and so is Dovetail's text in its controls, such as "OK" and "Search commands". Numbers are written one way, with a full stop for the decimal point.
+Text made outside a build, such as the name of a step for Undo, which Garden Planner makes when a command runs, is in the system's language, even when `Localised` chooses another. Most applications follow the system, and are not affected.
 
-Translating an application is the work of milestone [M22, Localisation](../milestones/overviews/M22-localisation.md), which is not built yet. It will add:
-
-- messages looked up by key, with placeholders and plural forms, in a file for each language;
-- Dovetail's own text, translated;
-- numbers and dates in the user's format;
-- right-to-left layout, which mirrors rows and alignment for Arabic and Hebrew.
-
-Until then, keeping your own text in one place, as `count_text` does, makes it easier to translate later. This chapter will show how once M22 is done.
+Garden Planner's file format writes numbers with a full stop for the decimal point, in every language. That is right: a file must open on any computer, so formats for people belong in the user interface, not in files.
 
 ## What you have
 
-A plan that can be used from the keyboard, says what it shows and how to use it, and moves only when motion is wanted, and plant names in any language. The program is [`chapter-09.rs`](../../examples/guide/src/bin/chapter-09.rs).
+A plan that can be used from the keyboard, says what it shows and how to use it, and moves only when motion is wanted. Plant names can be in any language, and Garden Planner's own words are in English, German and Arabic, chosen by the system or by the application. The program is [`chapter-09.rs`](../../examples/guide/src/bin/chapter-09.rs).
 
 Next: [Testing](10-testing.md), where Garden Planner's behaviour is checked by tests that run without a window.

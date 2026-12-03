@@ -15,6 +15,8 @@ struct Inner {
   svg: Svg,
   /// The icon keeps its own colours: it paints with two or more.
   multicolour: bool,
+  /// It points a way, so it is drawn flipped right to left (M22).
+  points: bool,
 }
 
 /// One fill of an icon, from [`Icon::outlines`].
@@ -95,7 +97,32 @@ impl Icon {
       id: NEXT.fetch_add(1, Ordering::Relaxed),
       svg,
       multicolour,
+      points: false,
     })))
+  }
+
+  /// The same icon, marked as pointing a way, as an arrow or Undo does,
+  /// or not (M22). An icon that points is drawn flipped in a right-to-left
+  /// layout. Dovetail's own icons that point are marked already.
+  pub fn pointing(
+    &self,
+    points: bool,
+  ) -> Icon {
+    if self.0.points == points {
+      return self.clone();
+    }
+    Icon(Arc::new(Inner {
+      id: self.0.id,
+      svg: self.0.svg.clone(),
+      multicolour: self.0.multicolour,
+      points,
+    }))
+  }
+
+  /// True when the icon points a way, and is drawn flipped right to left
+  /// (M22).
+  pub fn points(&self) -> bool {
+    self.0.points
   }
 
   /// A number that only this icon has, for caches.

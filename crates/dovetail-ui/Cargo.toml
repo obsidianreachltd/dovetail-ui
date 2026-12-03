@@ -23,6 +23,7 @@ dovetail-docking.workspace = true
 dovetail-image.workspace = true
 dovetail-documents.workspace = true
 dovetail-theme.workspace = true
+dovetail-locale.workspace = true
 dovetail-core.workspace = true
 dovetail-macros.workspace = true
 dovetail-text.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "example-languages"
+description = "M22 example: one window in English, German and Arabic, with a menu to change language while it runs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "languages"
+path = "src/main.rs"
+
+[dependencies]
+dovetail-ui = { workspace = true, features = ["testing"] }
+# The self-test drives a real window (M20).
+dovetail-testing = { workspace = true, features = ["windows"] }
+
+[lints]
+workspace = true

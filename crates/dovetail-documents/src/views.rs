@@ -8,6 +8,7 @@ use dovetail::{
   FileDialogKind, Length, Progress, Role, Style, View, use_state,
 };
 use dovetail_controls::{Dialog, DialogButton, ProgressBar, TextField};
+use dovetail_locale::{NumberFormat, tr};
 use dovetail_macros::{component, ui};
 
 use crate::document::{After, DocumentFile, Question};
@@ -58,59 +59,61 @@ fn question_view(
   let cancel = move |()| file.set_question(None);
   match question {
     Question::Unsaved(after) => {
-      let doing = match &after {
-        After::New => "starting a new one".to_owned(),
-        After::Open => "opening another".to_owned(),
-        After::OpenFile(path) => format!(
-          "opening {}",
-          path.file_name().map_or_else(
+      let name = file.name();
+      // One whole sentence for each thing being done, so that a
+      // translation can order its words as the language needs.
+      let message = match &after {
+        After::New => tr!("unsaved-new", name = name),
+        After::Open => tr!("unsaved-open", name = name),
+        After::OpenFile(path) => {
+          let other = path.file_name().map_or_else(
             || path.display().to_string(),
-            |n| { n.to_string_lossy().into_owned() }
-          )
-        ),
-        After::Close => "closing".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+          );
+          tr!("unsaved-open-file", name = name, other = other)
+        },
+        After::Close => tr!("unsaved-close", name = name),
       };
       let (save_after, drop_after) = (after.clone(), after);
       ui! {
         Dialog {
-          title: "Unsaved changes",
-          message: format!("Save the changes to {} before {doing}?", file.name()),
+          title: tr!("unsaved-title"),
+          message: message,
           buttons: vec![
-            DialogButton::new("Save", move || file.save(Some(save_after.clone()))),
-            DialogButton::new("Don't save", move || file.carry_out(drop_after.clone())),
-            DialogButton::new("Cancel", move || file.set_question(None)),
+            DialogButton::new(tr!("save"), move || file.save(Some(save_after.clone()))),
+            DialogButton::new(tr!("dont-save"), move || file.carry_out(drop_after.clone())),
+            DialogButton::new(tr!("cancel"), move || file.set_question(None)),
           ],
           on_cancel: cancel,
         }
       }
     },
+    // What went wrong in the user's language, and below it the error's
+    // own text, which stays English for developers.
     Question::Failed(error) => ui! {
       Dialog {
-        title: "Something went wrong",
-        message: error.to_string(),
-        buttons: vec![DialogButton::new("OK", move || file.set_question(None))],
+        title: tr!("failed-title"),
+        message: error.summary(),
+        content: Some(View::text(error.to_string())),
+        buttons: vec![DialogButton::new(tr!("ok"), move || file.set_question(None))],
         on_cancel: cancel,
       }
     },
     Question::Recover(found) => {
       let newest = &found[0];
-      let when = ago(newest.written);
-      let message = format!(
-        "{} was not saved when the program stopped {when}. Recover the work?",
-        newest.name()
-      );
+      let message = recover_message(&newest.name(), newest.written);
       let (keep, drop) = (found.clone(), found);
       ui! {
         Dialog {
-          title: "Recover unsaved work",
+          title: tr!("recover-title"),
           message: message,
           buttons: vec![
-            DialogButton::new("Recover", move || {
+            DialogButton::new(tr!("recover"), move || {
               if let Err(e) = file.recover(&keep) {
                 file.set_question(Some(Question::Failed(e)));
               }
             }),
-            DialogButton::new("Discard", move || {
+            DialogButton::new(tr!("discard"), move || {
               for r in &drop {
                 r.discard();
               }
@@ -127,15 +130,17 @@ fn question_view(
   }
 }
 
-/// How long ago `time` was, in words.
-fn ago(time: std::time::SystemTime) -> String {
+/// The question for recovered work called `name`, written at `time`:
+/// one whole sentence for each way of saying how long ago that was.
+fn recover_message(
+  name: &str,
+  time: std::time::SystemTime,
+) -> String {
   let secs = time.elapsed().map_or(0, |d| d.as_secs());
   match secs {
-    0..60 => "less than a minute ago".into(),
-    60..120 => "a minute ago".into(),
-    120..3600 => format!("{} minutes ago", secs / 60),
-    3600..7200 => "an hour ago".into(),
-    _ => format!("{} hours ago", secs / 3600),
+    0..60 => tr!("recover-now", name = name),
+    60..3600 => tr!("recover-minutes", name = name, minutes = secs / 60),
+    _ => tr!("recover-hours", name = name, hours = secs / 3600),
   }
 }
 
@@ -228,9 +233,9 @@ fn FilePicker(
       ..Style::default()
     })
     .role(Role::ListBox)
-    .label(format!("Files in {}", folder.display()))
+    .label(tr!("files-in", folder = folder.display().to_string()))
     .children(if rows.is_empty() {
-      vec![View::text("No files here.")]
+      vec![View::text(tr!("no-files"))]
     } else {
       rows
     })
@@ -240,7 +245,7 @@ fn FilePicker(
       value: path.get(),
       on_change: move |v| path.set(v),
       width: 440.0,
-      label: "File",
+      label: tr!("file-field"),
     }
   };
   let content: View = Element::new(ElementKind::Column)
@@ -284,8 +289,8 @@ fn FilePicker(
       message: "",
       content: Some(content),
       buttons: vec![
-        DialogButton::new(if save { "Save" } else { "Open" }, choose),
-        DialogButton::new("Cancel", cancel),
+        DialogButton::new(if save { tr!("save") } else { tr!("open") }, choose),
+        DialogButton::new(tr!("cancel"), cancel),
       ],
       on_cancel: move |()| cancel_key(),
     }
@@ -301,13 +306,19 @@ pub fn TaskProgress(
   on_cancel: Callback<()>,
 ) -> View {
   let progress = progress.unwrap_or_default();
-  let percent = progress
-    .fraction
-    .map_or_else(String::new, |f| format!("{:.0}%", f * 100.0));
+  let percent = progress.fraction.map_or_else(String::new, |f| {
+    NumberFormat::current().percent(f64::from(f), 0)
+  });
   let line = match (progress.message.is_empty(), percent.is_empty()) {
     (true, _) => percent,
     (false, true) => progress.message.clone(),
-    (false, false) => format!("{} ({percent})", progress.message),
+    (false, false) => {
+      tr!(
+        "progress-line",
+        message = &progress.message,
+        percent = percent
+      )
+    },
   };
   let content: View = Element::new(ElementKind::Column)
     .style(Style { gap: 8.0, ..Style::default() })
@@ -321,7 +332,7 @@ pub fn TaskProgress(
     Dialog {
       title: title,
       content: Some(content),
-      buttons: vec![DialogButton::new("Cancel", move || cancel.call(()))],
+      buttons: vec![DialogButton::new(tr!("cancel"), move || cancel.call(()))],
       on_cancel: move |()| on_cancel.call(()),
     }
   }

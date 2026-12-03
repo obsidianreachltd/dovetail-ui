@@ -14,6 +14,7 @@ use dovetail::{
   Signal, Style, View, Window, WindowLimits, WindowPlace, WindowState,
   create_signal, start_drag, use_state,
 };
+use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 
@@ -648,7 +649,7 @@ pub fn DockArea(dock: Dock) -> View {
       .on_drop(dock.drop_handler("empty".into(), |_| {
         Some((Preview::Edge(Side::Left), Place::Edge(Side::Left)))
       }))
-      .children([View::text("Drag a panel here")])
+      .children([View::text(tr!("drop-hint"))])
       .into()
   };
   let row: View = Element::new(ElementKind::Row)
@@ -738,7 +739,7 @@ fn DockSplit(
           ..Style::default()
         })
         .role(Role::Splitter)
-        .label("Resize")
+        .label(tr!("resize"))
         .on_pointer(PointerHandler::new(move |e| {
           let along = if row { e.window_x } else { e.window_y };
           match e.kind {
@@ -894,6 +895,8 @@ fn DockStack(
   };
   let mut bar = Vec::new();
   let count = tabs.panels.len();
+  // Left and Right swap right to left (M22).
+  let direction = dovetail_locale::layout_direction();
   for (i, panel) in tabs.panels.iter().enumerate() {
     if preview == Some(Preview::Tab(at.clone(), i)) {
       bar.push(marker());
@@ -917,6 +920,7 @@ fn DockStack(
       .focus_target(tab_target(panel))
       .on_press(Callback::new(move |()| dock.activate(&click)))
       .on_key(KeyHandler::new(move |e| {
+        let e = &dovetail_locale::mirror_key(e, direction);
         let plain = e.modifiers == dovetail::Modifiers::default();
         let back = e.is(NamedKey::ArrowLeft);
         if plain && (back || e.is(NamedKey::ArrowRight)) {
@@ -969,11 +973,13 @@ fn DockStack(
   bar.push(match &at {
     StackAt::Floating(id) => {
       let id = *id;
-      bar_button("Dock", move || dock.dock_floating(id))
+      bar_button(&tr!("dock"), move || dock.dock_floating(id))
     },
     StackAt::Docked(_) => {
       let panel = active.clone();
-      bar_button("Float", move || dock.move_panel(&panel, Place::Float(None)))
+      bar_button(&tr!("float"), move || {
+        dock.move_panel(&panel, Place::Float(None))
+      })
     },
   });
   let bar_at = at.clone();
@@ -987,7 +993,7 @@ fn DockStack(
       ..Style::default()
     })
     .role(Role::TabList)
-    .label("Tabs")
+    .label(tr!("tabs"))
     .on_drop(dock.drop_handler(owner("bar", &at), move |_| {
       Some((
         Preview::Tab(bar_at.clone(), count),

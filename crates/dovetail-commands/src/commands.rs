@@ -101,6 +101,9 @@ struct Entry {
   on_when: Option<Rc<dyn Fn() -> bool>>,
   /// Whether it is on for only part of what it applies to (M26).
   mixed_when: Option<Rc<dyn Fn() -> bool>>,
+  /// Its name in the locale where it is shown, instead of `name`, for the
+  /// framework's own commands (M22).
+  named: Option<Rc<dyn Fn() -> String>>,
 }
 
 #[derive(Default)]
@@ -282,6 +285,7 @@ impl Commands {
         on: false,
         on_when: None,
         mixed_when: None,
+        named: None,
         kind,
       };
       let mut entry = entry;
@@ -299,6 +303,27 @@ impl Commands {
       match old {
         Some(i) => r.entries[i] = entry,
         None => r.entries.push(entry),
+      }
+    });
+    self
+  }
+
+  /// Makes a command's name come from `name` each time it is shown, so it
+  /// is in the locale of the component showing it (M22). Commands are
+  /// made once, but the locale can change while the application runs:
+  /// give a function that calls `tr!`, such as
+  /// `commands.named_by("file.save", || tr!("save"))`. The framework's own
+  /// commands, such as Undo, use it. Call it after [`Commands::define`];
+  /// defining the command again forgets it.
+  pub fn named_by(
+    self,
+    id: &str,
+    name: impl Fn() -> String + 'static,
+  ) -> Commands {
+    let name: Rc<dyn Fn() -> String> = Rc::new(name);
+    self.0.update(|RegistryCell(r)| {
+      if let Some(e) = r.get_mut(id) {
+        e.named = Some(name);
       }
     });
     self
@@ -523,22 +548,29 @@ impl Commands {
     self,
     id: &str,
   ) -> Option<CommandInfo> {
-    let info = self.0.map(|RegistryCell(r)| {
-      r.get(id).map(|e| CommandInfo {
-        id: e.id.clone(),
-        name: e.name.clone(),
-        shortcut: e.shortcut.clone(),
-        default_shortcut: e.default_shortcut.clone(),
-        enabled: false,
-        icon: e.icon.clone(),
-        state: None,
-        group: match &e.kind {
-          Kind::Choice(g) => Some(g.clone()),
-          _ => None,
-        },
+    let (info, named) = self.0.map(|RegistryCell(r)| {
+      r.get(id).map(|e| {
+        (
+          CommandInfo {
+            id: e.id.clone(),
+            name: e.name.clone(),
+            shortcut: e.shortcut.clone(),
+            default_shortcut: e.default_shortcut.clone(),
+            enabled: false,
+            icon: e.icon.clone(),
+            state: None,
+            group: match &e.kind {
+              Kind::Choice(g) => Some(g.clone()),
+              _ => None,
+            },
+          },
+          e.named.clone(),
+        )
       })
     })?;
+    // The name is made outside the registry, as it reads the locale.
     Some(CommandInfo {
+      name: named.map_or_else(|| info.name.clone(), |name| name()),
       enabled: self.is_enabled(id),
       state: self.is_on(id).map(|on| {
         if !on && self.is_mixed(id) {
@@ -652,18 +684,27 @@ impl Commands {
     self,
     query: &str,
   ) -> Vec<CommandInfo> {
-    if query.trim().is_empty() {
-      return self.list();
-    }
-    let mut found: Vec<(i32, usize, CommandInfo)> = self
-      .list()
-      .into_iter()
-      .enumerate()
-      .filter_map(|(i, c)| score(query, &c.name).map(|s| (s, i, c)))
-      .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    found.into_iter().map(|(_, _, c)| c).collect()
+    rank(self.list(), query)
   }
+}
+
+/// The commands of `list` whose names match `query`, best first, as
+/// [`Commands::search`] gives them. Command search ranks names made in its
+/// own locale with it, as keys are handled outside a build (M22).
+pub(crate) fn rank(
+  list: Vec<CommandInfo>,
+  query: &str,
+) -> Vec<CommandInfo> {
+  if query.trim().is_empty() {
+    return list;
+  }
+  let mut found: Vec<(i32, usize, CommandInfo)> = list
+    .into_iter()
+    .enumerate()
+    .filter_map(|(i, c)| score(query, &c.name).map(|s| (s, i, c)))
+    .collect();
+  found.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+  found.into_iter().map(|(_, _, c)| c).collect()
 }
 
 /// How well `name` matches `query`, or `None` when it does not contain the

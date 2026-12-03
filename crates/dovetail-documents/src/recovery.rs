@@ -16,6 +16,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use dovetail_locale::tr;
+
 const HEADER: &str = "dovetail-recovery 1";
 
 /// The folder where unsaved work is kept, and how often it is written.
@@ -137,16 +139,14 @@ impl Recovered {
     let _ = std::fs::remove_file(self.file.with_extension("lock"));
   }
 
-  /// The name to show: the original file's name, or "Untitled".
+  /// The name to show: the original file's name, or "Untitled" in the
+  /// user's language.
   pub fn name(&self) -> String {
     self
       .original
       .as_ref()
       .and_then(|p| p.file_name())
-      .map_or_else(
-        || "Untitled".to_owned(),
-        |n| n.to_string_lossy().into_owned(),
-      )
+      .map_or_else(|| tr!("untitled"), |n| n.to_string_lossy().into_owned())
   }
 }
 

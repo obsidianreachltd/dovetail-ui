@@ -10,6 +10,7 @@ use dovetail::{
 use dovetail_controls::{
   Button, ButtonGroup, Choose, GroupButton, IconButton, TextField, ToggleButton,
 };
+use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::DisabledLook;
 use dovetail_theme::theme;
@@ -216,7 +217,7 @@ pub fn Toolbar(
     return Element::new(ElementKind::Row)
       .style(style)
       .role(Role::Toolbar)
-      .label("Toolbar")
+      .label(tr!("toolbar"))
       .children(children)
       .into();
   }
@@ -249,7 +250,7 @@ pub fn Toolbar(
     let mut inside: Vec<View> = vec![View::from(
       dovetail_image::icons::more()
         .picture()
-        .label("More tools"),
+        .label(tr!("more-tools")),
     )];
     if open.get() {
       inside.push(
@@ -274,7 +275,7 @@ pub fn Toolbar(
             ..Style::default()
           })
           .role(Role::Toolbar)
-          .label("More tools")
+          .label(tr!("more-tools"))
           .on_key(KeyHandler::new(move |event| {
             if event.is(NamedKey::Escape) {
               open.set(false);
@@ -298,7 +299,7 @@ pub fn Toolbar(
           ..Style::default()
         })
         .role(Role::Button)
-        .label("More tools")
+        .label(tr!("more-tools"))
         .expanded(open.get())
         // The layer closes when focus leaves the button and the layer, as
         // when a command run from it sends focus back to what it acts on
@@ -326,7 +327,7 @@ pub fn Toolbar(
       ..style
     })
     .role(Role::Toolbar)
-    .label("Toolbar")
+    .label(tr!("toolbar"))
     .on_size(Callback::new(move |Size { width: w, .. }: Size| {
       let inner = w - 16.0;
       if room.get() != inner {
@@ -738,12 +739,12 @@ pub fn MenuBar(
   {
     let menus = menus.clone();
     use_state(move || {
-      commands.define(
-        "menu.open",
-        "Open the menu bar",
-        Some("F10"),
-        move || open_menu(commands, &menus, 0, open, highlight),
-      );
+      let name = || tr!("command-open-menu-bar");
+      commands
+        .define("menu.open", name(), Some("F10"), move || {
+          open_menu(commands, &menus, 0, open, highlight)
+        })
+        .named_by("menu.open", name);
     });
   }
 
@@ -804,7 +805,7 @@ pub fn MenuBar(
       ..Style::default()
     })
     .role(Role::MenuBar)
-    .label("Menu bar")
+    .label(tr!("menu-bar"))
     .children(bar)
     .into()
 }
@@ -844,9 +845,13 @@ fn drop_down(
       MenuItem::List(_) => View::Empty,
     })
     .collect();
+  // Left and Right swap right to left (M22), as the menus run from the
+  // right.
+  let direction = dovetail_locale::layout_direction();
   let keys = {
     let menus = menus.to_vec();
     KeyHandler::new(move |event| {
+      let event = &dovetail_locale::mirror_key(event, direction);
       menu_key(commands, &menus, index, open, highlight, event)
     })
   };
@@ -1067,21 +1072,21 @@ pub fn CommandSearch(commands: Commands) -> View {
   let query = use_state(String::new);
   let chosen = use_state(|| 0usize);
   use_state(move || {
-    commands.define(
-      "commands.search",
-      "Search commands",
-      Some("Mod+Shift+P"),
-      move || {
+    let name = || tr!("search-commands");
+    commands
+      .define("commands.search", name(), Some("Mod+Shift+P"), move || {
         query.set(String::new());
         chosen.set(0);
         open.set(true);
-      },
-    );
+      })
+      .named_by("commands.search", name);
   });
   if !open.get() {
     return View::Empty;
   }
-  let results = found(commands, &query.get());
+  // Every command, named in this locale, for the keys to search again.
+  let all = commands.list();
+  let results = found(all.clone(), &query.get());
   let at = chosen.get().min(results.len().saturating_sub(1));
   let marks = results.iter().any(|c| c.state.is_some());
   let rows: Vec<View> = results
@@ -1095,9 +1100,13 @@ pub fn CommandSearch(commands: Commands) -> View {
       // description instead (M25).
       let state = |e: &mut Element| {
         e.toggled = None;
-        e.description = c
-          .state
-          .map(|s| if s.is_on() { "On" } else { "Off" }.to_owned());
+        e.description = c.state.map(|s| {
+          if s.is_on() {
+            tr!("state-on")
+          } else {
+            tr!("state-off")
+          }
+        });
       };
       // Choosing closes the search first.
       match row {
@@ -1121,8 +1130,10 @@ pub fn CommandSearch(commands: Commands) -> View {
       }
     })
     .collect();
+  // The keys search again, as the query may have changed since this
+  // build, but with the names made in this locale.
   let keys = KeyHandler::new(move |event| {
-    let results = found(commands, &query.get());
+    let results = found(all.clone(), &query.get());
     match &event.key {
       KeyCode::Named(NamedKey::ArrowDown) if !results.is_empty() => {
         chosen.set((chosen.get().min(results.len() - 1) + 1) % results.len())
@@ -1134,7 +1145,7 @@ pub fn CommandSearch(commands: Commands) -> View {
       KeyCode::Named(NamedKey::Enter) => {
         if let Some(c) =
           results.get(chosen.get().min(results.len().saturating_sub(1)))
-          && c.enabled
+          && commands.is_enabled(&c.id)
         {
           open.set(false);
           commands.run(&c.id);
@@ -1161,7 +1172,7 @@ pub fn CommandSearch(commands: Commands) -> View {
         chosen.set(0);
       },
       width: 404.0,
-      label: "Search commands",
+      label: tr!("search-commands"),
       autofocus: true,
     }
   };
@@ -1174,9 +1185,9 @@ pub fn CommandSearch(commands: Commands) -> View {
       ..Style::default()
     })
     .role(Role::ListBox)
-    .label("Commands found")
+    .label(tr!("commands-found"))
     .children(if rows.is_empty() {
-      vec![View::text("No commands match.")]
+      vec![View::text(tr!("no-commands-match"))]
     } else {
       rows
     })
@@ -1195,7 +1206,7 @@ pub fn CommandSearch(commands: Commands) -> View {
       ..Style::default()
     })
     .role(Role::Group)
-    .label("Search commands")
+    .label(tr!("search-commands"))
     .on_key(keys)
     .on_press(Callback::new(|()| {}))
     .children([field, list])
@@ -1206,11 +1217,10 @@ pub fn CommandSearch(commands: Commands) -> View {
 /// What command search lists for `query`: at most eight matches, without
 /// command search itself.
 fn found(
-  commands: Commands,
+  all: Vec<CommandInfo>,
   query: &str,
 ) -> Vec<CommandInfo> {
-  commands
-    .search(query)
+  crate::commands::rank(all, query)
     .into_iter()
     .filter(|c| c.id != "commands.search")
     .take(8)

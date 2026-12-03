@@ -9,8 +9,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use dovetail::{KeyEvent, Modifiers, NamedKey, Role, View, use_state};
-use dovetail_commands::{CommandScope, Commands};
+use dovetail_commands::{CommandButton, CommandScope, Commands, Shortcut};
 use dovetail_controls::{Button, Column};
+use dovetail_locale::{Locale, Localised};
 use dovetail_macros::{component, ui};
 use dovetail_richtext::{
   Block, FormattingToolbar, RichDocument, RichEditor, RichTextEditor,
@@ -302,4 +303,90 @@ fn a_view_wraps_and_its_links_are_reached_with_tab_and_followed() {
     Some("after")
   );
   let _ = Rc::new(());
+}
+
+#[test]
+fn the_toolbar_and_undo_steps_are_in_german() {
+  let mut ui = TestUi::with_options(
+    ui! { Writer {} },
+    Options {
+      size: (900.0, 600.0).into(),
+      ..Options::default()
+    }
+    .in_locale(Locale::parse("de").unwrap()),
+  );
+  ui.find(role(Role::Group).label("Schriftschnitt"));
+  ui.find(role(Role::RadioButton).label("Überschrift 1"));
+  ui.focus(role(Role::MultilineTextInput).label("Notes"));
+  ui.type_text("Hallo");
+  assert_eq!(editor().history().undo_name().as_deref(), Some("Eingabe"));
+  editor().set_selection(0, 5);
+  ui.update();
+  ui.click(role(Role::Button).label("Fett"));
+  assert_eq!(
+    editor().history().undo_name().as_deref(),
+    Some("Formatieren")
+  );
+}
+
+thread_local! {
+  static SHOWN_IN: RefCell<Option<dovetail::Signal<Locale>>> = const { RefCell::new(None) };
+}
+
+/// Commands defined once, in English, and shown in two places: a button
+/// in English and one inside a `Localised` whose locale the test changes.
+/// No toolbar is shown.
+#[component]
+fn TwoLocales() -> View {
+  let editor = use_state(|| RichEditor::new(RichDocument::new())).get();
+  let commands =
+    use_state(move || define_format_commands(Commands::new(), editor)).get();
+  let shown_in = use_state(|| Locale::parse("de").unwrap());
+  EDITOR.with_borrow_mut(|e| *e = Some((editor, commands)));
+  SHOWN_IN.with_borrow_mut(|s| *s = Some(shown_in));
+  ui! {
+    CommandScope {
+      commands: commands,
+      Column {
+        CommandButton { commands: commands, id: "format.bold" }
+        Localised {
+          locale: Some(shown_in.get()),
+          CommandButton { commands: commands, id: "format.italic" }
+        }
+      }
+    }
+  }
+}
+
+#[test]
+fn command_names_follow_the_locale_of_what_shows_them() {
+  let mut ui = TestUi::with_options(
+    ui! { TwoLocales {} },
+    Options {
+      size: (900.0, 600.0).into(),
+      ..Options::default()
+    },
+  );
+  ui.find(role(Role::Button).label("Bold"));
+  ui.find(role(Role::Button).label("Kursiv"));
+  // Outside any component, the system's locale: English in a test.
+  let commands = EDITOR.with_borrow(|e| e.expect("built").1);
+  assert_eq!(commands.info("format.italic").unwrap().name, "Italic");
+  // The locale changes while the application runs.
+  SHOWN_IN.with_borrow(|s| {
+    s.expect("built")
+      .set(Locale::parse("ar").unwrap())
+  });
+  ui.update();
+  ui.find(role(Role::Button).label("مائل"));
+  ui.find(role(Role::Button).label("Bold"));
+  // The shortcuts are unchanged.
+  assert_eq!(
+    commands
+      .info("format.italic")
+      .unwrap()
+      .shortcut
+      .map(|s| s.to_string()),
+    Some(Shortcut::parse("Mod+I").unwrap().to_string())
+  );
 }

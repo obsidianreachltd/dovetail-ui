@@ -9,6 +9,7 @@ Plain meanings of the terms used in these documents.
 | Animated value | A value that eases from where it is to a new target over a transition's time, as `use_animated` gives (M18). |
 | Axis | The way things are laid out or run: across, or up and down (`Axis`, M30). |
 | Check state | Whether something is on, off, or mixed: on for part of what it applies to, as a check box over a list that is partly chosen (`CheckState`, M30). |
+| CLDR | The Unicode Common Locale Data Repository: each language's plural rules, number and date formats, names of months and days, and direction. Dovetail generates its tables from it (M22, D0037). |
 | Component | A reusable part of a UI, such as a button or a panel. It has properties, events, state and children. |
 | Crate | A Rust package. Dovetail is split into several crates. |
 | Declarative UI | Describing what the UI should look like, and letting the framework work out how to update it. |
@@ -18,6 +19,7 @@ Plain meanings of the terms used in these documents.
 | Event | A message that something happened, usually a user action such as a click. |
 | Exit policy | Whether an application ends when its last window closes, or keeps running, as macOS applications do (`ExitPolicy`, M19). |
 | Facade crate | The `dovetail-ui` package (used in code as `dovetail`), which re-exports the common parts so applications need only one import. |
+| Fluent | A simple format for messages, from Mozilla. Dovetail reads a subset of it in its `.ftl` files (M22). |
 | Frame | One picture of a window, drawn at the display's rate while something moves. A component asks for the next one with `request_frame()` (M18). |
 | GPU | The graphics processor. Dovetail draws with it through wgpu. |
 | Headless test | A test that runs components with no window or GPU, as `TestUi` does (M20). |
@@ -26,8 +28,12 @@ Plain meanings of the terms used in these documents.
 | Key (view key) | A stable value that tells the framework which item in a list is which, even when the list changes (`ViewKey`). |
 | Length | How big an element wants to be along one axis: just big enough for its content, a fixed number of logical pixels, or all the space its parent offers (`Length`, M30; before M30 it was called `Size`). |
 | Less motion | A system setting for people whom movement on screen troubles. With it set, Dovetail's transitions jump to their end and animated images stay still (`reduce_motion()`, M18). |
+| Locale | A language, and maybe a script and a region, written as a BCP 47 tag such as `en-GB` or `ar-EG`. It decides an application's words, and how numbers and dates are written (`Locale`, M22). |
+| Message | One piece of an application's text, kept by name in a file for each language and looked up with `tr!`, so it can be translated (M22). |
+| Mirroring | Laying a window out from the right for a language written right to left, such as Arabic or Hebrew: rows, alignment, scroll bars and pointing icons change sides (M22). |
 | Modal window | A window that blocks input to the window it belongs to until it closes, such as a settings window (M19). |
 | Monitor | One screen the system shows windows on. It has a place on the desktop, a size, a scale and a work area (M19). |
+| Plural form | Which form of a word a number takes in a language, such as "1 file" and "2 files". English has two forms, and Arabic six (`PluralCategory`, M22). |
 | Point | A place in logical pixels, across from the left and down from the top (`Point`, M30). |
 | Procedural macro | Rust code that runs at compile time and writes other Rust code. `ui!` and `#[component]` are procedural macros. |
 | Property | An input given to a component, such as a button's text. |
@@ -48,7 +54,7 @@ Plain meanings of the terms used in these documents.
 | Transition | How long a value takes to reach a new target, and its curve: linear, ease in, ease out or ease in-out (M18). |
 | Validation app | The small PCB-like document editor built to prove that the framework works. |
 | wgpu | A Rust library for drawing with the GPU on all three operating systems. |
-| winit | A Rust library for creating windows and receiving input on all three operating systems. |
 | Window (component) | A component that opens a top-level window while it is shown, and closes it when it goes (M19). |
+| winit | A Rust library for creating windows and receiving input on all three operating systems. |
 | Work area | The part of a monitor windows should use: the monitor without the taskbar, the menu bar or the Dock (M19). |
 | Workspace | A set of crates in one repository that are built together by Cargo. |

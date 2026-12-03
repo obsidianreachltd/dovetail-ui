@@ -10,6 +10,7 @@ use dovetail::{
   show_file_dialog,
 };
 use dovetail_commands::{Commands, History};
+use dovetail_locale::tr;
 
 use crate::error::{DocumentError, FormatError};
 use crate::recent::RecentFiles;
@@ -339,17 +340,13 @@ impl DocumentFile {
     self.0.map(|s| s.path.clone())
   }
 
-  /// The file's name, or "Untitled".
+  /// The file's name, or "Untitled" in the user's language.
   pub fn name(self) -> String {
-    self.0.map(|s| {
-      s.path
-        .as_ref()
-        .and_then(|p| p.file_name())
-        .map_or_else(
-          || "Untitled".to_owned(),
-          |n| n.to_string_lossy().into_owned(),
-        )
-    })
+    let path = self.path();
+    path
+      .as_ref()
+      .and_then(|p| p.file_name())
+      .map_or_else(|| tr!("untitled"), |n| n.to_string_lossy().into_owned())
   }
 
   /// The window title: the file's name, with `*` while there are unsaved
@@ -358,8 +355,12 @@ impl DocumentFile {
     self,
     app: &str,
   ) -> String {
-    let mark = if self.is_dirty() { "*" } else { "" };
-    format!("{}{mark} - {app}", self.name())
+    let name = self.name();
+    if self.is_dirty() {
+      tr!("window-title-unsaved", name = name, app = app)
+    } else {
+      tr!("window-title", name = name, app = app)
+    }
   }
 
   /// The undo history.
@@ -395,8 +396,8 @@ impl DocumentFile {
     self.0.map(|s| {
       let ext: Vec<&str> = s.extensions.iter().map(String::as_str).collect();
       vec![
-        FileFilter::new(format!("{} files", s.kind), &ext),
-        FileFilter::new("All files", &[]),
+        FileFilter::new(tr!("filter-kind", kind = &s.kind), &ext),
+        FileFilter::new(tr!("filter-all"), &[]),
       ]
     })
   }
@@ -524,16 +525,18 @@ impl DocumentFile {
     commands: Commands,
   ) -> Commands {
     let commands = commands
-      .define("file.new", "New", Some("Mod+N"), move || {
+      .define("file.new", tr!("command-new"), Some("Mod+N"), move || {
         self.ask(After::New)
       })
-      .define("file.open", "Open...", Some("Mod+O"), move || {
+      .define("file.open", tr!("command-open"), Some("Mod+O"), move || {
         self.ask(After::Open)
       })
-      .define("file.save", "Save", Some("Mod+S"), move || self.save(None))
+      .define("file.save", tr!("command-save"), Some("Mod+S"), move || {
+        self.save(None)
+      })
       .define(
         "file.save_as",
-        "Save As...",
+        tr!("command-save-as"),
         Some("Mod+Shift+S"),
         move || self.save_as(None),
       );
@@ -561,7 +564,7 @@ impl DocumentFile {
     match after {
       After::New => self.new_document(),
       After::Open => {
-        let dialog = FileDialog::open(format!("Open {}", self.kind()));
+        let dialog = FileDialog::open(tr!("open-title", kind = self.kind()));
         let dialog = self.with_filters(self.near_file(dialog));
         self.choose(dialog, move |path| {
           if let Err(e) = self.open_from(&path) {
@@ -599,12 +602,13 @@ impl DocumentFile {
     self,
     after: Option<After>,
   ) {
-    let dialog = FileDialog::save(format!("Save {}", self.kind()));
+    let dialog = FileDialog::save(tr!("save-title", kind = self.kind()));
     let mut dialog = self.with_filters(self.near_file(dialog));
     if dialog.name.is_none() {
       let ext = self.0.map(|s| s.extensions.first().cloned());
+      let untitled = tr!("untitled");
       dialog.name = Some(
-        ext.map_or_else(|| "Untitled".into(), |e| format!("Untitled.{e}")),
+        ext.map_or_else(|| untitled.clone(), |e| format!("{untitled}.{e}")),
       );
     }
     self.choose(dialog, move |path| self.save_and(&path, after.clone()));

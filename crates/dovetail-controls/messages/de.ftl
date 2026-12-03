@@ -1,0 +1,32 @@
+colour = Farbe
+saturation-brightness = Sättigung und Helligkeit
+saturation-brightness-value = Sättigung { $saturation } %, Helligkeit { $brightness } %
+hue = Farbton
+opacity = Deckkraft
+hex = Hex
+hex-refused = Geben Sie eine Farbe im Format #rrggbb ein.
+red-short = R
+green-short = G
+blue-short = B
+hue-short = H
+saturation-short = S
+value-short = V
+colours = Farben
+recent-colours = Zuletzt verwendete Farben
+
+calendar = Kalender
+previous-month = Vorheriger Monat
+next-month = Nächster Monat
+today = Heute
+choose-a-date = Datum auswählen
+date-from-to = Wählen Sie ein Datum vom { $first } bis zum { $last }.
+date-from = Wählen Sie ein Datum ab dem { $first }.
+date-up-to = Wählen Sie ein Datum bis zum { $last }.
+date-example = Geben Sie ein Datum wie { $example } ein.
+later = Später
+earlier = Früher
+
+increase = Erhöhen
+decrease = Verringern
+progress = Fortschritt
+status = Status

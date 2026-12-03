@@ -66,7 +66,9 @@ pub struct TestWindows {
 pub type WindowTest = fn(&mut TestWindows);
 
 impl TestWindows {
-  /// Makes the event loop.
+  /// Makes the event loop. The windows start in English, whatever the
+  /// system's language, so a test reads the same words on every machine
+  /// (M22). [`TestWindows::set_locale`] changes it.
   ///
   /// # Panics
   ///
@@ -75,7 +77,9 @@ impl TestWindows {
   pub fn new() -> Self {
     let pumped = Pumped::new()
       .unwrap_or_else(|e| panic!("could not start the windows: {e}"));
-    Self { pumped }
+    let mut windows = Self { pumped };
+    windows.set_locale(dovetail_core::Locale::ENGLISH);
+    windows
   }
 
   /// Runs `work` with the desktop's [`Context`] on the next turn of the
@@ -92,6 +96,22 @@ impl TestWindows {
       .pumped
       .with(work)
       .unwrap_or_else(|e| panic!("the windows stopped: {e}"))
+  }
+
+  /// Makes `locale` the system's language and formats for the windows'
+  /// components (M22), as a user of it would have them. The windows
+  /// follow at their next frame.
+  pub fn set_locale(
+    &mut self,
+    locale: dovetail_core::Locale,
+  ) {
+    self.with(move |_| {
+      dovetail_core::set_system_settings(dovetail_core::SystemSettings {
+        locale,
+        format_locale: locale,
+        ..dovetail_core::system_settings()
+      });
+    });
   }
 
   /// Opens a window titled `title`, `size` logical pixels inside, showing

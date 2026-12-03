@@ -1,6 +1,6 @@
 //! System settings that shape how an application behaves: less motion,
 //! the text scale, the caret blink, double-clicks and overlay scroll bars
-//! (M18, decision D0028). The desktop crate sets them, and components,
+//! (M18, decision D0028), and the user's locale (M22, D0037). The desktop crate sets them, and components,
 //! controls and the session read them.
 //!
 //! Each setting keeps its own readers. A component that reads one while
@@ -11,6 +11,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use crate::locale::Locale;
 use crate::reactive::{self, ComponentId};
 
 /// The smallest text scale kept. Smaller values from the system are
@@ -41,12 +42,18 @@ pub struct SystemSettings {
   /// Scroll bars show only while scrolling, as macOS does with its usual
   /// setting.
   pub overlay_scrollbars: bool,
+  /// The language the user reads the system in, for messages (M22).
+  pub locale: Locale,
+  /// The locale whose formats the user chose for numbers, dates and
+  /// times. Windows, macOS and Linux keep it apart from the language, so
+  /// English text can go with German dates.
+  pub format_locale: Locale,
 }
 
 impl Default for SystemSettings {
-  /// Motion on, the usual text size, a 530 ms blink, and 500 ms and 4
-  /// pixels for a double-click: the values used where no system sets
-  /// them, as in tests.
+  /// Motion on, the usual text size, a 530 ms blink, 500 ms and 4 pixels
+  /// for a double-click, and English: the values used where no system
+  /// sets them, as in tests.
   fn default() -> SystemSettings {
     SystemSettings {
       reduce_motion: false,
@@ -55,6 +62,8 @@ impl Default for SystemSettings {
       double_click_time: Duration::from_millis(500),
       double_click_distance: 4.0,
       overlay_scrollbars: false,
+      locale: Locale::ENGLISH,
+      format_locale: Locale::ENGLISH,
     }
   }
 }
@@ -68,9 +77,11 @@ enum Setting {
   DoubleClickTime,
   DoubleClickDistance,
   OverlayScrollbars,
+  Locale,
+  FormatLocale,
 }
 
-const SETTINGS: usize = 6;
+const SETTINGS: usize = 8;
 
 impl Setting {
   const ALL: [Setting; SETTINGS] = [
@@ -80,6 +91,8 @@ impl Setting {
     Setting::DoubleClickTime,
     Setting::DoubleClickDistance,
     Setting::OverlayScrollbars,
+    Setting::Locale,
+    Setting::FormatLocale,
   ];
 
   /// True when this setting differs between `a` and `b`.
@@ -99,6 +112,8 @@ impl Setting {
       Setting::OverlayScrollbars => {
         a.overlay_scrollbars != b.overlay_scrollbars
       },
+      Setting::Locale => a.locale != b.locale,
+      Setting::FormatLocale => a.format_locale != b.format_locale,
     }
   }
 }
@@ -175,6 +190,21 @@ pub fn double_click_distance() -> f32 {
 /// component builds, it builds the component again when this changes.
 pub fn overlay_scrollbars() -> bool {
   read(&[Setting::OverlayScrollbars]).overlay_scrollbars
+}
+
+/// The language the user reads the system in. Read while a component
+/// builds, it builds the component again when this changes. Applications
+/// read the locale with `dovetail::locale::locale()`, which an application
+/// can choose for itself.
+pub fn system_locale() -> Locale {
+  read(&[Setting::Locale]).locale
+}
+
+/// The locale whose formats the user chose for numbers and dates. Read
+/// while a component builds, it builds the component again when this
+/// changes.
+pub fn system_format_locale() -> Locale {
+  read(&[Setting::FormatLocale]).format_locale
 }
 
 /// Sets the system's settings. The desktop crate calls it when it reads

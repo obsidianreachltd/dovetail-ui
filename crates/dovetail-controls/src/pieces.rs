@@ -6,6 +6,7 @@ use dovetail::{
   FocusTarget, KeyCode, KeyHandler, Length, NamedKey, Role, Style, View,
   current_component, use_animated,
 };
+use dovetail_locale::tr;
 use dovetail_macros::component;
 use dovetail_theme::theme;
 use dovetail_theme::{MenuLook, TabLook};
@@ -30,7 +31,7 @@ pub fn StatusBar(children: Children) -> View {
       ..Style::default()
     })
     .role(Role::StatusBar)
-    .label("Status")
+    .label(tr!("status"))
     .children(children)
     .into()
 }
@@ -239,7 +240,10 @@ pub fn Tabs(
         .into()
     })
     .collect();
+  // Left and Right swap right to left (M22).
+  let direction = dovetail_locale::layout_direction();
   let keys = KeyHandler::new(move |event| {
+    let event = &dovetail_locale::mirror_key(event, direction);
     if count == 0 {
       return false;
     }

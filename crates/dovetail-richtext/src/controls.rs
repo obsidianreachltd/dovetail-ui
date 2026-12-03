@@ -253,6 +253,8 @@ fn text_box(
 ) -> View {
   let t = theme();
   let look = Look::from_theme(&t);
+  // Undo steps are named in the locale the editor is shown in.
+  editor.name_steps_in(dovetail_locale::locale());
   let (anchor, caret) = editor.selection();
   // While an input method composes, its text is shown at the caret.
   let composing = editor.composing();

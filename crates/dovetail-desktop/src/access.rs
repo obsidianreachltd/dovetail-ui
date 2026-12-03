@@ -457,7 +457,7 @@ impl Access {
     };
     for n in tree.nodes() {
       let id = node_id(n.id);
-      let node = match n.kind {
+      let mut node = match n.kind {
         AccessKind::Window => {
           let mut window = Node::new(AkRole::Window);
           if let Some(title) = &n.label {
@@ -498,6 +498,10 @@ impl Access {
         // A kind added later shows as a plain group until it is mapped.
         _ => Node::new(AkRole::GenericContainer),
       };
+      // Right to left, a screen reader reads from the right (M22).
+      if n.direction.is_right_to_left() {
+        node.set_text_direction(accesskit::TextDirection::RightToLeft);
+      }
       t.nodes.push((id, node));
     }
 

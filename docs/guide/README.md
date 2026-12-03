@@ -33,10 +33,10 @@ cargo run -p example-guide --bin chapter-04
 6. [Documents](06-documents.md): saving and opening, unsaved changes, recovery after a crash, and files from the system.
 7. [Windows](07-windows.md): more than one window, a settings dialog, and panels that dock.
 8. [A canvas](08-canvas.md): drawing with Dovetail's wgpu, with zooming and clicking.
-9. [Accessibility and localisation](09-accessibility-and-localisation.md): screen readers, the keyboard, less motion, and text in any language.
+9. [Accessibility and localisation](09-accessibility-and-localisation.md): screen readers, the keyboard, less motion, text in any language, and translations.
 10. [Testing](10-testing.md): tests without a window, and self-tests in a real one.
 11. [Packaging](11-packaging.md): an installer for each system.
 
 ## How the samples stay correct
 
-Each Rust and TOML sample in a chapter is copied from one of the programs in `examples/guide`. A sample may leave out lines that do not matter to what the chapter explains, and the text says so; the program has them all. A comment before the sample, which GitHub does not show, says which file and which part. A test in `cargo test --workspace` fails if a sample and its source differ, so a sample cannot go out of date without the build saying so.
+Each Rust, TOML and Fluent sample in a chapter is copied from one of the programs in `examples/guide`. A sample may leave out lines that do not matter to what the chapter explains, and the text says so; the program has them all. A comment before the sample, which GitHub does not show, says which file and which part. A test in `cargo test --workspace` fails if a sample and its source differ, so a sample cannot go out of date without the build saying so.

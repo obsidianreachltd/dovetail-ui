@@ -37,7 +37,9 @@ pub use tools::{has as has_tool, hdiutil as run_hdiutil, run as run_tool};
 /// What the Windows installer program, which `dovetail build --package`
 /// puts in front of the application's files, runs.
 pub mod installer {
-  pub use crate::windows::{Installed, install, read_installer, uninstall};
+  pub use crate::windows::{
+    Installed, Step, install, read_installer, uninstall,
+  };
 }
 
 /// What packaging made: each file, and notes for the developer, such as a

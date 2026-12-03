@@ -5,14 +5,15 @@
 extern crate dovetail_core as dovetail;
 
 use dovetail::{
-  Color, Date, KeyEvent, Modifiers, NamedKey, Role, Time, View, use_state,
+  Color, Date, KeyEvent, Locale, Modifiers, NamedKey, Role, Time, View,
+  use_state,
 };
 use dovetail_controls::{
   ButtonGroup, Choose, ColourButton, ColourPicker, Column, DateField,
   GroupButton, Text, TimeField, ToggleButton,
 };
 use dovetail_macros::{component, ui};
-use dovetail_testing::{TestUi, label, role, text};
+use dovetail_testing::{Options, TestUi, label, role, text};
 use dovetail_theme::color::to_hex;
 
 fn date(
@@ -146,31 +147,75 @@ fn Dates() -> View {
 
 #[test]
 fn a_date_can_be_typed_and_one_out_of_range_is_refused() {
-  let mut ui = TestUi::new(ui! { Dates {} });
+  let mut ui = british(ui! { Dates {} });
   let field = role(Role::TextInput).label("Start");
-  assert_eq!(ui.find(field.clone()).value(), Some("2026-01-20"));
+  assert_eq!(ui.find(field.clone()).value(), Some("20/01/2026"));
   assert_eq!(
     ui.find(role(Role::DateInput)).value(),
-    Some("2026-01-20"),
+    Some("20/01/2026"),
     "read as a date"
   );
   ui.focus(field.clone());
   ui.shortcut('a');
-  ui.type_text("2026-2-14\n");
+  ui.type_text("14/2/26\n");
   assert!(ui.has(text("day Some(\"2026-02-14\")")));
+  ui.shortcut('a');
+  ui.type_text("2026-2-15\n");
+  assert!(
+    ui.has(text("day Some(\"2026-02-15\")")),
+    "ISO dates are read too"
+  );
 
   ui.shortcut('a');
   ui.type_text("2027-01-01\n");
-  assert!(ui.has(text("day Some(\"2026-02-14\")")), "kept");
-  assert!(ui.has(text("Choose a date from 2026-01-05 to 2026-03-31.")));
+  assert!(ui.has(text("day Some(\"2026-02-15\")")), "kept");
+  assert!(ui.has(text("Choose a date from 05/01/2026 to 31/03/2026.")));
   ui.shortcut('a');
   ui.type_text("next week\n");
-  assert!(ui.has(text("Type a date as year-month-day.")));
+  assert!(ui.has(text("Type a date such as 15/01/2026.")));
+}
+
+#[test]
+fn the_pickers_speak_the_locale() {
+  let mut de = TestUi::with_options(
+    ui! { Dates {} },
+    Options::default().in_locale(Locale::parse("de").unwrap()),
+  );
+  let field = role(Role::TextInput).label("Start");
+  de.focus(field);
+  de.shortcut('a');
+  de.type_text("1.1.2027\n");
+  assert!(
+    de.has(text(
+      "Wählen Sie ein Datum vom 05.01.2026 bis zum 31.03.2026."
+    )),
+    "{}",
+    de.describe()
+  );
+  de.click(role(Role::Button).label("Datum auswählen"));
+  assert!(de.has(role(Role::Button).label("Nächster Monat")));
+
+  // Inside a component, so the default label is made in its locale.
+  let ar = TestUi::with_options(
+    ui! { Picker {} },
+    Options::default().in_locale(Locale::parse("ar").unwrap()),
+  );
+  assert!(
+    ar.has(role(Role::Group).label("اللون")),
+    "{}",
+    ar.describe()
+  );
+  assert!(ar.has(role(Role::Slider).label("تدرج اللون")));
+}
+
+#[component]
+fn Picker() -> View {
+  ui! { ColourPicker { value: Color { r: 0.0, g: 0.5, b: 1.0, a: 1.0 } } }
 }
 
 #[test]
 fn the_calendar_opens_and_chooses_with_the_keyboard_alone() {
-  let mut ui = TestUi::new(ui! { Dates {} });
+  let mut ui = british(ui! { Dates {} });
   ui.focus(role(Role::TextInput).label("Start"));
   ui.press(
     KeyEvent::named(NamedKey::ArrowDown)
@@ -183,10 +228,10 @@ fn the_calendar_opens_and_chooses_with_the_keyboard_alone() {
       .is_some_and(|f| f.role() == Role::Grid)
   );
   assert!(ui.has(text("January 2026")));
-  let chosen = ui.find(role(Role::GridCell).label("Tuesday 20 January 2026"));
+  let chosen = ui.find(role(Role::GridCell).label("Tuesday, 20 January 2026"));
   assert_eq!(chosen.node().selected, Some(true));
   // Today, from the test's date, is marked.
-  let today = ui.find(role(Role::GridCell).label("Thursday 15 January 2026"));
+  let today = ui.find(role(Role::GridCell).label("Thursday, 15 January 2026"));
   assert_eq!(today.node().description.as_deref(), Some("Today"));
 
   ui.key(NamedKey::ArrowDown);
@@ -201,20 +246,56 @@ fn the_calendar_opens_and_chooses_with_the_keyboard_alone() {
 
 #[test]
 fn the_calendar_keeps_to_its_dates_and_chooses_with_the_pointer() {
-  let mut ui = TestUi::new(ui! { Dates {} });
+  let mut ui = british(ui! { Dates {} });
   ui.click(role(Role::Button).label("Choose a date"));
-  let early = ui.find(role(Role::GridCell).label("Thursday 1 January 2026"));
+  let early = ui.find(role(Role::GridCell).label("Thursday, 1 January 2026"));
   assert!(early.is_disabled(), "before the first date");
   assert!(
     ui.find(role(Role::Button).label("Previous month"))
       .is_disabled()
   );
-  ui.click(role(Role::GridCell).label("Wednesday 28 January 2026"));
+  ui.click(role(Role::GridCell).label("Wednesday, 28 January 2026"));
   assert!(ui.has(text("day Some(\"2026-01-28\")")));
 
   ui.click(role(Role::Button).label("Choose a date"));
   ui.key(NamedKey::Escape);
   assert!(!ui.has(role(Role::Grid)), "Escape closes it");
+}
+
+/// A test window in British English: dates day first, weeks from Monday.
+fn british(view: View) -> TestUi {
+  TestUi::with_options(
+    view,
+    Options::default().in_locale(Locale::parse("en-GB").unwrap()),
+  )
+}
+
+#[test]
+fn dates_and_times_follow_the_locale() {
+  let in_locale = |tag: &str| {
+    TestUi::with_options(
+      ui! {
+        Column {
+          DateField { value: Some(date(2026, 1, 20)), label: "Day" }
+          TimeField { value: Time::new(21, 5, 0).unwrap(), label: "Time" }
+        }
+      },
+      Options::default().in_locale(Locale::parse(tag).unwrap()),
+    )
+  };
+  let value =
+    |ui: &TestUi, r: Role| ui.find(role(r)).value().map(str::to_owned);
+  let us = in_locale("en-US");
+  assert_eq!(value(&us, Role::DateInput).as_deref(), Some("1/20/2026"));
+  assert_eq!(value(&us, Role::TimeInput).as_deref(), Some("09:05 PM"));
+  let de = in_locale("de-DE");
+  assert_eq!(value(&de, Role::DateInput).as_deref(), Some("20.01.2026"));
+  assert_eq!(value(&de, Role::TimeInput).as_deref(), Some("21:05"));
+  let mut us = in_locale("en-US");
+  us.click(role(Role::Button).label("Choose a date"));
+  // Weeks start on Sunday in the United States.
+  let days = us.find_all(role(Role::GridCell));
+  assert_eq!(days[0].label(), Some("Sunday, December 28, 2025"));
 }
 
 #[component]
@@ -225,8 +306,8 @@ fn Times() -> View {
     Column {
       Text { value: format!("time {}", time.get()) }
       Text { value: format!("late {}", late.get()) }
-      TimeField { value: time.get(), on_change: move |t| time.set(t), label: "Alarm" }
-      TimeField { value: late.get(), on_change: move |t| late.set(t), twelve_hour: true, seconds: true, label: "Late" }
+      TimeField { value: time.get(), on_change: move |t| time.set(t), twelve_hour: Some(false), label: "Alarm" }
+      TimeField { value: late.get(), on_change: move |t| late.set(t), twelve_hour: Some(true), seconds: true, label: "Late" }
     }
   }
 }

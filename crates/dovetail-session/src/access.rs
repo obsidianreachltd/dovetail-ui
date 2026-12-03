@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use dovetail_core::{Element, Point, Role, SortOrder};
+use dovetail_core::{Element, LayoutDirection, Point, Role, SortOrder};
 use dovetail_layout::{BoxKey, Content, Layout, LayoutBox, Rect};
 
 use crate::Session;
@@ -196,6 +196,9 @@ pub struct AccessNode {
   pub children: Vec<AccessId>,
   /// Where a text field's text is.
   pub text_field: Option<TextField>,
+  /// The direction it is laid out in (M22), so a screen reader reads a
+  /// right-to-left window in its order.
+  pub direction: LayoutDirection,
 }
 
 impl AccessNode {
@@ -234,6 +237,7 @@ impl AccessNode {
       active_descendant: None,
       children: Vec::new(),
       text_field: None,
+      direction: LayoutDirection::LeftToRight,
     }
   }
 
@@ -372,6 +376,7 @@ impl Builder<'_> {
             Some(b.rect),
           );
           node.label = Some(label.to_string());
+          node.direction = b.direction;
           self.nodes.push(node);
           vec![id]
         },
@@ -386,6 +391,7 @@ impl Builder<'_> {
           Some(b.rect),
         );
         node.value = Some(text.to_string());
+        node.direction = b.direction;
         self.nodes.push(node);
         vec![id]
       },
@@ -419,6 +425,7 @@ impl Builder<'_> {
       Some(b.key.clone()),
       Some(b.rect),
     );
+    node.direction = b.direction;
     node.actions.focus = e.focusable;
     node.actions.click = e.on_press.is_some();
     match (e.role, e.toggled) {
@@ -468,8 +475,8 @@ impl Builder<'_> {
     node.description = description.filter(|d| !d.is_empty());
     if self.files_over == Some(&b.key) {
       node.description = Some(match node.description.take() {
-        Some(d) => format!("{d}. {FILES_OVER}"),
-        None => FILES_OVER.to_owned(),
+        Some(d) => format!("{d}. {}", files_over()),
+        None => files_over(),
       });
     }
     if let Some((Point { x, y }, Point { x: max_x, y: max_y })) =
@@ -553,7 +560,12 @@ impl Builder<'_> {
   }
 }
 
-pub use dovetail_core::FILES_OVER;
+/// What assistive tools are told about a drop target while files from
+/// another program are over it, after its own description (M21), in the
+/// system's language (M22).
+pub fn files_over() -> String {
+  dovetail_locale::tr!("files-over")
+}
 
 /// The accessibility tree of `layout`, with focus on `focus`, in a window
 /// called `title`. `files_over` is the drop target that files from
@@ -586,6 +598,11 @@ pub fn access_tree(
   let mut window =
     AccessNode::new(AccessId::ROOT, AccessKind::Window, None, None);
   window.label = Some(title.to_owned());
+  // The window reads in its root's direction.
+  window.direction = layout
+    .boxes()
+    .first()
+    .map_or(layout.direction(), |b| b.direction);
   window.children = children;
   builder.nodes.push(window);
   let focus = focus

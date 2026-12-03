@@ -1,6 +1,9 @@
 //! The document model without a window: edits and undo, unsaved changes,
 //! saving and opening, the file commands and questions, and recovery.
 
+// The macros refer to the core as `::dovetail`.
+extern crate dovetail_core as dovetail;
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -439,4 +442,109 @@ fn recent_files_are_kept_in_order_and_between_runs() {
   assert_eq!(file.path(), Some(a));
   assert!(!file.is_dirty());
   let _ = std::fs::remove_dir_all(dir);
+}
+
+thread_local! {
+  static SHOWN: std::cell::Cell<Option<Document<List>>> =
+    const { std::cell::Cell::new(None) };
+}
+
+/// A document in its frame, kept where the test can reach it.
+#[dovetail_macros::component]
+fn Shown() -> dovetail_core::View {
+  let doc = dovetail_core::use_state(|| Document::new(kind())).get();
+  SHOWN.set(Some(doc));
+  dovetail_macros::ui! {
+    dovetail_documents::DocumentFrame { file: doc.file(), app: "Lists" }
+  }
+}
+
+/// The dialog the tree shows now, if there is one.
+fn dialog_in(
+  tree: &dovetail_core::Tree
+) -> Option<<dovetail_controls::Dialog as dovetail_core::Component>::Props> {
+  let mut ids: Vec<_> = tree.root().into_iter().collect();
+  while let Some(id) = ids.pop() {
+    if let Some(props) = tree.props::<dovetail_controls::Dialog>(id) {
+      return Some(props.clone());
+    }
+    ids.extend_from_slice(tree.children(id));
+  }
+  None
+}
+
+/// The frame's questions in German and Arabic (M22): whole sentences,
+/// plurals in Arabic's forms, and a failure's kind in the user's
+/// language above the error's own English text.
+#[test]
+fn questions_are_asked_in_the_users_language() {
+  use dovetail_core::Locale;
+  use dovetail_locale::Localised;
+
+  let in_locale = |tag: &str| {
+    let mut tree = dovetail_core::Tree::new();
+    let locale = Some(Locale::parse(tag).unwrap());
+    tree.mount(dovetail_macros::ui! { Localised { locale: locale, Shown {} } });
+    let doc = SHOWN.get().expect("shown");
+    (tree, doc)
+  };
+
+  let (mut tree, doc) = in_locale("de");
+  let file = doc.file();
+  add(doc, "x");
+  file.ask(After::Close);
+  tree.update();
+  let asked = dialog_in(&tree).expect("asked");
+  assert_eq!(asked.title, "Nicht gespeicherte Änderungen");
+  assert_eq!(
+    asked.message,
+    "Möchten Sie die Änderungen an Unbenannt vor dem Schließen speichern?"
+  );
+  let buttons: Vec<&str> = asked
+    .buttons
+    .iter()
+    .map(|b| b.text.as_str())
+    .collect();
+  assert_eq!(
+    buttons,
+    [
+      "Speichern",
+      "Nicht speichern",
+      "Abbrechen"
+    ]
+  );
+
+  let missing = folder("in-german").join("gone.list");
+  let error = file
+    .open_from(&missing)
+    .expect_err("no such file");
+  file.set_question(Some(Question::Failed(error.clone())));
+  tree.update();
+  let failed = dialog_in(&tree).expect("failed");
+  assert_eq!(failed.title, "Ein Fehler ist aufgetreten");
+  assert_eq!(failed.message, "Die Datei konnte nicht geöffnet werden.");
+  assert!(failed.content.is_some(), "the error's own text below");
+  assert!(error.to_string().contains("could not be opened"), "{error}");
+  drop(tree);
+
+  let (mut tree, doc) = in_locale("ar");
+  let file = doc.file();
+  let written = std::time::SystemTime::now() - Duration::from_secs(150);
+  file.set_question(Some(Question::Recover(vec![
+    dovetail_documents::Recovered {
+      file: PathBuf::from("lost.recover"),
+      kind: "List".into(),
+      original: Some(PathBuf::from("work.list")),
+      written,
+      bytes: Vec::new(),
+    },
+  ])));
+  tree.update();
+  let offered = dialog_in(&tree).expect("offered");
+  assert_eq!(offered.title, "استرداد العمل غير المحفوظ");
+  assert!(
+    offered.message.contains("منذ دقيقتين"),
+    "two minutes, in Arabic's dual: {}",
+    offered.message
+  );
 }

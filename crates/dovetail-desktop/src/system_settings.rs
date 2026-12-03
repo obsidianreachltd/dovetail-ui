@@ -52,6 +52,7 @@ pub(crate) fn from_windows(v: &WindowsValues) -> SystemSettings {
       _ => default.double_click_distance,
     },
     overlay_scrollbars: false,
+    ..default
   }
 }
 

@@ -351,7 +351,10 @@ pub fn DataTree(
   let extra = {
     let rows = rows.clone();
     let on_activate = on_activate.clone();
+    // Left and Right swap right to left (M22): Left opens a row.
+    let direction = dovetail_locale::layout_direction();
     Rc::new(move |event: &KeyEvent, at: Option<usize>| -> bool {
+      let event = &dovetail_locale::mirror_key(event, direction);
       let Some(at) = at else {
         return false;
       };

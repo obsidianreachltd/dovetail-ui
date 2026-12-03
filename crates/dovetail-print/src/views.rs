@@ -13,10 +13,12 @@ use dovetail_controls::{
   Button, Dialog, DialogButton, NumberField, ProgressBar, RadioGroup, Select,
 };
 use dovetail_image::Bitmap;
+use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 
 use crate::canvas::PageCanvas;
+use crate::error::PrintError;
 use crate::preview::draw_page;
 use crate::printing::{PrintQuestion, Printing};
 use crate::setup::{Margins, Orientation, PageSetup, Paper};
@@ -65,7 +67,7 @@ fn setup_fields(
       Select {
         options: papers,
         selected: Some(paper),
-        label: "Paper",
+        label: tr!("paper"),
         on_change: move |i: usize| {
           if let Some(&p) = Paper::NAMED.get(i) {
             set_paper(PageSetup { paper: p, ..setup });
@@ -75,9 +77,9 @@ fn setup_fields(
     },
     ui! {
       RadioGroup {
-        options: vec!["Portrait".to_owned(), "Landscape".to_owned()],
+        options: vec![tr!("portrait"), tr!("landscape")],
         selected: Some(orientation_index(setup.orientation)),
-        label: "Orientation",
+        label: tr!("orientation"),
         across: true,
         on_change: move |i: usize| {
           let orientation = if i == 0 { Orientation::Portrait } else { Orientation::Landscape };
@@ -86,6 +88,22 @@ fn setup_fields(
       }
     },
   ]
+}
+
+/// The message for `error`'s kind in the locale, and the error's own text,
+/// which is English, for below it where it says more.
+fn error_text(error: &PrintError) -> (String, Option<String>) {
+  let message = match error {
+    PrintError::NoPrinter => return (tr!("error-no-printer"), None),
+    PrintError::NoFileDialog => return (tr!("error-no-file-dialog"), None),
+    PrintError::Save { path, .. } => {
+      tr!("error-save", file = path.display().to_string())
+    },
+    PrintError::Io(_) => tr!("error-write"),
+    PrintError::System(_) => tr!("error-system"),
+    PrintError::Panicked(_) => tr!("error-panicked"),
+  };
+  (message, Some(error.to_string()))
 }
 
 fn column(children: Vec<View>) -> View {
@@ -105,12 +123,27 @@ fn column(children: Vec<View>) -> View {
 pub fn PrintDialogs(printing: Printing) -> View {
   let close = move || printing.set_question(None);
   let question = match printing.question() {
-    Some(PrintQuestion::Failed(error)) => ui! {
-      Dialog {
-        title: "Could not print",
-        message: error.to_string(),
-        buttons: vec![DialogButton::new("OK", close)],
-        on_cancel: move |()| close(),
+    Some(PrintQuestion::Failed(error)) => {
+      let (message, details) = error_text(&error);
+      let details = details.map(|text| -> View {
+        let t = theme();
+        Element::new(ElementKind::Box)
+          .style(Style {
+            font_size: Some(t.text.body_small.size),
+            text_color: Some(t.colors.on_surface_variant),
+            ..Style::default()
+          })
+          .children([View::text(text)])
+          .into()
+      });
+      ui! {
+        Dialog {
+          title: tr!("could-not-print"),
+          message: message,
+          content: details,
+          buttons: vec![DialogButton::new(tr!("ok"), close)],
+          on_cancel: move |()| close(),
+        }
       }
     },
     Some(PrintQuestion::Print { printers, chosen, copies, setup }) => {
@@ -132,7 +165,7 @@ pub fn PrintDialogs(printing: Printing) -> View {
           Select {
             options: printers.clone(),
             selected: Some(chosen),
-            label: "Printer",
+            label: tr!("printer"),
             on_change: move |i: usize| a(i, copies, setup),
           }
         },
@@ -141,7 +174,7 @@ pub fn PrintDialogs(printing: Printing) -> View {
             value: copies as f32,
             min: 1.0,
             max: 999.0,
-            label: "Copies",
+            label: tr!("copies"),
             on_change: move |v: f32| b(chosen, v.round().max(1.0) as u32, setup),
           }
         },
@@ -151,13 +184,13 @@ pub fn PrintDialogs(printing: Printing) -> View {
       let printer = printers.get(chosen).cloned().unwrap_or_default();
       ui! {
         Dialog {
-          title: "Print",
+          title: tr!("print-title"),
           content: Some(column(fields)),
           buttons: vec![
-            DialogButton::new("Print", move || {
+            DialogButton::new(tr!("print-button"), move || {
               printing.print_with_lp(printer.clone(), copies, setup);
             }),
-            DialogButton::new("Cancel", close),
+            DialogButton::new(tr!("cancel"), close),
           ],
           on_cancel: move |()| close(),
         }
@@ -168,28 +201,49 @@ pub fn PrintDialogs(printing: Printing) -> View {
         printing.set_question(Some(PrintQuestion::PageSetup(s)));
       });
       let mut fields = setup_fields(setup, Rc::clone(&set));
-      let margin = setup.margins.top * 25.4 / 72.0;
-      fields.push(ui! {
-        NumberField {
-          value: margin.round(),
-          min: 0.0,
-          max: 50.0,
-          label: "Margins (mm)",
-          on_change: move |v: f32| {
-            set(setup.margins(Margins::all(crate::setup::mm(v))));
-          },
+      // Margins in inches where the locale measures paper in them.
+      let field = if dovetail_locale::uses_inches(
+        dovetail_locale::format_locale(),
+      ) {
+        let margin = setup.margins.top / crate::setup::POINTS_PER_INCH;
+        ui! {
+          NumberField {
+            value: (margin * 20.0).round() / 20.0,
+            min: 0.0,
+            max: 2.0,
+            step: 0.05,
+            decimals: 2,
+            label: tr!("margins-in"),
+            on_change: move |v: f32| {
+              set(setup.margins(Margins::all(v * crate::setup::POINTS_PER_INCH)));
+            },
+          }
         }
-      });
+      } else {
+        let margin = setup.margins.top * 25.4 / 72.0;
+        ui! {
+          NumberField {
+            value: margin.round(),
+            min: 0.0,
+            max: 50.0,
+            label: tr!("margins-mm"),
+            on_change: move |v: f32| {
+              set(setup.margins(Margins::all(crate::setup::mm(v))));
+            },
+          }
+        }
+      };
+      fields.push(field);
       ui! {
         Dialog {
-          title: "Page Setup",
+          title: tr!("page-setup-title"),
           content: Some(column(fields)),
           buttons: vec![
-            DialogButton::new("OK", move || {
+            DialogButton::new(tr!("ok"), move || {
               printing.set_setup(setup);
               printing.set_question(None);
             }),
-            DialogButton::new("Cancel", close),
+            DialogButton::new(tr!("cancel"), close),
           ],
           on_cancel: move |()| close(),
         }
@@ -209,7 +263,7 @@ pub fn PrintDialogs(printing: Printing) -> View {
         Dialog {
           title: what,
           content: Some(content),
-          buttons: vec![DialogButton::new("Cancel", move || printing.cancel())],
+          buttons: vec![DialogButton::new(tr!("cancel"), move || printing.cancel())],
           on_cancel: move |()| printing.cancel(),
         }
       }
@@ -281,7 +335,7 @@ pub fn PrintPreview(
       let picture = bitmap
         .picture_at(density)
         .sized(w * z * PIXELS_PER_POINT, h * z * PIXELS_PER_POINT)
-        .label(format!("Page {} of {count}", i + 1));
+        .label(tr!("preview-page", page = i + 1, count = count));
       views.push(
         Element::new(ElementKind::Box)
           .style(Style {
@@ -323,11 +377,16 @@ pub fn PrintPreview(
   });
 
   let label = if count == 0 {
-    "No pages".to_owned()
+    tr!("preview-no-pages")
   } else if shown.len() == 2 {
-    format!("Pages {} and {} of {count}", first + 1, first + 2)
+    tr!(
+      "preview-two-pages",
+      first = first + 1,
+      second = first + 2,
+      count = count
+    )
   } else {
-    format!("Page {} of {count}", first + 1)
+    tr!("preview-page", page = first + 1, count = count)
   };
   let bar: View = Element::new(ElementKind::Row)
     .style(Style {
@@ -338,22 +397,22 @@ pub fn PrintPreview(
       ..Style::default()
     })
     .role(Role::Toolbar)
-    .label("Print preview")
+    .label(tr!("preview"))
     .children([
-      ui! { Button { text: "Previous", enabled: first > 0, on_click: move |()| back() } },
+      ui! { Button { text: tr!("previous"), enabled: first > 0, on_click: move |()| back() } },
       View::text(label),
-      ui! { Button { text: "Next", enabled: first + step < count, on_click: move |()| on() } },
+      ui! { Button { text: tr!("next"), enabled: first + step < count, on_click: move |()| on() } },
       ui! {
         Button {
-          text: if showing_two { "One page" } else { "Two pages" },
+          text: if showing_two { tr!("one-page") } else { tr!("two-pages") },
           on_click: move |()| two.set(!showing_two),
         }
       },
-      ui! { Button { text: "Zoom out", enabled: zoom.get() > 0, on_click: move |()| zoom_by(-1) } },
-      View::text(format!("{:.0}%", z * 100.0)),
+      ui! { Button { text: tr!("zoom-out"), enabled: zoom.get() > 0, on_click: move |()| zoom_by(-1) } },
+      View::text(dovetail_locale::NumberFormat::current().percent(f64::from(z), 0)),
       ui! {
         Button {
-          text: "Zoom in",
+          text: tr!("zoom-in"),
           enabled: zoom.get() + 1 < ZOOMS.len(),
           on_click: move |()| zoom_by(1),
         }
@@ -390,7 +449,7 @@ pub fn PrintPreview(
       ..Style::default()
     })
     .role(Role::Group)
-    .label("Print preview")
+    .label(tr!("preview"))
     .focusable(true)
     .on_key(keys)
     .on_press(Callback::new(|()| {}))

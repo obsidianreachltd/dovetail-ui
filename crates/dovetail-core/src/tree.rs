@@ -131,6 +131,20 @@ pub fn context_from<T: Clone + 'static>(id: ComponentId) -> Option<T> {
   })
 }
 
+/// The value of type `T` that component `id` itself provides, not one
+/// from a component around it. Layout reads the [`LayoutDirection`] a
+/// component provides with it (M22).
+///
+/// [`LayoutDirection`]: crate::LayoutDirection
+pub fn provided_by<T: Clone + 'static>(id: ComponentId) -> Option<T> {
+  let key = TypeId::of::<T>();
+  CONTEXT.with_borrow(|nodes| {
+    let node = nodes.get(&id)?;
+    let (_, v) = node.values.iter().find(|v| v.0 == key)?;
+    v.downcast_ref::<T>().cloned()
+  })
+}
+
 /// Given to [`Component::build`]. Keeps a component's state between builds.
 #[derive(Debug)]
 pub struct BuildContext<'a> {

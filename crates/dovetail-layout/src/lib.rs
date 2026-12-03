@@ -6,6 +6,14 @@
 //! offered has changed; everything else is reused.
 //!
 //! Units are logical pixels. Painting multiplies by the display scale.
+//!
+//! In a right-to-left layout (M22), each box's children are laid out as
+//! for left to right, then mirrored across the box when they are placed:
+//! rows, padding, alignment and scrolling run from the right. Text is not
+//! flipped, as its lines are already in order. The direction comes from
+//! [`Layout::set_direction`] for the window, from a component that
+//! provides a [`LayoutDirection`], such as `Localised`, and from
+//! [`Element::direction`].
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -25,9 +33,10 @@ pub use lines::{
 pub use scroll::{SCROLLBAR_THIN, SCROLLBAR_WIDTH, Scrollbar};
 pub use text::{CursorGeometry, LineMove, cursor_geometry, first_text};
 
+pub use dovetail_core::LayoutDirection;
 use dovetail_core::{
   Align, Callback, Color, ComponentId, Element, ElementKind, Justify, Layer,
-  Length, RichText, Style, Tree, View,
+  Length, RichText, Style, Tree, View, host::provided_by,
 };
 
 /// The default size of text with no `font_size` in any parent.
@@ -316,6 +325,9 @@ pub struct LayoutBox {
   pub opacity: f32,
   /// A text box's lines (M26, D0031).
   pub lines: Option<Rc<TextLines>>,
+  /// The direction its children are placed in (M22). A picture that
+  /// mirrors is drawn flipped when it is right to left.
+  pub direction: LayoutDirection,
 }
 
 /// Counts from one [`Layout::update`], to check that only changed parts are
@@ -380,6 +392,8 @@ struct Node {
   children: Vec<usize>,
   /// This box, or something inside it, changed since the last update.
   changed: bool,
+  /// The direction its children are placed in.
+  direction: LayoutDirection,
 }
 
 /// The box tree and its cached layout.
@@ -395,12 +409,29 @@ pub struct Layout {
   scroll: HashMap<BoxKey, scroll::ScrollState>,
   /// The boxes that are layers, in drawing order.
   layers: Vec<usize>,
+  /// The window's direction, where nothing in the tree gives one.
+  direction: LayoutDirection,
 }
 
 impl Layout {
   /// An empty layout.
   pub fn new() -> Self {
     Self::default()
+  }
+
+  /// Lays out the window in `direction` from the next update, where no
+  /// component or element inside gives one (M22). Windows follow their
+  /// locale's.
+  pub fn set_direction(
+    &mut self,
+    direction: LayoutDirection,
+  ) {
+    self.direction = direction;
+  }
+
+  /// The window's direction, as [`Layout::set_direction`] set it.
+  pub fn direction(&self) -> LayoutDirection {
+    self.direction
   }
 
   /// The placed boxes, in painting order: parents before children. The
@@ -430,7 +461,13 @@ impl Layout {
         layers: Vec::new(),
         layer_depth: 0,
       };
-      let roots = builder.component(root, Inherited::default());
+      let roots = builder.component(
+        root,
+        Inherited {
+          direction: self.direction,
+          ..Inherited::default()
+        },
+      );
       root_box = match roots[..] {
         [] => None,
         [only] => Some(only),
@@ -439,6 +476,7 @@ impl Layout {
           root_key(root),
           Content::Element(Rc::new(Element::new(ElementKind::Stack))),
           roots,
+          self.direction,
         )),
       };
       layers = std::mem::take(&mut builder.layers);
@@ -494,6 +532,7 @@ impl Layout {
         (0.0, 0.0),
         window,
         1.0,
+        LayoutDirection::LeftToRight,
         &mut boxes,
         &mut order,
       );
@@ -504,8 +543,14 @@ impl Layout {
           .and_then(|p| order.get(p).copied())
           .and_then(|i| boxes.get(i))
           .map(|b| b.rect);
-        let at =
-          layer_position(&nodes[layer.node].content, parent, size, window);
+        let direction = nodes[layer.node].direction;
+        let at = layer_position(
+          &nodes[layer.node].content,
+          parent,
+          size,
+          window,
+          direction,
+        );
         // A layer fades with the element it belongs to.
         let opacity = layer
           .parent
@@ -520,6 +565,7 @@ impl Layout {
           at,
           window,
           opacity,
+          direction,
           &mut boxes,
           &mut order,
         );
@@ -640,12 +686,14 @@ impl Layout {
   }
 }
 
-/// Where a layer goes in the window, kept inside it.
+/// Where a layer goes in the window, kept inside it. One below its parent
+/// lines up with the parent's start: its right edge, right to left.
 fn layer_position(
   content: &Content,
   parent: Option<Rect>,
   (w, h): (f32, f32),
   window: Rect,
+  direction: LayoutDirection,
 ) -> (f32, f32) {
   let Content::Element(e) = content else {
     return (0.0, 0.0);
@@ -669,7 +717,12 @@ fn layer_position(
       } else {
         below
       };
-      fit(p.x, y)
+      let x = if direction.is_right_to_left() {
+        p.x + p.width - w
+      } else {
+        p.x
+      };
+      fit(x, y)
     },
   }
 }
@@ -689,6 +742,8 @@ struct Inherited {
   wrap: bool,
   /// The rich text of the element the text is directly in.
   rich: Option<Rc<RichText>>,
+  /// The direction boxes are placed in (M22).
+  direction: LayoutDirection,
 }
 
 impl Default for Inherited {
@@ -701,6 +756,7 @@ impl Default for Inherited {
       family: FontFamily::SansSerif,
       wrap: false,
       rich: None,
+      direction: LayoutDirection::LeftToRight,
     }
   }
 }
@@ -732,6 +788,11 @@ impl Builder<'_> {
   ) -> Vec<usize> {
     let Some(output) = self.tree.output(id) else {
       return Vec::new();
+    };
+    // A component, such as `Localised`, can give the direction (M22).
+    let inherited = match provided_by::<LayoutDirection>(id) {
+      Some(direction) => Inherited { direction, ..inherited },
+      None => inherited,
     };
     let mut children = self.tree.children(id).iter().copied();
     let mut out = Vec::new();
@@ -768,7 +829,13 @@ impl Builder<'_> {
           wrap: inherited.wrap,
           rich: inherited.rich.clone(),
         };
-        out.push(self.push(owner, path, content, Vec::new()));
+        out.push(self.push(
+          owner,
+          path,
+          content,
+          Vec::new(),
+          inherited.direction,
+        ));
       },
       View::Picture(picture) => {
         let content = Content::Picture {
@@ -776,7 +843,13 @@ impl Builder<'_> {
           color: picture.color.unwrap_or(inherited.color),
           font_size: inherited.font_size,
         };
-        out.push(self.push(owner, path, content, Vec::new()));
+        out.push(self.push(
+          owner,
+          path,
+          content,
+          Vec::new(),
+          inherited.direction,
+        ));
       },
       View::Fragment(views) => {
         for (i, view) in views.iter().enumerate() {
@@ -811,6 +884,17 @@ impl Builder<'_> {
             .unwrap_or(inherited.family),
           wrap: element.style.wrap.unwrap_or(inherited.wrap),
           rich: element.rich_text.clone(),
+          // A canvas draws by its own coordinates, so what is inside it
+          // is not mirrored (M22).
+          direction: element
+            .direction
+            .or(
+              element
+                .canvas
+                .is_some()
+                .then_some(LayoutDirection::LeftToRight),
+            )
+            .unwrap_or(inherited.direction),
         };
         let is_layer = element.style.layer.is_some();
         let first_layer = self.layers.len();
@@ -833,8 +917,13 @@ impl Builder<'_> {
         if is_layer {
           self.layer_depth -= 1;
         }
-        let index =
-          self.push(owner, path, Content::Element(element.clone()), children);
+        let index = self.push(
+          owner,
+          path,
+          Content::Element(element.clone()),
+          children,
+          inherited.direction,
+        );
         // Layers found inside belong to this element.
         for layer in &mut self.layers[first_layer..] {
           if layer.parent.is_none() {
@@ -860,8 +949,14 @@ impl Builder<'_> {
     path: &[u32],
     content: Content,
     children: Vec<usize>,
+    direction: LayoutDirection,
   ) -> usize {
-    self.push_key(BoxKey { owner, path: path.into() }, content, children)
+    self.push_key(
+      BoxKey { owner, path: path.into() },
+      content,
+      children,
+      direction,
+    )
   }
 
   fn push_key(
@@ -869,6 +964,7 @@ impl Builder<'_> {
     key: BoxKey,
     content: Content,
     children: Vec<usize>,
+    direction: LayoutDirection,
   ) -> usize {
     let signature = signature_of(&content, &children, self.nodes);
     let changed = children.iter().any(|&c| self.nodes[c].changed)
@@ -882,6 +978,7 @@ impl Builder<'_> {
       signature,
       children,
       changed,
+      direction,
     });
     self.nodes.len() - 1
   }
@@ -1436,15 +1533,19 @@ fn place(
   (x, y): (f32, f32),
   clip: Rect,
   opacity: f32,
+  // The direction of the parent, which placed this box.
+  around: LayoutDirection,
   boxes: &mut Vec<LayoutBox>,
   order: &mut [usize],
 ) {
   let node = &nodes[index];
   let cached = &cache[&node.key];
-  // An offset moves the box and everything in it (M18).
+  // An offset moves the box and everything in it (M18): towards the
+  // start, right to left.
+  let flip = if around.is_right_to_left() { -1.0 } else { 1.0 };
   let (x, y, opacity) = match &node.content {
     Content::Element(e) => (
-      x + e.style.offset.x,
+      x + flip * e.style.offset.x,
       y + e.style.offset.y,
       opacity * e.style.opacity.clamp(0.0, 1.0),
     ),
@@ -1471,16 +1572,27 @@ fn place(
     children: node.children.clone(),
     opacity,
     lines: cached.lines.clone(),
+    direction: node.direction,
   });
+  let rtl = node.direction.is_right_to_left();
   for (&child, &(dx, dy)) in node.children.iter().zip(&cached.offsets) {
+    // Right to left, each child is mirrored across this box, and
+    // scrolling moves the children the other way (M22).
+    let cx = if rtl {
+      let width = cache[&nodes[child].key].size.0;
+      x + (cached.size.0 - dx - width) + sx
+    } else {
+      x + dx - sx
+    };
     place(
       nodes,
       cache,
       scrolled,
       child,
-      (x + dx - sx, y + dy - sy),
+      (cx, y + dy - sy),
       inner_clip,
       opacity,
+      node.direction,
       boxes,
       order,
     );

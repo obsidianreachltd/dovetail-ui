@@ -24,12 +24,14 @@ use dovetail_layout::{
   BoxKey, Content, Layout, LineMove, Measure, Rect, Scrollbar,
 };
 
+dovetail_locale::messages!(complete);
+
 mod access;
 mod drag;
 
 pub use access::{
-  AccessId, AccessKind, AccessNode, AccessTree, Actions, FILES_OVER, Numeric,
-  Scroll, TextField, Toggle, access_tree, named_by_contents,
+  AccessId, AccessKind, AccessNode, AccessTree, Actions, Numeric, Scroll,
+  TextField, Toggle, access_tree, files_over, named_by_contents,
 };
 pub use drag::Drag;
 
@@ -264,6 +266,13 @@ impl Session {
       return Update::default();
     };
     let mut update = Update::default();
+    // The window runs in its language's direction, unless a `Localised`
+    // inside chooses another (M22).
+    self
+      .layout
+      .set_direction(dovetail_locale::direction_of(
+        dovetail_core::system_locale(),
+      ));
     for pass in 0..LAYOUT_PASSES {
       if pass > 0 {
         if !self.tree.needs_update() {

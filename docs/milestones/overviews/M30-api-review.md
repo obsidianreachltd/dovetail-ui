@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M30 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M28 |
 | Plan | [M30 plan](../plans/M30-api-review.md) |
 | Report | [M30 report](../reports/M30-api-review.md) |

@@ -1,0 +1,32 @@
+colour = اللون
+saturation-brightness = التشبع والسطوع
+saturation-brightness-value = التشبع { $saturation }٪، السطوع { $brightness }٪
+hue = تدرج اللون
+opacity = العتامة
+hex = سداسي عشري
+hex-refused = اكتب لونًا بالصيغة #rrggbb.
+red-short = أحمر
+green-short = أخضر
+blue-short = أزرق
+hue-short = تدرج
+saturation-short = تشبع
+value-short = سطوع
+colours = الألوان
+recent-colours = الألوان المستخدمة مؤخرًا
+
+calendar = التقويم
+previous-month = الشهر السابق
+next-month = الشهر التالي
+today = اليوم
+choose-a-date = اختيار تاريخ
+date-from-to = اختر تاريخًا من { $first } إلى { $last }.
+date-from = اختر تاريخًا من { $first } فصاعدًا.
+date-up-to = اختر تاريخًا حتى { $last }.
+date-example = اكتب تاريخًا مثل { $example }.
+later = لاحقًا
+earlier = سابقًا
+
+increase = زيادة
+decrease = إنقاص
+progress = التقدم
+status = الحالة

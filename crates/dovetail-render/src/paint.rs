@@ -1112,6 +1112,16 @@ impl Painter {
           // the image's own opacity fades it.
           let solid = *color;
           let color = &fade(*color);
+          // A picture that points a way is drawn flipped right to left
+          // (M22), by reading its texture from right to left.
+          let flip = picture.mirrors && b.direction.is_right_to_left();
+          let across = |u: f32, width: f32| {
+            if flip {
+              [u + width, -width]
+            } else {
+              [u, width]
+            }
+          };
           if let Some(icon) = picture.source::<Icon>() {
             let fit = if picture.fit == Fit::Stretch {
               Fit::Stretch
@@ -1144,10 +1154,12 @@ impl Painter {
                 let index = (glyphs.len() / 16) as u32;
                 glyphs.extend([x, y, g.width as f32, g.height as f32]);
                 let atlas = ATLAS_SIZE as f32;
+                let [u, uw] =
+                  across(g.x as f32 / atlas, g.width as f32 / atlas);
                 glyphs.extend([
-                  g.x as f32 / atlas,
+                  u,
                   g.y as f32 / atlas,
-                  g.width as f32 / atlas,
+                  uw,
                   g.height as f32 / atlas,
                 ]);
                 glyphs.extend(linear(*color));
@@ -1169,7 +1181,8 @@ impl Painter {
               if self.image_ready(gpu, key, make, false, &mut upload_budget) {
                 let index = (images.len() / 12) as u32;
                 images.extend([x, y, w as f32, h as f32]);
-                images.extend([0.0, 0.0, 1.0, 1.0]);
+                let [u, uw] = across(0.0, 1.0);
+                images.extend([u, 0.0, uw, 1.0]);
                 images.extend([b.opacity, 0.0, 0.0, 0.0]);
                 push(&mut batches, Pipeline::Image(key), scissor, index);
               } else {
@@ -1198,7 +1211,8 @@ impl Painter {
               if ready {
                 let index = (images.len() / 12) as u32;
                 images.extend([x0, y0, x1 - x0, y1 - y0]);
-                images.extend(part);
+                let [u, uw] = across(part[0], part[2]);
+                images.extend([u, part[1], uw, part[3]]);
                 images.extend([b.opacity, 0.0, 0.0, 0.0]);
                 push(&mut batches, Pipeline::Image(key), scissor, index);
               } else {

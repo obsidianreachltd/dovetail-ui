@@ -285,7 +285,11 @@ pub fn DataTable(
     let columns = columns.clone();
     let on_sort = on_sort.clone();
     let set_width = set_width.clone();
+    // Left and Right swap right to left (M22): the next column is on
+    // the left, and a column's end edge is too.
+    let direction = dovetail_locale::layout_direction();
     KeyHandler::new(move |event| {
+      let event = &dovetail_locale::mirror_key(event, direction);
       if n == 0 {
         return false;
       }

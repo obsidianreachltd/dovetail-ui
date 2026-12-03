@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use dovetail::{Signal, create_signal};
+use dovetail_locale::tr;
 
 use crate::commands::Commands;
 
@@ -212,14 +213,19 @@ impl History {
     } else {
       "Mod+Y"
     };
+    // Named in the locale where they are shown.
+    let undo_name = || tr!("command-undo");
+    let redo_name = || tr!("command-redo");
     commands
-      .define("edit.undo", "Undo", Some("Mod+Z"), move || {
+      .define("edit.undo", undo_name(), Some("Mod+Z"), move || {
         self.undo();
       })
+      .named_by("edit.undo", undo_name)
       .enabled_when("edit.undo", move || self.can_undo())
-      .define("edit.redo", "Redo", Some(redo_key), move || {
+      .define("edit.redo", redo_name(), Some(redo_key), move || {
         self.redo();
       })
+      .named_by("edit.redo", redo_name)
       .enabled_when("edit.redo", move || self.can_redo())
   }
 }

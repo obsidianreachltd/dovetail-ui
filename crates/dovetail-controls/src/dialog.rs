@@ -4,6 +4,7 @@ use dovetail::{
   Align, Border, Callback, Color, Element, ElementKind, Justify, KeyCode,
   KeyHandler, Layer, Length, NamedKey, Role, Style, View,
 };
+use dovetail_locale::tr;
 use dovetail_macros::component;
 use dovetail_theme::{ButtonLook, DialogLook};
 use dovetail_theme::{ThemeData, theme};
@@ -15,7 +16,7 @@ use dovetail_theme::{ThemeData, theme};
 pub fn ProgressBar(
   #[prop(default)] value: Option<f32>,
   #[prop(default = 240.0)] width: f32,
-  #[prop(into, default = "Progress")] label: String,
+  #[prop(into, default = tr!("progress"))] label: String,
 ) -> View {
   let t = theme();
   let part = value.unwrap_or(0.0).clamp(0.0, 1.0);

@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use dovetail::{Signal, WindowState};
+use dovetail_locale::tr;
 
 use crate::Commands;
 
@@ -30,22 +31,26 @@ pub fn add_full_screen(
   state: Signal<WindowState>,
 ) -> Commands {
   let before = Rc::new(Cell::new(WindowState::Normal));
-  commands.define(
-    FULL_SCREEN,
-    "Full Screen",
-    Some(full_screen_shortcut()),
-    move || {
-      let Ok(now) = state.try_map(|s| *s) else {
-        return;
-      };
-      if now == WindowState::FullScreen {
-        let _ = state.try_update(|s| *s = before.get());
-      } else {
-        before.set(now);
-        let _ = state.try_update(|s| *s = WindowState::FullScreen);
-      }
-    },
-  )
+  // Named in the locale where it is shown.
+  let name = || tr!("command-full-screen");
+  commands
+    .define(
+      FULL_SCREEN,
+      name(),
+      Some(full_screen_shortcut()),
+      move || {
+        let Ok(now) = state.try_map(|s| *s) else {
+          return;
+        };
+        if now == WindowState::FullScreen {
+          let _ = state.try_update(|s| *s = before.get());
+        } else {
+          before.set(now);
+          let _ = state.try_update(|s| *s = WindowState::FullScreen);
+        }
+      },
+    )
+    .named_by(FULL_SCREEN, name)
 }
 
 #[cfg(test)]

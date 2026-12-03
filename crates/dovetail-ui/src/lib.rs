@@ -39,6 +39,7 @@ pub use dovetail_docking as docking;
 pub use dovetail_documents as documents;
 pub use dovetail_image as image;
 pub use dovetail_layout as layout;
+pub use dovetail_locale as locale;
 pub use dovetail_macros::{component, ui};
 pub use dovetail_package as package;
 pub use dovetail_print as print;

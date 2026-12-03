@@ -6,6 +6,9 @@
 # Unicode Character Database files, fetched by tools/ucd-gen (D0014)
 /tools/ucd/data/
 
+# Unicode CLDR files, downloaded by hand for tools/cldr-gen (D0037)
+/tools/cldr/data/
+
 # Test fonts downloaded for the CFF tests (M06); not part of the repository
 /tools/fonts/
 

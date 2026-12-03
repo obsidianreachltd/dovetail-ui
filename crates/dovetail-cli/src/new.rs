@@ -79,6 +79,21 @@ fn guide_path(dovetail_ui: &Path) -> PathBuf {
   root.join("docs").join("guide").join("README.md")
 }
 
+/// A new project's messages, in English (M22).
+const MESSAGES: &str =
+  "# The window's words in English. Each other language has a file with the
+# same messages, such as de.ftl for German. `tr!(\"clicked\", count = 2)`
+# shows one in the user's language.
+
+# How many times the button was clicked: one or more.
+clicked = { $count ->
+    [one] Clicked { $count } time
+   *[other] Clicked { $count } times
+}
+
+click-me = Click me
+";
+
 /// The files of a new project called `name`.
 pub(crate) fn files(
   name: &str,
@@ -137,7 +152,13 @@ description = "A Dovetail UI application"
 //! each part, starting from a program like this one:
 //! {guide}
 
+use dovetail::locale::tr;
 use dovetail::prelude::*;
+
+// The window's words, from the files in `messages/`: `en.ftl` in English,
+// and one for each other language, such as `de.ftl` for German. Windows
+// show them in the user's language.
+dovetail::locale::messages!();
 
 /// The application's window. Edit it while `dovetail dev` runs: each save
 /// rebuilds and restarts it.
@@ -148,12 +169,12 @@ fn App() -> View {{
     ui! {{
         Column {{
             Text {{
-                value: count.map(|count| format!("Clicked {{count}} times")),
+                value: tr!("clicked", count = count.get()),
                 size: Some(24.0),
             }}
 
             Button {{
-                text: "Click me",
+                text: tr!("click-me"),
                 on_click: move |_| count.update(|count| *count += 1),
             }}
         }}
@@ -182,7 +203,7 @@ mod tests {{
         let mut ui = TestUi::new(ui! {{ App {{}} }});
         ui.find(text("Clicked 0 times"));
         ui.click(label("Click me"));
-        ui.find(text("Clicked 1 times"));
+        ui.find(text("Clicked 1 time"));
     }}
 }}
 "#,
@@ -194,6 +215,7 @@ mod tests {{
   vec![
     ("Cargo.toml", cargo_toml),
     ("src/main.rs", main_rs),
+    ("messages/en.ftl", MESSAGES.to_owned()),
     (".gitignore", "/target\n".to_owned()),
     ("icon.svg", dovetail::package::DEFAULT_ICON.to_owned()),
   ]
@@ -327,7 +349,11 @@ mod tests {
       .1;
     assert!(main.contains(r#"dovetail::run("my-app""#));
     assert!(main.contains("dovetail::set_identity(dovetail::identity!());"));
-    assert!(main.contains("format!(\"Clicked {count} times\")"));
+    assert!(main.contains("tr!(\"clicked\", count = count.get())"));
+    assert!(main.contains("dovetail::locale::messages!();"));
+    assert!(files.iter().any(
+      |(f, c)| *f == "messages/en.ftl" && c.contains("click-me = Click me")
+    ));
     // A test comes with it, and what it needs: the testing package, next
     // to dovetail-ui.
     assert!(cargo.contains("\n[dev-dependencies]\n"), "{cargo}");

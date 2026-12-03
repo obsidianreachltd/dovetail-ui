@@ -3,6 +3,11 @@
 //!
 //! Each function returns the same icon each time it is called, so caches
 //! and comparisons see one icon. [`ALL`] lists them by name.
+//!
+//! The icons in [`POINTING`] point a way, and are drawn flipped in a
+//! right-to-left layout (M22). The alignment icons are not: they show the
+//! left and right of the text, which stay where they are. Nor is the
+//! numbered list, whose numbers would be drawn backwards.
 
 use std::sync::OnceLock;
 
@@ -24,6 +29,7 @@ macro_rules! icons {
               "</svg>"
             ))
             .expect("Dovetail's icons are valid")
+            .pointing(POINTING.contains(&stringify!($name)))
           })
           .clone()
       }
@@ -45,6 +51,18 @@ macro_rules! icons {
     }
   };
 }
+
+/// The icons that point a way, which are drawn flipped right to left
+/// (M22).
+pub const POINTING: &[&str] = &[
+  "undo",
+  "redo",
+  "chevron_left",
+  "chevron_right",
+  "arrow_left",
+  "arrow_right",
+  "list_bullet",
+];
 
 icons! {
   /// A new document: a page with a folded corner and a plus.

@@ -48,6 +48,8 @@ unsafe extern "C" {
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
   fn CFLocaleCopyPreferredLanguages() -> *const c_void;
+  fn CFLocaleCopyCurrent() -> *const c_void;
+  fn CFLocaleGetIdentifier(locale: *const c_void) -> *const c_void;
   fn CFArrayGetCount(array: *const c_void) -> isize;
   fn CFArrayGetValueAtIndex(
     array: *const c_void,
@@ -456,6 +458,39 @@ pub fn language() -> Option<String> {
         ) != 0
     };
     CFRelease(languages);
+    found.then(|| {
+      CStr::from_ptr(buffer.as_ptr())
+        .to_string_lossy()
+        .into_owned()
+    })
+  }
+}
+
+/// The locale whose formats the user chose in the region settings, as an
+/// identifier such as `en_GB` (M22).
+pub fn format_language() -> Option<String> {
+  /// `kCFStringEncodingUTF8`.
+  const UTF8_ENCODING: u32 = 0x0800_0100;
+  // SAFETY: CFLocaleCopyCurrent returns a locale this code owns, released
+  // once below. CFLocaleGetIdentifier returns a CFString the locale owns,
+  // read while the locale is alive. CFStringGetCString writes at most
+  // `buffer.len()` bytes, ending in a zero, and returns false when they do
+  // not fit.
+  unsafe {
+    let locale = CFLocaleCopyCurrent();
+    if locale.is_null() {
+      return None;
+    }
+    let mut buffer = [0 as c_char; 64];
+    let id = CFLocaleGetIdentifier(locale);
+    let found = !id.is_null()
+      && CFStringGetCString(
+        id,
+        buffer.as_mut_ptr(),
+        buffer.len() as isize,
+        UTF8_ENCODING,
+      ) != 0;
+    CFRelease(locale);
     found.then(|| {
       CStr::from_ptr(buffer.as_ptr())
         .to_string_lossy()

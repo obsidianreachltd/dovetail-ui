@@ -449,3 +449,41 @@ fn a_tooltip_shows_on_focus_at_once_and_after_a_pause_on_hover() {
   ui.leave();
   assert!(!ui.has(role(Role::Tooltip)));
 }
+
+#[component]
+fn Price() -> View {
+  let price = use_state(|| 1234.5f32);
+  ui! {
+    Column {
+      Text { value: format!("price {}", price.get()) }
+      NumberField { value: price.get(), on_change: move |v| price.set(v), max: 100_000.0, decimals: 2, width: 160.0, label: "Price" }
+    }
+  }
+}
+
+#[test]
+fn a_number_field_writes_and_reads_numbers_in_the_locale() {
+  let german = dovetail::Locale::parse("de-DE").unwrap();
+  let mut ui = TestUi::with_options(
+    ui! { Price {} },
+    Options::default().in_locale(german),
+  );
+  let field = role(Role::TextInput).label("Price");
+  assert_eq!(ui.find(field.clone()).value(), Some("1.234,50"));
+  ui.focus(field.clone());
+  ui.shortcut('a');
+  ui.type_text("2,5");
+  assert!(
+    ui.has(dovetail_testing::text("price 2.5")),
+    "{}",
+    ui.describe()
+  );
+  // In German, "." groups thousands, so "2.5" is not a number: the "2"
+  // typed first is kept.
+  ui.shortcut('a');
+  ui.type_text("2.5");
+  assert!(ui.has(dovetail_testing::text("price 2")));
+  ui.shortcut('a');
+  ui.type_text("1.000");
+  assert!(ui.has(dovetail_testing::text("price 1000")));
+}

@@ -170,6 +170,68 @@ pub(crate) fn add_resources(
     .map_err(|e| e.to_string())
 }
 
+/// One thing installing did, which the installer's summary shows. The
+/// installer words each in the language of the person installing; its
+/// `Display` is English, for scripts and logs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Step {
+  /// An older version, this one, was replaced.
+  Replaced {
+    /// The older version.
+    version: String,
+  },
+  /// `count` files were copied into `folder`.
+  Files {
+    /// How many files.
+    count: usize,
+    /// Where they went.
+    folder: PathBuf,
+  },
+  /// A Start menu shortcut was made.
+  Shortcut,
+  /// Files with `extension` keep opening with `other`, which was their
+  /// default already. The application is in their Open with list.
+  OpenWith {
+    /// The extension, without its dot.
+    extension: String,
+    /// The program they open with, as the registry names it.
+    other: String,
+  },
+  /// Files with `extension` are known as `name`.
+  FileType {
+    /// The extension, without its dot.
+    extension: String,
+    /// The file type's name.
+    name: String,
+  },
+  /// The application is listed in Installed apps.
+  Listed,
+}
+
+impl std::fmt::Display for Step {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    match self {
+      Step::Replaced { version } => write!(f, "version {version} replaced"),
+      Step::Files { count, folder } => {
+        write!(f, "{count} files in {}", folder.display())
+      },
+      Step::Shortcut => f.write_str("a Start menu shortcut"),
+      Step::OpenWith { extension, other } => write!(
+        f,
+        ".{extension} keeps opening with {other}; this application is in its Open with list"
+      ),
+      Step::FileType { extension, name } => {
+        write!(f, ".{extension} files: {name}")
+      },
+      Step::Listed => f.write_str("an entry in Installed apps"),
+    }
+  }
+}
+
 /// Files by their paths, as an installer holds them.
 type Files = Vec<(String, Vec<u8>)>;
 
@@ -233,14 +295,14 @@ pub fn in_use(path: &Path) -> bool {
 pub fn install(
   files: Vec<(String, Vec<u8>)>,
   uninstaller: &[u8],
-) -> Result<Vec<String>, PackageError> {
+) -> Result<Vec<Step>, PackageError> {
   install_steps(files, uninstaller).map_err(PackageError::install)
 }
 
 fn install_steps(
   files: Vec<(String, Vec<u8>)>,
   uninstaller: &[u8],
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<Step>, String> {
   let mut files = files;
   let at = files
     .iter()
@@ -266,7 +328,7 @@ fn install_steps(
       let _ = win::delete_user_key(&key);
     }
     app.owned = old.owned;
-    done.push(format!("version {} replaced", old.version));
+    done.push(Step::Replaced { version: old.version });
   }
   std::fs::create_dir_all(&folder)
     .map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -281,7 +343,10 @@ fn install_steps(
   }
   std::fs::write(folder.join("uninstall.exe"), uninstaller)
     .map_err(|e| e.to_string())?;
-  done.push(format!("{} files in {}", files.len() + 2, folder.display()));
+  done.push(Step::Files {
+    count: files.len() + 2,
+    folder: folder.clone(),
+  });
 
   let exe_text = exe.display().to_string();
   let set =
@@ -312,7 +377,7 @@ fn install_steps(
     &app.activator,
   )
   .map_err(|e| e.to_string())?;
-  done.push("a Start menu shortcut".into());
+  done.push(Step::Shortcut);
   for (name, ext) in app.file_types.clone() {
     let prog = app.prog_id(&ext);
     set(&format!(r"Software\Classes\{prog}"), None, &name)?;
@@ -344,9 +409,11 @@ fn install_steps(
         }
       },
       Some(d) if d == prog => {},
-      Some(other) => done.push(format!(".{ext} keeps opening with {other}; this application is in its Open with list")),
+      Some(other) => {
+        done.push(Step::OpenWith { extension: ext.clone(), other })
+      },
     }
-    done.push(format!(".{ext} files: {name}"));
+    done.push(Step::FileType { extension: ext, name });
   }
   std::fs::write(folder.join("install.txt"), app.to_text())
     .map_err(|e| e.to_string())?;
@@ -380,7 +447,7 @@ fn install_steps(
   let _ = win::set_user_number(&uninstall, "NoRepair", 1);
   let _ =
     win::set_user_number(&uninstall, "EstimatedSize", (size / 1024) as u32);
-  done.push("an entry in Installed apps".into());
+  done.push(Step::Listed);
   Ok(done)
 }
 

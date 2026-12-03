@@ -655,6 +655,9 @@ pub struct Element {
   /// laid-out lines (M26): the window works out where, and asks the
   /// element to move it with [`AccessAction::SetSelection`].
   pub line_keys: bool,
+  /// The direction its content is laid out in, instead of the direction
+  /// around it (M22). `None` follows the element's parent.
+  pub direction: Option<crate::LayoutDirection>,
   /// The views inside.
   pub children: Rc<[View]>,
 }
@@ -795,6 +798,7 @@ impl Element {
       read_only: false,
       takes_tab: false,
       line_keys: false,
+      direction: None,
       children: Rc::from([]),
     }
   }
@@ -1194,6 +1198,24 @@ impl Element {
   ) -> Self {
     self.line_keys = line_keys;
     self
+  }
+
+  /// Lays out the content in `direction`, whatever the direction around
+  /// it (M22). The element itself is still placed by its parent.
+  pub fn direction(
+    mut self,
+    direction: crate::LayoutDirection,
+  ) -> Self {
+    self.direction = Some(direction);
+    self
+  }
+
+  /// Keeps the content laid out from the left in a right-to-left window
+  /// (M22), for what has a direction of its own: a canvas, a timeline, a
+  /// colour area, media controls. The element itself is still placed by
+  /// its parent, so it moves to the other side with the rest.
+  pub fn keep_left_to_right(self) -> Self {
+    self.direction(crate::LayoutDirection::LeftToRight)
   }
 
   /// Sets the children.
