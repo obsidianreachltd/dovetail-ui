@@ -4,7 +4,7 @@
 |---|---|
 | ID | R01 |
 | Status | Not started |
-| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30 |
+| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31 |
 | Plan | — |
 | Report | — |
 
@@ -46,11 +46,21 @@ Three milestones added on 2026-11-30 serve the release itself:
 
 [M30](M30-api-review.md), added on 2026-12-02, brings the crates' API in line with the Rust API Guidelines before they are published.
 
+[M31](M31-cli-releases.md), added on 2026-12-03, publishes the `dovetail` command as a download when `main` is tagged, with a one-line install and `dovetail update`. R01's tag is the first one it publishes, and new projects then depend on the published crates.
+
 Beyond the editor:
 
 - API documentation for every published crate.
 - The order of publishing and the compatibility policy.
-- Removing the guard that stops the crates being published by mistake: `publish = false` in the root `Cargo.toml`'s `[workspace.package]`, which every framework crate takes with `publish.workspace = true`.
+- Removing the guard that stops the crates being published by mistake: `publish = false` in the root `Cargo.toml`'s `[workspace.package]`, which every framework crate takes with `publish.workspace = true`. Examples, prototypes and tools keep `publish = false` of their own.
+- **Publishing only from a tag.** The crates are published by M31's release workflow when `main` is tagged `v{x}.{y}.{z}`, never from a developer's machine. A decision record settles the details first. The proposal:
+  - a `publish-crates` job in `.github/workflows/release.yml` runs `cargo publish --workspace`, which publishes the crates in dependency order and waits for each to appear;
+  - it runs only after the tag checks and tests pass, and before the `try` job, which needs the crates once `DOVETAIL_RELEASE_SOURCE` is `crates-io` ([D0039](../../decisions/D0039-cli-releases.md));
+  - it runs in a GitHub environment, such as `crates-io`, that accepts only `v*` tags and needs a maintainer's approval;
+  - the first publish of each crate uses a crates.io token kept in that environment. Afterwards each crate uses crates.io's trusted publishing, through `rust-lang/crates-io-auth-action`, and the token is deleted;
+  - a repository ruleset on `v*` tags limits who may push them, and stops them being moved or deleted;
+  - CI runs `cargo publish --workspace --dry-run` on every pull request, so problems are found before a tag.
+  - Publishing cannot be undone: a bad version can only be yanked, and its number cannot be used again.
 
 ## What it leaves out
 
@@ -62,6 +72,6 @@ Beyond the editor:
 2. CI builds and packages the editor for Windows, Linux and macOS.
 3. The packages install and run on a clean machine with each operating system.
 4. Every published crate has API documentation.
-5. The crates are published in the documented order, with one shared version.
+5. The crates are published in the documented order, with one shared version, by the release workflow when `main` is tagged.
 6. Performance results for the editor are recorded.
 7. The editor prints its board and saves it as PDF, and shows a long task's progress on the taskbar or dock icon, on Windows, Linux and macOS.

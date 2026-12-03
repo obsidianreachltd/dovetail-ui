@@ -44,6 +44,7 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0036](D0036-wgpu-public-dependency.md) | wgpu is a public dependency of dovetail-render and the facade | Accepted | 2026-12-03 |
 | [D0037](D0037-localisation.md) | Localisation: a dovetail-locale package, CLDR tables, a Fluent subset and mirroring by layout | Accepted | 2026-12-03 |
 | [D0038](D0038-english-base-messages.md) | Messages fall back to English, the base language of every package | Accepted | 2026-12-03 |
+| [D0039](D0039-cli-releases.md) | CLI releases: GitHub releases on a tag, install scripts, the framework from a git tag until R01, and updates through the scripts | Accepted | 2026-12-03 |
 
 ## Status words
 

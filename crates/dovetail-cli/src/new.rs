@@ -2,14 +2,116 @@
 
 use std::path::{Path, PathBuf};
 
-/// Where the `dovetail-ui` crate is, relative to this crate. New projects
-/// depend on it by path until the crates are published (R01, the first release).
-fn dovetail_ui_path() -> PathBuf {
-  let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-  let path = here.join("..").join("dovetail-ui");
-  let path = path.canonicalize().unwrap_or(path);
-  // On Windows, `canonicalize` gives a `\\?\C:\...` path; Cargo wants the
-  // ordinary form.
+use crate::release::{self, Published};
+
+/// Where a new project gets the framework from (M31, D0039).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+  /// A copy of the repository, by path: the one this command was built
+  /// from, or one given with `--path`.
+  Clone(PathBuf),
+  /// The repository at a release's tag, until the crates are published.
+  Git {
+    /// The tag, such as `v0.1.0`.
+    tag: String,
+  },
+  /// crates.io, from the first release (R01).
+  CratesIo {
+    /// The version, such as `0.1.0`.
+    version: String,
+  },
+}
+
+impl Source {
+  /// Where this command's new projects get the framework from: the release
+  /// it was built as, or the copy of the repository it was built from.
+  pub(crate) fn for_this_command() -> Self {
+    match (release::tag(), release::published()) {
+      (Some(_), Some(Published::CratesIo)) => {
+        Source::CratesIo { version: release::VERSION.to_owned() }
+      },
+      (Some(tag), _) => Source::Git { tag: tag.to_owned() },
+      (None, _) => Source::Clone(plain_path(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+      )),
+    }
+  }
+
+  /// The lines in `[dependencies]` and `[dev-dependencies]` for the
+  /// framework and its testing package, each with a comment.
+  fn dependencies(&self) -> (String, String) {
+    let (comment, ui, testing) = match self {
+      Source::Clone(root) => (
+        "It comes from\n# your copy of the Dovetail repository, by path.",
+        format!(
+          "{{ package = \"dovetail-ui\", path = {} }}",
+          toml_path(&root.join("crates").join("dovetail-ui"))
+        ),
+        format!(
+          "{{ path = {} }}",
+          toml_path(&root.join("crates").join("dovetail-testing"))
+        ),
+      ),
+      Source::Git { tag } => (
+        "It comes from\n# the Dovetail repository, at the release this project was made with.",
+        format!(
+          "{{ package = \"dovetail-ui\", git = {}, tag = {} }}",
+          toml_string(release::REPOSITORY),
+          toml_string(tag)
+        ),
+        format!(
+          "{{ git = {}, tag = {} }}",
+          toml_string(release::REPOSITORY),
+          toml_string(tag)
+        ),
+      ),
+      Source::CratesIo { version } => (
+        "It comes from\n# crates.io.",
+        format!(
+          "{{ package = \"dovetail-ui\", version = {} }}",
+          toml_string(version)
+        ),
+        toml_string(version),
+      ),
+    };
+    (
+      format!(
+        "# The Dovetail UI framework, used in code as `dovetail`. {comment}\ndovetail = {ui}"
+      ),
+      format!("dovetail-testing = {testing}"),
+    )
+  }
+
+  /// Where the guide is, for the comment at the top of `main.rs`: a file
+  /// in a copy of the repository, or the guide online at the release.
+  fn guide(&self) -> (&'static str, String) {
+    let online = |tag: &str| {
+      format!("{}/blob/{tag}/docs/guide/README.md", release::REPOSITORY)
+    };
+    match self {
+      Source::Clone(root) => (
+        "The guide, in your copy of Dovetail, explains",
+        root
+          .join("docs")
+          .join("guide")
+          .join("README.md")
+          .display()
+          .to_string(),
+      ),
+      Source::Git { tag } => ("The guide explains", online(tag)),
+      Source::CratesIo { version } => {
+        ("The guide explains", online(&format!("v{version}")))
+      },
+    }
+  }
+}
+
+/// `path` made absolute, in the ordinary form Cargo wants.
+fn plain_path(path: &Path) -> PathBuf {
+  let path = path
+    .canonicalize()
+    .unwrap_or_else(|_| path.to_owned());
+  // On Windows, `canonicalize` gives a `\\?\C:\...` path.
   match path
     .to_str()
     .and_then(|p| p.strip_prefix(r"\\?\"))
@@ -17,6 +119,11 @@ fn dovetail_ui_path() -> PathBuf {
     Some(plain) => PathBuf::from(plain),
     None => path,
   }
+}
+
+/// A path as a TOML string.
+fn toml_path(path: &Path) -> String {
+  toml_string(&path.display().to_string())
 }
 
 /// Checks that `name` can be a Cargo package name, and says why not.
@@ -69,16 +176,6 @@ fn toml_string(text: &str) -> String {
   format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// The guide's contents, in the copy of the repository that `dovetail_ui`
-/// is in: `docs/guide/README.md`, two folders above it.
-fn guide_path(dovetail_ui: &Path) -> PathBuf {
-  let root = dovetail_ui
-    .parent()
-    .and_then(Path::parent)
-    .unwrap_or(dovetail_ui);
-  root.join("docs").join("guide").join("README.md")
-}
-
 /// A new project's messages, in English (M22).
 const MESSAGES: &str =
   "# The window's words in English. Each other language has a file with the
@@ -97,8 +194,10 @@ click-me = Click me
 /// The files of a new project called `name`.
 pub(crate) fn files(
   name: &str,
-  dovetail_ui: &Path,
+  source: &Source,
 ) -> Vec<(&'static str, String)> {
+  let (dependency, dev_dependency) = source.dependencies();
+  let (guide_intro, guide) = source.guide();
   let cargo_toml = format!(
     r#"[package]
 name = "{name}"
@@ -106,13 +205,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-# The Dovetail UI framework, used in code as `dovetail`. It comes from the
-# Dovetail source by path until the crates are published.
-dovetail = {{ package = "dovetail-ui", path = {path} }}
+{dependency}
 
 [dev-dependencies]
 # Tests that run the window's components with no window, in `cargo test`.
-dovetail-testing = {{ path = {testing} }}
+{dev_dependency}
 
 # Who the application is, for `dovetail build --package` and for the
 # system while it runs. The id never changes once people have installed it.
@@ -139,16 +236,9 @@ description = "A Dovetail UI application"
       "com.example.{}",
       name.to_ascii_lowercase().replace('_', "-")
     )),
-    path = toml_string(&dovetail_ui.display().to_string()),
-    testing = toml_string(
-      &dovetail_ui
-        .with_file_name("dovetail-testing")
-        .display()
-        .to_string()
-    ),
   );
   let main_rs = format!(
-    r#"//! Made with Dovetail UI. The guide, in your copy of Dovetail, explains
+    r#"//! Made with Dovetail UI. {guide_intro}
 //! each part, starting from a program like this one:
 //! {guide}
 
@@ -210,7 +300,6 @@ mod tests {{
     // Names are letters, digits, `-` and `_` (`check_name`), so this is a
     // valid Rust string literal too.
     title = toml_string(name),
-    guide = guide_path(dovetail_ui).display(),
   );
   vec![
     ("Cargo.toml", cargo_toml),
@@ -221,7 +310,13 @@ mod tests {{
   ]
 }
 
-pub fn run(name: &str) -> Result<(), String> {
+/// Makes the project `name`, with the framework from the copy of the
+/// repository at `path` if one is given, or else from where this command
+/// came from.
+pub fn run(
+  name: &str,
+  path: Option<&Path>,
+) -> Result<(), String> {
   check_name(name)?;
   let folder = Path::new(name);
   if folder.exists()
@@ -235,14 +330,29 @@ pub fn run(name: &str) -> Result<(), String> {
       "the folder `{name}` already exists and is not empty"
     ));
   }
-  let dovetail_ui = dovetail_ui_path();
-  if !dovetail_ui.join("Cargo.toml").exists() {
+  let source = match path {
+    Some(path) => {
+      let root = plain_path(path);
+      if !is_clone(&root) {
+        return Err(format!(
+          "`{}` is not a copy of the Dovetail repository: it has no `crates/dovetail-ui/Cargo.toml`",
+          path.display()
+        ));
+      }
+      Source::Clone(root)
+    },
+    None => Source::for_this_command(),
+  };
+  if let Source::Clone(root) = &source
+    && path.is_none()
+    && !is_clone(root)
+  {
     return Err(format!(
-      "cannot find the Dovetail source at `{}`; this `dovetail` was built from somewhere that has moved",
-      dovetail_ui.display()
+      "cannot find the copy of Dovetail this `dovetail` was built from, at `{}`; it has moved. Install `dovetail` again, or give `--path <copy of Dovetail>`",
+      root.display()
     ));
   }
-  for (file, contents) in files(name, &dovetail_ui) {
+  for (file, contents) in files(name, &source) {
     let path = folder.join(file);
     if let Some(parent) = path.parent() {
       std::fs::create_dir_all(parent)
@@ -252,7 +362,29 @@ pub fn run(name: &str) -> Result<(), String> {
       .map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
   }
   println!("Created `{name}`. To run it:\n\n    cd {name}\n    dovetail dev\n");
+  if !matches!(source, Source::Clone(_)) && which("cargo").is_none() {
+    println!(
+      "Dovetail needs Rust to build it. Install it from https://rustup.rs first.\n"
+    );
+  }
   Ok(())
+}
+
+/// Whether `root` is a copy of the Dovetail repository.
+fn is_clone(root: &Path) -> bool {
+  root
+    .join("crates")
+    .join("dovetail-ui")
+    .join("Cargo.toml")
+    .is_file()
+}
+
+/// The program `name` on the `PATH`, if there is one.
+pub(crate) fn which(name: &str) -> Option<PathBuf> {
+  let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+  std::env::split_paths(&std::env::var_os("PATH")?)
+    .map(|dir| dir.join(&file))
+    .find(|p| p.is_file())
 }
 
 #[cfg(test)]
@@ -286,47 +418,65 @@ mod tests {
     );
   }
 
+  /// The file `name` among a new project's files.
+  fn file<'a>(
+    files: &'a [(&str, String)],
+    name: &str,
+  ) -> &'a str {
+    &files.iter().find(|(f, _)| *f == name).unwrap().1
+  }
+
   #[test]
   fn the_program_points_to_the_guide() {
-    let ui = Path::new("src")
-      .join("dovetail")
-      .join("crates")
-      .join("dovetail-ui");
-    let files = files("my-app", &ui);
-    let main = &files
-      .iter()
-      .find(|(f, _)| *f == "src/main.rs")
-      .unwrap()
-      .1;
-    let guide = Path::new("src")
-      .join("dovetail")
-      .join("docs")
-      .join("guide")
-      .join("README.md");
+    let root = Path::new("src").join("dovetail");
+    let made = files("my-app", &Source::Clone(root.clone()));
+    let guide = root.join("docs").join("guide").join("README.md");
+    let main = file(&made, "src/main.rs");
     assert!(
       main.contains(&format!(
-        "//! {}
-",
+        "//! Made with Dovetail UI. The guide, in your copy of Dovetail, explains\n//! each part, starting from a program like this one:\n//! {}\n",
         guide.display()
       )),
       "{main}"
     );
-    // The guide is where the path says, in this repository.
-    assert!(guide_path(&dovetail_ui_path()).exists());
+    // A command built from this repository points to its guide.
+    let Source::Clone(here) = Source::for_this_command() else {
+      panic!("a test build is a build from source")
+    };
+    assert!(
+      here
+        .join("docs")
+        .join("guide")
+        .join("README.md")
+        .exists()
+    );
+    assert!(is_clone(&here));
+    // A released command points to the guide online, at its tag.
+    for source in [
+      Source::Git { tag: "v0.1.0".into() },
+      Source::CratesIo { version: "0.1.0".into() },
+    ] {
+      let files = files("my-app", &source);
+      let main = file(&files, "src/main.rs");
+      assert!(
+        main.contains(&format!(
+          "//! Made with Dovetail UI. The guide explains\n//! each part, starting from a program like this one:\n//! {}/blob/v0.1.0/docs/guide/README.md\n",
+          release::REPOSITORY
+        )),
+        "{main}"
+      );
+    }
   }
 
   #[test]
   fn the_project_depends_on_dovetail_by_path_and_stands_alone() {
     let files =
-      files("my-app", Path::new(r"C:\src\dovetail\crates\dovetail-ui"));
-    let cargo = &files
-      .iter()
-      .find(|(f, _)| *f == "Cargo.toml")
-      .unwrap()
-      .1;
+      files("my-app", &Source::Clone(PathBuf::from(r"C:\src\dovetail")));
+    let cargo = file(&files, "Cargo.toml");
     assert!(cargo.contains(r#"name = "my-app""#));
     assert!(
-      cargo.contains(r#"path = "C:\\src\\dovetail\\crates\\dovetail-ui""#),
+      cargo.contains(r#"path = "C:\\src\\dovetail\\crates\\dovetail-ui""#)
+        || cargo.contains(r#"path = "C:\\src\\dovetail/crates/dovetail-ui""#),
       "{cargo}"
     );
     assert!(cargo.contains("\n[workspace]\n"));
@@ -342,11 +492,7 @@ mod tests {
         .iter()
         .any(|(f, c)| *f == "icon.svg" && c.starts_with("<svg"))
     );
-    let main = &files
-      .iter()
-      .find(|(f, _)| *f == "src/main.rs")
-      .unwrap()
-      .1;
+    let main = file(&files, "src/main.rs");
     assert!(main.contains(r#"dovetail::run("my-app""#));
     assert!(main.contains("dovetail::set_identity(dovetail::identity!());"));
     assert!(main.contains("tr!(\"clicked\", count = count.get())"));
@@ -358,24 +504,62 @@ mod tests {
     // to dovetail-ui.
     assert!(cargo.contains("\n[dev-dependencies]\n"), "{cargo}");
     assert!(main.contains("fn clicking_the_button_counts()"));
-    // A path in this system's own form, as `dovetail new` is given: a
-    // Windows path is one file name on Linux and macOS.
-    let crates = Path::new("src").join("dovetail").join("crates");
-    let native = super::files("my-app", &crates.join("dovetail-ui"));
-    let cargo = &native
-      .iter()
-      .find(|(f, _)| *f == "Cargo.toml")
-      .unwrap()
-      .1;
-    let testing = toml_string(
-      &crates
-        .join("dovetail-testing")
-        .display()
-        .to_string(),
-    );
+    // A path in this system's own form.
+    let root = Path::new("src").join("dovetail");
+    let native = super::files("my-app", &Source::Clone(root.clone()));
+    let cargo = file(&native, "Cargo.toml");
+    let testing = toml_path(&root.join("crates").join("dovetail-testing"));
     assert!(
       cargo.contains(&format!("dovetail-testing = {{ path = {testing} }}")),
       "{cargo}"
     );
+  }
+
+  #[test]
+  fn a_released_command_depends_on_its_tag_then_on_crates_io() {
+    let git = files("my-app", &Source::Git { tag: "v0.1.0".into() });
+    let cargo = file(&git, "Cargo.toml");
+    let repo = toml_string(release::REPOSITORY);
+    assert!(
+      cargo.contains(&format!(
+        "\ndovetail = {{ package = \"dovetail-ui\", git = {repo}, tag = \"v0.1.0\" }}\n"
+      )),
+      "{cargo}"
+    );
+    assert!(
+      cargo.contains(&format!(
+        "\ndovetail-testing = {{ git = {repo}, tag = \"v0.1.0\" }}\n"
+      )),
+      "{cargo}"
+    );
+    assert!(!cargo.contains("path ="), "{cargo}");
+
+    let published =
+      files("my-app", &Source::CratesIo { version: "0.1.0".into() });
+    let cargo = file(&published, "Cargo.toml");
+    assert!(
+      cargo.contains(
+        "\ndovetail = { package = \"dovetail-ui\", version = \"0.1.0\" }\n"
+      ),
+      "{cargo}"
+    );
+    assert!(
+      cargo.contains("\ndovetail-testing = \"0.1.0\"\n"),
+      "{cargo}"
+    );
+    assert!(!cargo.contains("git ="), "{cargo}");
+  }
+
+  #[test]
+  fn a_path_must_be_a_copy_of_dovetail() {
+    let here = std::env::temp_dir()
+      .join(format!("dovetail-new-path-{}", std::process::id()));
+    std::fs::create_dir_all(&here).unwrap();
+    let error = run("my-app", Some(&here.join("not-dovetail"))).unwrap_err();
+    assert!(
+      error.contains("is not a copy of the Dovetail repository"),
+      "{error}"
+    );
+    let _ = std::fs::remove_dir_all(&here);
   }
 }

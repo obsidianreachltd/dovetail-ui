@@ -138,6 +138,13 @@ fn installer_stub() -> Result<Vec<u8>, String> {
     return std::fs::read(&beside)
       .map_err(|e| format!("{}: {e}", beside.display()));
   }
+  // A released command has its installer beside it, and no source to
+  // build one from (M31).
+  if crate::release::tag().is_some() {
+    return Err(format!(
+      "`{name}` is missing from beside this `dovetail`. Install `dovetail` again with the install line from the README, or run `dovetail update`"
+    ));
+  }
   let source = Path::new(env!("CARGO_MANIFEST_DIR"));
   println!("Building the installer from {}", source.display());
   let out =

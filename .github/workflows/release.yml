@@ -1,0 +1,158 @@
+name: Release
+
+# Publishes the `dovetail` command as a download when `main` is tagged
+# v{x}.{y}.{z} (M31, D0039). Run by hand (workflow_dispatch) on any branch,
+# it does everything but publish, as a trial.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+# Only the publishing job may write to the repository.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The tag must be on main and match the workspace's version.
+  check-tag:
+    name: check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: tag
+        shell: bash
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then echo "::error::no version in [workspace.package]"; exit 1; fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            tag="$GITHUB_REF_NAME"
+            git fetch --no-tags origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::$tag is not on main; nothing is released"
+              exit 1
+            fi
+            if [ "$tag" != "v$version" ]; then
+              echo "::error::the tag $tag does not match the workspace's version, $version; nothing is released"
+              exit 1
+            fi
+          else
+            tag="v$version"
+          fi
+          echo "Releasing $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # The same checks as CI, on all three systems. A release never waits on
+  # another workflow's result.
+  test:
+    needs: check-tag
+    uses: ./.github/workflows/ci.yml
+
+  # Builds the command for each target, tries the archive as a user would,
+  # and keeps it. An Arm target that fails is left out of the release.
+  build:
+    needs: check-tag
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, optional: false }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, optional: true }
+          - { os: macos-latest, target: universal-apple-darwin, optional: false }
+          # The oldest Ubuntu runner, so the program runs on older glibc.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, optional: false }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, optional: true }
+    env:
+      DOVETAIL_RELEASE: ${{ needs.check-tag.outputs.tag }}
+      # `git` until the crates are published in R01, then `crates-io`.
+      DOVETAIL_RELEASE_SOURCE: ${{ vars.DOVETAIL_RELEASE_SOURCE || 'git' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      # Signs with the developer's identity and notarises when the
+      # repository's secrets give them; otherwise the programs are signed
+      # ad hoc. Only this step sees the secrets.
+      - name: Make the signing identity ready (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
+        run: sh tools/release/mac-signing.sh
+      - name: Build and archive the command
+        shell: bash
+        run: cargo run -p release -- --target ${{ matrix.target }} --out dist
+      - name: Remove the signing keychain (macOS)
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: sh tools/release/mac-signing.sh --remove
+      # A tag's new project depends on the release's own tag, which exists
+      # now. A trial has no tag yet, so it uses this checkout.
+      - name: Install it, make, test and package a project with it, and uninstall it
+        timeout-minutes: 60
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then FROM=""; else FROM="--path $GITHUB_WORKSPACE"; fi
+          sh tools/release/try.sh dist/dovetail-* $FROM --full
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dovetail-${{ matrix.target }}
+          path: dist/dovetail-*
+          if-no-files-found: error
+
+  publish:
+    needs: [check-tag, test, build]
+    if: github.event_name == 'push'
+    name: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.check-tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dovetail-*
+          path: dist
+          merge-multiple: true
+      - name: Check that every system has an archive
+        shell: bash
+        run: |
+          for target in x86_64-pc-windows-msvc universal-apple-darwin x86_64-unknown-linux-gnu; do
+            ls dist/dovetail-*-"$target".* || { echo "::error::no archive for $target"; exit 1; }
+          done
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum dovetail-* > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/dovetail-*
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp install/install.sh install/install.ps1 dist/
+          gh release create "$TAG" dist/* --verify-tag --title "Dovetail $TAG" --generate-notes

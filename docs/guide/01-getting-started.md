@@ -17,15 +17,25 @@ In this chapter you install Rust and the `dovetail` command, make a new applicat
 
 ## Install the `dovetail` command
 
-Until the first release, Dovetail is used from a copy of its repository. Clone it, then install the `dovetail` command from it:
+Install it with one line. It installs the command for you alone, with no administrator, and adds it to your `PATH`.
+
+On macOS and Linux:
 
 ```sh
-git clone https://github.com/obsidianreachltd/dovetail-ui.git
-cd dovetail-ui
-cargo install --path crates/dovetail-cli
+curl -fsSL https://github.com/obsidianreachltd/dovetail-ui/releases/latest/download/install.sh | sh
 ```
 
-New projects use the framework from this copy, so keep it where it is. To update Dovetail, pull the latest changes and run `cargo install` again.
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/obsidianreachltd/dovetail-ui/releases/latest/download/install.ps1 | iex
+```
+
+Open a new terminal afterwards, so it finds `dovetail`. If you would rather read the script first, download it from the same address, read it, and run it.
+
+To update the command later, run `dovetail update`. Your projects keep the version of Dovetail they name in their `Cargo.toml` until you change it.
+
+To work on Dovetail itself, or to use a copy of its repository, clone it and install the command from it with `cargo install --path crates/dovetail-cli`. Then `dovetail new --path <the copy>` makes a project that uses that copy.
 
 Check that it works:
 
@@ -67,7 +77,7 @@ A window opens with "Clicked 0 times" and a button. Click the button, and the co
 
 `Cargo.toml` is an ordinary Cargo manifest, with three parts that matter here:
 
-- **`[dependencies]`** has `dovetail`, which is the `dovetail-ui` package in your copy of the repository, used in code as `dovetail`.
+- **`[dependencies]`** has `dovetail`, which is the `dovetail-ui` package, used in code as `dovetail`. It names the version of Dovetail your `dovetail` command came from. Until the crates are published, that is the Dovetail repository at that release's tag, so the first build downloads it.
 - **`[dev-dependencies]`** has `dovetail-testing`, for tests.
 - **`[package.metadata.dovetail]`** says who the application is: its name, its id, its publisher and its icon. The system uses these while the application runs and when it is installed. [Chapter 11](11-packaging.md) covers them.
 

@@ -8,12 +8,16 @@
 //! - `dovetail build --package` builds it in release mode and packages it
 //!   for installing on this system (M27): an installer on Windows, a disk
 //!   image on macOS, and a `.tar.gz` (and an AppImage) on Linux.
+//! - `dovetail update` installs the latest release over this command (M31).
 
 mod cargo;
 mod dev;
 mod new;
 mod package;
+mod release;
+mod update;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -21,12 +25,16 @@ Usage: dovetail <command>
 
 Commands:
   new <name>          Create a new application in the folder <name>
+                      --path <dovetail>  use the framework from that copy
+                                         of the Dovetail repository
   dev                 Run the application, and rebuild and restart it on save
   build [--release]   Build the application
   build --package     Build it in release mode and package it for installing:
                       --target <rust-target>  build for that target only
                       --no-sign               leave a macOS bundle unsigned
-  --version           Show the version
+  update [<version>]  Install the latest release of dovetail, or that one
+                      --check  only say whether there is a newer one
+  --version           Show the version, and the release it came from
   --help              Show this help
 
 Run `dev` and `build` inside a project folder (one with a Cargo.toml).
@@ -36,10 +44,11 @@ publisher, icon and file types (see the dovetail-package crate).";
 /// What the user asked for.
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
-  New(String),
+  New { name: String, path: Option<PathBuf> },
   Dev,
   Build { release: bool },
   Package(package::Options),
+  Update(update::Options),
   Version,
   Help,
 }
@@ -50,13 +59,41 @@ fn parse(args: &[String]) -> Result<Command, String> {
   match words.as_slice() {
     [] | ["--help" | "-h" | "help"] => Ok(Command::Help),
     ["--version" | "-V"] => Ok(Command::Version),
-    ["new", name] if !name.starts_with('-') => {
-      Ok(Command::New((*name).to_owned()))
+    ["new", name] if !name.starts_with('-') => Ok(Command::New {
+      name: (*name).to_owned(),
+      path: None,
+    }),
+    ["new", name, "--path", path] | ["new", "--path", path, name]
+      if !name.starts_with('-') && !path.starts_with('-') =>
+    {
+      Ok(Command::New {
+        name: (*name).to_owned(),
+        path: Some(PathBuf::from(path)),
+      })
     },
+    ["new", .., "--path"] => Err(
+      "`--path` needs a copy of the Dovetail repository, for example `--path ../dovetail-ui`"
+        .to_owned(),
+    ),
     ["new"] => {
       Err("`new` needs a name, for example `dovetail new my-app`".to_owned())
     },
     ["dev"] => Ok(Command::Dev),
+    ["update", rest @ ..] => {
+      let mut options = update::Options::default();
+      for word in rest {
+        match *word {
+          "--check" => options.check = true,
+          version
+            if !version.starts_with('-') && options.version.is_none() =>
+          {
+            options.version = Some(version.to_owned())
+          },
+          other => return Err(format!("`update` does not take `{other}`")),
+        }
+      }
+      Ok(Command::Update(options))
+    },
     ["build"] => Ok(Command::Build { release: false }),
     ["build", "--release" | "-r"] => Ok(Command::Build { release: true }),
     ["build", "--package", rest @ ..] => {
@@ -106,10 +143,11 @@ fn main() -> ExitCode {
       Ok(())
     },
     Command::Version => {
-      println!("dovetail {}", env!("CARGO_PKG_VERSION"));
+      println!("{}", release::version_text());
       Ok(())
     },
-    Command::New(name) => new::run(&name),
+    Command::New { name, path } => new::run(&name, path.as_deref()),
+    Command::Update(options) => update::run(&options),
     Command::Build { release } => cargo::build_command(release),
     Command::Package(options) => package::run(&options),
     Command::Dev => dev::run(),
@@ -137,7 +175,40 @@ mod tests {
     assert_eq!(parse(&args(&["--version"])), Ok(Command::Version));
     assert_eq!(
       parse(&args(&["new", "my-app"])),
-      Ok(Command::New("my-app".into()))
+      Ok(Command::New { name: "my-app".into(), path: None })
+    );
+    for words in [
+      [
+        "new",
+        "my-app",
+        "--path",
+        "../dovetail-ui",
+      ],
+      [
+        "new",
+        "--path",
+        "../dovetail-ui",
+        "my-app",
+      ],
+    ] {
+      assert_eq!(
+        parse(&args(&words)),
+        Ok(Command::New {
+          name: "my-app".into(),
+          path: Some("../dovetail-ui".into())
+        })
+      );
+    }
+    assert_eq!(
+      parse(&args(&["update"])),
+      Ok(Command::Update(update::Options::default()))
+    );
+    assert_eq!(
+      parse(&args(&["update", "0.2.0", "--check"])),
+      Ok(Command::Update(update::Options {
+        check: true,
+        version: Some("0.2.0".into())
+      }))
     );
     assert_eq!(parse(&args(&["dev"])), Ok(Command::Dev));
     assert_eq!(
@@ -181,6 +252,16 @@ mod tests {
         .contains("not a dovetail command")
     );
     assert!(parse(&args(&["new", "--release"])).is_err());
+    assert!(
+      parse(&args(&["new", "my-app", "--path"]))
+        .unwrap_err()
+        .contains("needs a copy of the Dovetail repository")
+    );
+    assert!(
+      parse(&args(&["update", "0.2.0", "0.3.0"]))
+        .unwrap_err()
+        .contains("does not take `0.3.0`")
+    );
     assert!(
       parse(&args(&["build", "--package", "--target"]))
         .unwrap_err()
