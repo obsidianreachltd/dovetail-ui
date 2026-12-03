@@ -20,11 +20,11 @@ use dovetail::commands::{CommandScope, Commands};
 use dovetail::controls::{Button, Row, TextField};
 use dovetail::prelude::*;
 use dovetail::richtext::{
-  FormattingToolbar, RichEditor, RichTextEditor, RichTextView,
-  define_format_commands, from_markdown, to_markdown,
+  FormattingToolbar, RichDocument, RichEditor, RichTextEditor, RichTextView,
+  define_format_commands,
 };
 use dovetail::theme::{Theme, ThemeData, theme};
-use dovetail::{Edges, Element, ElementKind, Role, Size, Style};
+use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
 
 /// The release notes the view shows.
 pub(crate) const NOTES: &str = "# Dovetail 0.2\n\nThis release brings **rich text**: a view, an editor, and *Markdown* in and out. Text wraps at the places Unicode allows, in either direction, as in العربية والإنجليزية.\n\n## What is new\n\n- Bold, italic, underline and ~~strikethrough~~\n- Headings, lists and links\n  - Copy and paste with other applications\n\nRead more at [the project's site](https://example.com/dovetail) or in [the guide](https://example.com/dovetail/guide).\n";
@@ -59,7 +59,7 @@ fn heading(text: &str) -> View {
 #[component]
 pub(crate) fn App() -> View {
   let editor = use_state(|| {
-    RichEditor::new(from_markdown(
+    RichEditor::new(RichDocument::from_markdown(
       "Write here. Select text and use the toolbar.\n",
     ))
   })
@@ -72,16 +72,16 @@ pub(crate) fn App() -> View {
     links: use_state(Vec::new),
   };
   STATE.set(Some(state));
-  let notes = use_state(|| from_markdown(NOTES)).get();
+  let notes = use_state(|| RichDocument::from_markdown(NOTES)).get();
   // The Markdown follows the editor, unless it is being typed into.
-  let markdown_now = editor.with_document(to_markdown);
+  let markdown_now = editor.with_document(RichDocument::to_markdown);
   let typed = use_state(|| None::<String>);
   let shown_markdown = typed.get().unwrap_or(markdown_now);
   let t = theme();
   let column = |width: f32, children: Vec<View>| -> View {
     Element::new(ElementKind::Column)
       .style(Style {
-        width: Size::Fixed(width),
+        width: Length::Fixed(width),
         gap: t.spacing.of(2.0),
         ..Style::default()
       })
@@ -131,7 +131,7 @@ pub(crate) fn App() -> View {
           text: "Read Markdown",
           on_click: move |_| {
             if let Some(md) = typed.get() {
-              editor.set_document(from_markdown(&md));
+              editor.set_document(RichDocument::from_markdown(&md));
               typed.set(None);
             }
           },
@@ -146,8 +146,8 @@ pub(crate) fn App() -> View {
   let dark = state.dark;
   let content: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       padding: Edges::all(20.0),
       gap: 16.0,
       ..Style::default()

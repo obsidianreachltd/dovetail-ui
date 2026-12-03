@@ -10,7 +10,7 @@
 //! - [`on_open_files`] sets the handler for files the system asks the
 //!   application to open while it runs: sent by a second copy, or, on
 //!   macOS, opened from the Finder. The desktop crate queues them with
-//!   [`open_files`] and hands them over with [`deliver_open_files`].
+//!   [`queue_open_files`] and hands them over with [`deliver_open_files`].
 
 use std::cell::RefCell;
 use std::ffi::OsString;
@@ -138,7 +138,7 @@ pub fn clear_open_files_handler() {
 
 /// Queues `files` for the handler set with [`on_open_files`]. The desktop
 /// crate calls it; [`deliver_open_files`] hands them over.
-pub fn open_files(files: Vec<PathBuf>) {
+pub fn queue_open_files(files: Vec<PathBuf>) {
   if !files.is_empty() {
     WAITING.with_borrow_mut(|w| w.extend(files));
   }
@@ -175,6 +175,69 @@ pub fn set_system_recent(recent: Option<SystemRecent>) {
 pub fn add_to_system_recent(path: &Path) {
   if let Some(recent) = SYSTEM_RECENT.with_borrow(Clone::clone) {
     recent(path);
+  }
+}
+
+/// Why a file kept with `keep_in_file` could not be read: the system's
+/// error, or the text in it was not right. A file that is missing is not
+/// an error.
+///
+/// Cloning shares the system's error.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum KeepFileError<E> {
+  /// The file is there but could not be read.
+  Io(std::sync::Arc<std::io::Error>),
+  /// The file was read, but its text is wrong, as this says.
+  Format(E),
+}
+
+impl<E: std::fmt::Display> std::fmt::Display for KeepFileError<E> {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    match self {
+      KeepFileError::Io(e) => write!(f, "the file could not be read: {e}"),
+      KeepFileError::Format(e) => e.fmt(f),
+    }
+  }
+}
+
+impl<E: std::error::Error + 'static> std::error::Error for KeepFileError<E> {
+  fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    match self {
+      KeepFileError::Io(e) => Some(e.as_ref()),
+      KeepFileError::Format(e) => Some(e),
+    }
+  }
+}
+
+/// Two errors are equal when their formats are, or they share one system
+/// error.
+impl<E: PartialEq> PartialEq for KeepFileError<E> {
+  fn eq(
+    &self,
+    other: &Self,
+  ) -> bool {
+    match (self, other) {
+      (KeepFileError::Io(a), KeepFileError::Io(b)) => {
+        std::sync::Arc::ptr_eq(a, b)
+      },
+      (KeepFileError::Format(a), KeepFileError::Format(b)) => a == b,
+      _ => false,
+    }
+  }
+}
+
+/// Reads a kept file: `None` when it is missing.
+pub(crate) fn read_kept<E>(
+  path: &Path
+) -> Result<Option<String>, KeepFileError<E>> {
+  match std::fs::read_to_string(path) {
+    Ok(text) => Ok(Some(text)),
+    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+    Err(e) => Err(KeepFileError::Io(std::sync::Arc::new(e))),
   }
 }
 
@@ -229,12 +292,12 @@ mod tests {
   #[test]
   fn files_wait_for_a_handler_and_are_given_once() {
     clear_open_files_handler();
-    open_files(vec![PathBuf::from("one")]);
+    queue_open_files(vec![PathBuf::from("one")]);
     assert!(!deliver_open_files());
     let got = Rc::new(RefCell::new(Vec::new()));
     let into = Rc::clone(&got);
     on_open_files(move |files| into.borrow_mut().extend(files));
-    open_files(vec![PathBuf::from("two")]);
+    queue_open_files(vec![PathBuf::from("two")]);
     assert!(deliver_open_files());
     assert!(!deliver_open_files());
     assert_eq!(

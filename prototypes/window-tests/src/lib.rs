@@ -10,6 +10,10 @@
 //!
 //! Throw-away code: it answers the questions in the M20 plan's step 2.
 
+// A throw-away prototype, kept for its report: it is not held to the
+// API rules of the framework crates (M30).
+#![allow(missing_debug_implementations, clippy::missing_errors_doc)]
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

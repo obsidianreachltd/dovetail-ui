@@ -186,7 +186,7 @@ fn a_drag_and_drop_runs_with_no_window() {
   use std::cell::RefCell;
   use std::rc::Rc;
 
-  use dovetail::{Element, ElementKind, Size, Style};
+  use dovetail::{Element, ElementKind, Length, Style};
   use dovetail_core::{
     DragData, DragEnd, DropHandler, DropKind, PointerHandler, PointerKind,
     start_drag,
@@ -195,8 +195,8 @@ fn a_drag_and_drop_runs_with_no_window() {
   let log = Rc::new(RefCell::new(Vec::<String>::new()));
   let (l1, l2) = (Rc::clone(&log), Rc::clone(&log));
   let sized = |height: f32| Style {
-    width: Size::Fixed(100.0),
-    height: Size::Fixed(height),
+    width: Length::Fixed(100.0),
+    height: Length::Fixed(height),
     ..Style::default()
   };
   let source = Element::new(ElementKind::Box)
@@ -240,7 +240,7 @@ fn a_drag_and_drop_runs_with_no_window() {
 
   // Escape gives a drag up, and the target is told it left.
   log.borrow_mut().clear();
-  ui.press_at(
+  ui.pointer_down(
     from,
     dovetail_core::PointerButton::Primary,
     Default::default(),
@@ -261,14 +261,14 @@ fn files_from_another_program_reach_the_target_that_takes_them() {
   use std::path::PathBuf;
   use std::rc::Rc;
 
-  use dovetail::{Element, ElementKind, Size, Style};
+  use dovetail::{Element, ElementKind, Length, Style};
   use dovetail_core::{DropHandler, DropKind, DroppedFiles};
 
   let log = Rc::new(RefCell::new(Vec::<String>::new()));
   let (outer_log, inner_log) = (Rc::clone(&log), Rc::clone(&log));
   let sized = |height: f32| Style {
-    width: Size::Fixed(100.0),
-    height: Size::Fixed(height),
+    width: Length::Fixed(100.0),
+    height: Length::Fixed(height),
     ..Style::default()
   };
   // Takes text files only.

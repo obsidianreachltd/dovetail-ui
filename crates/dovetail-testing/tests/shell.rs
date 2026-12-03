@@ -2,7 +2,7 @@
 //! reaches the system is read from the memory shell.
 
 use dovetail::commands::{Commands, Menu, MenuItem, TrayIcon};
-use dovetail::documents::{Badge, TaskbarTask};
+use dovetail::documents::{Badge, TaskState, TaskbarTask};
 use dovetail::prelude::*;
 use dovetail::{
   Callback, IconPixels, MenuItemSpec, Notification, Progress, SystemIcon,
@@ -12,11 +12,12 @@ use dovetail_core::Role;
 use dovetail_testing::{TestUi, label, role, text};
 
 fn dot() -> SystemIcon {
-  SystemIcon::new(true, |side| IconPixels {
+  SystemIcon::new(|side| IconPixels {
     width: side,
     height: side,
     rgba: vec![0; (side * side * 4) as usize].into(),
   })
+  .template()
 }
 
 /// The tray menu's items: their labels, and whether each is enabled.
@@ -83,7 +84,7 @@ fn a_tray_icon_follows_its_commands_and_runs_them() {
   let mut ui = TestUi::new(ui! { Tray {} });
   let tray = ui.tray().expect("the tray icon shows");
   assert_eq!(tray.tooltip, "Count 0");
-  assert!(tray.icon.template);
+  assert!(tray.icon.is_template());
   assert!(
     tray
       .menu
@@ -138,7 +139,7 @@ fn a_disabled_tray_item_cannot_be_chosen() {
 #[component]
 fn Task() -> View {
   let fraction = use_state(|| Some(0.25f32));
-  let paused = use_state(|| false);
+  let state = use_state(TaskState::default);
   let count = use_state(|| Some(3u32));
   let shown = use_state(|| true);
   let progress = fraction.get().map(|f| Progress {
@@ -147,7 +148,7 @@ fn Task() -> View {
   });
   let parts = if shown.get() {
     ui! {
-      TaskbarTask { progress: progress, paused: paused.get() }
+      TaskbarTask { progress: progress, state: state.get() }
       Badge { count: count.get() }
     }
   } else {
@@ -155,7 +156,7 @@ fn Task() -> View {
   };
   ui! {
     Column {
-      Button { text: "Pause", on_click: move |_| paused.set(true) }
+      Button { text: "Pause", on_click: move |_| state.set(TaskState::Paused) }
       Button { text: "Clear", on_click: move |_| count.set(None) }
       Button { text: "Hide", on_click: move |_| shown.set(false) }
       { parts }
@@ -184,7 +185,8 @@ fn Notifier() -> View {
       Notification::new("Copied", "3 files were copied.")
         .on_click(move || said.set("opened".into()))
         .button("Undo", move || said.set("undone".into())),
-    );
+    )
+    .expect("the memory shell shows it");
   };
   ui! {
     Column {

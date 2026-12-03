@@ -13,7 +13,7 @@ name = "images"
 path = "src/main.rs"
 
 [dependencies]
-dovetail-ui.workspace = true
+dovetail-ui = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

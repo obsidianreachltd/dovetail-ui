@@ -1,5 +1,6 @@
 //! Tooltips (M15, D0021).
 
+use dovetail_theme::TooltipLook;
 use std::time::Duration;
 
 use dovetail::{
@@ -68,7 +69,7 @@ pub fn Tooltip(
   });
   let mut inside: Vec<View> = children;
   if shown.get() {
-    let (background, foreground, radius) = t.tooltip_look();
+    let TooltipLook { background, text: foreground, radius } = t.tooltip_look();
     let tip: View = Element::new(ElementKind::Box)
       .style(Style {
         padding: Edges::xy(t.spacing.of(2.0), t.spacing.of(1.0)),

@@ -218,7 +218,7 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>, history: History) -> Vi
                 },
             }
             CheckBox {
-                checked: plant.perennial,
+                value: plant.perennial,
                 label: "Comes back each year",
                 on_change: move |on| edit("Change perennial", None, &|p| p.perennial = on),
             }

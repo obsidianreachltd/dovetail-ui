@@ -14,13 +14,12 @@
 //!   colour button opens;
 //! - the theme's colours on the controls, in light and dark.
 
+use dovetail::theme::{CheckLook, MenuLook, SliderLook, TooltipLook};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use dovetail::desktop::{
-  Application, Context, Frame, LogicalSize, WindowId, WindowOptions,
-};
+use dovetail::desktop::{Application, Context, Frame, WindowId, WindowOptions};
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
 use dovetail::theme::{ThemeData, window_style};
@@ -253,7 +252,7 @@ fn list_bar(
   cx.scrollbars(main)
     .into_iter()
     .map(|(b, _)| b)
-    .find(|b| b.key == list && b.vertical)
+    .find(|b| b.key == list && b.axis == dovetail::Axis::Vertical)
 }
 
 /// The colours every control should have under `t`.
@@ -289,11 +288,11 @@ fn colours(
       .filter_map(element)
       .any(|e| e.style.background == colour)
   };
-  let (active, track, _) = t.slider_look();
+  let SliderLook { active, track, .. } = t.slider_look();
   if !has(active) || !has(track) {
     return Err("the slider's track".into());
   }
-  let (bar, _, _) = t.menu_look();
+  let MenuLook { bar, .. } = t.menu_look();
   let status = find(boxes, Role::StatusBar, "Status").and_then(element);
   if status.map(|e| e.style.background) != Some(bar) {
     return Err("the status bar".into());
@@ -302,7 +301,7 @@ fn colours(
   if link.and_then(|e| e.style.text_color) != Some(t.colors.primary) {
     return Err("the link".into());
   }
-  let (_, _, border) = t.check_look();
+  let CheckLook { border, .. } = t.check_look();
   if !boxes
     .iter()
     .filter_map(element)
@@ -456,12 +455,10 @@ impl Test {
       Step::MenuShiftF10 => {
         cx.key(
           main,
-          &KeyEvent {
-            key: KeyCode::Named(NamedKey::F10),
-            modifiers: Modifiers { shift: true, ..none },
-            text: None,
-            repeat: false,
-          },
+          &KeyEvent::new(
+            KeyCode::Named(NamedKey::F10),
+            Modifiers { shift: true, ..none },
+          ),
         );
       },
       Step::MenuEscape => {
@@ -610,7 +607,7 @@ impl Test {
       Step::TooltipHover => {
         let tip = find(boxes, Role::Tooltip, "Saves the settings");
         let t = ThemeData::light();
-        let (background, _, _) = t.tooltip_look();
+        let TooltipLook { background, .. } = t.tooltip_look();
         let right = tip
           .and_then(element)
           .is_some_and(|e| e.style.background == background);
@@ -765,7 +762,7 @@ impl Application for Test {
     cx: &mut Context<'_>,
   ) {
     let options = WindowOptions::new("Controls self-test")
-      .with_size(LogicalSize::new(860.0, 680.0));
+      .with_size(dovetail::Size::new(860.0, 680.0));
     match cx.open_ui_window(options, ui! { crate::App {} }) {
       Ok(id) => self.main = Some(id),
       Err(e) => {

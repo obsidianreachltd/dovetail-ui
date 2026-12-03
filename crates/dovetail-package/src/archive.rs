@@ -31,9 +31,11 @@ pub fn unpack(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
   if !data.starts_with(b"DVTLPAY1") {
     return Err(bad());
   }
-  let mut at = 8;
+  let mut at: usize = 8;
   let mut take = |n: usize| -> Result<&[u8], String> {
-    let s = data.get(at..at + n).ok_or_else(bad)?;
+    let s = data
+      .get(at..at.checked_add(n).ok_or_else(bad)?)
+      .ok_or_else(bad)?;
     at += n;
     Ok(s)
   };
@@ -91,6 +93,7 @@ pub fn crc32(data: &[u8]) -> u32 {
 }
 
 /// A file in a tar archive: its path, its mode, and its bytes.
+#[derive(Debug)]
 pub struct TarFile {
   /// Its path inside the archive.
   pub path: String,

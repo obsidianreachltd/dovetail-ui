@@ -101,7 +101,8 @@ fn check(
       ..PaintInput::new(layout.boxes(), scale)
     },
   );
-  let pixels = painter.read_pixels(&gpu, &canvas);
+  let shot = painter.read_pixels(&gpu, &canvas);
+  let pixels = shot.colours();
 
   // What the rasteriser covers at this scale, with pens and the baseline
   // on whole pixels.

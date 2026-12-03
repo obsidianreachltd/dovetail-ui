@@ -19,16 +19,61 @@ mod rtf;
 mod show;
 
 pub use controls::{RichTextEditor, RichTextView};
-pub use editor::{Composing, RichEditor, Toggle};
+pub use dovetail_text::{Direction, Extend, Step};
+pub use editor::{Composing, RichEditor, StyleToggle};
 pub use format::{FormattingToolbar, define_format_commands};
-pub use html::{from_html, to_html};
-pub use markdown::{from_markdown, to_markdown};
 pub use model::{
-  Block, Paragraph, ParagraphFormat, RichDocument, Run, RunStyle, State, Styles,
+  Block, Paragraph, ParagraphFormat, RichDocument, Run, RunStyle, Styles,
 };
-pub use native::{ReadError, from_native, to_native};
-pub use rtf::{from_rtf, to_rtf};
+pub use native::RichTextReadError;
 pub use show::{Look, bullet, show};
+
+impl RichDocument {
+  /// The document as an HTML fragment.
+  pub fn to_html(&self) -> String {
+    html::to_html(self)
+  }
+
+  /// A document read from HTML, keeping the styles the model has.
+  pub fn from_html(html: &str) -> RichDocument {
+    html::from_html(html)
+  }
+
+  /// The document as Markdown.
+  pub fn to_markdown(&self) -> String {
+    markdown::to_markdown(self)
+  }
+
+  /// A document read from Markdown.
+  pub fn from_markdown(text: &str) -> RichDocument {
+    markdown::from_markdown(text)
+  }
+
+  /// The document in Dovetail's own format.
+  pub fn to_native(&self) -> String {
+    native::to_native(self)
+  }
+
+  /// A document read from Dovetail's own format.
+  ///
+  /// # Errors
+  ///
+  /// [`RichTextReadError`], with the line, when the text is not a document
+  /// in this format, or has a line that cannot be read.
+  pub fn from_native(text: &str) -> Result<RichDocument, RichTextReadError> {
+    native::from_native(text)
+  }
+
+  /// The document as RTF.
+  pub fn to_rtf(&self) -> String {
+    rtf::to_rtf(self)
+  }
+
+  /// A document read from RTF, keeping the styles the model has.
+  pub fn from_rtf(rtf: &str) -> RichDocument {
+    rtf::from_rtf(rtf)
+  }
+}
 
 /// State for unit tests: made while a component builds, as all state must
 /// be, and kept while the returned tree lives.

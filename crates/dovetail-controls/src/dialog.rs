@@ -2,9 +2,10 @@
 
 use dovetail::{
   Align, Border, Callback, Color, Element, ElementKind, Justify, KeyCode,
-  KeyHandler, Layer, NamedKey, Role, Size, Style, View,
+  KeyHandler, Layer, Length, NamedKey, Role, Style, View,
 };
 use dovetail_macros::component;
+use dovetail_theme::{ButtonLook, DialogLook};
 use dovetail_theme::{ThemeData, theme};
 
 /// A bar that fills as work gets done: `value` is the part done, from 0
@@ -20,8 +21,8 @@ pub fn ProgressBar(
   let part = value.unwrap_or(0.0).clamp(0.0, 1.0);
   let fill: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(width * part),
-      height: Size::Fill,
+      width: Length::Fixed(width * part),
+      height: Length::Fill,
       radius: 4.0,
       background: t.colors.primary,
       ..Style::default()
@@ -29,8 +30,8 @@ pub fn ProgressBar(
     .into();
   let bar = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fixed(width),
-      height: Size::Fixed(8.0),
+      width: Length::Fixed(width),
+      height: Length::Fixed(8.0),
       radius: 4.0,
       background: t.colors.surface_container_highest,
       ..Style::default()
@@ -85,7 +86,7 @@ pub fn Dialog(
   #[prop(default)] icon: Option<dovetail_image::Icon>,
 ) -> View {
   let t = theme();
-  let (surface, scrim, radius) = t.dialog_look();
+  let DialogLook { background: surface, scrim, radius } = t.dialog_look();
   let backdrop: View = Element::new(ElementKind::Box)
     .style(Style {
       layer: Some(Layer::Fill),
@@ -130,7 +131,7 @@ pub fn Dialog(
       .style(Style {
         gap: t.spacing.of(2.0),
         justify: Justify::End,
-        width: Size::Fill,
+        width: Length::Fill,
         ..Style::default()
       })
       .children(row)
@@ -181,7 +182,12 @@ fn button(
   b: DialogButton,
   first: bool,
 ) -> View {
-  let (fill, ink, radius, padding) = t.button_look();
+  let ButtonLook {
+    background: fill,
+    text: ink,
+    radius,
+    padding,
+  } = t.button_look();
   let c = &t.colors;
   Element::new(ElementKind::Box)
     .style(Style {

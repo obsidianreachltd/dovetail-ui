@@ -4,8 +4,9 @@ use std::rc::Rc;
 
 use dovetail::{
   Align, Border, Callback, Edges, Element, ElementKind, ItemPlace, Justify,
-  KeyCode, KeyHandler, NamedKey, PointerEvent, PointerHandler, PointerKind,
-  Role, ScrollRequest, Size, SortOrder, Style, View, Viewport, use_state,
+  KeyCode, KeyHandler, Length, NamedKey, PointerEvent, PointerHandler,
+  PointerKind, Role, ScrollRequest, SortOrder, Style, View, Viewport,
+  use_state,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
@@ -23,7 +24,7 @@ function_prop!(
 
 /// One column of a table.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Column {
+pub struct TableColumn {
   /// The header's text.
   pub title: String,
   /// How wide it starts, in logical pixels.
@@ -36,14 +37,14 @@ pub struct Column {
   pub justify: Justify,
 }
 
-impl Column {
+impl TableColumn {
   /// A sortable column with this title and width, its contents at the
   /// start.
   pub fn new(
     title: impl Into<String>,
     width: f32,
-  ) -> Column {
-    Column {
+  ) -> TableColumn {
+    TableColumn {
       title: title.into(),
       width,
       min_width: 32.0,
@@ -54,13 +55,13 @@ impl Column {
 
   /// The same column, with its contents at the end, as numbers usually
   /// are.
-  pub fn at_end(mut self) -> Column {
+  pub fn at_end(mut self) -> TableColumn {
     self.justify = Justify::End;
     self
   }
 
   /// The same column, which pressing its header does not sort by.
-  pub fn unsorted(mut self) -> Column {
+  pub fn unsorted(mut self) -> TableColumn {
     self.sortable = false;
     self
   }
@@ -115,7 +116,7 @@ fn next_sort(
 /// Rows are chosen as in [`DataList`](crate::DataList).
 #[component]
 pub fn DataTable(
-  columns: Vec<Column>,
+  columns: Vec<TableColumn>,
   count: usize,
   #[prop(into)] cell: CellFn,
   selection: Selection,
@@ -133,8 +134,8 @@ pub fn DataTable(
   #[prop(default = Callback::new(|_: usize| {}))] on_activate: Callback<usize>,
   #[prop(default)] draggable: bool,
   #[prop(default)] on_drop: Option<Callback<RowsDropped>>,
-  #[prop(default = Size::Fill)] width: Size,
-  #[prop(default = Size::Fill)] height: Size,
+  #[prop(into, default = Length::Fill)] width: Length,
+  #[prop(into, default = Length::Fill)] height: Length,
 ) -> View {
   let t = theme();
   let look = t.row_look();
@@ -158,7 +159,7 @@ pub fn DataTable(
   let total: f32 = w.iter().sum();
   let view = state.viewport.get();
   let row_width = total.max(view.width);
-  let columns: Rc<[Column]> = columns.into();
+  let columns: Rc<[TableColumn]> = columns.into();
   let n = columns.len();
 
   let set_width = {
@@ -194,8 +195,8 @@ pub fn DataTable(
         let set_width = set_width.clone();
         Element::new(ElementKind::Box)
           .style(Style {
-            width: Size::Fixed(HANDLE),
-            height: Size::Fill,
+            width: Length::Fixed(HANDLE),
+            height: Length::Fill,
             ..Style::default()
           })
           .role(Role::None)
@@ -219,8 +220,8 @@ pub fn DataTable(
       };
       let mut header = Element::new(ElementKind::Row)
         .style(Style {
-          width: Size::Fixed(w[c]),
-          height: Size::Fill,
+          width: Length::Fixed(w[c]),
+          height: Length::Fill,
           padding: Edges { left: pad, ..Edges::default() },
           align: Align::Center,
           border: if header_focused.get() && header_at.get() == c {
@@ -250,8 +251,8 @@ pub fn DataTable(
           // dragged.
           handle
             .style(Style {
-              width: Size::Fixed(HANDLE),
-              height: Size::Fill,
+              width: Length::Fixed(HANDLE),
+              height: Length::Fill,
               padding: Edges {
                 left: HANDLE - 1.0,
                 top: 6.0,
@@ -262,8 +263,8 @@ pub fn DataTable(
             })
             .children([Element::new(ElementKind::Box)
               .style(Style {
-                width: Size::Fixed(1.0),
-                height: Size::Fill,
+                width: Length::Fixed(1.0),
+                height: Length::Fill,
                 background: look.line,
                 ..Style::default()
               })
@@ -318,8 +319,8 @@ pub fn DataTable(
   let x = header_x.get();
   let header = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fixed(look.height + t.spacing.of(1.0)),
+      width: Length::Fill,
+      height: Length::Fixed(look.height + t.spacing.of(1.0)),
       background: look.header,
       font_weight: Some(dovetail::FontWeight::SEMIBOLD),
       text_color: Some(t.colors.on_surface_variant),
@@ -338,8 +339,8 @@ pub fn DataTable(
     .on_focus(Callback::new(move |on: bool| header_focused.set(on)))
     .children([Element::new(ElementKind::Row)
       .style(Style {
-        width: Size::Fixed(row_width),
-        height: Size::Fill,
+        width: Length::Fixed(row_width),
+        height: Length::Fill,
         ..Style::default()
       })
       .role(Role::Row)
@@ -359,8 +360,8 @@ pub fn DataTable(
       .map(|c| {
         Element::new(ElementKind::Row)
           .style(Style {
-            width: Size::Fixed(w[c]),
-            height: Size::Fill,
+            width: Length::Fixed(w[c]),
+            height: Length::Fill,
             padding: Edges::xy(pad, 0.0),
             align: Align::Center,
             justify: columns[c].justify,
@@ -396,8 +397,8 @@ pub fn DataTable(
     draggable,
     on_drop: on_drop.clone(),
     row_width: Some(row_width),
-    width: Size::Fill,
-    height: Size::Fill,
+    width: Length::Fill,
+    height: Length::Fill,
     on_scrolled: Some(Callback::new(move |v: Viewport| {
       if header_x.get() != v.x {
         header_x.set(v.x);

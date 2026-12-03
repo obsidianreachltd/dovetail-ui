@@ -9,26 +9,30 @@ use std::rc::Rc;
 
 use dovetail::{
   Align, Callback, Color, DragData, DragEnd, DropEvent, DropHandler, DropKind,
-  Edges, Element, ElementKind, FocusTarget, KeyEvent, KeyHandler, NamedKey,
-  PointerButton, PointerHandler, PointerKind, Role, SavedWindow, Signal, Size,
-  Style, View, Window, WindowLimits, WindowPlace, WindowState, create_signal,
-  start_drag, use_state,
+  Edges, Element, ElementKind, FocusTarget, KeyEvent, KeyHandler, Length,
+  NamedKey, PointerButton, PointerHandler, PointerKind, Role, SavedWindow,
+  Signal, Style, View, Window, WindowLimits, WindowPlace, WindowState,
+  create_signal, start_drag, use_state,
 };
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 
-use crate::model::{Axis, DockLayout, Node, Place, Side, StackAt};
-use crate::text::ReadError;
+use crate::model::{
+  Axis, DockLayout, FloatingId, Node, Place, Side, Split, StackAt,
+};
+use crate::text::{LayoutReadError, PanelId};
+use dovetail::{KeepFileError, Point, Size};
+use std::sync::Arc;
 
 /// The tab bar's background.
 /// Colours from the nearest theme (M14), named for what they are here.
 /// Tab bars.
 fn bar_colour() -> Color {
-  theme().tab_look().0
+  theme().tab_look().bar
 }
 /// Tabs that are not chosen, and panel headers.
 fn tab() -> Color {
-  theme().tab_look().1
+  theme().tab_look().tab
 }
 /// The chosen tab.
 fn shown_tab() -> Color {
@@ -36,7 +40,7 @@ fn shown_tab() -> Color {
 }
 /// Lines between panels.
 fn line() -> Color {
-  theme().tab_look().2
+  theme().tab_look().line
 }
 /// Where a dragged panel will go.
 fn preview_colour() -> Color {
@@ -63,19 +67,28 @@ const FLOAT_SIZE: (f32, f32) = (360.0, 300.0);
 /// title on its tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelInfo {
-  /// Names the panel in the layout. No spaces.
-  pub id: String,
+  /// Names the panel in the layout.
+  pub id: PanelId,
   /// Shown on its tab.
   pub title: String,
 }
 
 impl PanelInfo {
-  /// A panel called `id`, with the title `title`.
+  /// A panel called `id`, with the title `title`. Use [`PanelId::new`]
+  /// and the fields for an id that is not known when the program is
+  /// written.
+  ///
+  /// # Panics
+  ///
+  /// When `id` cannot be a [`PanelId`]: it is empty or `-`, has spaces, or
+  /// starts with `home=`.
+  #[track_caller]
   pub fn new(
-    id: impl Into<String>,
+    id: &str,
     title: impl Into<String>,
   ) -> PanelInfo {
-    PanelInfo { id: id.into(), title: title.into() }
+    let id = PanelId::new(id).unwrap_or_else(|e| panic!("{e}"));
+    PanelInfo { id, title: title.into() }
   }
 }
 
@@ -108,9 +121,11 @@ struct Shown {
 #[derive(Default)]
 struct Quiet {
   /// Where floating windows are now.
-  places: HashMap<u64, WindowPlace>,
+  places: HashMap<FloatingId, WindowPlace>,
   /// The file the layout is kept in, and what it holds.
   file: Option<(PathBuf, String)>,
+  /// Why the file could not be written the last time.
+  write_error: Option<Arc<std::io::Error>>,
 }
 
 /// The docking state: the layout, the panels, and what they show. Make it
@@ -187,21 +202,29 @@ impl Dock {
   /// read, and from then on writes the layout there whenever it changes.
   /// A file that cannot be read is left as it is until the layout next
   /// changes, and the error is returned.
+  ///
+  /// # Errors
+  ///
+  /// [`KeepFileError::Io`] when the file is there but cannot be read, and
+  /// [`KeepFileError::Format`] when it is not a layout that can be read. A
+  /// file that is missing is not an error.
   pub fn keep_in_file(
     self,
     path: impl Into<PathBuf>,
-  ) -> Result<(), ReadError> {
+  ) -> Result<(), KeepFileError<LayoutReadError>> {
     let path = path.into();
     let mut result = Ok(());
     let mut written = String::new();
-    if let Ok(text) = std::fs::read_to_string(&path) {
-      match DockLayout::from_text(&text) {
+    match std::fs::read_to_string(&path) {
+      Ok(text) => match DockLayout::from_text(&text) {
         Ok(layout) => {
           written = text;
           self.set_layout(layout);
         },
-        Err(e) => result = Err(e),
-      }
+        Err(e) => result = Err(KeepFileError::Format(e)),
+      },
+      Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+      Err(e) => result = Err(KeepFileError::Io(Arc::new(e))),
     }
     self
       .quiet
@@ -263,7 +286,7 @@ impl Dock {
   /// Puts floating stack `id`'s panels back in the main window.
   pub fn dock_floating(
     self,
-    id: u64,
+    id: FloatingId,
   ) {
     self.change(|l| l.dock_floating(id));
   }
@@ -340,8 +363,8 @@ impl Dock {
         s.layout.set_place(id, place);
       }
       f(&mut s.layout);
-      let known: Vec<String> = s.panels.iter().map(|p| p.id.clone()).collect();
-      let known: Vec<&str> = known.iter().map(String::as_str).collect();
+      let known: Vec<PanelId> = s.panels.iter().map(|p| p.id.clone()).collect();
+      let known: Vec<&str> = known.iter().map(PanelId::as_str).collect();
       s.layout.keep_known(&known);
       s.preview = None;
     });
@@ -352,7 +375,7 @@ impl Dock {
   /// A floating window moved or changed size.
   fn set_place(
     self,
-    id: u64,
+    id: FloatingId,
     place: WindowPlace,
   ) {
     self.quiet.update(|q| {
@@ -374,12 +397,21 @@ impl Dock {
       let _ = std::fs::create_dir_all(dir);
     }
     match std::fs::write(&path, &text) {
-      Ok(()) => self.quiet.update(|q| q.file = Some((path, text))),
-      Err(e) => eprintln!(
-        "dovetail: could not save the docking layout to {}: {e}",
-        path.display()
-      ),
+      Ok(()) => self.quiet.update(|q| {
+        q.file = Some((path, text));
+        q.write_error = None;
+      }),
+      Err(e) => self
+        .quiet
+        .update(|q| q.write_error = Some(Arc::new(e))),
     }
+  }
+
+  /// Why the file kept with [`keep_in_file`](Self::keep_in_file) could not
+  /// be written the last time it was, if it could not. It is tried again
+  /// when the layout next changes.
+  pub fn write_error(self) -> Option<Arc<std::io::Error>> {
+    self.quiet.map(|q| q.write_error.clone())
   }
 
   /// Forgets the places of floating stacks that are gone. Their windows
@@ -402,10 +434,10 @@ impl Dock {
       let dock = self;
       let place = f
         .place
-        .unwrap_or(WindowPlace { position: None, size: FLOAT_SIZE });
+        .unwrap_or(WindowPlace { position: None, size: FLOAT_SIZE.into() });
       // The layout keeps logical pixels at the scale of the monitor the
       // window was on.
-      let scale = place.position.and_then(|(x, y)| {
+      let scale = place.position.and_then(|Point { x, y }| {
         monitors
           .iter()
           .find(|m| m.bounds.contains((x * m.scale, y * m.scale)))
@@ -418,15 +450,14 @@ impl Dock {
         state: WindowState::Normal,
         monitor: None,
       };
-      let (fitted, _) =
-        dovetail::fit(&saved, &monitors, WindowLimits::default());
+      let (fitted, _) = saved.fit(&monitors, WindowLimits::default());
       let title = self.title(f.tabs.active_panel());
       let window: View = match fitted.position {
         Some(position) => ui! {
           Window {
             title: title,
-            size: fitted.size,
-            position: position,
+            size: fitted.size.into(),
+            position: position.into(),
             on_close: move |()| dock.dock_floating(id),
             on_place: move |p| dock.set_place(id, p),
             FloatingStack { dock: dock, id: id }
@@ -435,14 +466,14 @@ impl Dock {
         None => ui! {
           Window {
             title: title,
-            size: fitted.size,
+            size: fitted.size.into(),
             on_close: move |()| dock.dock_floating(id),
             on_place: move |p| dock.set_place(id, p),
             FloatingStack { dock: dock, id: id }
           }
         },
       };
-      View::keyed(window, id)
+      View::keyed(window, id.0)
     }))
   }
 
@@ -484,8 +515,8 @@ impl Dock {
       // The new window goes where the tab was let go, with the pointer
       // over its tab.
       let place = WindowPlace {
-        position: screen.map(|(x, y)| (x - 40.0, y - 16.0)),
-        size: FLOAT_SIZE,
+        position: screen.map(|(x, y)| Point::new(x - 40.0, y - 16.0)),
+        size: FLOAT_SIZE.into(),
       };
       self.move_panel(panel, Place::Float(Some(place)));
     }
@@ -569,8 +600,8 @@ fn unfocused_keys(dock: Dock) -> KeyHandler {
 
 fn fill() -> Style {
   Style {
-    width: Size::Fill,
-    height: Size::Fill,
+    width: Length::Fill,
+    height: Length::Fill,
     ..Style::default()
   }
 }
@@ -584,8 +615,8 @@ pub fn DockArea(dock: Dock) -> View {
   let edge = |side: Side| -> View {
     let lit = preview == Some(Preview::Edge(side));
     let (width, height) = match side.axis() {
-      Axis::Row => (Size::Fixed(SPLITTER), Size::Fill),
-      Axis::Column => (Size::Fill, Size::Fixed(SPLITTER)),
+      Axis::Horizontal => (Length::Fixed(SPLITTER), Length::Fill),
+      Axis::Vertical => (Length::Fill, Length::Fixed(SPLITTER)),
     };
     Element::new(ElementKind::Box)
       .style(Style {
@@ -658,7 +689,7 @@ fn DockNode(
     Some(Node::Tabs(_)) => {
       ui! { DockStack { dock: dock, at: StackAt::Docked(path.clone()) } }
     },
-    Some(Node::Split { .. }) => {
+    Some(Node::Split(Split { .. })) => {
       ui! { DockSplit { dock: dock, path: path.clone() } }
     },
     None => View::Empty,
@@ -675,7 +706,7 @@ fn DockSplit(
   let size = use_state(|| (0.0f32, 0.0f32));
   // The splitter held, where the pointer was, and the shares then.
   let grab = use_state(|| None::<(usize, f32, Vec<f32>)>);
-  let Some(Node::Split { axis, parts }) = dock.shown.map(|s| {
+  let Some(Node::Split(Split { axis, parts })) = dock.shown.map(|s| {
     s.layout
       .root
       .as_ref()
@@ -684,7 +715,7 @@ fn DockSplit(
   }) else {
     return View::Empty;
   };
-  let row = axis == Axis::Row;
+  let row = axis == Axis::Horizontal;
   let shares: Vec<f32> = parts.iter().map(|p| p.0).collect();
   let mut children = Vec::new();
   for (i, share) in shares.iter().enumerate() {
@@ -694,14 +725,14 @@ fn DockSplit(
       let splitter = Element::new(ElementKind::Box)
         .style(Style {
           width: if row {
-            Size::Fixed(SPLITTER)
+            Length::Fixed(SPLITTER)
           } else {
-            Size::Fill
+            Length::Fill
           },
           height: if row {
-            Size::Fill
+            Length::Fill
           } else {
-            Size::Fixed(SPLITTER)
+            Length::Fixed(SPLITTER)
           },
           background: line(),
           ..Style::default()
@@ -754,7 +785,7 @@ fn DockSplit(
     ElementKind::Column
   })
   .style(Style { gap: 0.0, ..fill() })
-  .on_size(Callback::new(move |s| size.set(s)))
+  .on_size(Callback::new(move |s: Size| size.set(s.into())))
   .children(children)
   .into()
 }
@@ -802,8 +833,8 @@ fn preview_box(side: Option<Side>) -> View {
     [blank, lit]
   };
   let kind = match side.axis() {
-    Axis::Row => ElementKind::Row,
-    Axis::Column => ElementKind::Column,
+    Axis::Horizontal => ElementKind::Row,
+    Axis::Vertical => ElementKind::Column,
   };
   Element::new(kind)
     .style(Style { gap: 0.0, ..fill() })
@@ -854,8 +885,8 @@ fn DockStack(
   let marker = || -> View {
     Element::new(ElementKind::Box)
       .style(Style {
-        width: Size::Fixed(3.0),
-        height: Size::Fixed(22.0),
+        width: Length::Fixed(3.0),
+        height: Length::Fixed(22.0),
         background: accent(),
         ..Style::default()
       })
@@ -948,7 +979,7 @@ fn DockStack(
   let bar_at = at.clone();
   let bar: View = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       gap: 2.0,
       padding: Edges::xy(4.0, 3.0),
       align: Align::Center,
@@ -1016,7 +1047,7 @@ fn DockStack(
 #[component]
 pub fn FloatingStack(
   dock: Dock,
-  id: u64,
+  id: FloatingId,
 ) -> View {
   let there = dock
     .shown

@@ -5,13 +5,14 @@
 
 use dovetail::{
   AccessAction, Align, Border, Callback, Color, Edges, Element, ElementKind,
-  KeyCode, KeyHandler, Layer, NamedKey, PointerHandler, PointerKind, Role,
-  Size, Style, ValueRange, View, use_state,
+  KeyCode, KeyHandler, Layer, Length, NamedKey, PointerHandler, PointerKind,
+  Role, Style, ValueRange, View, use_state,
 };
 use dovetail_image::{Bitmap, Rgba};
 use dovetail_macros::{component, ui};
 use dovetail_theme::color::{Hsv, parse_hex, to_byte, to_hex};
 use dovetail_theme::theme;
+use dovetail_theme::{ColourPickerLook, DialogLook};
 
 use crate::{NumberField, TextField};
 
@@ -42,7 +43,9 @@ fn image(
       ]);
     }
   }
-  Bitmap::from_rgba(Rgba { width, height, pixels })
+  Bitmap::from_rgba(
+    Rgba::new(width, height, pixels).expect("four bytes for each pixel"),
+  )
 }
 
 /// `top` over `under`, both straight sRGB.
@@ -64,7 +67,8 @@ fn checks(
   x: u32,
   y: u32,
 ) -> Color {
-  let (_, light, dark) = theme().colour_picker_look();
+  let ColourPickerLook { check_light: light, check_dark: dark, .. } =
+    theme().colour_picker_look();
   if (x / 4 + y / 4).is_multiple_of(2) {
     light
   } else {
@@ -101,15 +105,15 @@ fn ring(
   y: f32,
   fill: Color,
 ) -> View {
-  let (ink, ..) = theme().colour_picker_look();
+  let ColourPickerLook { ring: ink, .. } = theme().colour_picker_look();
   Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(RING),
-      height: Size::Fixed(RING),
+      width: Length::Fixed(RING),
+      height: Length::Fixed(RING),
       radius: RING / 2.0,
       background: fill,
       border: Border { width: 2.0, color: ink },
-      offset: (x - RING / 2.0, y - RING / 2.0),
+      offset: (x - RING / 2.0, y - RING / 2.0).into(),
       ..Style::default()
     })
     .into()
@@ -168,8 +172,8 @@ fn track(
   });
   let e = Element::new(ElementKind::Stack)
     .style(Style {
-      width: Size::Fixed(width),
-      height: Size::Fixed(TRACK),
+      width: Length::Fixed(width),
+      height: Length::Fixed(TRACK),
       ..Style::default()
     })
     .role(Role::Slider)
@@ -178,8 +182,8 @@ fn track(
     .children([
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(width),
-          height: Size::Fixed(TRACK),
+          width: Length::Fixed(width),
+          height: Length::Fixed(TRACK),
           radius: TRACK / 2.0,
           clip: true,
           ..Style::default()
@@ -211,23 +215,24 @@ fn swatch(
   on_press: Option<Callback<()>>,
 ) -> View {
   let t = theme();
-  let (_, light, dark) = t.colour_picker_look();
+  let ColourPickerLook { check_light: light, check_dark: dark, .. } =
+    t.colour_picker_look();
   let half = size / 2.0;
   let square = |c: Color, x: f32, y: f32| -> View {
     Element::new(ElementKind::Box)
       .style(Style {
-        width: Size::Fixed(half),
-        height: Size::Fixed(half),
+        width: Length::Fixed(half),
+        height: Length::Fixed(half),
         background: c,
-        offset: (x, y),
+        offset: (x, y).into(),
         ..Style::default()
       })
       .into()
   };
   let mut e = Element::new(ElementKind::Stack)
     .style(Style {
-      width: Size::Fixed(size),
-      height: Size::Fixed(size),
+      width: Length::Fixed(size),
+      height: Length::Fixed(size),
       radius: 4.0,
       clip: true,
       border: Border {
@@ -243,8 +248,8 @@ fn swatch(
       square(light, half, half),
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(size),
-          height: Size::Fixed(size),
+          width: Length::Fixed(size),
+          height: Length::Fixed(size),
           background: colour,
           ..Style::default()
         })
@@ -386,8 +391,8 @@ pub fn ColourPicker(
   let solid = Hsv { a: 1.0, ..now }.to_color();
   let mut area = Element::new(ElementKind::Stack)
     .style(Style {
-      width: Size::Fixed(AREA.0),
-      height: Size::Fixed(AREA.1),
+      width: Length::Fixed(AREA.0),
+      height: Length::Fixed(AREA.1),
       ..Style::default()
     })
     .role(Role::Slider)
@@ -404,8 +409,8 @@ pub fn ColourPicker(
     .children([
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(AREA.0),
-          height: Size::Fixed(AREA.1),
+          width: Length::Fixed(AREA.0),
+          height: Length::Fixed(AREA.1),
           radius: t.shapes.small,
           clip: true,
           ..Style::default()
@@ -686,7 +691,7 @@ pub fn ColourButton(
         .on_press(Callback::new(move |()| open.set(false)))
         .into(),
     );
-    let (background, _, radius) = t.dialog_look();
+    let DialogLook { background, radius, .. } = t.dialog_look();
     inside.push(
       Element::new(ElementKind::Box)
         .style(Style {

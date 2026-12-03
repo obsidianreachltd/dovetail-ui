@@ -10,8 +10,8 @@
 use std::path::PathBuf;
 
 use dovetail_core::{
-  Monitor, SavedMonitor, SavedWindow, SavedWindows, WindowLimits, WindowPlace,
-  WindowState,
+  Monitor, Point, SavedMonitor, SavedWindow, SavedWindows, WindowLimits,
+  WindowPlace, WindowState,
 };
 use winit::window::Window;
 
@@ -63,7 +63,7 @@ impl DevState {
     limits: WindowLimits,
   ) -> Option<(WindowPlace, WindowState)> {
     let saved = self.saved.as_ref()?.get(name)?;
-    Some(dovetail_core::fit(&saved, monitors, limits))
+    Some(saved.fit(monitors, limits))
   }
 
   /// Saves a window's place and state. Errors are ignored: this is a
@@ -103,11 +103,12 @@ impl DevState {
         saved.set(
           name,
           SavedWindow {
-            position,
+            position: position.map(Point::from),
             size: (
               (f64::from(size.width) / scale) as f32,
               (f64::from(size.height) / scale) as f32,
-            ),
+            )
+              .into(),
             scale: scale as f32,
             state,
             monitor,

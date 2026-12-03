@@ -32,7 +32,7 @@ pub type Children = Vec<View>;
 /// Tells items in a list apart, so each keeps its component instance and
 /// state when the list changes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Key(KeyValue);
+pub struct ViewKey(KeyValue);
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum KeyValue {
@@ -40,7 +40,7 @@ enum KeyValue {
   Text(Rc<str>),
 }
 
-impl Key {
+impl ViewKey {
   /// The number the key was made from, if it was made from one (M16).
   pub fn number(&self) -> Option<u64> {
     match &self.0 {
@@ -58,40 +58,41 @@ impl Key {
   }
 }
 
-impl From<u64> for Key {
+impl From<u64> for ViewKey {
   fn from(value: u64) -> Self {
-    Key(KeyValue::Number(value))
+    ViewKey(KeyValue::Number(value))
   }
 }
 
-impl From<u32> for Key {
+impl From<u32> for ViewKey {
   fn from(value: u32) -> Self {
-    Key(KeyValue::Number(value.into()))
+    ViewKey(KeyValue::Number(value.into()))
   }
 }
 
-impl From<usize> for Key {
+impl From<usize> for ViewKey {
   fn from(value: usize) -> Self {
-    Key(KeyValue::Number(value as u64))
+    ViewKey(KeyValue::Number(value as u64))
   }
 }
 
-impl From<&str> for Key {
+impl From<&str> for ViewKey {
   fn from(value: &str) -> Self {
-    Key(KeyValue::Text(value.into()))
+    ViewKey(KeyValue::Text(value.into()))
   }
 }
 
-impl From<String> for Key {
+impl From<String> for ViewKey {
   fn from(value: String) -> Self {
-    Key(KeyValue::Text(value.into()))
+    ViewKey(KeyValue::Text(value.into()))
   }
 }
 
 /// A description of part of a UI. Cheap to clone.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, Default)]
 pub enum View {
   /// Nothing.
+  #[default]
   Empty,
   /// Plain text.
   Text(Rc<str>),
@@ -131,7 +132,7 @@ impl View {
   /// Gives a component view a key. A key has no effect on other views.
   pub fn keyed(
     self,
-    key: impl Into<Key>,
+    key: impl Into<ViewKey>,
   ) -> View {
     match self {
       View::Component(mut c) => {
@@ -168,7 +169,7 @@ impl From<String> for View {
 pub struct ComponentView {
   pub(crate) type_id: TypeId,
   type_name: &'static str,
-  pub(crate) key: Option<Key>,
+  pub(crate) key: Option<ViewKey>,
   pub(crate) props: Rc<dyn Any>,
   pub(crate) build: fn(&dyn Any, &mut BuildContext<'_>) -> View,
   props_eq: fn(&dyn Any, &dyn Any) -> bool,
@@ -181,7 +182,7 @@ impl ComponentView {
   }
 
   /// The component's key, if it has one.
-  pub fn key(&self) -> Option<&Key> {
+  pub fn key(&self) -> Option<&ViewKey> {
     self.key.as_ref()
   }
 

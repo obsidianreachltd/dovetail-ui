@@ -71,7 +71,7 @@ pub use grid::{Property, PropertyGrid, PropertySection, PropertyValue};
 pub use heights::{Heights, RowHeight};
 pub use list::DataList;
 pub use selection::{Selection, SelectionMode};
-pub use table::{CellFn, Column, DataTable, Sort};
+pub use table::{CellFn, DataTable, Sort, TableColumn};
 pub use tree::{
   ChildrenFn, DataTree, Expansion, HasChildrenFn, NodeFn, NodeTextFn,
 };

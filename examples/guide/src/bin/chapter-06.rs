@@ -14,15 +14,13 @@ use dovetail::commands::{
     CommandButton, CommandScope, CommandSearch, Commands, Menu, MenuBar, Toolbar,
 };
 use dovetail::controls::{CheckBox, NumberField, Select};
-use dovetail::data::{Column as TableColumn, DataTable, RowState, Selection, SelectionMode, Sort};
+use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
 // guide: imports
-use dovetail::documents::{
-    Document, DocumentFrame, DocumentKind, RecentFiles, Recovery, recent_files_menu,
-};
+use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Recovery};
 // guide: end
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Size, SortOrder, Style};
+use dovetail::{Edges, Element, ElementKind, Length, SortOrder, Style};
 
 /// The kinds of plant, in the order the menu shows them.
 const KINDS: [&str; 4] = ["Vegetable", "Herb", "Fruit", "Flower"];
@@ -143,7 +141,7 @@ const MODES: [(&str, ThemeMode); 3] = [
 ];
 
 /// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Size, children: Vec<View>) -> View {
+fn panel(title: &str, width: Length, children: Vec<View>) -> View {
     let t = theme();
     let heading = ui! {
         Text { value: title, size: Some(t.text.title.size) }
@@ -151,7 +149,7 @@ fn panel(title: &str, width: Size, children: Vec<View>) -> View {
     Element::new(ElementKind::Column)
         .style(Style {
             width,
-            height: Size::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(2.0),
             background: t.colors.surface_container_low,
@@ -205,7 +203,7 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
                     _ => format!("{} cm", plant.spacing),
                 })
             },
-            key: move |row: usize| Key::from(keys[row].id),
+            key: move |row: usize| ViewKey::from(keys[row].id),
             text: move |row: usize| names[row].name.clone(),
             selection: selection,
             sort: sort.get(),
@@ -261,7 +259,7 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
                 },
             }
             CheckBox {
-                checked: plant.perennial,
+                value: plant.perennial,
                 label: "Comes back each year",
                 on_change: move |on| edit("Change perennial", None, &|p| p.perennial = on),
             }
@@ -294,7 +292,7 @@ impl Parts {
             garden.next_id += 1;
         });
         let at = self.doc.read(|garden| garden.plants.len() - 1);
-        self.selection.select_only(at, Key::from(id));
+        self.selection.select_only(at, ViewKey::from(id));
     }
 }
 
@@ -396,7 +394,7 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     let t = theme();
     let list = panel(
         "Plants",
-        Size::Fixed(340.0),
+        Length::Fixed(340.0),
         vec![
             ui! {
                 Row {
@@ -429,13 +427,13 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
 
     let body: View = Element::new(ElementKind::Row)
         .style(Style {
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(4.0),
             ..Style::default()
         })
-        .children([list, panel("Details", Size::Fill, vec![details])])
+        .children([list, panel("Details", Length::Fill, vec![details])])
         .into();
 
     // guide: menus
@@ -443,9 +441,7 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
         Menu::new("File")
             .command("file.new")
             .command("file.open")
-            .list(recent_files_menu(recent, move |path| {
-                doc.file().open_file(path)
-            }))
+            .list(recent.menu(move |path| doc.file().open_file(path)))
             .separator()
             .command("file.save")
             .command("file.save_as"),
@@ -519,11 +515,11 @@ fn main() {
     dovetail::set_identity(dovetail::identity!());
     // One Garden Planner at a time: a garden opened while it runs opens in
     // the running copy, and this one ends.
-    if !dovetail::single_instance(None) {
+    if dovetail::single_instance(None) == dovetail::Instance::HandedOver {
         return;
     }
     // Gardens it was started with, as the file manager starts it.
-    dovetail::open_files(dovetail::args().files);
+    dovetail::queue_open_files(dovetail::args().files);
     let settings = dovetail::desktop::settings_dir("garden-planner");
     if let Err(error) = dovetail::run("Garden Planner", ui! { App { settings: settings } }) {
         eprintln!("{error}");
@@ -537,8 +533,9 @@ mod self_test {
     use std::rc::Rc;
 
     use dovetail::desktop::NamedKey;
+    use dovetail::host::FileDialogs;
     use dovetail::prelude::*;
-    use dovetail::{FileDialog, FileDialogs, Role};
+    use dovetail::{FileDialog, NoDialog, Role};
     use dovetail_testing::windows::{TestWindow, TestWindows};
     use dovetail_testing::{role, text};
 
@@ -546,9 +543,9 @@ mod self_test {
     struct Choose(PathBuf);
 
     impl FileDialogs for Choose {
-        fn show(&self, _: FileDialog, done: Callback<Option<PathBuf>>) -> bool {
+        fn show(&self, _: FileDialog, done: Callback<Option<PathBuf>>) -> Result<(), NoDialog> {
             done.call(Some(self.0.clone()));
-            true
+            Ok(())
         }
     }
 
@@ -574,7 +571,7 @@ mod self_test {
         t.window_titled("Untitled - Garden Planner");
         // The test answers the file dialogs. The windows have their own,
         // so this comes after they open.
-        dovetail::set_file_dialogs(Some(Rc::new(Choose(file.clone()))));
+        dovetail::host::set_file_dialogs(Some(Rc::new(Choose(file.clone()))));
         add(&mut t, w, "Tomato");
         add(&mut t, w, "Basil");
         t.window_titled("Untitled* - Garden Planner");
@@ -606,7 +603,7 @@ mod self_test {
         assert!(recent.contains("vegetables.garden"), "{recent}");
         println!("PASS  Open reads the garden back, and it is a recent file");
         t.close(w);
-        dovetail::set_file_dialogs(None);
+        dovetail::host::set_file_dialogs(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -5,9 +5,9 @@
 //! Nothing here is an `Rc`, so a document can be written on a task's
 //! thread.
 
+use dovetail_core::{Point, Size};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -15,7 +15,7 @@ use dovetail_core::Color;
 use dovetail_image::path::{Affine, Path, Stroke};
 use dovetail_image::raster::FillRule;
 use dovetail_layout::Rect;
-use dovetail_text::Font;
+use dovetail_text::{Font, WeakFont};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -26,7 +26,7 @@ fn next_id() -> u64 {
 /// A font that printed text uses, shared by every page.
 #[derive(Clone, Debug)]
 pub struct PrintFont {
-  font: Arc<Font>,
+  font: Font,
   id: u64,
 }
 
@@ -42,31 +42,29 @@ impl PartialEq for PrintFont {
 thread_local! {
   /// The print font made for each font the text package gave, so the same
   /// font is one font in a PDF.
-  static MADE: RefCell<HashMap<usize, (Weak<Font>, PrintFont)>> =
-    RefCell::new(HashMap::new());
+  static MADE: RefCell<Vec<(WeakFont, PrintFont)>> =
+    const { RefCell::new(Vec::new()) };
 }
 
 impl PrintFont {
   /// A print font for a font file read by `dovetail-text`.
   pub fn new(font: Font) -> PrintFont {
-    PrintFont { font: Arc::new(font), id: next_id() }
+    PrintFont { font, id: next_id() }
   }
 
   /// The print font for a font from [`dovetail_text::Fonts`]: the same one
   /// each time for the same font.
-  pub fn of(font: &Rc<Font>) -> PrintFont {
-    let key = Rc::as_ptr(font) as usize;
+  pub fn of(font: &Font) -> PrintFont {
     MADE.with_borrow_mut(|made| {
-      if let Some((weak, made)) = made.get(&key)
-        && weak
-          .upgrade()
-          .is_some_and(|f| Rc::ptr_eq(&f, font))
+      made.retain(|(weak, _)| weak.upgrade().is_some());
+      if let Some((_, print)) = made
+        .iter()
+        .find(|(weak, _)| weak.upgrade().is_some_and(|f| f.same_as(font)))
       {
-        return made.clone();
+        return print.clone();
       }
-      made.retain(|_, (weak, _)| weak.strong_count() > 0);
-      let print = PrintFont::new(Font::clone(font));
-      made.insert(key, (Rc::downgrade(font), print.clone()));
+      let print = PrintFont::new(font.clone());
+      made.push((font.downgrade(), print.clone()));
       print
     })
   }
@@ -105,7 +103,7 @@ pub struct GlyphRun {
   /// The size in points.
   pub size: f32,
   /// Where the baseline starts, in points.
-  pub origin: (f32, f32),
+  pub origin: Point,
   /// The glyphs, left to right as shown.
   pub glyphs: Vec<Glyph>,
   /// The colour.
@@ -124,17 +122,17 @@ impl GlyphRun {
     &self,
     g: &Glyph,
   ) -> Path {
-    use dovetail_image::path::{P, Seg};
+    use dovetail_image::path::{Point as PathPoint, Segment as PathSegment};
     use dovetail_text::Segment;
     let font = self.font.font();
     let scale = self.size / font.units_per_em();
-    let (ox, oy) = (self.origin.0 + g.x, self.origin.1 - g.y);
+    let (ox, oy) = (self.origin.x + g.x, self.origin.y - g.y);
     let slant = self.slant;
     let at = |p: dovetail_text::Point| {
-      P::new(ox + (p.x + p.y * slant) * scale, oy - p.y * scale)
+      PathPoint::new(ox + (p.x + p.y * slant) * scale, oy - p.y * scale)
     };
     let mut segs = Vec::new();
-    let mut last: Option<P> = None;
+    let mut last: Option<PathPoint> = None;
     for segment in &font.outline(g.id).segments {
       let start = match segment {
         Segment::Line(a, _) | Segment::Quad(a, ..) | Segment::Cubic(a, ..) => {
@@ -143,28 +141,28 @@ impl GlyphRun {
       };
       if last != Some(start) {
         if last.is_some() {
-          segs.push(Seg::Close);
+          segs.push(PathSegment::Close);
         }
-        segs.push(Seg::Move(start));
+        segs.push(PathSegment::Move(start));
       }
       let end = match *segment {
         Segment::Line(_, b) => {
-          segs.push(Seg::Line(at(b)));
+          segs.push(PathSegment::Line(at(b)));
           at(b)
         },
         Segment::Quad(_, b, c) => {
-          segs.push(Seg::Quad(at(b), at(c)));
+          segs.push(PathSegment::Quad(at(b), at(c)));
           at(c)
         },
         Segment::Cubic(_, b, c, d) => {
-          segs.push(Seg::Cubic(at(b), at(c), at(d)));
+          segs.push(PathSegment::Cubic(at(b), at(c), at(d)));
           at(d)
         },
       };
       last = Some(end);
     }
     if last.is_some() {
-      segs.push(Seg::Close);
+      segs.push(PathSegment::Close);
     }
     Path(segs)
   }
@@ -247,7 +245,7 @@ impl PrintImage {
 
   /// Its width and height in pixels.
   pub fn size(&self) -> (u32, u32) {
-    (self.rgba.width, self.rgba.height)
+    (self.rgba.width(), self.rgba.height())
   }
 
   /// A number that tells images apart in one program.
@@ -315,7 +313,7 @@ pub enum Command {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Page {
   /// Its width and height in points.
-  pub size: (f32, f32),
+  pub size: Size,
   /// What is drawn on it, in order.
   pub commands: Vec<Command>,
 }

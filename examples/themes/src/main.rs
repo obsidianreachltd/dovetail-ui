@@ -17,7 +17,7 @@ use std::process::ExitCode;
 
 use dovetail::prelude::*;
 use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Role, Size, Style};
+use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
 
 /// The themes the window can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,7 +145,7 @@ fn Sample() -> View {
       background: t.colors.surface_container_low,
       radius: t.shapes.large,
       border: dovetail::Border { width: 1.0, color: t.colors.outline_variant },
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .children([
@@ -158,7 +158,7 @@ fn Sample() -> View {
           BadgeView { text: "Extension" }
         }
       },
-      ui! { Toggle { on: on.get(), label: "A switch", on_change: move |v| on.set(v) } },
+      ui! { Toggle { value: on.get(), label: "A switch", on_change: move |v| on.set(v) } },
       ui! { TextField { value: name.get(), label: "Name", on_change: move |v| name.set(v) } },
       ui! { dovetail::controls::ProgressBar { value: Some(0.6), label: "Progress" } },
       ui! { Danger {} },
@@ -200,7 +200,7 @@ fn App() -> View {
     .style(Style {
       gap: 16.0,
       padding: Edges::all(20.0),
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .children([

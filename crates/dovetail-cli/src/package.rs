@@ -99,13 +99,14 @@ fn mac_program(
     }
     let joined = out.join("universal-program");
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
-    pkg::tools::run(
+    pkg::run_tool(
       Command::new("lipo")
         .arg("-create")
         .arg("-output")
         .arg(&joined)
         .args(&parts),
-    )?;
+    )
+    .map_err(|e| e.to_string())?;
     notes.push("The program runs on Apple silicon and Intel Macs.".into());
     return std::fs::read(&joined).map_err(|e| e.to_string());
   }
@@ -185,7 +186,8 @@ fn installer_stub() -> Result<Vec<u8>, String> {
 /// `dovetail build --package`.
 pub(crate) fn run(options: &Options) -> Result<(), String> {
   let root = cargo::project_root()?;
-  let identity: Identity = pkg::identity::read(&root, None)?;
+  let identity: Identity =
+    Identity::read(&root, None).map_err(|e| e.to_string())?;
   println!(
     "Packaging {} {} ({})",
     identity.name, identity.version, identity.id
@@ -201,16 +203,27 @@ pub(crate) fn run(options: &Options) -> Result<(), String> {
   std::fs::create_dir_all(&out)
     .map_err(|e| format!("{}: {e}", out.display()))?;
   let packaged = if cfg!(windows) {
-    pkg::package_windows(&identity, &program, &installer_stub()?, &out)?
+    pkg::package_windows(&identity, &program, &installer_stub()?, &out)
+      .map_err(|e| e.to_string())?
   } else if cfg!(target_os = "macos") {
     let mut notes = Vec::new();
     let bytes = mac_program(&root, options, &out, &mut notes)?;
-    let mut p = pkg::package_macos(&identity, &bytes, &out, !options.no_sign)?;
+    let mut p = pkg::package_macos(
+      &identity,
+      &bytes,
+      &out,
+      if options.no_sign {
+        pkg::Signing::Unsigned
+      } else {
+        pkg::Signing::Sign
+      },
+    )
+    .map_err(|e| e.to_string())?;
     p.notes.splice(0..0, notes);
     p
   } else {
     let bytes = std::fs::read(&program).map_err(|e| e.to_string())?;
-    pkg::package_linux(&identity, &bytes, &out)?
+    pkg::package_linux(&identity, &bytes, &out).map_err(|e| e.to_string())?
   };
   for (i, f) in packaged.files.iter().enumerate() {
     let what = if i == 0 { "Package" } else { "Also" };

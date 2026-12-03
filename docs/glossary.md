@@ -7,6 +7,8 @@ Plain meanings of the terms used in these documents.
 | Accessibility tree | A description of the UI (roles, names, states, actions) that assistive tools such as screen readers read. |
 | AccessKit | A Rust library that connects an application's accessibility tree to each operating system's accessibility services. |
 | Animated value | A value that eases from where it is to a new target over a transition's time, as `use_animated` gives (M18). |
+| Axis | The way things are laid out or run: across, or up and down (`Axis`, M30). |
+| Check state | Whether something is on, off, or mixed: on for part of what it applies to, as a check box over a list that is partly chosen (`CheckState`, M30). |
 | Component | A reusable part of a UI, such as a button or a panel. It has properties, events, state and children. |
 | Crate | A Rust package. Dovetail is split into several crates. |
 | Declarative UI | Describing what the UI should look like, and letting the framework work out how to update it. |
@@ -21,21 +23,26 @@ Plain meanings of the terms used in these documents.
 | Headless test | A test that runs components with no window or GPU, as `TestUi` does (M20). |
 | Identity | What makes a component the same component between updates, so it keeps its state. |
 | IME | Input method editor. A system tool for typing languages such as Chinese or Japanese, where several key presses build up one character. |
-| Key | A stable value that tells the framework which item in a list is which, even when the list changes. |
+| Key (view key) | A stable value that tells the framework which item in a list is which, even when the list changes (`ViewKey`). |
+| Length | How big an element wants to be along one axis: just big enough for its content, a fixed number of logical pixels, or all the space its parent offers (`Length`, M30; before M30 it was called `Size`). |
 | Less motion | A system setting for people whom movement on screen troubles. With it set, Dovetail's transitions jump to their end and animated images stay still (`reduce_motion()`, M18). |
 | Modal window | A window that blocks input to the window it belongs to until it closes, such as a settings window (M19). |
 | Monitor | One screen the system shows windows on. It has a place on the desktop, a size, a scale and a work area (M19). |
+| Point | A place in logical pixels, across from the left and down from the top (`Point`, M30). |
 | Procedural macro | Rust code that runs at compile time and writes other Rust code. `ui!` and `#[component]` are procedural macros. |
 | Property | An input given to a component, such as a button's text. |
 | Pumped loop | An event loop that a test drives one step at a time, instead of handing it control, so window tests can run in `cargo test` (D0026). |
 | Reactive state | A value that, when it changes, makes the parts of the UI that use it update. |
+| Rect | A rectangle in logical pixels: a point and a size (`Rect`, M30). |
 | Render pass | One step of GPU drawing into a frame. |
 | Root | An application's component tree with no window of its own, whose `Window`s are the application's windows (`run_windows`, M19). |
 | Saved picture | A PNG kept beside a package's tests, which a picture test compares what is painted with (M20). |
 | Saved windows | Each window's place, size and state, kept as text under its name between runs, and fitted onto the monitors there are when it opens again (`SavedWindows`, M19). |
 | Session | One window's component tree, layout, focus and input state, with no window (`dovetail-session`, D0027). Tests run one directly. |
 | Shaping | Turning text into the right glyphs and positions. Needed for scripts such as Arabic. |
+| Size | A width and height in logical pixels (`Size`, M30). Not the layout rule, which is a length. |
 | Surface | The area of a window that the GPU draws into. |
+| Tab stack | Docked panels shown one at a time, with a tab for each (`TabStack`, M10). |
 | Test clock | A clock that stands still until a test moves it forward, so timers such as a tooltip's wait are tested without waiting (`TestClock`, D0027). |
 | Text scale | The system's text size, as a multiple of the usual: 1.5 makes text half as large again. The outermost theme multiplies its text styles by it (`text_scale()`, M18). |
 | Transition | How long a value takes to reach a new target, and its curve: linear, ease in, ease out or ease in-out (M18). |

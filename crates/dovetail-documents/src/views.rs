@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use dovetail::{
   Align, Border, Callback, Children, Edges, Element, ElementKind, FileDialog,
-  FileDialogKind, Progress, Role, Size, Style, View, use_state,
+  FileDialogKind, Length, Progress, Role, Style, View, use_state,
 };
 use dovetail_controls::{Dialog, DialogButton, ProgressBar, TextField};
 use dovetail_macros::{component, ui};
@@ -24,8 +24,8 @@ pub fn DocumentFrame(
 ) -> View {
   let body: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       align: Align::Stretch,
       ..Style::default()
     })
@@ -37,8 +37,8 @@ pub fn DocumentFrame(
   }
   Element::new(ElementKind::Stack)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       align: Align::Stretch,
       ..Style::default()
     })
@@ -84,10 +84,10 @@ fn question_view(
         }
       }
     },
-    Question::Failed(message) => ui! {
+    Question::Failed(error) => ui! {
       Dialog {
         title: "Something went wrong",
-        message: message,
+        message: error.to_string(),
         buttons: vec![DialogButton::new("OK", move || file.set_question(None))],
         on_cancel: cancel,
       }

@@ -4,12 +4,13 @@
 
 use dovetail::{
   Align, Border, Callback, Color, Date, Edges, Element, ElementKind,
-  FocusTarget, Justify, KeyCode, KeyEvent, KeyHandler, Layer, MONTH_NAMES,
-  NamedKey, Role, Size, Style, Time, View, Weekday, current_component, today,
-  use_state,
+  FocusTarget, Justify, KeyCode, KeyEvent, KeyHandler, Layer, Length,
+  MONTH_NAMES, NamedKey, Role, Style, Time, View, Weekday, current_component,
+  today, use_state,
 };
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
+use dovetail_theme::{DialogLook, DisabledLook, TextFieldLook};
 
 use crate::{IconButton, TextField};
 
@@ -54,7 +55,7 @@ fn date_after_key(
   event: &KeyEvent,
 ) -> Option<Date> {
   let shift = event.modifiers.shift;
-  let from_monday = i64::from(at.weekday().from_monday());
+  let from_monday = i64::from(at.weekday().days_from_monday());
   match &event.key {
     KeyCode::Named(NamedKey::ArrowLeft) => at.add_days(-1),
     KeyCode::Named(NamedKey::ArrowRight) => at.add_days(1),
@@ -124,7 +125,7 @@ pub fn Calendar(
   let can_on = last.is_none_or(|l| month < l.first_of_month());
   let header: View = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fixed(7.0 * DAY),
+      width: Length::Fixed(7.0 * DAY),
       align: Align::Center,
       gap: t.spacing.of(1.0),
       ..Style::default()
@@ -153,8 +154,8 @@ pub fn Calendar(
   let cell = |content: View, colour: Color| -> View {
     Element::new(ElementKind::Row)
       .style(Style {
-        width: Size::Fixed(DAY),
-        height: Size::Fixed(DAY),
+        width: Length::Fixed(DAY),
+        height: Length::Fixed(DAY),
         align: Align::Center,
         justify: Justify::Center,
         text_color: Some(colour),
@@ -177,7 +178,7 @@ pub fn Calendar(
 
   // Six weeks from the Monday on or before the first of the month.
   let start = month
-    .add_days(-i64::from(month.weekday().from_monday()))
+    .add_days(-i64::from(month.weekday().days_from_monday()))
     .unwrap_or(month);
   let weeks: Vec<View> = (0..6)
     .map(|week| {
@@ -192,7 +193,7 @@ pub fn Calendar(
           let ink = if chosen {
             look.chosen_text
           } else if !ok {
-            t.disabled_look().1
+            t.disabled_look().text
           } else if in_month {
             look.text
           } else {
@@ -200,8 +201,8 @@ pub fn Calendar(
           };
           let mut day = Element::new(ElementKind::Row)
             .style(Style {
-              width: Size::Fixed(DAY),
-              height: Size::Fixed(DAY),
+              width: Length::Fixed(DAY),
+              height: Length::Fixed(DAY),
               radius: DAY / 2.0,
               align: Align::Center,
               justify: Justify::Center,
@@ -397,7 +398,7 @@ pub fn DateField(
         .on_press(Callback::new(move |()| open.set(false)))
         .into(),
     );
-    let (background, _, radius) = t.dialog_look();
+    let DialogLook { background, radius, .. } = t.dialog_look();
     inside.push(
       Element::new(ElementKind::Box)
         .style(Style {
@@ -544,14 +545,15 @@ fn time_text(
   seconds: bool,
   twelve_hour: bool,
 ) -> String {
-  let (h12, pm) = time.hour12();
+  let (h12, half) = time.hour12();
   let hour = if twelve_hour { h12 } else { time.hour() };
   let mut s = format!("{hour:02}:{:02}", time.minute());
   if seconds {
     s.push_str(&format!(":{:02}", time.second()));
   }
   if twelve_hour {
-    s.push_str(if pm { " PM" } else { " AM" });
+    s.push(' ');
+    s.push_str(half.label());
   }
   s
 }
@@ -575,7 +577,12 @@ pub fn TimeField(
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
-  let (background, border, focused_border, radius) = t.text_field_look();
+  let TextFieldLook {
+    background,
+    border,
+    focused_border,
+    radius,
+  } = t.text_field_look();
   let list = parts(seconds, twelve_hour);
   let part = use_state(|| 0usize);
   let typed = use_state(|| None::<u32>);
@@ -589,7 +596,7 @@ pub fn TimeField(
       }
     }
   };
-  let (h12, pm) = value.hour12();
+  let (h12, half) = value.hour12();
   let texts: Vec<(Part, String)> = list
     .iter()
     .map(|&p| {
@@ -600,7 +607,7 @@ pub fn TimeField(
           Part::Hour => format!("{:02}", value.hour()),
           Part::Minute => format!("{:02}", value.minute()),
           Part::Second => format!("{:02}", value.second()),
-          Part::Half => if pm { "PM" } else { "AM" }.to_owned(),
+          Part::Half => half.label().to_owned(),
         },
       )
     })
@@ -713,7 +720,7 @@ pub fn TimeField(
       }
     }
   };
-  let (off_fill, off_ink) = t.disabled_look();
+  let DisabledLook { background: off_fill, text: off_ink } = t.disabled_look();
   let group_label = label.clone();
   let field = Element::new(ElementKind::Row)
     .style(Style {

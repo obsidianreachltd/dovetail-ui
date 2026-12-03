@@ -64,6 +64,15 @@ pub struct TrayIcon {
   _icon: system::Icon,
 }
 
+impl std::fmt::Debug for TrayIcon {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("TrayIcon").finish_non_exhaustive()
+  }
+}
+
 /// Shows the tray icon, or changes it. `adding` is true the first time.
 ///
 /// # Errors
@@ -164,6 +173,15 @@ pub struct Notifier {
   toaster: system::Toaster,
   #[cfg(target_os = "macos")]
   notifier: system::Notifier,
+}
+
+impl std::fmt::Debug for Notifier {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Notifier").finish_non_exhaustive()
+  }
 }
 
 impl Notifier {
@@ -317,6 +335,15 @@ fn toast_xml(
 pub struct Taskbar {
   #[cfg(windows)]
   list: system::Taskbar,
+}
+
+impl std::fmt::Debug for Taskbar {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Taskbar").finish_non_exhaustive()
+  }
 }
 
 impl Taskbar {

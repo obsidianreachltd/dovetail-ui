@@ -13,5 +13,5 @@ pub use bidi::{
   BidiClass, JoiningType, bidi_class, bracket, joining_type, mirror,
 };
 pub use grapheme::{grapheme_boundaries, next_grapheme, previous_grapheme};
-pub use line::{Lb, line_break_class, line_breaks};
+pub use line::{LineBreakClass, line_break_class, line_breaks};
 pub use tables::UNICODE_VERSION;

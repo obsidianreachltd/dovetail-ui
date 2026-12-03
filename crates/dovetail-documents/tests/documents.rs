@@ -7,10 +7,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use dovetail_commands::Commands;
-use dovetail_core::{
-  Callback, FileDialog, FileDialogs, run_task_messages, set_file_dialogs,
-  take_close_requests,
+use dovetail_core::host::{
+  FileDialogs, run_task_messages, set_file_dialogs, take_close_requests,
 };
+use dovetail_core::{Callback, FileDialog, NoDialog};
 use dovetail_documents::{
   After, Document, DocumentKind, Question, Recovery, owned,
 };
@@ -25,7 +25,7 @@ fn kind() -> DocumentKind<List> {
     &["list"],
     Vec::new,
     |l: &List| l.join("\n").into_bytes(),
-    |bytes| {
+    |bytes| -> Result<List, String> {
       let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
       if text.starts_with('!') {
         return Err("not a list".into());
@@ -144,14 +144,25 @@ fn failures_change_nothing() {
   add(doc, "kept");
   let missing = dir.join("no such folder").join("x.list");
   let e = doc.file().save_to(&missing).unwrap_err();
-  assert!(e.contains("could not be saved"), "{e}");
+  assert!(matches!(e, dovetail_documents::DocumentError::Save { .. }));
+  assert!(e.to_string().contains("could not be saved"), "{e}");
+  assert!(std::error::Error::source(&e).is_some());
   assert!(doc.file().is_dirty());
   assert_eq!(doc.file().path(), None);
 
   let bad = dir.join("bad.list");
   std::fs::write(&bad, "!broken").unwrap();
   let e = doc.file().open_from(&bad).unwrap_err();
-  assert!(e.contains("could not be read: not a list"), "{e}");
+  assert!(matches!(
+    e,
+    dovetail_documents::DocumentError::Format { .. }
+  ));
+  assert_eq!(e.path(), Some(bad.as_path()));
+  assert!(
+    e.to_string()
+      .contains("could not be read: not a list"),
+    "{e}"
+  );
   assert_eq!(doc.get(), ["kept"]);
   assert!(doc.file().is_dirty());
   assert!(
@@ -171,11 +182,11 @@ impl FileDialogs for Answers {
     &self,
     dialog: FileDialog,
     done: Callback<Option<PathBuf>>,
-  ) -> bool {
+  ) -> Result<(), NoDialog> {
     self.1.borrow_mut().push(dialog);
     let answer = self.0.borrow_mut().remove(0);
     done.call(answer);
-    true
+    Ok(())
   }
 }
 

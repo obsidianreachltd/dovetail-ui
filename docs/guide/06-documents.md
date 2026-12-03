@@ -6,9 +6,7 @@ The parts come from `dovetail::documents`:
 
 <!-- sample: src/bin/chapter-06.rs#imports -->
 ```rust
-use dovetail::documents::{
-    Document, DocumentFrame, DocumentKind, RecentFiles, Recovery, recent_files_menu,
-};
+use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Recovery};
 ```
 
 ## What a garden is
@@ -217,9 +215,7 @@ let menus = vec![
     Menu::new("File")
         .command("file.new")
         .command("file.open")
-        .list(recent_files_menu(recent, move |path| {
-            doc.file().open_file(path)
-        }))
+        .list(recent.menu(move |path| doc.file().open_file(path)))
         .separator()
         .command("file.save")
         .command("file.save_as"),
@@ -257,7 +253,7 @@ It:
 
 ## Recent files
 
-`RecentFiles` keeps a list of the files opened and saved, and the system's own list hears of them too, so they appear in the taskbar's or Dock's menu and in the system's recent documents. `recent_files_menu` makes the menu items. `use_recent` tells the document to add to the list.
+`RecentFiles` keeps a list of the files opened and saved, and the system's own list hears of them too, so they appear in the taskbar's or Dock's menu and in the system's recent documents. `RecentFiles::menu` makes the menu items. `use_recent` tells the document to add to the list.
 
 Keep the list in a file in the application's settings folder, so it lasts between runs. `dovetail::desktop::settings_dir(name)` gives the folder for each system. Garden Planner's `main` passes it to `App` as `settings`, so the self-test can give a folder of its own.
 
@@ -275,11 +271,11 @@ fn main() {
     dovetail::set_identity(dovetail::identity!());
     // One Garden Planner at a time: a garden opened while it runs opens in
     // the running copy, and this one ends.
-    if !dovetail::single_instance(None) {
+    if dovetail::single_instance(None) == dovetail::Instance::HandedOver {
         return;
     }
     // Gardens it was started with, as the file manager starts it.
-    dovetail::open_files(dovetail::args().files);
+    dovetail::queue_open_files(dovetail::args().files);
     let settings = dovetail::desktop::settings_dir("garden-planner");
     if let Err(error) = dovetail::run("Garden Planner", ui! { App { settings: settings } }) {
         eprintln!("{error}");
@@ -302,8 +298,8 @@ dovetail::on_open_files(move |files: Vec<PathBuf>| {
 });
 ```
 
-- **`single_instance`** checks whether a copy is already running. If one is, it hands this copy's files to it and returns `false`, and this copy ends.
-- **`open_files`** passes on the files this copy was started with.
+- **`single_instance`** checks whether a copy is already running. If one is, it hands this copy's files to it and returns `Instance::HandedOver`, and this copy ends.
+- **`queue_open_files`** passes on the files this copy was started with.
 - **`on_open_files`** receives files, from this copy's command line, from a second copy, or from macOS's Finder, which sends files to the running application rather than starting a new one.
 
 The system only knows to open `.garden` files with Garden Planner once it is installed, which [chapter 11](11-packaging.md) covers. Until then, try it from a terminal: `cargo run -p example-guide --bin chapter-06 -- my.garden`.

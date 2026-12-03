@@ -5,8 +5,8 @@ use std::fmt;
 use std::rc::Rc;
 
 use dovetail::{
-  Align, Callback, Edges, Element, ElementKind, KeyHandler, NamedKey, Role,
-  Size, Style, View, use_state,
+  Align, Callback, Edges, Element, ElementKind, KeyHandler, Length, NamedKey,
+  Role, Style, View, use_state,
 };
 use dovetail_commands::History;
 use dovetail_controls::{
@@ -283,7 +283,7 @@ pub fn PropertyGrid(
         Collapsible {
           title: section.title.clone(),
           open: open,
-          on_toggle: move |now: bool| closed.update(|c| {
+          on_change: move |now: bool| closed.update(|c| {
             c.retain(|x| *x != title);
             if !now {
               c.push(title.clone());
@@ -398,7 +398,7 @@ fn property_row(
       let on = *on;
       ui! {
         CheckBox {
-          checked: on,
+          value: on,
           on_change: move |now: bool| {
             at_once(PropertyValue::Bool(on), PropertyValue::Bool(now))
           },
@@ -450,7 +450,7 @@ fn property_row(
     .children([
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(name_width),
+          width: Length::Fixed(name_width),
           text_color: Some(t.colors.on_surface_variant),
           ..Style::default()
         })

@@ -17,7 +17,7 @@ The registry, the shortcut and writing resources need `unsafe`, so they live in 
 - `platform/windows_install.rs`;
 - the shortcut from `platform/windows_shell.rs`, made general.
 
-The prototype reaches them through `dovetail_desktop::prototype_package`, which is hidden from the documentation.
+The prototype reaches them through `dovetail_desktop::prototype_package`, which is hidden from the documentation and, since M30, there only with the `prototypes` feature.
 
 Run it:
 

@@ -72,10 +72,10 @@ A small function opens Garden Planner in a `TestUi`, and another adds a plant th
 /// is read or saved.
 fn planner() -> TestUi {
     let options = Options {
-        size: (1100.0, 600.0),
+        size: (1100.0, 600.0).into(),
         ..Options::default()
     };
-    TestUi::with(ui! { App {} }, options)
+    TestUi::with_options(ui! { App {} }, options)
 }
 
 /// Adds a plant as a user would: types its name and presses the button.
@@ -121,10 +121,7 @@ fn the_arrow_keys_move_the_chosen_plant() {
         shift: true,
         ..Modifiers::default()
     };
-    ui.press(KeyEvent {
-        modifiers: shift,
-        ..KeyEvent::named(NamedKey::ArrowDown)
-    });
+    ui.press(KeyEvent::named(NamedKey::ArrowDown).with_modifiers(shift));
     let plan = ui.find(role(Role::Canvas));
     assert_eq!(
         plan.label(),

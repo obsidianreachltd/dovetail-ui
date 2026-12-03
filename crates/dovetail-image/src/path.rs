@@ -3,41 +3,41 @@
 
 /// A point.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct P {
+pub struct Point {
   /// Across, to the right.
   pub x: f32,
   /// Down.
   pub y: f32,
 }
 
-impl P {
+impl Point {
   /// The point at `x` across and `y` down.
   pub const fn new(
     x: f32,
     y: f32,
-  ) -> P {
-    P { x, y }
+  ) -> Point {
+    Point { x, y }
   }
 
   fn add(
     self,
-    o: P,
-  ) -> P {
-    P::new(self.x + o.x, self.y + o.y)
+    o: Point,
+  ) -> Point {
+    Point::new(self.x + o.x, self.y + o.y)
   }
 
   fn sub(
     self,
-    o: P,
-  ) -> P {
-    P::new(self.x - o.x, self.y - o.y)
+    o: Point,
+  ) -> Point {
+    Point::new(self.x - o.x, self.y - o.y)
   }
 
   fn scale(
     self,
     s: f32,
-  ) -> P {
-    P::new(self.x * s, self.y * s)
+  ) -> Point {
+    Point::new(self.x * s, self.y * s)
   }
 
   fn length(self) -> f32 {
@@ -46,24 +46,24 @@ impl P {
 
   fn cross(
     self,
-    o: P,
+    o: Point,
   ) -> f32 {
     self.x * o.y - self.y * o.x
   }
 
   fn dot(
     self,
-    o: P,
+    o: Point,
   ) -> f32 {
     self.x * o.x + self.y * o.y
   }
 
   fn lerp(
     self,
-    o: P,
+    o: Point,
     t: f32,
-  ) -> P {
-    P::new(self.x + (o.x - self.x) * t, self.y + (o.y - self.y) * t)
+  ) -> Point {
+    Point::new(self.x + (o.x - self.x) * t, self.y + (o.y - self.y) * t)
   }
 }
 
@@ -123,10 +123,10 @@ impl Affine {
   /// Where `p` goes.
   pub fn apply(
     &self,
-    p: P,
-  ) -> P {
+    p: Point,
+  ) -> Point {
     let [a, b, c, d, e, f] = self.0;
-    P::new(a * p.x + c * p.y + e, b * p.x + d * p.y + f)
+    Point::new(a * p.x + c * p.y + e, b * p.x + d * p.y + f)
   }
 
   /// How much lengths grow, on average: the square root of the area's
@@ -139,45 +139,68 @@ impl Affine {
 
 /// One piece of a path, in absolute coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Seg {
+pub enum Segment {
   /// Starts a subpath here.
-  Move(P),
+  Move(Point),
   /// A straight line to here.
-  Line(P),
+  Line(Point),
   /// A quadratic curve with one control point, to the second point.
-  Quad(P, P),
+  Quad(Point, Point),
   /// A cubic curve with two control points, to the third point.
-  Cubic(P, P, P),
+  Cubic(Point, Point, Point),
   /// A straight line back to the subpath's start.
   Close,
 }
 
-/// A path: subpaths that each start with [`Seg::Move`].
+/// A path: subpaths that each start with [`Segment::Move`].
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Path(pub Vec<Seg>);
+pub struct Path(pub Vec<Segment>);
 
 /// A line of points, from flattening a subpath.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Polyline {
   /// The points, in order.
-  pub points: Vec<P>,
+  pub points: Vec<Point>,
   /// The last point joins the first.
   pub closed: bool,
 }
 
 /// Why path data could not be read, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PathError(pub usize);
+pub struct PathError(usize);
+
+impl PathError {
+  /// The byte of the path data where reading stopped.
+  pub fn position(&self) -> usize {
+    self.0
+  }
+}
+
+impl std::fmt::Display for PathError {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    write!(f, "broken path data at byte {}", self.0)
+  }
+}
+
+impl std::error::Error for PathError {}
 
 /// Reads SVG path data, as in a `d` attribute.
+///
+/// # Errors
+///
+/// [`PathError`], with the byte where reading stopped, when the data does
+/// not start with a move, or has a command or number that cannot be read.
 pub fn parse(d: &str) -> Result<Path, PathError> {
   let mut r = Numbers { s: d.as_bytes(), at: 0 };
   let mut segs = Vec::new();
-  let mut current = P::default();
-  let mut start = P::default();
+  let mut current = Point::default();
+  let mut start = Point::default();
   // The last control point, for smooth curves.
-  let mut last_cubic: Option<P> = None;
-  let mut last_quad: Option<P> = None;
+  let mut last_cubic: Option<Point> = None;
+  let mut last_quad: Option<Point> = None;
   let mut command = 0u8;
   loop {
     r.separators();
@@ -195,40 +218,40 @@ pub fn parse(d: &str) -> Result<Path, PathError> {
       return Err(PathError(r.at));
     }
     let relative = command.is_ascii_lowercase();
-    let base = if relative { current } else { P::default() };
-    let point = |r: &mut Numbers<'_>| -> Result<P, PathError> {
+    let base = if relative { current } else { Point::default() };
+    let point = |r: &mut Numbers<'_>| -> Result<Point, PathError> {
       let x = r.number()?;
       let y = r.number()?;
-      Ok(P::new(x, y).add(base))
+      Ok(Point::new(x, y).add(base))
     };
     let (mut next_cubic, mut next_quad) = (None, None);
     match command.to_ascii_uppercase() {
       b'M' => {
         current = point(&mut r)?;
         start = current;
-        segs.push(Seg::Move(current));
+        segs.push(Segment::Move(current));
         // More pairs after a move are lines.
         command = if relative { b'l' } else { b'L' };
       },
       b'L' => {
         current = point(&mut r)?;
-        segs.push(Seg::Line(current));
+        segs.push(Segment::Line(current));
       },
       b'H' => {
         let x = r.number()? + if relative { current.x } else { 0.0 };
-        current = P::new(x, current.y);
-        segs.push(Seg::Line(current));
+        current = Point::new(x, current.y);
+        segs.push(Segment::Line(current));
       },
       b'V' => {
         let y = r.number()? + if relative { current.y } else { 0.0 };
-        current = P::new(current.x, y);
-        segs.push(Seg::Line(current));
+        current = Point::new(current.x, y);
+        segs.push(Segment::Line(current));
       },
       b'C' => {
         let c1 = point(&mut r)?;
         let c2 = point(&mut r)?;
         current = point(&mut r)?;
-        segs.push(Seg::Cubic(c1, c2, current));
+        segs.push(Segment::Cubic(c1, c2, current));
         next_cubic = Some(c2);
       },
       b'S' => {
@@ -238,13 +261,13 @@ pub fn parse(d: &str) -> Result<Path, PathError> {
         };
         let c2 = point(&mut r)?;
         current = point(&mut r)?;
-        segs.push(Seg::Cubic(c1, c2, current));
+        segs.push(Segment::Cubic(c1, c2, current));
         next_cubic = Some(c2);
       },
       b'Q' => {
         let c = point(&mut r)?;
         current = point(&mut r)?;
-        segs.push(Seg::Quad(c, current));
+        segs.push(Segment::Quad(c, current));
         next_quad = Some(c);
       },
       b'T' => {
@@ -253,7 +276,7 @@ pub fn parse(d: &str) -> Result<Path, PathError> {
           None => current,
         };
         current = point(&mut r)?;
-        segs.push(Seg::Quad(c, current));
+        segs.push(Segment::Quad(c, current));
         next_quad = Some(c);
       },
       b'A' => {
@@ -267,7 +290,7 @@ pub fn parse(d: &str) -> Result<Path, PathError> {
         current = end;
       },
       b'Z' => {
-        segs.push(Seg::Close);
+        segs.push(Segment::Close);
         current = start;
         // A command must follow a close.
         command = 0;
@@ -359,21 +382,21 @@ impl Numbers<'_> {
 /// describe.
 #[allow(clippy::too_many_arguments)]
 fn arc(
-  segs: &mut Vec<Seg>,
-  from: P,
+  segs: &mut Vec<Segment>,
+  from: Point,
   rx: f32,
   ry: f32,
   angle: f32,
   large: bool,
   sweep: bool,
-  to: P,
+  to: Point,
 ) {
   if from == to {
     return;
   }
   let (mut rx, mut ry) = (rx.abs(), ry.abs());
   if rx == 0.0 || ry == 0.0 {
-    segs.push(Seg::Line(to));
+    segs.push(Segment::Line(to));
     return;
   }
   let (sin, cos) = angle.to_radians().sin_cos();
@@ -415,12 +438,12 @@ fn arc(
   let point_at = |a: f32| {
     let (s, c) = a.sin_cos();
     (
-      P::new(
+      Point::new(
         cx + rx * c * cos - ry * s * sin,
         cy + rx * c * sin + ry * s * cos,
       ),
       // The tangent there.
-      P::new(-rx * s * cos - ry * c * sin, -rx * s * sin + ry * c * cos),
+      Point::new(-rx * s * cos - ry * c * sin, -rx * s * sin + ry * c * cos),
     )
   };
   let mut a = theta;
@@ -431,7 +454,7 @@ fn arc(
     if i == pieces - 1 {
       p1 = to;
     }
-    segs.push(Seg::Cubic(p0.add(d0.scale(t)), p1.sub(d1.scale(t)), p1));
+    segs.push(Segment::Cubic(p0.add(d0.scale(t)), p1.sub(d1.scale(t)), p1));
     p0 = p1;
     d0 = d1;
   }
@@ -446,8 +469,8 @@ pub fn flatten(
 ) -> Vec<Polyline> {
   let mut out: Vec<Polyline> = Vec::new();
   let mut current = Polyline::default();
-  let mut at = P::default();
-  let mut start = P::default();
+  let mut at = Point::default();
+  let mut start = Point::default();
   let finish = |line: &mut Polyline, out: &mut Vec<Polyline>| {
     if !line.points.is_empty() {
       out.push(std::mem::take(line));
@@ -455,20 +478,20 @@ pub fn flatten(
   };
   for seg in &path.0 {
     match *seg {
-      Seg::Move(p) => {
+      Segment::Move(p) => {
         finish(&mut current, &mut out);
         at = transform.apply(p);
         start = at;
         current.points.push(at);
       },
-      Seg::Line(p) => {
+      Segment::Line(p) => {
         if current.points.is_empty() {
           current.points.push(at);
         }
         at = transform.apply(p);
         current.points.push(at);
       },
-      Seg::Quad(c, p) => {
+      Segment::Quad(c, p) => {
         if current.points.is_empty() {
           current.points.push(at);
         }
@@ -479,7 +502,7 @@ pub fn flatten(
         cubic(&mut current.points, at, c1, c2, p, tolerance);
         at = p;
       },
-      Seg::Cubic(c1, c2, p) => {
+      Segment::Cubic(c1, c2, p) => {
         if current.points.is_empty() {
           current.points.push(at);
         }
@@ -488,7 +511,7 @@ pub fn flatten(
         cubic(&mut current.points, at, c1, c2, p, tolerance);
         at = p;
       },
-      Seg::Close => {
+      Segment::Close => {
         if !current.points.is_empty() {
           current.closed = true;
           finish(&mut current, &mut out);
@@ -502,11 +525,11 @@ pub fn flatten(
 }
 
 fn cubic(
-  out: &mut Vec<P>,
-  p0: P,
-  c1: P,
-  c2: P,
-  p1: P,
+  out: &mut Vec<Point>,
+  p0: Point,
+  c1: Point,
+  c2: Point,
+  p1: Point,
   tolerance: f32,
 ) {
   // Split into n lines, a cubic strays by at most 3/4 × the larger second
@@ -575,7 +598,7 @@ pub fn stroke(
   lines: &[Polyline],
   stroke: &Stroke,
   tolerance: f32,
-) -> Vec<Vec<P>> {
+) -> Vec<Vec<Point>> {
   let hw = stroke.width / 2.0;
   let mut out = Vec::new();
   if hw <= 0.0 {
@@ -583,11 +606,11 @@ pub fn stroke(
   }
   for line in lines {
     // Drop points that do not move.
-    let mut pts: Vec<P> = Vec::with_capacity(line.points.len());
+    let mut pts: Vec<Point> = Vec::with_capacity(line.points.len());
     for &p in &line.points {
       if pts
         .last()
-        .is_none_or(|&q: &P| q.sub(p).length() > 1e-4)
+        .is_none_or(|&q: &Point| q.sub(p).length() > 1e-4)
       {
         pts.push(p);
       }
@@ -604,10 +627,10 @@ pub fn stroke(
       match stroke.cap {
         Cap::Round => out.push(circle(p, hw, tolerance)),
         Cap::Square => out.push(vec![
-          P::new(p.x - hw, p.y - hw),
-          P::new(p.x + hw, p.y - hw),
-          P::new(p.x + hw, p.y + hw),
-          P::new(p.x - hw, p.y + hw),
+          Point::new(p.x - hw, p.y - hw),
+          Point::new(p.x + hw, p.y - hw),
+          Point::new(p.x + hw, p.y + hw),
+          Point::new(p.x - hw, p.y + hw),
         ]),
         Cap::Butt => {},
       }
@@ -618,7 +641,7 @@ pub fn stroke(
     for i in 0..segments {
       let (a, b) = (pts[i], pts[(i + 1) % n]);
       let d = b.sub(a);
-      let normal = P::new(-d.y, d.x).scale(hw / d.length());
+      let normal = Point::new(-d.y, d.x).scale(hw / d.length());
       out.push(vec![
         a.add(normal),
         b.add(normal),
@@ -650,7 +673,7 @@ pub fn stroke(
           Cap::Butt => {},
           Cap::Round => out.push(circle(end, hw, tolerance)),
           Cap::Square => {
-            let normal = P::new(-out_dir.y, out_dir.x).scale(hw);
+            let normal = Point::new(-out_dir.y, out_dir.x).scale(hw);
             let far = end.add(out_dir.scale(hw));
             out.push(vec![
               end.add(normal),
@@ -672,10 +695,10 @@ pub fn stroke(
 }
 
 fn join(
-  out: &mut Vec<Vec<P>>,
-  prev: P,
-  p: P,
-  next: P,
+  out: &mut Vec<Vec<Point>>,
+  prev: Point,
+  p: Point,
+  next: Point,
   hw: f32,
   stroke: &Stroke,
   tolerance: f32,
@@ -692,8 +715,8 @@ fn join(
     Join::Bevel | Join::Miter => {
       // The outer side is away from the turn.
       let side = if turn > 0.0 { -1.0 } else { 1.0 };
-      let n0 = P::new(-d0.y, d0.x).scale(hw * side);
-      let n1 = P::new(-d1.y, d1.x).scale(hw * side);
+      let n0 = Point::new(-d0.y, d0.x).scale(hw * side);
+      let n1 = Point::new(-d1.y, d1.x).scale(hw * side);
       let (a, b) = (p.add(n0), p.add(n1));
       // The miter's length over the stroke width is 1 / sin(θ / 2).
       let cos = d0.dot(d1).clamp(-1.0, 1.0);
@@ -712,10 +735,10 @@ fn join(
 
 /// A circle as a polygon close enough at `tolerance`.
 pub fn circle(
-  c: P,
+  c: Point,
   r: f32,
   tolerance: f32,
-) -> Vec<P> {
+) -> Vec<Point> {
   // A chord of angle θ strays r (1 − cos(θ/2)) from the circle.
   let theta = 2.0 * (1.0 - (tolerance / r).min(1.0)).acos();
   let n =
@@ -723,14 +746,14 @@ pub fn circle(
   (0..n)
     .map(|i| {
       let a = i as f32 / n as f32 * std::f32::consts::TAU;
-      P::new(c.x + r * a.cos(), c.y + r * a.sin())
+      Point::new(c.x + r * a.cos(), c.y + r * a.sin())
     })
     .collect()
 }
 
 /// The signed area of a polygon, positive when it turns
 /// clockwise on screen (y down).
-pub fn area(points: &[P]) -> f32 {
+pub fn area(points: &[Point]) -> f32 {
   let n = points.len();
   (0..n)
     .map(|i| points[i].cross(points[(i + 1) % n]))
@@ -748,17 +771,17 @@ mod tests {
     assert_eq!(
       p.0[..4],
       [
-        Seg::Move(P::new(1.0, 2.0)),
-        Seg::Line(P::new(3.0, 4.0)),
-        Seg::Line(P::new(4.0, 2.5)),
-        Seg::Line(P::new(4.5, 3.0)),
+        Segment::Move(Point::new(1.0, 2.0)),
+        Segment::Line(Point::new(3.0, 4.0)),
+        Segment::Line(Point::new(4.0, 2.5)),
+        Segment::Line(Point::new(4.5, 3.0)),
       ]
     );
-    assert_eq!(p.0[4], Seg::Close);
+    assert_eq!(p.0[4], Segment::Close);
     // After the close, the pen is back at (1, 2).
-    assert_eq!(p.0[5], Seg::Move(P::new(1.0, 2.0)));
-    assert_eq!(p.0[6], Seg::Line(P::new(3.0, 2.0)));
-    assert_eq!(p.0[7], Seg::Line(P::new(3.0, 5.0)));
+    assert_eq!(p.0[5], Segment::Move(Point::new(1.0, 2.0)));
+    assert_eq!(p.0[6], Segment::Line(Point::new(3.0, 2.0)));
+    assert_eq!(p.0[7], Segment::Line(Point::new(3.0, 5.0)));
     assert!(parse("L1 1").is_err(), "must start with a move");
     assert!(parse("1 1").is_err(), "must start with a command");
     assert!(parse("M1").is_err());
@@ -767,10 +790,10 @@ mod tests {
   #[test]
   fn arcs_with_packed_flags_reach_their_end() {
     let p = parse("M0 0a5 5 0 0010 0").unwrap();
-    let Some(Seg::Cubic(_, _, end)) = p.0.last() else {
+    let Some(Segment::Cubic(_, _, end)) = p.0.last() else {
       panic!("{p:?}")
     };
-    assert_eq!(*end, P::new(10.0, 0.0));
+    assert_eq!(*end, Point::new(10.0, 0.0));
     // A half circle of radius 5 reaches 5 below or above the line.
     let lines = flatten(&p, &Affine::IDENTITY, 0.01);
     let lowest = lines[0]
@@ -786,15 +809,19 @@ mod tests {
     let p = parse("M0 0C1 1 2 1 3 0S5 -1 6 0").unwrap();
     assert_eq!(
       p.0[2],
-      Seg::Cubic(P::new(4.0, -1.0), P::new(5.0, -1.0), P::new(6.0, 0.0))
+      Segment::Cubic(
+        Point::new(4.0, -1.0),
+        Point::new(5.0, -1.0),
+        Point::new(6.0, 0.0)
+      )
     );
   }
 
   #[test]
   fn transforms_compose_in_order() {
     let t = Affine::translate(10.0, 0.0).then(Affine::scale(2.0, 2.0));
-    assert_eq!(t.apply(P::new(1.0, 1.0)), P::new(22.0, 2.0));
-    let r = Affine::rotate(90.0).apply(P::new(1.0, 0.0));
+    assert_eq!(t.apply(Point::new(1.0, 1.0)), Point::new(22.0, 2.0));
+    let r = Affine::rotate(90.0).apply(Point::new(1.0, 0.0));
     assert!((r.x).abs() < 1e-6 && (r.y - 1.0).abs() < 1e-6);
   }
 
@@ -802,9 +829,9 @@ mod tests {
   fn strokes_are_wound_one_way() {
     let line = Polyline {
       points: vec![
-        P::new(0.0, 0.0),
-        P::new(10.0, 0.0),
-        P::new(10.0, 10.0),
+        Point::new(0.0, 0.0),
+        Point::new(10.0, 0.0),
+        Point::new(10.0, 10.0),
       ],
       closed: false,
     };
@@ -820,6 +847,6 @@ mod tests {
     assert!(shapes.iter().all(|s| area(s) > 0.0));
     // The miter reaches the outer corner.
     let miter = &shapes[2];
-    assert!(miter.contains(&P::new(11.0, -1.0)), "{miter:?}");
+    assert!(miter.contains(&Point::new(11.0, -1.0)), "{miter:?}");
   }
 }

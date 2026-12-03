@@ -7,9 +7,11 @@
 //! missing property by name.
 
 /// A required property that has not been given yet.
+#[derive(Debug)]
 pub struct Unset;
 
 /// A required property that has been given.
+#[derive(Debug)]
 pub struct Set;
 
 pub use crate::view::View;

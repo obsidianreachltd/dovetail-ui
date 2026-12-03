@@ -2,14 +2,15 @@
 
 use dovetail::{
   AccessAction, Border, Callback, Edges, Element, ElementKind, ImeEvent,
-  KeyCode, KeyEvent, KeyHandler, NamedKey, PointerEvent, PointerHandler,
-  PointerKind, Role, Signal, Size, Style, TextCursor, View, clipboard_text,
-  set_clipboard_text, use_state,
+  KeyCode, KeyEvent, KeyHandler, Length, NamedKey, PointerEvent,
+  PointerHandler, PointerKind, Role, Signal, Style, TextCursor, View,
+  clipboard_text, set_clipboard_text, use_state,
 };
+use dovetail_theme::TextFieldLook;
 use std::ops::Range;
 
 use dovetail_macros::component;
-use dovetail_text::{Fonts, TextBuffer};
+use dovetail_text::{Direction, Extend, Fonts, Step, TextBuffer, Visual};
 
 use dovetail_theme::theme;
 
@@ -42,7 +43,7 @@ pub fn TextField(
   #[prop(into)] value: String,
   #[prop(default = Callback::new(|_: String| {}))] on_change: Callback<String>,
   #[prop(default)] multiline: bool,
-  #[prop(default = 240.0)] width: f32,
+  #[prop(into, default = Length::Fixed(240.0))] width: Length,
   #[prop(default)] size: Option<f32>,
   #[prop(default)] rows: Option<usize>,
   #[prop(into, default = "")] label: String,
@@ -118,16 +119,21 @@ pub fn TextField(
     ),
   };
 
-  let (background, border, focused_border, radius) = theme().text_field_look();
+  let TextFieldLook {
+    background,
+    border,
+    focused_border,
+    radius,
+  } = theme().text_field_look();
   Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::xy(PADDING_X, PADDING_Y),
-      width: Size::Fixed(width),
+      width,
       height: match rows {
-        Some(rows) if multiline => Size::Fixed(
+        Some(rows) if multiline => Length::Fixed(
           rows.max(1) as f32 * line_height(font_size) + 2.0 * (PADDING_Y + 1.0),
         ),
-        _ => Size::Fit,
+        _ => Length::Fit,
       },
       background,
       border: Border {
@@ -212,8 +218,8 @@ fn edit_for_tool(
   let before = buffer.map(|b| b.text().to_owned());
   buffer.update(|b| match action {
     AccessAction::SetSelection { anchor, caret } => {
-      b.set_caret(anchor, false);
-      b.set_caret(caret, true);
+      b.set_caret(anchor, Extend::Move);
+      b.set_caret(caret, Extend::Select);
     },
     AccessAction::ReplaceSelection(text) => b.insert(&text),
     AccessAction::SetValue(text) => {
@@ -257,6 +263,8 @@ fn edit_with_ime(
       composing.set(None);
       buffer.update(|b| b.insert(&text));
     },
+    // Input-method events added later are not used here yet.
+    _ => {},
   }
   let after = buffer.map(|b| b.text().to_owned());
   if after != before {
@@ -285,14 +293,15 @@ fn edit_with_key(
   on_change: &Callback<String>,
 ) -> bool {
   let m = event.modifiers;
-  let shift = m.shift;
+  let shift = Extend::with_shift(m.shift);
   let command = m.command();
   // Moving and deleting by word: Alt on macOS, Ctrl elsewhere.
-  let word = if cfg!(target_os = "macos") {
+  let step = Step::word_if(if cfg!(target_os = "macos") {
     m.alt
   } else {
     m.control
-  };
+  });
+  let word = step == Step::Word;
   let before = buffer.map(|b| b.text().to_owned());
   let mut used = true;
   // Up and Down keep to the same distance from the line's start; every
@@ -300,21 +309,25 @@ fn edit_with_key(
   let old_goal = goal.get();
   let mut new_goal = None;
   buffer.update(|b| match &event.key {
-    KeyCode::Named(NamedKey::Backspace) => b.backspace(word),
-    KeyCode::Named(NamedKey::Delete) => b.delete(word),
+    KeyCode::Named(NamedKey::Backspace) => b.backspace(step),
+    KeyCode::Named(NamedKey::Delete) => b.delete(step),
     // Left and Right move on the screen (M13); by word, in text order.
     KeyCode::Named(NamedKey::ArrowLeft)
       if !word && !Fonts::system().is_empty() =>
     {
-      b.move_visually(shift, false, &Fonts::system(), font_size)
+      b.move_visually(Visual::Left, shift, &Fonts::system(), font_size)
     },
     KeyCode::Named(NamedKey::ArrowRight)
       if !word && !Fonts::system().is_empty() =>
     {
-      b.move_visually(shift, true, &Fonts::system(), font_size)
+      b.move_visually(Visual::Right, shift, &Fonts::system(), font_size)
     },
-    KeyCode::Named(NamedKey::ArrowLeft) => b.move_left(shift, word),
-    KeyCode::Named(NamedKey::ArrowRight) => b.move_right(shift, word),
+    KeyCode::Named(NamedKey::ArrowLeft) => {
+      b.move_by(Direction::Backward, step, shift)
+    },
+    KeyCode::Named(NamedKey::ArrowRight) => {
+      b.move_by(Direction::Forward, step, shift)
+    },
     KeyCode::Named(NamedKey::Home) => b.home(shift, command),
     KeyCode::Named(NamedKey::End) => b.end(shift, command),
     KeyCode::Named(NamedKey::ArrowUp) if multiline => {
@@ -329,7 +342,7 @@ fn edit_with_key(
     KeyCode::Named(NamedKey::Enter) if multiline && !command => b.insert("\n"),
     KeyCode::Character(c) if command => match c.to_lowercase().as_str() {
       "a" => b.select_all(),
-      "z" if shift => {
+      "z" if m.shift => {
         b.redo();
       },
       "z" => {
@@ -340,11 +353,12 @@ fn edit_with_key(
       },
       "c" | "x" if b.caret() == b.anchor() => {},
       "c" => {
-        set_clipboard_text(b.selected_text());
+        // A copy the system refuses leaves the field as it was.
+        let _ = set_clipboard_text(b.selected_text());
       },
       "x" => {
-        if set_clipboard_text(b.selected_text()) {
-          b.backspace(false);
+        if set_clipboard_text(b.selected_text()).is_ok() {
+          b.backspace(Step::Character);
         }
       },
       "v" => {
@@ -379,7 +393,7 @@ fn edit_with_key(
 fn move_line(
   b: &mut TextBuffer,
   down: bool,
-  extend: bool,
+  extend: Extend,
   font_size: f32,
   goal: Option<f32>,
 ) -> f32 {
@@ -456,7 +470,8 @@ fn edit_with_pointer(
   match (event.kind, event.clicks) {
     (PointerKind::Down, 1) => {
       words.set(None);
-      buffer.update(|b| b.set_caret(at, event.modifiers.shift))
+      buffer
+        .update(|b| b.set_caret(at, Extend::with_shift(event.modifiers.shift)))
     },
     (PointerKind::Down, 2) => {
       words.set(Some(buffer.map(|b| b.word_at(at))));
@@ -467,7 +482,7 @@ fn edit_with_pointer(
       buffer.update(|b| b.select_all())
     },
     (PointerKind::Move, 1) if buffer.map(|b| b.caret() != at) => {
-      buffer.update(|b| b.set_caret(at, true))
+      buffer.update(|b| b.set_caret(at, Extend::Select))
     },
     // Dragging after a double click selects whole words.
     (PointerKind::Move, 2) => {

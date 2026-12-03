@@ -13,16 +13,14 @@ use dovetail::commands::{
     CommandButton, CommandScope, CommandSearch, Commands, Menu, MenuBar, Toolbar,
 };
 use dovetail::controls::{CheckBox, NumberField, Select};
-use dovetail::data::{Column as TableColumn, DataTable, RowState, Selection, SelectionMode, Sort};
+use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
 // guide: imports
-use dovetail::docking::{Axis, Dock, DockArea, DockLayout, Node, PanelInfo, Tabs};
+use dovetail::docking::{Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack};
 // guide: end
-use dovetail::documents::{
-    Document, DocumentFrame, DocumentKind, RecentFiles, Recovery, recent_files_menu,
-};
+use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Recovery};
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, SavedWindows, Size, SortOrder, Style};
+use dovetail::{Edges, Element, ElementKind, Length, SavedWindows, SortOrder, Style};
 
 /// The kinds of plant, in the order the menu shows them.
 const KINDS: [&str; 4] = ["Vegetable", "Herb", "Fruit", "Flower"];
@@ -179,7 +177,7 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
                     _ => format!("{} cm", plant.spacing),
                 })
             },
-            key: move |row: usize| Key::from(keys[row].id),
+            key: move |row: usize| ViewKey::from(keys[row].id),
             text: move |row: usize| names[row].name.clone(),
             selection: selection,
             sort: sort.get(),
@@ -233,7 +231,7 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
                 },
             }
             CheckBox {
-                checked: plant.perennial,
+                value: plant.perennial,
                 label: "Comes back each year",
                 on_change: move |on| edit("Change perennial", None, &|p| p.perennial = on),
             }
@@ -272,7 +270,7 @@ impl Parts {
             garden.next_id += 1;
         });
         let at = self.doc.read(|garden| garden.plants.len() - 1);
-        self.selection.select_only(at, Key::from(id));
+        self.selection.select_only(at, ViewKey::from(id));
     }
 }
 
@@ -385,8 +383,8 @@ fn padded(view: View) -> View {
     let t = theme();
     Element::new(ElementKind::Column)
         .style(Style {
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             ..Style::default()
         })
@@ -463,10 +461,10 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
                 PanelInfo::new("details", "Details"),
             ],
             DockLayout::new(Node::split(
-                Axis::Row,
+                Axis::Horizontal,
                 vec![
-                    (0.45, Node::Tabs(Tabs::one("plants"))),
-                    (0.55, Node::Tabs(Tabs::one("details"))),
+                    (0.45, Node::Tabs(TabStack::one("plants"))),
+                    (0.55, Node::Tabs(TabStack::one("details"))),
                 ],
             )),
             move |id| match id {
@@ -497,9 +495,7 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
         Menu::new("File")
             .command("file.new")
             .command("file.open")
-            .list(recent_files_menu(recent, move |path| {
-                doc.file().open_file(path)
-            }))
+            .list(recent.menu(move |path| doc.file().open_file(path)))
             .separator()
             .command("file.save")
             .command("file.save_as")
@@ -526,8 +522,8 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     let area: View = Element::new(ElementKind::Box)
         .style(Style {
             grow: 1.0,
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             ..Style::default()
         })
         .children([ui! { DockArea { dock: dock } }])
@@ -589,11 +585,11 @@ fn main() {
     dovetail::set_identity(dovetail::identity!());
     // One Garden Planner at a time: a garden opened while it runs opens in
     // the running copy, and this one ends.
-    if !dovetail::single_instance(None) {
+    if dovetail::single_instance(None) == dovetail::Instance::HandedOver {
         return;
     }
     // Gardens it was started with, as the file manager starts it.
-    dovetail::open_files(dovetail::args().files);
+    dovetail::queue_open_files(dovetail::args().files);
     let settings = dovetail::desktop::settings_dir("garden-planner");
     if let Err(error) = dovetail::run("Garden Planner", ui! { App { settings: settings } }) {
         eprintln!("{error}");

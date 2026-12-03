@@ -42,7 +42,7 @@ fn escape(text: &str) -> String {
 }
 
 /// Writes `doc` as RTF.
-pub fn to_rtf(doc: &RichDocument) -> String {
+pub(crate) fn to_rtf(doc: &RichDocument) -> String {
   // The colour table: every colour used, after the default at 0.
   let mut colours: Vec<(u8, u8, u8)> = Vec::new();
   let index_of = |c: Color, colours: &mut Vec<(u8, u8, u8)>| -> usize {
@@ -57,7 +57,7 @@ pub fn to_rtf(doc: &RichDocument) -> String {
   };
   let mut body = String::new();
   let mut numbers: Vec<u32> = Vec::new();
-  for p in &doc.paragraphs {
+  for p in doc.paragraphs() {
     body.push_str("\\pard\\plain");
     body.push_str(match p.format.align {
       TextAlign::Centre => "\\qc",
@@ -280,7 +280,7 @@ enum Kind {
 }
 
 /// Reads RTF into a document, keeping the styles the model has.
-pub fn from_rtf(rtf: &str) -> RichDocument {
+pub(crate) fn from_rtf(rtf: &str) -> RichDocument {
   let tokens = tokens(rtf);
   let mut stack: Vec<GroupState> =
     vec![GroupState { uc: 1, ..GroupState::default() }];
@@ -600,14 +600,14 @@ mod tests {
 \pard\f1 code \cf1 blue\cf0\f0  {\*\unknown skipped}\'93quoted\'94\par
 }";
     let d = from_rtf(rtf);
-    let texts: Vec<String> = d.paragraphs.iter().map(|p| p.text()).collect();
+    let texts: Vec<String> = d.paragraphs().iter().map(|p| p.text()).collect();
     assert_eq!(texts, ["Hello wörld€", "code blue “quoted”"]);
-    assert_eq!(d.paragraphs[0].format.align, TextAlign::Centre);
-    assert!(d.paragraphs[0].runs[0].style.bold);
-    assert!(d.paragraphs[0].runs[2].style.italic);
-    let code = &d.paragraphs[1].runs[0];
+    assert_eq!(d.paragraphs()[0].format.align, TextAlign::Centre);
+    assert!(d.paragraphs()[0].runs[0].style.bold);
+    assert!(d.paragraphs()[0].runs[2].style.italic);
+    let code = &d.paragraphs()[1].runs[0];
     assert_eq!(code.style.family, Some(FontFamily::Monospace));
-    let blue = d.paragraphs[1]
+    let blue = d.paragraphs()[1]
       .runs
       .iter()
       .find(|r| r.text == "blue")

@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 # Published as dovetail-ui because `dovetail` is taken on crates.io (D0006).
 # Applications still write `use dovetail::...`.
@@ -30,6 +34,11 @@ dovetail-data.workspace = true
 dovetail-print.workspace = true
 dovetail-package.workspace = true
 dovetail-richtext.workspace = true
+
+[features]
+# The desktop's `Context` methods that drive a window as the user would,
+# for self-tests (`dovetail-desktop/testing`).
+testing = ["dovetail-desktop/testing"]
 
 [lints]
 workspace = true

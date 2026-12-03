@@ -3,8 +3,6 @@
 //! positioning from `GPOS`, and the visual order. Also where carets go,
 //! what a selection covers, and moving the caret in visual order.
 
-use std::rc::Rc;
-
 use crate::bidi::{BidiLevels, visual_order};
 use crate::font::{Font, LineMetrics};
 use crate::otl::{Attachment, Glyph, Layout, glyph_class};
@@ -164,7 +162,7 @@ pub(crate) trait FontSource {
   fn font(
     &mut self,
     i: usize,
-  ) -> Option<Rc<Font>>;
+  ) -> Option<Font>;
   /// Kerning between two glyphs of font `i`, in font units.
   fn kerning(
     &mut self,

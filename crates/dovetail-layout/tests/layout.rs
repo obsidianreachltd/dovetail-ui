@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use dovetail_core::{
   Align, BuildContext, Callback, Color, Component, Edges, Element, ElementKind,
-  Justify, Signal, Size, Style, Tree, View,
+  Justify, Length, Signal, Style, Tree, View,
 };
 use dovetail_layout::{Content, FixedPitch, Layout, LayoutBox, Rect};
 
@@ -42,8 +42,8 @@ fn sized(
   el(
     ElementKind::Box,
     Style {
-      width: Size::Fixed(width),
-      height: Size::Fixed(height),
+      width: Length::Fixed(width),
+      height: Length::Fixed(height),
       ..Style::default()
     },
     [],
@@ -165,7 +165,7 @@ fn growing_children_share_the_space_left() {
       ElementKind::Box,
       Style {
         grow: g,
-        height: Size::Fixed(10.0),
+        height: Length::Fixed(10.0),
         ..Style::default()
       },
       [],
@@ -198,7 +198,7 @@ fn stretch_makes_children_as_wide_as_a_column() {
   let child = el(
     ElementKind::Box,
     Style {
-      height: Size::Fixed(10.0),
+      height: Length::Fixed(10.0),
       ..Style::default()
     },
     [],
@@ -284,8 +284,8 @@ fn text_is_measured_with_the_inherited_font_size() {
 #[test]
 fn clipping_limits_where_children_may_draw() {
   let clip = Style {
-    width: Size::Fixed(50.0),
-    height: Size::Fixed(50.0),
+    width: Length::Fixed(50.0),
+    height: Length::Fixed(50.0),
     clip: true,
     ..Style::default()
   };
@@ -443,8 +443,8 @@ fn hit_testing_finds_the_deepest_press_handler() {
   };
   let inner = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(20.0),
-      height: Size::Fixed(20.0),
+      width: Length::Fixed(20.0),
+      height: Length::Fixed(20.0),
       ..Style::default()
     })
     .on_press(handler("inner"));

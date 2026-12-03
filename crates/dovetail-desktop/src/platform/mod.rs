@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use dovetail_core::Clipboard;
+use dovetail_core::host::Clipboard;
 
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) mod linux_fd;
@@ -24,13 +24,15 @@ mod macos_printer;
 pub(crate) mod macos_shell;
 #[cfg(target_os = "macos")]
 mod macos_windows;
+#[cfg(feature = "prototypes")]
+pub(crate) mod print_items;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub(crate) mod windows_files;
 #[cfg(windows)]
 pub(crate) mod windows_install;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "prototypes"))]
 pub(crate) mod windows_print;
 #[cfg(windows)]
 pub(crate) mod windows_printer;
@@ -105,7 +107,8 @@ pub(crate) fn local_date() -> Option<dovetail_core::Date> {
 
 /// The system menu bar, where the system has one Dovetail uses: macOS.
 /// Elsewhere menus are drawn in the window.
-pub(crate) fn native_menus() -> Option<Rc<dyn dovetail_core::NativeMenus>> {
+pub(crate) fn native_menus() -> Option<Rc<dyn dovetail_core::host::NativeMenus>>
+{
   #[cfg(target_os = "macos")]
   {
     Some(Rc::new(macos::MacMenus))
@@ -121,7 +124,7 @@ pub(crate) fn native_menus() -> Option<Rc<dyn dovetail_core::NativeMenus>> {
 /// holds the window in front, which owns the dialog on Windows.
 pub(crate) fn file_dialogs(
   owner: Rc<std::cell::Cell<isize>>
-) -> Option<Rc<dyn dovetail_core::FileDialogs>> {
+) -> Option<Rc<dyn dovetail_core::host::FileDialogs>> {
   #[cfg(windows)]
   {
     Some(Rc::new(windows::WindowsFileDialogs { owner }))
@@ -136,7 +139,7 @@ pub(crate) fn file_dialogs(
     let _ = owner;
     crate::dialogs::find_program().map(|p| {
       Rc::new(crate::dialogs::ProgramDialogs(p))
-        as Rc<dyn dovetail_core::FileDialogs>
+        as Rc<dyn dovetail_core::host::FileDialogs>
     })
   }
 }
@@ -432,10 +435,10 @@ mod tests {
     let clipboard = super::clipboard().expect("a system clipboard");
     let before = clipboard.text();
     let text = "Dovetail \u{2713} 中文\nsecond line";
-    assert!(clipboard.set_text(text));
+    clipboard.set_text(text).expect("written");
     let back = clipboard.text().map(|t| t.replace("\r\n", "\n"));
     if let Some(before) = before {
-      clipboard.set_text(&before);
+      let _ = clipboard.set_text(&before);
     }
     assert_eq!(back.as_deref(), Some(text));
   }
@@ -454,16 +457,18 @@ mod tests {
     let before = clipboard.text();
     let html = "<p>caf\u{e9} <b>bold</b></p>";
     let rtf = r"{\rtf1\ansi {\b bold}\par}";
-    assert!(clipboard.set_formats(&[
-      (ClipFormat::Text, "café bold".into()),
-      (ClipFormat::Html, html.into()),
-      (ClipFormat::Rtf, rtf.into()),
-    ]));
+    clipboard
+      .set_formats(&[
+        (ClipFormat::Text, "café bold".into()),
+        (ClipFormat::Html, html.into()),
+        (ClipFormat::Rtf, rtf.into()),
+      ])
+      .expect("written");
     let text = clipboard.text();
     let back_html = clipboard.format(ClipFormat::Html);
     let back_rtf = clipboard.format(ClipFormat::Rtf);
     if let Some(before) = before {
-      clipboard.set_text(&before);
+      let _ = clipboard.set_text(&before);
     }
     assert_eq!(text.as_deref(), Some("café bold"));
     assert_eq!(back_html.as_deref(), Some(html));

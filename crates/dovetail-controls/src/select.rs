@@ -2,11 +2,12 @@
 
 use dovetail::{
   Align, Border, Callback, Color, Edges, Element, ElementKind, Justify,
-  KeyCode, KeyHandler, Layer, NamedKey, Role, Signal, Size, Style, View,
+  KeyCode, KeyHandler, Layer, Length, NamedKey, Role, Signal, Style, View,
   use_state,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
+use dovetail_theme::{DisabledLook, MenuLook, TextFieldLook};
 
 /// The next option after `from` whose text starts with `letter`, ignoring
 /// case, going round to the start: typing a letter again moves on.
@@ -132,9 +133,14 @@ pub fn Select(
     })
   };
 
-  let (background, border, focused_border, radius) = t.text_field_look();
-  let (_, menu, lit) = t.menu_look();
-  let (off_fill, off_ink) = t.disabled_look();
+  let TextFieldLook {
+    background,
+    border,
+    focused_border,
+    radius,
+  } = t.text_field_look();
+  let MenuLook { background: menu, highlight: lit, .. } = t.menu_look();
+  let DisabledLook { background: off_fill, text: off_ink } = t.disabled_look();
   let shown = selected
     .and_then(|i| options.get(i).cloned())
     .unwrap_or_else(|| placeholder.clone());
@@ -245,7 +251,7 @@ pub fn Select(
   }
   let control = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fixed(width),
+      width: Length::Fixed(width),
       padding: Edges::xy(8.0, 5.0),
       gap: t.spacing.of(2.0),
       align: Align::Center,

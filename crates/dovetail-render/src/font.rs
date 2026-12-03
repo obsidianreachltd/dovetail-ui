@@ -135,6 +135,7 @@ fn strokes(c: char) -> Vec<Vec<(f32, f32)>> {
 }
 
 /// A glyph drawn at one pixel size: one coverage byte per pixel.
+#[derive(Debug)]
 pub struct GlyphBitmap {
   /// Width in pixels.
   pub width: u32,

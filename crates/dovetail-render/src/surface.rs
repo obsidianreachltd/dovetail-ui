@@ -30,8 +30,9 @@ pub enum FrameOutcome {
 }
 
 /// The part of one window that the GPU draws into.
+#[derive(Debug)]
 pub struct WindowSurface {
-  surface: wgpu::Surface<'static>,
+  pub(crate) surface: wgpu::Surface<'static>,
   config: Option<wgpu::SurfaceConfiguration>,
   size: PhysicalSize,
 }
@@ -42,6 +43,10 @@ impl WindowSurface {
   /// The window must stay alive as long as the surface, so it is taken by
   /// shared ownership, for example `Arc<winit::window::Window>`.
   /// For the first window, use [`Gpu::with_window`] instead.
+  ///
+  /// # Errors
+  ///
+  /// [`GpuError::Surface`] when wgpu cannot make a surface for the window.
   pub fn new(
     gpu: &Gpu,
     window: impl DisplayAndWindowHandle + 'static,
@@ -66,12 +71,6 @@ impl WindowSurface {
     };
     this.resize(gpu, size);
     this
-  }
-
-  /// The wgpu surface, so the adapter chosen after a device loss can draw
-  /// into it.
-  pub fn raw(&self) -> &wgpu::Surface<'static> {
-    &self.surface
   }
 
   /// The current size in physical pixels.

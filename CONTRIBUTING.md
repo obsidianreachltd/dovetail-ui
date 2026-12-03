@@ -67,6 +67,19 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 - Keep the [dependency rules](docs/architecture/crates.md#rules). `dovetail-core` depends on no other Dovetail crate.
 - Adding a dependency beyond winit, wgpu and AccessKit needs a decision record first.
 
+### New public API
+
+The framework follows the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html). [M30](docs/milestones/overviews/M30-api-review.md) brought the crates in line; keep them there:
+
+- **Errors are types** that implement `std::error::Error` and `Display`, never `String` or `bool`. An error enum is `#[non_exhaustive]`, and an error that wraps another gives it from `source()`.
+- **Every public type implements `Debug`.** Write it by hand, with `finish_non_exhaustive`, for a type that holds closures or system handles. Lints check this.
+- **A function that returns `Result` says when in `# Errors`,** and one that panics on its arguments says when in `# Panics`. A lint checks the first.
+- **No `bool` parameter** where an enum reads better at the call, such as `move_by(Direction::Backward, Step::Word, Extend::Select)` rather than `move_left(true, true)`.
+- **No public field that holds a rule.** Keep the field private and check it in the constructor. A type that will gain fields or variants is `#[non_exhaustive]`, with constructors for tests. Property structs and `Style` stay open, so applications can fill them with `..Default::default()`.
+- **Nothing new at `dovetail-core`'s root** unless applications use it. What only the desktop crate, the session and tests need goes in `dovetail_core::host`.
+- **One name for one idea.** Check the [glossary](docs/glossary.md) and the other crates before naming something, and use the same property names across controls: `value`, `selected` and `on_change`.
+- **Points, sizes and rectangles** use core's `Point`, `Length` and `Rect`, not tuples.
+
 ## Reporting a bug
 
 Follow the steps in the [bug list](docs/bugs/README.md#reporting-a-bug). If you are not working on the code, open an issue on GitHub with the Bug report form instead, and a maintainer makes the bug record. Ask for a new feature with the Feature request form.

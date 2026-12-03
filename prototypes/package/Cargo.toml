@@ -22,7 +22,7 @@ name = "installer"
 path = "src/bin/installer.rs"
 
 [dependencies]
-dovetail-desktop.workspace = true
+dovetail-desktop = { workspace = true, features = ["prototypes"] }
 dovetail-image.workspace = true
 
 [lints]

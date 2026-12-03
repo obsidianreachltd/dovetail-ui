@@ -8,7 +8,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use crate::reactive::{self, ComponentId, Signal};
-use crate::view::{Component, ComponentView, Key, View};
+use crate::view::{Component, ComponentView, View, ViewKey};
 
 /// The state handles of the component that is building, in call order.
 struct HookFrame {
@@ -132,6 +132,7 @@ pub fn context_from<T: Clone + 'static>(id: ComponentId) -> Option<T> {
 }
 
 /// Given to [`Component::build`]. Keeps a component's state between builds.
+#[derive(Debug)]
 pub struct BuildContext<'a> {
   id: ComponentId,
   _build: PhantomData<&'a mut ()>,
@@ -232,6 +233,27 @@ impl Invalidation {
   }
 }
 
+impl std::ops::BitOr for Invalidation {
+  type Output = Invalidation;
+
+  /// Everything either needs, as [`Invalidation::or`].
+  fn bitor(
+    self,
+    other: Invalidation,
+  ) -> Invalidation {
+    self.or(other)
+  }
+}
+
+impl std::ops::BitOrAssign for Invalidation {
+  fn bitor_assign(
+    &mut self,
+    other: Invalidation,
+  ) {
+    *self = self.or(other);
+  }
+}
+
 /// What one call to [`Tree::mount`], [`Tree::update`] or [`Tree::unmount`]
 /// changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -250,7 +272,7 @@ pub struct Update {
 /// or, without a key, its position among unkeyed children of that type.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum ChildKey {
-  Keyed(TypeId, Key),
+  Keyed(TypeId, ViewKey),
   Position(TypeId, usize),
 }
 
@@ -276,6 +298,18 @@ pub struct Tree {
   /// The component, in another tree, whose provided values this tree's
   /// root sees.
   outer: Option<ComponentId>,
+}
+
+impl std::fmt::Debug for Tree {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Tree")
+      .field("root", &self.root)
+      .field("instances", &self.instances.len())
+      .finish_non_exhaustive()
+  }
 }
 
 impl Tree {

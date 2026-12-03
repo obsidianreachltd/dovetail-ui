@@ -25,8 +25,8 @@ use dovetail::documents::{
 };
 use dovetail::prelude::*;
 use dovetail::{
-  Align, Border, Edges, Element, ElementKind, Progress, Role, Size, Style,
-  Task, TaskEnd, spawn_task,
+  Align, Border, Cancelled, Edges, Element, ElementKind, Length, Progress,
+  Role, Style, Task, TaskEnd, spawn_task,
 };
 
 /// A part on the board.
@@ -202,11 +202,9 @@ fn check(p: Parts) {
           |p| format!("Looking at {}", p.name),
         );
         cx.progress(step as f32 / CHECK_STEPS as f32, doing);
-        if !cx.sleep(CHECK_STEP) {
-          return None;
-        }
+        cx.sleep(CHECK_STEP)?;
       }
-      Some(board.parts.len())
+      Ok::<_, Cancelled>(board.parts.len())
     },
     Some(Callback::new(move |progress| {
       p.check.update(|c| {
@@ -223,6 +221,7 @@ fn check(p: Parts) {
         },
         TaskEnd::Cancelled => "The check was cancelled.".to_owned(),
         TaskEnd::Failed(e) => format!("The check failed: {e}"),
+        TaskEnd::Panicked(e) => format!("The check failed: {e}"),
       });
     }),
   );
@@ -321,8 +320,8 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
     .style(Style {
       gap: 2.0,
       padding: Edges::all(6.0),
-      width: Size::Fixed(260.0),
-      height: Size::Fill,
+      width: Length::Fixed(260.0),
+      height: Length::Fill,
       align: Align::Stretch,
       border: Border { width: 1.0, color: Color::hex(0xdce0e8) },
       radius: 6.0,
@@ -354,7 +353,7 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
       gap: 16.0,
       padding: Edges::all(10.0),
       grow: 1.0,
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .children([list, inspector])
@@ -379,8 +378,8 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
   }
   let body: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       align: Align::Stretch,
       ..Style::default()
     })
@@ -421,11 +420,11 @@ fn main() -> ExitCode {
   }
   // One Board Editor at a time: a board opened from the file manager
   // while it runs opens in the running one (M21).
-  if !dovetail::single_instance(None) {
+  if dovetail::single_instance(None) == dovetail::Instance::HandedOver {
     return ExitCode::SUCCESS;
   }
   // Boards it was started with, as the file manager starts it, open first.
-  dovetail::open_files(dovetail::args().files);
+  dovetail::queue_open_files(dovetail::args().files);
   let recovery = recovery_dir().map(Recovery::new);
   if let Some(r) = &recovery {
     println!("documents: unsaved work is kept in {}", r.dir().display());

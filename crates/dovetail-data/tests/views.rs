@@ -7,13 +7,14 @@ extern crate dovetail_core as dovetail;
 use std::cell::{Cell, RefCell};
 
 use dovetail::{
-  Callback, Element, KeyEvent, Modifiers, NamedKey, PointerButton,
-  PointerEvent, PointerKind, Role, Signal, SortOrder, Tree, View, use_state,
+  Callback, Element, KeyEvent, Modifiers, NamedKey, Point, PointerEvent,
+  PointerKind, Role, Signal, SortOrder, Tree, View, use_state,
 };
 use dovetail_commands::History;
 use dovetail_data::{
-  Column, DataList, DataTable, DataTree, Expansion, Property, PropertyGrid,
+  DataList, DataTable, DataTree, Expansion, Property, PropertyGrid,
   PropertySection, RowHeight, RowsDropped, Selection, SelectionMode, Sort,
+  TableColumn,
 };
 use dovetail_layout::{BoxKey, Content, FixedPitch, Layout};
 use dovetail_macros::{component, ui};
@@ -69,7 +70,7 @@ impl Window {
           let size = (b.rect.width, b.rect.height);
           if !self.sizes.contains(&(b.key.clone(), size)) {
             let f = f.clone();
-            calls.push(Box::new(move || f.call(size)));
+            calls.push(Box::new(move || f.call(size.into())));
           }
           sizes.push((b.key.clone(), size));
         }
@@ -180,16 +181,13 @@ impl Window {
     e.on_pointer
       .clone()
       .expect("a pointer handler")
-      .handle(&PointerEvent {
-        kind,
-        button: PointerButton::Primary,
-        x: 0.0,
-        y: 0.0,
-        window_x: x,
-        window_y: y,
-        text_at: None,
-        modifiers,
-        clicks,
+      .handle(&{
+        let mut event = PointerEvent::new(kind, 0.0, 0.0);
+        event.window_x = x;
+        event.window_y = y;
+        event.modifiers = modifiers;
+        event.clicks = clicks;
+        event
       });
     self.refresh();
   }
@@ -218,14 +216,6 @@ impl Window {
 
 fn shift() -> Modifiers {
   Modifiers { shift: true, ..Modifiers::default() }
-}
-
-fn command() -> Modifiers {
-  if cfg!(target_os = "macos") {
-    Modifiers { meta: true, ..Modifiers::default() }
-  } else {
-    Modifiers { control: true, ..Modifiers::default() }
-  }
 }
 
 // ---------------------------------------------------------------- lists
@@ -283,7 +273,8 @@ fn a_long_list_makes_only_the_rows_in_sight() {
   let (key, list) = w.one(Role::ListBox);
   assert!(list.focusable && list.multiselect);
   // The scrollbar covers every row.
-  let (_, (_, max)) = w.layout.scroll_extent(&key).expect("scrolls");
+  let (_, Point { y: max, .. }) =
+    w.layout.scroll_extent(&key).expect("scrolls");
   assert_eq!(max, ROWS as f32 * HEIGHT - 300.0);
 
   // Scrolling far down makes the rows there, in the same frame.
@@ -307,7 +298,7 @@ fn rows_are_chosen_with_the_pointer_as_each_system_does() {
   w.click(Role::ListBoxOption, 2, Modifiers::default());
   w.click(Role::ListBoxOption, 5, shift());
   assert_eq!(selection.len(), 4, "Shift selects a range");
-  w.click(Role::ListBoxOption, 8, command());
+  w.click(Role::ListBoxOption, 8, Modifiers::COMMAND);
   assert_eq!(selection.len(), 5, "the command key adds one");
   let (_, row) = w.row(Role::ListBoxOption, 8);
   assert_eq!(row.selected, Some(true));
@@ -353,7 +344,7 @@ fn rows_are_dragged_and_dropped() {
   let mut w = list();
   DROPS.with_borrow_mut(Vec::clear);
   w.click(Role::ListBoxOption, 3, Modifiers::default());
-  w.click(Role::ListBoxOption, 4, command());
+  w.click(Role::ListBoxOption, 4, Modifiers::COMMAND);
   let (_, e) = w.row(Role::ListBoxOption, 4);
   w.pointer(&e, PointerKind::Down, (10.0, 90.0), Modifiers::default(), 1);
   let (_, e) = w.row(Role::ListBoxOption, 4);
@@ -364,7 +355,7 @@ fn rows_are_dragged_and_dropped() {
     Modifiers::default(),
     1,
   );
-  let drag = dovetail::take_started_drag().expect("a drag started");
+  let drag = dovetail::host::take_started_drag().expect("a drag started");
   let rows = drag
     .data
     .get::<dovetail_data::RowDrag>()
@@ -372,13 +363,8 @@ fn rows_are_dragged_and_dropped() {
   assert_eq!(rows.keys.len(), 2, "both selected rows are dragged");
   let (_, list) = w.one(Role::ListBox);
   let target = list.on_drop.clone().expect("takes drops");
-  let event = |kind, y| dovetail::DropEvent {
-    kind,
-    x: 10.0,
-    y,
-    width: 400.0,
-    height: 300.0,
-    data: drag.data.clone(),
+  let event = |kind, y| {
+    dovetail::DropEvent::new(kind, (10.0, y), (400.0, 300.0), drag.data.clone())
   };
   assert!(target.handle(&event(dovetail::DropKind::Over, 205.0)));
   w.refresh();
@@ -426,7 +412,7 @@ fn rows_of_different_heights_are_measured_as_they_appear() {
   assert!(tall.height > short.height + 5.0, "{tall:?} {short:?}");
   // Row 1 starts where row 0 ends: the measured height is used.
   assert!((short.y - (tall.y + tall.height)).abs() < 0.5);
-  let (_, (_, max)) = w.layout.scroll_extent(&key).unwrap();
+  let (_, Point { y: max, .. }) = w.layout.scroll_extent(&key).unwrap();
   assert!(
     max > 1000.0 * 20.0 - 300.0,
     "measured rows add to the length"
@@ -440,7 +426,7 @@ thread_local! {
   static ASKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-fn name(key: &dovetail::Key) -> String {
+fn name(key: &dovetail::ViewKey) -> String {
   format!("{key:?}")
 }
 
@@ -452,17 +438,17 @@ fn Folders() -> View {
   ui! {
     DataTree {
       // 100 groups of 1,000; a group's items are made only when it opens.
-      nodes: |node: Option<&dovetail::Key>| match node {
-        None => (0..100u64).map(dovetail::Key::from).collect(),
+      nodes: |node: Option<&dovetail::ViewKey>| match node {
+        None => (0..100u64).map(dovetail::ViewKey::from).collect(),
         Some(k) => {
           ASKED.with_borrow_mut(|a| a.push(name(k)));
           (0..1000u64)
-            .map(|i| dovetail::Key::from(format!("{}/{i}", name(k))))
+            .map(|i| dovetail::ViewKey::from(format!("{}/{i}", name(k))))
             .collect()
         },
       },
-      has_children: |k: &dovetail::Key| !name(k).contains('/'),
-      row: |k: &dovetail::Key, _: &dovetail_data::RowState| View::text(name(k)),
+      has_children: |k: &dovetail::ViewKey| !name(k).contains('/'),
+      row: |k: &dovetail::ViewKey, _: &dovetail_data::RowState| View::text(name(k)),
       selection: selection,
       expansion: Some(expansion),
       row_height: RowHeight::Fixed(HEIGHT),
@@ -495,7 +481,7 @@ fn tree_nodes_open_and_close_with_the_keyboard_and_the_pointer() {
   let child = selection.current().unwrap();
   assert_eq!(
     child,
-    dovetail::Key::from(format!("{}/0", name(&0u64.into())))
+    dovetail::ViewKey::from(format!("{}/0", name(&0u64.into())))
   );
   let row = w
     .all(Role::TreeItem)
@@ -517,7 +503,7 @@ fn tree_nodes_open_and_close_with_the_keyboard_and_the_pointer() {
   assert!(expansion.is_open(&1u64.into()));
   // 100 groups and 1,000 items in the second: the list is that long.
   let (key, _) = w.one(Role::Tree);
-  let (_, (_, max)) = w.layout.scroll_extent(&key).unwrap();
+  let (_, Point { y: max, .. }) = w.layout.scroll_extent(&key).unwrap();
   assert_eq!(max, 1100.0 * HEIGHT - 300.0);
 }
 
@@ -557,9 +543,9 @@ fn Parts() -> View {
   ui! {
     DataTable {
       columns: vec![
-        Column::new("Name", 160.0),
-        Column::new("Value", 120.0).at_end(),
-        Column::new("Notes", 300.0).unsorted(),
+        TableColumn::new("Name", 160.0),
+        TableColumn::new("Value", 120.0).at_end(),
+        TableColumn::new("Notes", 300.0).unsorted(),
       ],
       count: ROWS,
       cell: |r: usize, c: usize, _: &dovetail_data::RowState| {
@@ -654,7 +640,7 @@ fn table_columns_sort_and_resize_with_the_pointer_and_the_keyboard() {
   assert!(w.key(&header_row, KeyEvent::named(NamedKey::ArrowRight)));
   assert!(w.key(
     &header_row,
-    KeyEvent::named(NamedKey::ArrowRight).with(command())
+    KeyEvent::named(NamedKey::ArrowRight).with(Modifiers::COMMAND)
   ));
   assert_eq!(WIDTHS.with_borrow(|v| *v.last().unwrap()), (1, 136.0));
   assert!(w.key(&header_row, KeyEvent::named(NamedKey::Enter)));

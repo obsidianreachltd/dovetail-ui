@@ -32,7 +32,8 @@ use dovetail::image::{
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, theme};
 use dovetail::{
-  Edges, Element, ElementKind, Fit, Key, Role, Size, Style, TaskEnd, spawn_task,
+  Edges, Element, ElementKind, Fit, Length, Role, Style, TaskEnd, ViewKey,
+  spawn_task,
 };
 
 /// A PNG file written by Windows' own encoder, 64 × 48 pixels.
@@ -85,7 +86,9 @@ fn make_large() -> std::io::Result<PathBuf> {
       255,
     ]);
   }
-  let file = encode_png(&Rgba { width: LARGE, height: LARGE, pixels });
+  let file = encode_png(
+    &Rgba::new(LARGE, LARGE, pixels).expect("four bytes for each pixel"),
+  );
   let path = std::env::temp_dir()
     .join(format!("dovetail-large-{}.png", std::process::id()));
   std::fs::write(&path, file)?;
@@ -129,7 +132,7 @@ fn ball_frames(count: u32) -> Vec<(Rgba, std::time::Duration)> {
         }
       }
       (
-        Rgba { width: w, height: h, pixels },
+        Rgba::new(w, h, pixels).expect("four bytes for each pixel"),
         std::time::Duration::from_millis(120),
       )
     })
@@ -176,7 +179,7 @@ fn picture(
   side: Option<f32>,
   ready: Signal<u32>,
 ) -> View {
-  let size = side.map_or(Size::Fit, Size::Fixed);
+  let size = side.map_or(Length::Fit, Length::Fixed);
   let t = theme();
   Element::new(ElementKind::Column)
     .style(Style {
@@ -248,15 +251,15 @@ fn Pictures(state: State) -> View {
     }
     large_state.set("making the file".to_string());
     spawn_task(
-      |_| Some(make_large()),
+      |_| make_large(),
       None,
-      Callback::new(move |end: TaskEnd<std::io::Result<PathBuf>>| match end {
-        TaskEnd::Done(Ok(path)) => {
+      Callback::new(move |end: TaskEnd<PathBuf, std::io::Error>| match end {
+        TaskEnd::Done(path) => {
           large_state.set("decoding".to_string());
           large.set(Some(path));
         },
-        TaskEnd::Done(Err(e)) => large_state.set(format!("failed: {e}")),
         TaskEnd::Failed(e) => large_state.set(format!("failed: {e}")),
+        TaskEnd::Panicked(e) => large_state.set(format!("failed: {e}")),
         TaskEnd::Cancelled => {},
       }),
     );
@@ -267,8 +270,8 @@ fn Pictures(state: State) -> View {
         source: path,
         label: "Large image",
         fit: Fit::Cover,
-        width: Size::Fixed(240.0),
-        height: Size::Fixed(160.0),
+        width: Length::Fixed(240.0),
+        height: Length::Fixed(160.0),
         on_state: move |s: ImageState| large_state.set(match s {
           ImageState::Ready(_) => "ready".to_string(),
           ImageState::Failed(e) => format!("failed: {e}"),
@@ -355,12 +358,12 @@ fn IconsCard(state: State) -> View {
     .into();
   let tree = ui! {
     DataTree {
-      nodes: |node: Option<&Key>| match node.and_then(Key::number) {
-        None => vec![Key::from(100u64)],
-        Some(_) => (0..LAYERS.len() as u64).map(Key::from).collect(),
+      nodes: |node: Option<&ViewKey>| match node.and_then(ViewKey::number) {
+        None => vec![ViewKey::from(100u64)],
+        Some(_) => (0..LAYERS.len() as u64).map(ViewKey::from).collect(),
       },
-      has_children: |k: &Key| k.number() == Some(100),
-      row: |k: &Key, _: &RowState| {
+      has_children: |k: &ViewKey| k.number() == Some(100),
+      row: |k: &ViewKey, _: &RowState| {
         let (name, icon) = match k.number() {
           Some(i) if i < 100 => (LAYERS[i as usize].0, LAYERS[i as usize].1()),
           _ => ("Board", icons::layers()),
@@ -370,14 +373,14 @@ fn IconsCard(state: State) -> View {
           .children([icon.picture().into(), View::text(name)])
           .into()
       },
-      text: |k: &Key| match k.number() {
+      text: |k: &ViewKey| match k.number() {
         Some(i) if i < 100 => LAYERS[i as usize].0.to_string(),
         _ => "Board".to_string(),
       },
       selection: selection,
       label: "Layers",
-      width: Size::Fixed(260.0),
-      height: Size::Fixed(140.0),
+      width: Length::Fixed(260.0),
+      height: Length::Fixed(140.0),
     }
   };
   let dialog = state.dialog;
@@ -516,8 +519,8 @@ fn App() -> View {
   };
   let window: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       ..Style::default()
     })
     .children([

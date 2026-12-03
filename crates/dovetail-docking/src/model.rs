@@ -1,16 +1,8 @@
 //! The docking layout as plain data: splits, tab stacks and floating
 //! stacks, and the moves that change it. No windows or drawing here.
 
+pub use dovetail::Axis;
 use dovetail::WindowPlace;
-
-/// Which way a split places its parts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Axis {
-  /// Side by side, left to right.
-  Row,
-  /// One above another, top to bottom.
-  Column,
-}
 
 /// A side of a stack or of the whole dock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,8 +21,8 @@ impl Side {
   /// The axis a split along this side has.
   pub fn axis(self) -> Axis {
     match self {
-      Side::Left | Side::Right => Axis::Row,
-      Side::Top | Side::Bottom => Axis::Column,
+      Side::Left | Side::Right => Axis::Horizontal,
+      Side::Top | Side::Bottom => Axis::Vertical,
     }
   }
 
@@ -40,30 +32,45 @@ impl Side {
   }
 }
 
-/// Panels shown as tabs, one at a time.
+/// Panels shown as tabs, one at a time. There is always at least one.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Tabs {
+pub struct TabStack {
   /// The panels' ids, in tab order. Never empty.
-  pub panels: Vec<String>,
+  pub(crate) panels: Vec<String>,
   /// The index of the panel shown.
-  pub active: usize,
+  pub(crate) active: usize,
 }
 
-impl Tabs {
+impl TabStack {
   /// One panel.
-  pub fn one(panel: &str) -> Tabs {
-    Tabs {
+  pub fn one(panel: &str) -> TabStack {
+    TabStack {
       panels: vec![panel.to_string()],
       active: 0,
     }
   }
 
   /// These panels, the first one shown.
-  pub fn of(panels: &[&str]) -> Tabs {
-    Tabs {
+  ///
+  /// # Panics
+  ///
+  /// When `panels` is empty.
+  pub fn of(panels: &[&str]) -> TabStack {
+    assert!(!panels.is_empty(), "a tab stack has at least one panel");
+    TabStack {
       panels: panels.iter().map(|p| p.to_string()).collect(),
       active: 0,
     }
+  }
+
+  /// The panels' ids, in tab order.
+  pub fn panels(&self) -> &[String] {
+    &self.panels
+  }
+
+  /// The index of the panel shown.
+  pub fn active(&self) -> usize {
+    self.active
   }
 
   /// The panel shown.
@@ -75,25 +82,58 @@ impl Tabs {
 /// A part of the docked layout.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Node {
-  /// Parts side by side or one above another. Each has a share of the
-  /// space; the shares add up to 1.
-  Split {
-    /// Which way.
-    axis: Axis,
-    /// Each part's share, and the part. At least two.
-    parts: Vec<(f32, Node)>,
-  },
+  /// Parts side by side or one above another. Make one with
+  /// [`Node::split`].
+  Split(Split),
   /// A stack of tabs.
-  Tabs(Tabs),
+  Tabs(TabStack),
+}
+
+/// Parts side by side or one above another. There are at least two, and
+/// each has a share of the space; the shares add up to 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Split {
+  /// Which way.
+  pub(crate) axis: Axis,
+  /// Each part's share, and the part.
+  pub(crate) parts: Vec<(f32, Node)>,
+}
+
+impl Split {
+  /// Which way the parts are placed.
+  pub fn axis(&self) -> Axis {
+    self.axis
+  }
+
+  /// Each part's share of the space, and the part.
+  pub fn parts(&self) -> &[(f32, Node)] {
+    &self.parts
+  }
 }
 
 impl Node {
-  /// A split of these parts.
+  /// A split of these parts. Their shares are scaled to add up to 1.
+  ///
+  /// # Panics
+  ///
+  /// When there are fewer than two parts, or a share is not above 0.
   pub fn split(
     axis: Axis,
     parts: Vec<(f32, Node)>,
   ) -> Node {
-    Node::Split { axis, parts }
+    assert!(parts.len() >= 2, "a split has at least two parts");
+    assert!(
+      parts
+        .iter()
+        .all(|(s, _)| s.is_finite() && *s > 0.0),
+      "every share is above 0"
+    );
+    let total: f32 = parts.iter().map(|(s, _)| s).sum();
+    let parts = parts
+      .into_iter()
+      .map(|(s, n)| (s / total, n))
+      .collect();
+    Node::Split(Split { axis, parts })
   }
 
   /// The node at `path`, where each number picks a split's part.
@@ -103,7 +143,9 @@ impl Node {
   ) -> Option<&Node> {
     match (path.split_first(), self) {
       (None, _) => Some(self),
-      (Some((&i, rest)), Node::Split { parts, .. }) => parts.get(i)?.1.at(rest),
+      (Some((&i, rest)), Node::Split(Split { parts, .. })) => {
+        parts.get(i)?.1.at(rest)
+      },
       (Some(_), Node::Tabs(_)) => None,
     }
   }
@@ -115,7 +157,7 @@ impl Node {
     match path.split_first() {
       None => Some(self),
       Some((&i, rest)) => match self {
-        Node::Split { parts, .. } => parts.get_mut(i)?.1.at_mut(rest),
+        Node::Split(Split { parts, .. }) => parts.get_mut(i)?.1.at_mut(rest),
         Node::Tabs(_) => None,
       },
     }
@@ -125,11 +167,11 @@ impl Node {
   fn stacks(
     &self,
     path: &mut Vec<usize>,
-    out: &mut Vec<(Vec<usize>, Tabs)>,
+    out: &mut Vec<(Vec<usize>, TabStack)>,
   ) {
     match self {
       Node::Tabs(t) => out.push((path.clone(), t.clone())),
-      Node::Split { parts, .. } => {
+      Node::Split(Split { parts, .. }) => {
         for (i, (_, part)) in parts.iter().enumerate() {
           path.push(i);
           part.stacks(path, out);
@@ -140,13 +182,18 @@ impl Node {
   }
 }
 
+/// Names a floating stack while the program runs. Not saved. The layout
+/// makes them, so each names a stack it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FloatingId(pub(crate) u64);
+
 /// A tab stack in its own window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Floating {
   /// Names the stack while the program runs. Not saved.
-  pub id: u64,
+  pub id: FloatingId,
   /// The panels.
-  pub tabs: Tabs,
+  pub tabs: TabStack,
   /// Where its window is, when known.
   pub place: Option<WindowPlace>,
   /// A docked panel to put it back next to, the one it was beside when it
@@ -160,7 +207,7 @@ pub enum StackAt {
   /// In the main window, at this path.
   Docked(Vec<usize>),
   /// In the floating window with this id.
-  Floating(u64),
+  Floating(FloatingId),
 }
 
 /// Where a moved panel goes.
@@ -207,7 +254,7 @@ impl DockLayout {
 
   /// Every tab stack, docked ones first in reading order, then floating
   /// ones.
-  pub fn stacks(&self) -> Vec<(StackAt, Tabs)> {
+  pub fn stacks(&self) -> Vec<(StackAt, TabStack)> {
     let mut docked = Vec::new();
     if let Some(root) = &self.root {
       root.stacks(&mut Vec::new(), &mut docked);
@@ -237,11 +284,11 @@ impl DockLayout {
   pub fn tabs(
     &self,
     at: &StackAt,
-  ) -> Option<&Tabs> {
+  ) -> Option<&TabStack> {
     match at {
       StackAt::Docked(path) => match self.root.as_ref()?.at(path)? {
         Node::Tabs(t) => Some(t),
-        Node::Split { .. } => None,
+        Node::Split(Split { .. }) => None,
       },
       StackAt::Floating(id) => self
         .floating
@@ -254,11 +301,11 @@ impl DockLayout {
   fn tabs_mut(
     &mut self,
     at: &StackAt,
-  ) -> Option<&mut Tabs> {
+  ) -> Option<&mut TabStack> {
     match at {
       StackAt::Docked(path) => match self.root.as_mut()?.at_mut(path)? {
         Node::Tabs(t) => Some(t),
-        Node::Split { .. } => None,
+        Node::Split(Split { .. }) => None,
       },
       StackAt::Floating(id) => self
         .floating
@@ -300,7 +347,7 @@ impl DockLayout {
     path: &[usize],
     shares: &[f32],
   ) {
-    let Some(Node::Split { parts, .. }) =
+    let Some(Node::Split(Split { parts, .. })) =
       self.root.as_mut().and_then(|r| r.at_mut(path))
     else {
       return;
@@ -317,7 +364,7 @@ impl DockLayout {
   /// Sets where floating stack `id`'s window is.
   pub fn set_place(
     &mut self,
-    id: u64,
+    id: FloatingId,
     place: WindowPlace,
   ) {
     if let Some(f) = self.floating.iter_mut().find(|f| f.id == id) {
@@ -389,11 +436,11 @@ impl DockLayout {
         let Some((StackAt::Docked(path), _)) = self.find(&anchor) else {
           return;
         };
-        self.insert_beside(&path, side, Node::Tabs(Tabs::one(panel)));
+        self.insert_beside(&path, side, Node::Tabs(TabStack::one(panel)));
       },
       Place::Edge(side) => {
         self.remove(panel);
-        self.insert_at_edge(side, Node::Tabs(Tabs::one(panel)));
+        self.insert_at_edge(side, Node::Tabs(TabStack::one(panel)));
       },
       Place::Float(place) => {
         // Remember a neighbour, to go back to.
@@ -413,16 +460,18 @@ impl DockLayout {
             .and_then(|f| f.home.clone()),
         });
         self.remove(panel);
-        let id = self
-          .floating
-          .iter()
-          .map(|f| f.id)
-          .max()
-          .unwrap_or(0)
-          + 1;
+        let id = FloatingId(
+          self
+            .floating
+            .iter()
+            .map(|f| f.id.0)
+            .max()
+            .unwrap_or(0)
+            + 1,
+        );
         self.floating.push(Floating {
           id,
-          tabs: Tabs::one(panel),
+          tabs: TabStack::one(panel),
           place,
           home,
         });
@@ -434,7 +483,7 @@ impl DockLayout {
   /// next to the panel it floated from, or along the right edge.
   pub fn dock_floating(
     &mut self,
-    id: u64,
+    id: FloatingId,
   ) {
     let Some(i) = self.floating.iter().position(|f| f.id == id) else {
       return;
@@ -468,7 +517,7 @@ impl DockLayout {
     // In a split that already goes this way, the new part takes half of
     // the target's share.
     if let Some((&last, parent)) = path.split_last()
-      && let Some(Node::Split { axis: a, parts }) =
+      && let Some(Node::Split(Split { axis: a, parts })) =
         self.root.as_mut().and_then(|r| r.at_mut(parent))
       && *a == axis
     {
@@ -481,13 +530,13 @@ impl DockLayout {
     let Some(target) = self.root.as_mut().and_then(|r| r.at_mut(path)) else {
       return;
     };
-    let old = std::mem::replace(target, Node::Tabs(Tabs::one("")));
+    let old = std::mem::replace(target, Node::Tabs(TabStack::one("")));
     let parts = if side.first() {
       vec![(0.5, new), (0.5, old)]
     } else {
       vec![(0.5, old), (0.5, new)]
     };
-    *target = Node::Split { axis, parts };
+    *target = Node::Split(Split { axis, parts });
   }
 
   fn insert_at_edge(
@@ -498,13 +547,13 @@ impl DockLayout {
     let axis = side.axis();
     self.root = Some(match self.root.take() {
       None => new,
-      Some(Node::Split { axis: a, mut parts }) if a == axis => {
+      Some(Node::Split(Split { axis: a, mut parts })) if a == axis => {
         for part in &mut parts {
           part.0 *= 1.0 - EDGE_SHARE;
         }
         let at = if side.first() { 0 } else { parts.len() };
         parts.insert(at, (EDGE_SHARE, new));
-        Node::Split { axis, parts }
+        Node::Split(Split { axis, parts })
       },
       Some(old) => {
         let parts = if side.first() {
@@ -518,7 +567,7 @@ impl DockLayout {
             (EDGE_SHARE, new),
           ]
         };
-        Node::Split { axis, parts }
+        Node::Split(Split { axis, parts })
       },
     });
   }
@@ -555,7 +604,9 @@ impl DockLayout {
         t.panels
           .extend(missing.iter().map(|m| m.to_string()));
       },
-      None => self.insert_at_edge(Side::Left, Node::Tabs(Tabs::of(&missing))),
+      None => {
+        self.insert_at_edge(Side::Left, Node::Tabs(TabStack::of(&missing)))
+      },
     }
   }
 }
@@ -566,12 +617,12 @@ fn tidy(node: Node) -> Option<Node> {
   match node {
     Node::Tabs(t) if t.panels.is_empty() => None,
     Node::Tabs(t) => Some(Node::Tabs(t)),
-    Node::Split { axis, parts } => {
+    Node::Split(Split { axis, parts }) => {
       let mut kept: Vec<(f32, Node)> = Vec::new();
       for (share, part) in parts {
         match tidy(part) {
           None => {},
-          Some(Node::Split { axis: a, parts: inner }) if a == axis => {
+          Some(Node::Split(Split { axis: a, parts: inner })) if a == axis => {
             kept.extend(inner.into_iter().map(|(s, n)| (s * share, n)));
           },
           Some(part) => kept.push((share, part)),
@@ -589,7 +640,7 @@ fn tidy(node: Node) -> Option<Node> {
       match kept.len() {
         0 => None,
         1 => kept.pop().map(|p| p.1),
-        _ => Some(Node::Split { axis, parts: kept }),
+        _ => Some(Node::Split(Split { axis, parts: kept })),
       }
     },
   }
@@ -602,16 +653,16 @@ mod tests {
   /// files | (board / console), with inspector beside board's stack.
   fn sample() -> DockLayout {
     DockLayout::new(Node::split(
-      Axis::Row,
+      Axis::Horizontal,
       vec![
-        (0.25, Node::Tabs(Tabs::of(&["files", "layers"]))),
+        (0.25, Node::Tabs(TabStack::of(&["files", "layers"]))),
         (
           0.75,
           Node::split(
-            Axis::Column,
+            Axis::Vertical,
             vec![
-              (0.7, Node::Tabs(Tabs::one("board"))),
-              (0.3, Node::Tabs(Tabs::one("console"))),
+              (0.7, Node::Tabs(TabStack::one("board"))),
+              (0.3, Node::Tabs(TabStack::one("console"))),
             ],
           ),
         ),
@@ -643,11 +694,11 @@ mod tests {
     assert_eq!(
       l,
       DockLayout::new(Node::split(
-        Axis::Row,
+        Axis::Horizontal,
         vec![
           (
             0.25,
-            Node::Tabs(Tabs {
+            Node::Tabs(TabStack {
               panels: vec![
                 "files".into(),
                 "console".into(),
@@ -656,7 +707,7 @@ mod tests {
               active: 1,
             })
           ),
-          (0.75, Node::Tabs(Tabs::one("board"))),
+          (0.75, Node::Tabs(TabStack::one("board"))),
         ]
       ))
     );
@@ -702,7 +753,7 @@ mod tests {
         .as_ref()
         .unwrap()
         .at(&board[..board.len() - 1]);
-      let Some(Node::Split { axis, parts }) = parent else {
+      let Some(Node::Split(Split { axis, parts })) = parent else {
         panic!("a split");
       };
       assert_eq!(*axis, side.axis());
@@ -718,7 +769,8 @@ mod tests {
       "layers",
       Place::Beside { stack: vec![1, 0], side: Side::Bottom },
     );
-    let Some(Node::Split { parts, .. }) = l.root.as_ref().unwrap().at(&[1])
+    let Some(Node::Split(Split { parts, .. })) =
+      l.root.as_ref().unwrap().at(&[1])
     else {
       panic!("a split");
     };
@@ -730,20 +782,20 @@ mod tests {
   fn a_panel_docks_along_an_edge() {
     let mut l = sample();
     l.move_panel("console", Place::Edge(Side::Right));
-    let Some(Node::Split { axis, parts }) = &l.root else {
+    let Some(Node::Split(Split { axis, parts })) = &l.root else {
       panic!("a split");
     };
-    assert_eq!(*axis, Axis::Row);
+    assert_eq!(*axis, Axis::Horizontal);
     assert_eq!(parts.len(), 3);
-    assert_eq!(parts[2].1, Node::Tabs(Tabs::one("console")));
+    assert_eq!(parts[2].1, Node::Tabs(TabStack::one("console")));
     assert!((parts[2].0 - EDGE_SHARE).abs() < 1e-5);
 
     l.move_panel("files", Place::Edge(Side::Bottom));
-    let Some(Node::Split { axis, parts }) = &l.root else {
+    let Some(Node::Split(Split { axis, parts })) = &l.root else {
       panic!("a split");
     };
-    assert_eq!(*axis, Axis::Column);
-    assert_eq!(parts[1].1, Node::Tabs(Tabs::one("files")));
+    assert_eq!(*axis, Axis::Vertical);
+    assert_eq!(parts[1].1, Node::Tabs(TabStack::one("files")));
   }
 
   #[test]
@@ -799,7 +851,7 @@ mod tests {
   fn shares_are_scaled_to_add_up_to_one() {
     let mut l = sample();
     l.set_shares(&[], &[1.0, 3.0]);
-    let Some(Node::Split { parts, .. }) = &l.root else {
+    let Some(Node::Split(Split { parts, .. })) = &l.root else {
       panic!("a split");
     };
     assert_eq!(parts[0].0, 0.25);

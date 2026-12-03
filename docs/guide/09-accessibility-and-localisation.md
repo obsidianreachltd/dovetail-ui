@@ -57,7 +57,10 @@ let keys = KeyHandler::new(move |e| {
         // + and - zoom about the middle, and 0 shows the whole bed.
         KeyCode::Character(c) if c == "+" || c == "=" || c == "-" => {
             let factor = if c == "-" { 0.8 } else { 1.25 };
-            let (w, h) = size.get();
+            let Size {
+                width: w,
+                height: h,
+            } = size.get();
             zoomed.set(Some(camera.zoom_at((w / 2.0, h / 2.0), factor)));
             return true;
         }

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use dovetail::{
   Align, Border, Callback, Edges, Element, ElementKind, Justify, KeyCode,
-  KeyHandler, NamedKey, Role, Size, Style, View, monitors, use_state,
+  KeyHandler, Length, NamedKey, Role, Size, Style, View, monitors, use_state,
 };
 use dovetail_controls::{
   Button, Dialog, DialogButton, NumberField, ProgressBar, RadioGroup, Select,
@@ -105,10 +105,10 @@ fn column(children: Vec<View>) -> View {
 pub fn PrintDialogs(printing: Printing) -> View {
   let close = move || printing.set_question(None);
   let question = match printing.question() {
-    Some(PrintQuestion::Failed(message)) => ui! {
+    Some(PrintQuestion::Failed(error)) => ui! {
       Dialog {
         title: "Could not print",
-        message: message,
+        message: error.to_string(),
         buttons: vec![DialogButton::new("OK", close)],
         on_cancel: move |()| close(),
       }
@@ -277,7 +277,7 @@ pub fn PrintPreview(
           Bitmap::from_rgba(draw_page(&canvas.finish(), scale))
         })
         .clone();
-      let (w, h) = setup.size();
+      let Size { width: w, height: h } = setup.size();
       let picture = bitmap
         .picture_at(density)
         .sized(w * z * PIXELS_PER_POINT, h * z * PIXELS_PER_POINT)
@@ -333,7 +333,7 @@ pub fn PrintPreview(
     .style(Style {
       gap: t.spacing.of(2.0),
       align: Align::Center,
-      width: Size::Fill,
+      width: Length::Fill,
       padding: Edges::all(t.spacing.of(2.0)),
       ..Style::default()
     })
@@ -372,7 +372,7 @@ pub fn PrintPreview(
     .into();
   let area: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       grow: 1.0,
       scroll: true,
       scrollbars: true,
@@ -384,8 +384,8 @@ pub fn PrintPreview(
     .into();
   Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       align: Align::Stretch,
       ..Style::default()
     })

@@ -29,14 +29,14 @@ const HEADER: &str = "dovetail-rich-text 1";
 
 /// Why text could not be read as a document.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadError {
+pub struct RichTextReadError {
   /// The line it went wrong on, from 1.
   pub line: usize,
   /// What was wrong.
   pub reason: String,
 }
 
-impl std::fmt::Display for ReadError {
+impl std::fmt::Display for RichTextReadError {
   fn fmt(
     &self,
     f: &mut std::fmt::Formatter<'_>,
@@ -45,7 +45,7 @@ impl std::fmt::Display for ReadError {
   }
 }
 
-impl std::error::Error for ReadError {}
+impl std::error::Error for RichTextReadError {}
 
 fn escape(text: &str) -> String {
   let mut out = String::with_capacity(text.len());
@@ -89,10 +89,10 @@ fn align_name(a: TextAlign) -> &'static str {
 }
 
 /// Writes `doc` in Dovetail's own format.
-pub fn to_native(doc: &RichDocument) -> String {
+pub(crate) fn to_native(doc: &RichDocument) -> String {
   let mut out = String::from(HEADER);
   out.push('\n');
-  for p in &doc.paragraphs {
+  for p in doc.paragraphs() {
     let block = match p.format.block {
       Block::Body => "body".to_owned(),
       Block::Heading(n) => format!("heading {n}"),
@@ -142,9 +142,16 @@ pub fn to_native(doc: &RichDocument) -> String {
 }
 
 /// Reads a document in Dovetail's own format.
-pub fn from_native(text: &str) -> Result<RichDocument, ReadError> {
+///
+/// # Errors
+///
+/// [`RichTextReadError`], with the line, when the text is not a document in this
+/// format, or has a line that cannot be read.
+pub(crate) fn from_native(
+  text: &str
+) -> Result<RichDocument, RichTextReadError> {
   let mut lines = text.lines().enumerate();
-  let err = |line: usize, reason: &str| ReadError {
+  let err = |line: usize, reason: &str| RichTextReadError {
     line: line + 1,
     reason: reason.to_owned(),
   };
@@ -159,7 +166,7 @@ pub fn from_native(text: &str) -> Result<RichDocument, ReadError> {
     }
     if let Some(rest) = line.strip_prefix("p ") {
       let words: Vec<&str> = rest.split_whitespace().collect();
-      let number = |i: usize| -> Result<u8, ReadError> {
+      let number = |i: usize| -> Result<u8, RichTextReadError> {
         words
           .get(i)
           .and_then(|w| w.parse().ok())

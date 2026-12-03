@@ -2,32 +2,43 @@
 //! identity, its icons, and a package to install it on Windows, macOS and
 //! Linux. The `dovetail` command uses it for `dovetail build --package`.
 //!
-//! - [`identity`] reads `[package.metadata.dovetail]` from the
+//! - [`Identity::read`] reads `[package.metadata.dovetail]` from the
 //!   application's `Cargo.toml`: its name, id, publisher, icon, version
 //!   and file types. Its keys are listed there.
-//! - [`icons`] makes `.ico`, `.icns` and the hicolor PNGs from one SVG or
-//!   PNG.
-//! - [`windows`] writes the program's resources and installs it for one
-//!   user, with [`package_windows`] making the installer.
-//! - [`macos`] writes the bundle, and [`package_macos`] signs it and makes
-//!   a disk image.
-//! - [`linux`] writes the `.desktop` file, MIME types and scripts, and
-//!   [`package_linux`] makes the `.tar.gz`, and an AppImage where
-//!   `appimagetool` is installed.
+//! - [`package_windows`] gives the program its icon, version details and
+//!   manifest, and makes an installer, which installs it for one user with
+//!   [`installer::install`].
+//! - [`package_macos`] writes the bundle, signs it and makes a disk image.
+//! - [`package_linux`] makes a `.tar.gz` with the `.desktop` file, MIME
+//!   types and scripts, and an AppImage where `appimagetool` is installed.
+//! - [`run_tool`], [`run_hdiutil`] and [`has_tool`] run the system tools
+//!   packaging and its checks use.
+//!
+//! Every function that can fail gives a [`PackageError`].
 
-pub mod archive;
-pub mod icons;
-pub mod identity;
-pub mod json;
-pub mod linux;
-pub mod macos;
-pub mod resources;
-pub mod tools;
-pub mod windows;
+mod archive;
+mod error;
+mod icons;
+mod identity;
+mod json;
+mod linux;
+mod macos;
+mod resources;
+mod tools;
+mod windows;
 
 use std::path::{Path, PathBuf};
 
+pub use error::{PackageError, PackageErrorKind};
+pub use icons::DEFAULT_ICON;
 pub use identity::{FileType, Identity};
+pub use tools::{has as has_tool, hdiutil as run_hdiutil, run as run_tool};
+
+/// What the Windows installer program, which `dovetail build --package`
+/// puts in front of the application's files, runs.
+pub mod installer {
+  pub use crate::windows::{Installed, install, read_installer, uninstall};
+}
 
 /// What packaging made: each file, and notes for the developer, such as a
 /// step skipped.
@@ -42,12 +53,19 @@ pub struct Packaged {
 fn write(
   path: &Path,
   data: &[u8],
-) -> Result<(), String> {
+) -> Result<(), PackageError> {
   if let Some(dir) = path.parent() {
     std::fs::create_dir_all(dir)
-      .map_err(|e| format!("{}: {e}", dir.display()))?;
+      .map_err(|e| PackageError::file(format!("{}: {e}", dir.display())))?;
   }
-  std::fs::write(path, data).map_err(|e| format!("{}: {e}", path.display()))
+  std::fs::write(path, data)
+    .map_err(|e| PackageError::file(format!("{}: {e}", path.display())))
+}
+
+/// Reads `path`, naming it in the error.
+fn read(path: &Path) -> Result<Vec<u8>, PackageError> {
+  std::fs::read(path)
+    .map_err(|e| PackageError::file(format!("{}: {e}", path.display())))
 }
 
 /// Packages the built `program` for Windows into `out`: the program given
@@ -56,20 +74,21 @@ fn write(
 ///
 /// # Errors
 ///
-/// When the icon cannot be read, or a file cannot be written.
+/// [`PackageErrorKind::Icon`] when the icon cannot be read, and
+/// [`PackageErrorKind::File`] when a file cannot be read or written.
 pub fn package_windows(
   identity: &Identity,
   program: &Path,
   stub: &[u8],
   out: &Path,
-) -> Result<Packaged, String> {
-  let picture = icons::load(identity.icon.as_deref())?;
+) -> Result<Packaged, PackageError> {
+  let picture =
+    icons::load(identity.icon.as_deref()).map_err(PackageError::icon)?;
   let exe = out.join(format!("{}.exe", identity.program));
-  let bytes = std::fs::read(program)
-    .map_err(|e| format!("{}: {e}", program.display()))?;
-  write(&exe, &bytes)?;
-  windows::add_resources(&exe, identity, &picture)?;
-  let bytes = std::fs::read(&exe).map_err(|e| e.to_string())?;
+  write(&exe, &read(program)?)?;
+  windows::add_resources(&exe, identity, &picture)
+    .map_err(PackageError::file)?;
+  let bytes = read(&exe)?;
   let setup =
     out.join(format!("{} {} setup.exe", identity.name, identity.version));
   write(
@@ -84,22 +103,36 @@ pub fn package_windows(
   })
 }
 
-/// Packages `program`, built for macOS, into `out`: the bundle, signed ad
-/// hoc or with `DOVETAIL_SIGN_IDENTITY` unless `sign` is false, and a disk
-/// image, notarised when `DOVETAIL_NOTARY_PROFILE` names a profile.
+/// Whether a macOS bundle is signed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Signing {
+  /// Signed with the identity `DOVETAIL_SIGN_IDENTITY` names, or ad hoc
+  /// without one.
+  #[default]
+  Sign,
+  /// Not signed, as for a bundle that is signed later by other tools.
+  Unsigned,
+}
+
+/// Packages `program`, built for macOS, into `out`: the bundle, signed as
+/// `signing` says, and a disk image, notarised when
+/// `DOVETAIL_NOTARY_PROFILE` names a profile.
 /// Signing and the disk image need macOS.
 ///
 /// # Errors
 ///
-/// When the icon cannot be read, a file cannot be written, or a tool
-/// fails.
+/// [`PackageErrorKind::Icon`] when the icon cannot be read,
+/// [`PackageErrorKind::File`] when a file cannot be written, and
+/// [`PackageErrorKind::Tool`] when a tool fails.
 pub fn package_macos(
   identity: &Identity,
   program: &[u8],
   out: &Path,
-  sign: bool,
-) -> Result<Packaged, String> {
-  let picture = icons::load(identity.icon.as_deref())?;
+  signing: Signing,
+) -> Result<Packaged, PackageError> {
+  let sign = signing == Signing::Sign;
+  let picture =
+    icons::load(identity.icon.as_deref()).map_err(PackageError::icon)?;
   let staging = out.join("macos");
   let _ = std::fs::remove_dir_all(&staging);
   let bundle = staging.join(format!("{}.app", identity.name));
@@ -109,7 +142,7 @@ pub fn package_macos(
     let to = bundle.join(path);
     write(&to, &data)?;
     if mode == 0o755 {
-      tools::executable(&to)?;
+      tools::executable(&to).map_err(PackageError::file)?;
     }
   }
   let mut packaged = Packaged::default();
@@ -121,13 +154,10 @@ pub fn package_macos(
     return Ok(packaged);
   }
   let dmg = out.join(format!("{} {}.dmg", identity.name, identity.version));
-  packaged.notes.extend(tools::finish_mac(
-    &staging,
-    &bundle,
-    &dmg,
-    &identity.name,
-    sign,
-  )?);
+  packaged.notes.extend(
+    tools::finish_mac(&staging, &bundle, &dmg, &identity.name, sign)
+      .map_err(PackageError::tool)?,
+  );
   packaged.files.push(dmg);
   packaged.files.push(bundle);
   Ok(packaged)
@@ -139,14 +169,16 @@ pub fn package_macos(
 ///
 /// # Errors
 ///
-/// When the icon cannot be read, a file cannot be written, or
-/// `appimagetool` fails.
+/// [`PackageErrorKind::Icon`] when the icon cannot be read,
+/// [`PackageErrorKind::File`] when a file cannot be written, and
+/// [`PackageErrorKind::Tool`] when `appimagetool` fails.
 pub fn package_linux(
   identity: &Identity,
   program: &[u8],
   out: &Path,
-) -> Result<Packaged, String> {
-  let picture = icons::load(identity.icon.as_deref())?;
+) -> Result<Packaged, PackageError> {
+  let picture =
+    icons::load(identity.icon.as_deref()).map_err(PackageError::icon)?;
   let arch = std::env::consts::ARCH;
   let base = format!("{}-{}-{arch}", identity.program, identity.version);
   let mut files = vec![
@@ -223,7 +255,8 @@ pub fn package_linux(
     &identity.program,
     &app_dir_files,
     &icons::png(&picture, 256),
-  )?;
+  )
+  .map_err(PackageError::file)?;
   let tool =
     std::env::var("APPIMAGETOOL").unwrap_or_else(|_| "appimagetool".into());
   if cfg!(target_os = "linux") && tools::has(&tool) {

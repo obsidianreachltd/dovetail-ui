@@ -12,7 +12,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::ptr;
 
-use crate::prototype_print::{PageItem, PathPart, Printed};
+use super::print_items::{PageItem, PathPart, Printed};
 
 type Handle = *mut c_void;
 

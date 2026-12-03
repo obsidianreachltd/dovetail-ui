@@ -15,11 +15,11 @@ use std::process::ExitCode;
 
 use dovetail::layout::Content;
 use dovetail::prelude::*;
-use dovetail::richtext::{Block, to_markdown};
+use dovetail::richtext::{Block, RichDocument};
 use dovetail::theme::ThemeData;
 use dovetail::{KeyEvent, Modifiers, NamedKey, Role};
 use dovetail_testing::windows::TestWindows;
-use dovetail_testing::{command, role, text};
+use dovetail_testing::{role, text};
 
 use crate::{STATE, State};
 
@@ -28,7 +28,9 @@ fn state() -> State {
 }
 
 fn markdown() -> String {
-  state().editor.with_document(to_markdown)
+  state()
+    .editor
+    .with_document(RichDocument::to_markdown)
 }
 
 /// Waits until `check` is true, then says it passed.
@@ -72,7 +74,7 @@ fn steps(t: &mut TestWindows) {
 
   // Typing, with Mod+B.
   t.click(w, role(Role::MultilineTextInput).label("Editor"));
-  t.press(w, with(command(), NamedKey::End));
+  t.press(w, with(Modifiers::COMMAND, NamedKey::End));
   t.key(w, NamedKey::Enter);
   t.type_text(w, "Some ");
   t.shortcut(w, 'b');
@@ -91,7 +93,7 @@ fn steps(t: &mut TestWindows) {
   );
 
   // A heading from the toolbar, on the first paragraph.
-  t.press(w, with(command(), NamedKey::Home));
+  t.press(w, with(Modifiers::COMMAND, NamedKey::Home));
   t.click(w, role(Role::RadioButton).label("Heading 1"));
   expect(t, "the toolbar makes the first paragraph a heading", |_| {
     markdown().starts_with("# Write here.")
@@ -125,7 +127,7 @@ fn steps(t: &mut TestWindows) {
   expect(t, "undo takes the list away", |_| {
     state()
       .editor
-      .with_document(|d| d.paragraphs[1].format.block == Block::Body)
+      .with_document(|d| d.paragraphs()[1].format.block == Block::Body)
   });
 
   // Copy from the view, paste into the editor: the heading comes too.
@@ -133,7 +135,7 @@ fn steps(t: &mut TestWindows) {
   t.shortcut(w, 'a');
   t.shortcut(w, 'c');
   t.click(w, role(Role::MultilineTextInput).label("Editor"));
-  t.press(w, with(command(), NamedKey::End));
+  t.press(w, with(Modifiers::COMMAND, NamedKey::End));
   t.key(w, NamedKey::Enter);
   t.shortcut(w, 'v');
   expect(
@@ -149,7 +151,7 @@ fn steps(t: &mut TestWindows) {
 
   // A link in the view, with Tab and Enter.
   t.click(w, role(Role::MultilineTextInput).label("Release notes"));
-  t.press(w, with(command(), NamedKey::Home));
+  t.press(w, with(Modifiers::COMMAND, NamedKey::Home));
   t.key(w, NamedKey::Tab);
   t.key(w, NamedKey::Enter);
   expect(t, "Tab reaches the first link and Enter follows it", |_| {

@@ -67,7 +67,7 @@ pub fn run() -> ExitCode {
   // The tray icon, its menu and its tooltip.
   let tray = t.tray().expect("the tray icon shows");
   assert_eq!(tray.tooltip, TITLE);
-  assert!(tray.icon.template, "a one-colour icon is a template");
+  assert!(tray.icon.is_template(), "a one-colour icon is a template");
   let labels: Vec<&str> = tray
     .menu
     .iter()

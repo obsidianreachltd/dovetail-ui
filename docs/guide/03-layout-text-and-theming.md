@@ -17,7 +17,7 @@ These are the `Style` fields you will use most:
 
 | Field | What it does |
 |---|---|
-| `width`, `height` | `Size::Fit` to fit what is inside, `Size::Fixed(n)` for `n` logical pixels, or `Size::Fill` to fill the space the parent gives. |
+| `width`, `height` | `Length::Fit` to fit what is inside, `Length::Fixed(n)` for `n` logical pixels, or `Length::Fill` to fill the space the parent gives. |
 | `grow` | How much of the space left over this child takes, as a share. A child with `grow: 1.0` takes all of it. |
 | `padding` | Space inside the edge: `Edges::all(n)`, or `Edges::xy(across, down)`. |
 | `gap` | Space between children. |
@@ -33,7 +33,7 @@ The parts the elements need come from `dovetail`:
 ```rust
 use dovetail::controls::Select;
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Role, Size, Style};
+use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
 ```
 
 ### A panel
@@ -43,7 +43,7 @@ Both sides of the window are panels: a title above some content, on a background
 <!-- sample: src/bin/chapter-03.rs#panel -->
 ```rust
 /// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Size, children: Vec<View>) -> View {
+fn panel(title: &str, width: Length, children: Vec<View>) -> View {
     let t = theme();
     let heading = ui! {
         Text { value: title, size: Some(t.text.title.size) }
@@ -51,7 +51,7 @@ fn panel(title: &str, width: Size, children: Vec<View>) -> View {
     Element::new(ElementKind::Column)
         .style(Style {
             width,
-            height: Size::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(2.0),
             background: t.colors.surface_container_low,
@@ -73,13 +73,13 @@ The body puts the two panels in a row. The list has a fixed width, and the detai
 ```rust
 let body: View = Element::new(ElementKind::Row)
     .style(Style {
-        width: Size::Fill,
-        height: Size::Fill,
+        width: Length::Fill,
+        height: Length::Fill,
         padding: Edges::all(t.spacing.of(4.0)),
         gap: t.spacing.of(4.0),
         ..Style::default()
     })
-    .children([list, panel("Details", Size::Fill, details)])
+    .children([list, panel("Details", Length::Fill, details)])
     .into();
 ```
 
@@ -120,7 +120,7 @@ fn PlantRow(#[prop(into)] name: String, chosen: bool, on_choose: Callback<()>) -
     };
     Element::new(ElementKind::Row)
         .style(Style {
-            width: Size::Fill,
+            width: Length::Fill,
             padding: Edges::xy(t.spacing.of(2.0), t.spacing.of(1.0)),
             background,
             radius: t.shapes.small,

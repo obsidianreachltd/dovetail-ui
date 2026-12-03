@@ -75,7 +75,7 @@ unsafe fn set_info(
   info: Id,
   setup: &PageSetup,
 ) {
-  let (w, h) = setup.paper.size();
+  let dovetail_core::Size { width: w, height: h } = setup.paper.size();
   // SAFETY: the caller's promise. `setPaperSize:` takes an NSSize,
   // `setOrientation:` an NSInteger, and the margin setters a CGFloat; the
   // casts match.

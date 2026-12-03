@@ -10,7 +10,7 @@ This report answers the open questions in the [M21 plan](../milestones/plans/M21
 
 [D0032](../decisions/D0032-files-from-the-system.md) decides them, with this report as its evidence.
 
-The code is in `prototypes/file-drop`. It is throw-away code, but it stays in the repository so these results can be checked again. Its `unsafe` code lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_files.rs`, `platform/macos_files.rs` and `XQueryPointer` in `platform/x11_windows.rs`. The prototype reaches them through `dovetail_desktop::prototype_files`, which is hidden from the documentation and will be replaced by M21's real interface.
+The code is in `prototypes/file-drop`. It is throw-away code, but it stays in the repository so these results can be checked again. Its `unsafe` code lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_files.rs`, `platform/macos_files.rs` and `XQueryPointer` in `platform/x11_windows.rs`. The prototype reaches them through `dovetail_desktop::prototype_files`, which is hidden from the documentation and, since M30, there only with the `prototypes` feature and will be replaced by M21's real interface.
 
 Run it by hand:
 

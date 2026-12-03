@@ -22,6 +22,7 @@ pub struct ComponentId(u64);
 
 /// Why a signal could not be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StateError {
   /// The component that owned the state has been removed.
   Disposed,
@@ -72,13 +73,13 @@ struct Runtime {
 
 thread_local! {
   static RT: RefCell<Runtime> = RefCell::new(Runtime::default());
-  static ON_CHANGE: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+  static ON_CHANGE: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
 /// Sets what happens when a state change marks a component, on this
 /// thread. A window uses it to ask for a redraw, so `Tree::update` runs.
 /// `None` removes the hook.
-pub fn set_on_change(hook: Option<Box<dyn Fn()>>) {
+pub fn set_on_change(hook: Option<Rc<dyn Fn()>>) {
   ON_CHANGE.with_borrow_mut(|h| *h = hook);
 }
 
@@ -361,6 +362,11 @@ impl<T: 'static> Signal<T> {
   }
 
   /// Reads the value. While a component builds, the read subscribes it.
+  ///
+  /// # Errors
+  ///
+  /// [`StateError::Disposed`] when the component that owned the state has been
+  /// removed, and [`StateError::InUse`] when the value is being changed.
   pub fn try_map<R>(
     self,
     read: impl FnOnce(&T) -> R,
@@ -397,6 +403,12 @@ impl<T: 'static> Signal<T> {
   }
 
   /// Changes the value and marks every component that read it.
+  ///
+  /// # Errors
+  ///
+  /// [`StateError::Disposed`] when the component that owned the state has been
+  /// removed, and [`StateError::InUse`] when the value is being read or
+  /// changed.
   pub fn try_update(
     self,
     change: impl FnOnce(&mut T),

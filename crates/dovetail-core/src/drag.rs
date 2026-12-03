@@ -70,6 +70,7 @@ pub enum DragEnd {
 }
 
 /// A drag that has been started and not yet picked up by the window.
+#[derive(Debug)]
 pub struct StartedDrag {
   /// What is dragged.
   pub data: DragData,
@@ -112,6 +113,7 @@ pub enum DropKind {
 /// top-left corner, and the target's size is given, so it can tell which
 /// part of it the pointer is over.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct DropEvent {
   /// What happened.
   pub kind: DropKind,
@@ -125,6 +127,18 @@ pub struct DropEvent {
   pub height: f32,
   /// What is dragged.
   pub data: DragData,
+}
+
+impl DropEvent {
+  /// A drag of `data` at (`x`, `y`) over a target `width` by `height`.
+  pub fn new(
+    kind: DropKind,
+    (x, y): (f32, f32),
+    (width, height): (f32, f32),
+    data: DragData,
+  ) -> DropEvent {
+    DropEvent { kind, x, y, width, height, data }
+  }
 }
 
 /// Receives drags over an element. For [`DropKind::Over`] and
@@ -145,6 +159,12 @@ impl DropHandler {
     event: &DropEvent,
   ) -> bool {
     (self.0)(event)
+  }
+}
+
+impl<F: Fn(&DropEvent) -> bool + 'static> From<F> for DropHandler {
+  fn from(handler: F) -> Self {
+    DropHandler::new(handler)
   }
 }
 

@@ -148,11 +148,11 @@ impl Shell {
   /// another copy's.
   fn take_handed_in(&mut self) {
     let (handed, forward) = files::take_handed_in();
-    dovetail_core::open_files(handed);
+    dovetail_core::queue_open_files(handed);
     if forward {
       self.bring_front_window_forward();
     }
-    dovetail_core::deliver_open_files();
+    dovetail_core::host::deliver_open_files();
   }
 
   /// Brings the window in front, or the first, forward, restoring it if
@@ -185,7 +185,7 @@ impl Shell {
   /// first.
   pub(in crate::app) fn take_shell_events(&mut self) {
     let mut forward = false;
-    dovetail_core::deliver_shell_events(|| forward = true);
+    dovetail_core::host::deliver_shell_events(|| forward = true);
     if forward {
       self.bring_front_window_forward();
     }

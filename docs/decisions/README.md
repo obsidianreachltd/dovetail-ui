@@ -41,6 +41,7 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0033](D0033-notifications-and-tray.md) | Notifications and the tray: our own D-Bus client, toasts with a shortcut on Windows, bundles on macOS, and the system's menus | Accepted | 2026-12-02 |
 | [D0034](D0034-printing.md) | Printing: a page list in points, our own PDF writer, GDI on Windows, PDFKit on macOS and the portal on Linux | Accepted | 2026-11-30 |
 | [D0035](D0035-packaging.md) | Packaging: the identity in Cargo.toml, a dovetail-package crate, our own Windows installer, macOS bundles and Linux archives | Accepted | 2026-12-01 |
+| [D0036](D0036-wgpu-public-dependency.md) | wgpu is a public dependency of dovetail-render and the facade | Accepted | 2026-12-03 |
 
 ## Status words
 

@@ -87,11 +87,11 @@ fn run_html(run: &Run) -> String {
 }
 
 /// Writes `doc` as an HTML fragment.
-pub fn to_html(doc: &RichDocument) -> String {
+pub(crate) fn to_html(doc: &RichDocument) -> String {
   let mut out = String::new();
   // The lists open now, outermost first, each numbered or not.
   let mut lists: Vec<bool> = Vec::new();
-  for p in &doc.paragraphs {
+  for p in doc.paragraphs() {
     let block = p.format.block;
     let (depth, numbered) = match block {
       Block::Bullet(d) => (Some(usize::from(d)), false),
@@ -458,7 +458,7 @@ fn is_block(tag: &str) -> bool {
 }
 
 /// Reads HTML into a document, keeping the styles the model has.
-pub fn from_html(html: &str) -> RichDocument {
+pub(crate) fn from_html(html: &str) -> RichDocument {
   let mut paragraphs: Vec<Paragraph> = Vec::new();
   let mut current: Option<Paragraph> = None;
   // The open inline elements: their tag and the style inside them.
@@ -704,7 +704,7 @@ mod tests {
       <ul><li>One <a href="https://example.com/x?a=1&amp;b=2">link</a></li><li>Two<ol><li>nested</li></ol></li></ul>
       <p>Line<br>break &nbsp;and&#160;spaces &#x263A;</p><!--EndFragment--></body></html>"#;
     let d = from_html(html);
-    let texts: Vec<String> = d.paragraphs.iter().map(|p| p.text()).collect();
+    let texts: Vec<String> = d.paragraphs().iter().map(|p| p.text()).collect();
     assert_eq!(
       texts,
       [
@@ -718,7 +718,7 @@ mod tests {
       ]
     );
     let blocks: Vec<Block> = d
-      .paragraphs
+      .paragraphs()
       .iter()
       .map(|p| p.format.block)
       .collect();
@@ -734,8 +734,8 @@ mod tests {
         Block::Body
       ]
     );
-    assert_eq!(d.paragraphs[1].format.align, TextAlign::Centre);
-    let p = &d.paragraphs[1];
+    assert_eq!(d.paragraphs()[1].format.align, TextAlign::Centre);
+    let p = &d.paragraphs()[1];
     assert!(p.runs[1].style.bold);
     assert!(p.runs[3].style.italic);
     let red = p
@@ -745,7 +745,7 @@ mod tests {
       .expect("the span");
     assert!(red.style.bold);
     assert_eq!(red.style.color.map(|c| (c.r, c.g)), Some((1.0, 0.0)));
-    let link = &d.paragraphs[2].runs[1];
+    let link = &d.paragraphs()[2].runs[1];
     assert_eq!(
       link.style.link.as_deref(),
       Some("https://example.com/x?a=1&b=2")

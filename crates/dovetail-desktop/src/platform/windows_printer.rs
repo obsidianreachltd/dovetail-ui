@@ -22,7 +22,7 @@ use std::ptr;
 use std::rc::Rc;
 
 use dovetail_core::{Callback, Color};
-use dovetail_image::path::{Cap, Join, Path as Shape, Seg, Stroke};
+use dovetail_image::path::{Cap, Join, Path as Shape, Segment, Stroke};
 use dovetail_image::raster::FillRule;
 use dovetail_print::{
   Command, GlyphRun, Margins, Orientation, PageSetup, Paper, PrintDocument,
@@ -436,17 +436,17 @@ impl Device {
     unsafe {
       for seg in &path.0 {
         match *seg {
-          Seg::Move(p) => {
+          Segment::Move(p) => {
             let q = at(p.x, p.y);
             MoveToEx(self.dc, q.x, q.y, ptr::null_mut());
             current = (p.x, p.y);
           },
-          Seg::Line(p) => {
+          Segment::Line(p) => {
             let q = at(p.x, p.y);
             LineTo(self.dc, q.x, q.y);
             current = (p.x, p.y);
           },
-          Seg::Quad(c, p) => {
+          Segment::Quad(c, p) => {
             let a = (
               current.0 + (c.x - current.0) * 2.0 / 3.0,
               current.1 + (c.y - current.1) * 2.0 / 3.0,
@@ -457,12 +457,12 @@ impl Device {
             PolyBezierTo(self.dc, points.as_ptr(), 3);
             current = (p.x, p.y);
           },
-          Seg::Cubic(a, b, p) => {
+          Segment::Cubic(a, b, p) => {
             let points = [at(a.x, a.y), at(b.x, b.y), at(p.x, p.y)];
             PolyBezierTo(self.dc, points.as_ptr(), 3);
             current = (p.x, p.y);
           },
-          Seg::Close => {
+          Segment::Close => {
             CloseFigure(self.dc);
           },
         }
@@ -692,14 +692,14 @@ impl Device {
             let ids: Vec<u16> = part.iter().map(|g| g.id).collect();
             let places: Vec<i32> = part
               .iter()
-              .map(|g| at(run.origin.0 + g.x, 0.0).x)
+              .map(|g| at(run.origin.x + g.x, 0.0).x)
               .collect();
             let dx: Vec<i32> = places
               .windows(2)
               .map(|w| w[1] - w[0])
               .chain([0])
               .collect();
-            let p = at(run.origin.0 + part[0].x, run.origin.1 - y);
+            let p = at(run.origin.x + part[0].x, run.origin.y - y);
             ExtTextOutW(
               self.dc,
               p.x,
@@ -761,13 +761,13 @@ impl Device {
     opacity: f32,
   ) {
     let rgba = image.rgba();
-    let (w, h) = (rgba.width as i32, rgba.height as i32);
+    let (w, h) = (rgba.width() as i32, rgba.height() as i32);
     if w == 0 || h == 0 {
       return;
     }
     // Blue, green, red and a spare byte, mixed with white by alpha.
-    let mut bgrx = Vec::with_capacity(rgba.pixels.len());
-    for p in rgba.pixels.as_chunks::<4>().0 {
+    let mut bgrx = Vec::with_capacity(rgba.pixels().len());
+    for p in rgba.pixels().as_chunks::<4>().0 {
       let a = f32::from(p[3]) / 255.0 * opacity;
       let mix = |v: u8| (255.0 - a * (255.0 - f32::from(v)) + 0.5) as u8;
       bgrx.extend([mix(p[2]), mix(p[1]), mix(p[0]), 0]);
@@ -1243,7 +1243,7 @@ impl Printer for WindowsPrinter {
     let result = unsafe { print_into(dialog.dc, &doc, &pages, None) };
     done.call(match result {
       Ok(n) => PrintOutcome::Printed(n),
-      Err(e) => PrintOutcome::Failed(e),
+      Err(e) => PrintOutcome::Failed(dovetail_print::PrintError::System(e)),
     });
     true
   }

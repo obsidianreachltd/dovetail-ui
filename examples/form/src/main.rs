@@ -12,7 +12,7 @@ use std::process::ExitCode;
 use dovetail::desktop::NamedKey;
 use dovetail::prelude::*;
 use dovetail::{
-  Align, Children, Edges, Element, ElementKind, Role, Size, Style,
+  Align, Children, Edges, Element, ElementKind, Length, Role, Style,
 };
 use dovetail_testing::windows::TestWindows;
 use dovetail_testing::{role, text};
@@ -39,7 +39,7 @@ fn Labelled(
 ) -> View {
   let label: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(LABEL_WIDTH),
+      width: Length::Fixed(LABEL_WIDTH),
       // Matches the text field's own padding and border, so the label
       // sits level with the text in it.
       padding: Edges {
@@ -165,7 +165,7 @@ fn ContactForm() -> View {
       Labelled {
         label: "",
         Toggle {
-          on: subscribe.get(),
+          value: subscribe.get(),
           on_change: move |on| subscribe.set(on),
           label: "Send me updates",
         }

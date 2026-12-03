@@ -23,7 +23,7 @@ struct Source {
 struct Inner {
   sources: Vec<Source>,
   /// `None`: not read yet. `Some(None)`: could not be read.
-  fonts: Vec<Option<Option<Rc<Font>>>>,
+  fonts: Vec<Option<Option<Font>>>,
   /// The font chosen for each character in each language, once looked up.
   chosen: HashMap<(char, Language), (usize, u16)>,
   /// The language of text that does not show its own.
@@ -76,7 +76,7 @@ impl crate::shaping::FontSource for Shaping<'_> {
   fn font(
     &mut self,
     i: usize,
-  ) -> Option<Rc<Font>> {
+  ) -> Option<Font> {
     if i < self.inner.fonts.len() {
       self.inner.font(i)
     } else {
@@ -106,19 +106,19 @@ impl Inner {
   fn font(
     &mut self,
     i: usize,
-  ) -> Option<Rc<Font>> {
+  ) -> Option<Font> {
     if self.fonts[i].is_none() {
       let source = &self.sources[i];
       let loaded = std::fs::read(&source.path)
         .ok()
         .and_then(|data| Font::from_data(data, source.index).ok());
-      self.fonts[i] = Some(loaded.map(Rc::new));
+      self.fonts[i] = Some(loaded);
     }
     self.fonts[i].clone().flatten()
   }
 
   /// The first font that can be read: the main font.
-  fn main(&mut self) -> Option<(usize, Rc<Font>)> {
+  fn main(&mut self) -> Option<(usize, Font)> {
     (0..self.fonts.len()).find_map(|i| self.font(i).map(|f| (i, f)))
   }
 
@@ -171,6 +171,17 @@ pub struct Fonts {
   inner: Rc<RefCell<Inner>>,
 }
 
+impl std::fmt::Debug for Fonts {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Fonts")
+      .field("sources", &self.inner.borrow().sources.len())
+      .finish_non_exhaustive()
+  }
+}
+
 thread_local! {
   static SYSTEM: Fonts = {
     let fonts = Fonts::from_files(system_font_files());
@@ -206,10 +217,8 @@ impl Fonts {
 
   /// Fonts already read, in order.
   pub fn from_fonts(fonts: impl IntoIterator<Item = Font>) -> Fonts {
-    let fonts: Vec<Option<Option<Rc<Font>>>> = fonts
-      .into_iter()
-      .map(|f| Some(Some(Rc::new(f))))
-      .collect();
+    let fonts: Vec<Option<Option<Font>>> =
+      fonts.into_iter().map(|f| Some(Some(f))).collect();
     let sources = vec![Source { path: PathBuf::new(), index: 0 }; fonts.len()];
     Fonts {
       inner: Rc::new(RefCell::new(Inner {
@@ -361,7 +370,7 @@ impl Fonts {
   pub fn font(
     &self,
     i: usize,
-  ) -> Option<Rc<Font>> {
+  ) -> Option<Font> {
     let mut inner = self.inner.borrow_mut();
     if i < inner.fonts.len() {
       inner.font(i)

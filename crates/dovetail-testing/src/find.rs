@@ -1,5 +1,6 @@
 //! Finding elements by what they are, as assistive tools do.
 
+use dovetail_core::Point;
 use std::fmt;
 
 use dovetail_core::Role;
@@ -101,7 +102,7 @@ impl Find {
         AccessKind::Label => Role::Label,
         AccessKind::Image => Role::Image,
         AccessKind::Element(role) => role,
-        AccessKind::Window => return false,
+        _ => return false,
       };
       if role != want {
         return false;
@@ -182,6 +183,7 @@ pub(crate) fn describe(node: &AccessNode) -> String {
     AccessKind::Label => "Label".to_owned(),
     AccessKind::Image => "Image".to_owned(),
     AccessKind::Element(role) => format!("{role:?}"),
+    other => format!("{other:?}"),
   };
   let mut line = kind;
   if let Some(label) = &node.label {
@@ -213,7 +215,7 @@ pub(crate) fn dump(tree: &AccessTree) -> String {
     let Some(node) = tree.get(id) else {
       return;
     };
-    let focus = if tree.focus == id && id != AccessId::ROOT {
+    let focus = if tree.focus() == id && id != AccessId::ROOT {
       " (focused)"
     } else {
       ""
@@ -258,7 +260,7 @@ impl Found {
       AccessKind::Label => Role::Label,
       AccessKind::Image => Role::Image,
       AccessKind::Element(role) => role,
-      AccessKind::Window => Role::None,
+      _ => Role::None,
     }
   }
 
@@ -305,9 +307,9 @@ impl Found {
   }
 
   /// The middle of it, where a click lands.
-  pub fn centre(&self) -> (f32, f32) {
+  pub fn centre(&self) -> Point {
     let r = self.rect();
-    (r.x + r.width / 2.0, r.y + r.height / 2.0)
+    (r.x + r.width / 2.0, r.y + r.height / 2.0).into()
   }
 
   pub(crate) fn key(&self) -> Option<&BoxKey> {
@@ -370,7 +372,7 @@ pub(crate) fn search(
       continue;
     };
     if !first && search.matches(node) {
-      out.push(Found::new(node.clone(), tree.focus == id));
+      out.push(Found::new(node.clone(), tree.focus() == id));
     }
     first = false;
     stack.extend(node.children.iter().rev());
@@ -417,7 +419,7 @@ pub(crate) fn one(
 
 /// The node with keyboard focus, if an element has it.
 pub(crate) fn focused(tree: &AccessTree) -> Option<Found> {
-  let id = tree.focus;
+  let id = tree.focus();
   if id == AccessId::ROOT {
     return None;
   }

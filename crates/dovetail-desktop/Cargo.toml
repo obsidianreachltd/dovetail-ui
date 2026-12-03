@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 accesskit.workspace = true
@@ -23,6 +27,12 @@ winit.workspace = true
 [features]
 # Lets tests and examples cause a GPU device loss on purpose.
 device-loss-testing = ["dovetail-render/device-loss-testing"]
+# `Context` methods that drive a window as the user would, for tests and
+# examples' self-tests: `click`, `key`, `pointer` and the like.
+testing = []
+# The platform pieces the throw-away prototypes in `prototypes/` use. Not a
+# lasting interface: applications do not turn it on.
+prototypes = []
 
 [lints]
 workspace = true

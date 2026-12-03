@@ -9,8 +9,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use dovetail::data::{
-  Column as TableColumn, DataList, DataTable, DataTree, Expansion, RowHeight,
-  RowState, Selection, SelectionMode,
+  DataList, DataTable, DataTree, Expansion, RowHeight, RowState, Selection,
+  SelectionMode, TableColumn,
 };
 use dovetail::layout::{BoxKey, Content, Layout, Rect};
 use dovetail::prelude::*;
@@ -50,19 +50,19 @@ fn BenchTree() -> View {
   let open = use_state(|| {
     let e = Expansion::new();
     for layer in 0..LAYERS {
-      e.set(Key::from(layer), true);
+      e.set(ViewKey::from(layer), true);
     }
     e
   })
   .get();
   ui! {
     DataTree {
-      nodes: |node: Option<&Key>| match node.and_then(Key::number) {
-        None => (0..LAYERS).map(Key::from).collect(),
+      nodes: |node: Option<&ViewKey>| match node.and_then(ViewKey::number) {
+        None => (0..LAYERS).map(ViewKey::from).collect(),
         Some(layer) => (0..SHAPES).map(|i| shape_key(layer, i)).collect(),
       },
-      has_children: |k: &Key| k.number().is_some_and(|n| n < LAYERS),
-      row: |k: &Key, _: &RowState| View::text(node_name(k)),
+      has_children: |k: &ViewKey| k.number().is_some_and(|n| n < LAYERS),
+      row: |k: &ViewKey, _: &RowState| View::text(node_name(k)),
       selection: selection,
       expansion: Some(open),
       label: "Tree",
@@ -150,7 +150,7 @@ impl Bench {
         let size = (b.rect.width, b.rect.height);
         if !self.sizes.contains(&(b.key.clone(), size)) {
           let f = f.clone();
-          calls.push(Box::new(move || f.call(size)));
+          calls.push(Box::new(move || f.call(size.into())));
         }
         sizes.push((b.key.clone(), size));
       }

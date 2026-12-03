@@ -8,7 +8,7 @@
 use std::cell::Cell;
 
 use dovetail_core::{
-  BuildContext, Color, Component, Edges, Element, ElementKind, Signal, Size,
+  BuildContext, Color, Component, Edges, Element, ElementKind, Length, Signal,
   Style, Tree, View,
 };
 use dovetail_layout::{Layout, Rect};
@@ -148,8 +148,8 @@ fn fixed(
   h: f32,
 ) -> Style {
   Style {
-    width: Size::Fixed(w),
-    height: Size::Fixed(h),
+    width: Length::Fixed(w),
+    height: Length::Fixed(h),
     ..Style::default()
   }
 }
@@ -213,7 +213,10 @@ fn a_canvas_draws_its_own_pass_inside_its_clip_and_in_order() {
           ..PaintInput::new(layout.boxes(), 1.0)
         },
       );
-      painter.read_pixels(&gpu, &target)
+      painter
+        .read_pixels(&gpu, &target)
+        .colours()
+        .to_vec()
     };
   let at = |p: &[[u8; 4]], x: usize, y: usize| p[y * 100 + x];
 

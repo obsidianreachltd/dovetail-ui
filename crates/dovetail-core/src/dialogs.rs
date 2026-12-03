@@ -141,16 +141,42 @@ impl FileDialog {
 /// Shows file dialogs.
 pub trait FileDialogs {
   /// Shows `dialog`, and gives `done` the path chosen, or `None` when the
-  /// user cancelled. Returns false, without calling `done`, when there is
-  /// no dialog to show here; the caller can then show one of its own.
+  /// user cancelled.
   ///
   /// `done` may be called before this returns, or later.
+  ///
+  /// # Errors
+  ///
+  /// [`NoDialog`], without calling `done`, when there is no dialog to show
+  /// here; the caller can then show one of its own.
   fn show(
     &self,
     dialog: FileDialog,
     done: Callback<Option<PathBuf>>,
-  ) -> bool;
+  ) -> Result<(), NoDialog>;
 }
+
+/// There is no file dialog to show here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoDialog(());
+
+impl NoDialog {
+  /// The error, for [`FileDialogs`] to return.
+  pub fn new() -> NoDialog {
+    NoDialog(())
+  }
+}
+
+impl std::fmt::Display for NoDialog {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.write_str("there is no file dialog to show here")
+  }
+}
+
+impl std::error::Error for NoDialog {}
 
 thread_local! {
   static DIALOGS: RefCell<Option<Rc<dyn FileDialogs>>> = const { RefCell::new(None) };
@@ -168,16 +194,20 @@ pub fn file_dialogs() -> Option<Rc<dyn FileDialogs>> {
   DIALOGS.with_borrow(Clone::clone)
 }
 
-/// Shows `dialog` with the installed file dialogs. Returns false, without
-/// calling `done`, when there are none, or they cannot show it here.
+/// Shows `dialog` with the installed file dialogs.
+///
+/// # Errors
+///
+/// [`NoDialog`], without calling `done`, when there are none, or they
+/// cannot show it here.
 pub fn show_file_dialog(
   dialog: FileDialog,
   done: Callback<Option<PathBuf>>,
-) -> bool {
+) -> Result<(), NoDialog> {
   // Cloned out first, so the dialogs may use this module themselves.
   match file_dialogs() {
     Some(d) => d.show(dialog, done),
-    None => false,
+    None => Err(NoDialog::new()),
   }
 }
 
@@ -204,7 +234,7 @@ mod tests {
       FileDialog::save("Save").filter(FileFilter::new("Boards", &["board"])),
       Callback::new(|_| panic!("not called")),
     );
-    assert!(!shown);
+    assert_eq!(shown, Err(NoDialog::new()));
     assert_eq!(
       FileDialog::save("S")
         .filter(FileFilter::new("B", &["board"]))

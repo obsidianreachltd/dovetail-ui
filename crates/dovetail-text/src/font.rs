@@ -14,6 +14,7 @@ use crate::read::Data;
 
 /// Why a font could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FontError {
   /// The data is not a TrueType or OpenType font or collection.
   NotAFont,
@@ -76,9 +77,24 @@ enum Cmap {
   Groups(usize),
 }
 
-/// One TrueType font, read from file data that it shares.
+/// One TrueType font, read from file data that it shares. Cloning one is
+/// cheap: the clones share what was read.
 #[derive(Clone)]
-pub struct Font {
+pub struct Font(Arc<FontData>);
+
+/// A [`Font`] that does not keep it alive, from [`Font::downgrade`].
+#[derive(Clone, Debug)]
+pub struct WeakFont(std::sync::Weak<FontData>);
+
+impl WeakFont {
+  /// The font, while a clone of it is still kept somewhere.
+  pub fn upgrade(&self) -> Option<Font> {
+    self.0.upgrade().map(Font)
+  }
+}
+
+/// What a [`Font`] read from its file.
+struct FontData {
   data: Arc<[u8]>,
   tables: HashMap<[u8; 4], (usize, usize)>,
   units_per_em: f32,
@@ -103,15 +119,34 @@ impl fmt::Debug for Font {
     f: &mut fmt::Formatter<'_>,
   ) -> fmt::Result {
     f.debug_struct("Font")
-      .field("family", &self.family)
-      .field("glyphs", &self.num_glyphs)
+      .field("family", &self.0.family)
+      .field("glyphs", &self.0.num_glyphs)
       .finish()
   }
 }
 
 impl Font {
+  /// True when both are clones of the same font, read once.
+  pub fn same_as(
+    &self,
+    other: &Font,
+  ) -> bool {
+    Arc::ptr_eq(&self.0, &other.0)
+  }
+
+  /// A handle to this font that does not keep it alive.
+  pub fn downgrade(&self) -> WeakFont {
+    WeakFont(Arc::downgrade(&self.0))
+  }
+
   /// Reads font number `index` from `data`: 0 for a single font, or the
   /// position in a collection (`.ttc`).
+  ///
+  /// # Errors
+  ///
+  /// [`FontError::NotAFont`] when the data is not a TrueType or OpenType font
+  /// or collection, or is cut short, and [`FontError::NoSuchFont`] when `index`
+  /// is past the fonts it holds.
   pub fn from_data(
     data: impl Into<Arc<[u8]>>,
     index: u32,
@@ -211,7 +246,7 @@ impl Font {
         }
       },
     };
-    let font = Font {
+    let font = FontData {
       languages,
       cff,
       kerning,
@@ -227,15 +262,15 @@ impl Font {
       tables,
       data,
     };
-    Ok(font)
+    Ok(Font(Arc::new(font)))
   }
 
   pub(crate) fn table(
     &self,
     tag: &[u8; 4],
   ) -> Data<'_> {
-    match self.tables.get(tag) {
-      Some(&(offset, length)) => Data(&self.data[offset..offset + length]),
+    match self.0.tables.get(tag) {
+      Some(&(offset, length)) => Data(&self.0.data[offset..offset + length]),
       None => Data(&[]),
     }
   }
@@ -248,30 +283,31 @@ impl Font {
     tag: &[u8; 4],
   ) -> Option<&[u8]> {
     self
+      .0
       .tables
       .get(tag)
-      .map(|&(offset, length)| &self.data[offset..offset + length])
+      .map(|&(offset, length)| &self.0.data[offset..offset + length])
   }
 
   /// The font's outlines are CFF (in a `CFF ` table), not TrueType's
   /// `glyf`.
   pub fn is_cff(&self) -> bool {
-    self.cff.is_some()
+    self.0.cff.is_some()
   }
 
   /// The font's family name, such as "Segoe UI", or empty if it has none.
   pub fn family(&self) -> &str {
-    &self.family
+    &self.0.family
   }
 
   /// Font units in one em (the font size).
   pub fn units_per_em(&self) -> f32 {
-    self.units_per_em
+    self.0.units_per_em
   }
 
   /// How many glyphs the font has.
   pub fn glyph_count(&self) -> u16 {
-    self.num_glyphs
+    self.0.num_glyphs
   }
 
   /// The font's line metrics at `size` pixels.
@@ -279,11 +315,11 @@ impl Font {
     &self,
     size: f32,
   ) -> LineMetrics {
-    let s = size / self.units_per_em;
+    let s = size / self.0.units_per_em;
     LineMetrics {
-      ascent: f32::from(self.ascender) * s,
-      descent: -f32::from(self.descender) * s,
-      line_gap: f32::from(self.line_gap.max(0)) * s,
+      ascent: f32::from(self.0.ascender) * s,
+      descent: -f32::from(self.0.descender) * s,
+      line_gap: f32::from(self.0.line_gap.max(0)) * s,
     }
   }
 
@@ -294,11 +330,11 @@ impl Font {
   ) -> Option<u16> {
     let cmap = self.table(b"cmap");
     let c = c as u32;
-    let glyph = match self.cmap {
+    let glyph = match self.0.cmap {
       Cmap::Segments(at) => lookup_segments(cmap, at, c),
       Cmap::Groups(at) => lookup_groups(cmap, at, c),
     }?;
-    (glyph != 0 && glyph < self.num_glyphs).then_some(glyph)
+    (glyph != 0 && glyph < self.0.num_glyphs).then_some(glyph)
   }
 
   /// How far the pen moves after `glyph`, in font units.
@@ -307,7 +343,7 @@ impl Font {
     glyph: u16,
   ) -> f32 {
     let hmtx = self.table(b"hmtx");
-    let i = glyph.min(self.num_h_metrics - 1) as usize;
+    let i = glyph.min(self.0.num_h_metrics - 1) as usize;
     f32::from(hmtx.u16(4 * i).unwrap_or(0))
   }
 
@@ -319,6 +355,7 @@ impl Font {
     right: u16,
   ) -> f32 {
     self
+      .0
       .kerning
       .pair(self.table(b"GPOS"), self.table(b"kern"), left, right) as f32
   }
@@ -329,12 +366,12 @@ impl Font {
     &self,
     language: Language,
   ) -> bool {
-    self.languages & language.code_pages() != 0
+    self.0.languages & language.code_pages() != 0
   }
 
   /// True when the font has kerning that Dovetail reads.
   pub fn has_kerning(&self) -> bool {
-    !matches!(self.kerning, Kerning::None)
+    !matches!(self.0.kerning, Kerning::None)
   }
 
   /// The outline of `glyph`, in font units with y up. Empty for glyphs that
@@ -343,7 +380,7 @@ impl Font {
     &self,
     glyph: u16,
   ) -> Outline {
-    if let Some(cff) = &self.cff {
+    if let Some(cff) = &self.0.cff {
       return cff.outline(self.table(b"CFF "), glyph);
     }
     let mut outline = Outline::default();
@@ -362,7 +399,7 @@ impl Font {
   ) -> Option<Data<'_>> {
     let loca = self.table(b"loca");
     let i = glyph as usize;
-    let (start, end) = if self.long_loca {
+    let (start, end) = if self.0.long_loca {
       (loca.u32(4 * i)? as usize, loca.u32(4 * i + 4)? as usize)
     } else {
       (

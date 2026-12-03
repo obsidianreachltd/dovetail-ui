@@ -27,9 +27,10 @@ use dovetail::desktop::{
   WindowOptions,
 };
 use dovetail::documents::Recovery;
+use dovetail::host::FileDialogs;
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
-use dovetail::{FileDialog, FileDialogs, PointerKind, Role};
+use dovetail::{FileDialog, NoDialog, PointerKind, Role};
 
 use crate::{Board, PARTS, Part, Parts};
 
@@ -178,9 +179,9 @@ impl FileDialogs for Choose {
     &self,
     _: FileDialog,
     done: Callback<Option<PathBuf>>,
-  ) -> bool {
+  ) -> Result<(), NoDialog> {
     done.call(Some(self.0.clone()));
-    true
+    Ok(())
   }
 }
 
@@ -387,9 +388,9 @@ impl Application for Test {
     cx: &mut Context<'_>,
   ) {
     // The test answers the file dialogs.
-    dovetail::set_file_dialogs(Some(Rc::new(Choose(self.file.clone()))));
-    let options = WindowOptions::new("Board")
-      .with_size(dovetail::desktop::LogicalSize::new(760.0, 520.0));
+    dovetail::host::set_file_dialogs(Some(Rc::new(Choose(self.file.clone()))));
+    let options =
+      WindowOptions::new("Board").with_size(dovetail::Size::new(760.0, 520.0));
     let recovery = self.recovery.clone();
     match cx.open_ui_window(options, ui! { crate::App { recovery: recovery } })
     {

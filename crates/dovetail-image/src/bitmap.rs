@@ -76,6 +76,12 @@ impl WeakBitmap {
 
 impl Bitmap {
   /// Decodes a PNG, JPEG or GIF file's bytes: an animation's first frame.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::NotAnImage`] when the data is not one of these formats, and
+  /// another [`Error`] when the file is broken or uses a feature that is not
+  /// supported.
   pub fn decode(data: &[u8]) -> Result<Bitmap, Error> {
     let rgba = if crate::png::is_png(data) {
       crate::png::decode(data)?
@@ -89,13 +95,22 @@ impl Bitmap {
     Ok(Bitmap::from_rgba(rgba))
   }
 
-  /// Reads and decodes a PNG or JPEG file.
+  /// Reads and decodes a PNG, JPEG or GIF file.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::Io`] when the file cannot be read, and otherwise as
+  /// [`Bitmap::decode`].
   pub fn open(path: impl AsRef<Path>) -> Result<Bitmap, Error> {
-    let data = std::fs::read(path).map_err(|e| Error::Io(e.to_string()))?;
+    let data = std::fs::read(path)?;
     Bitmap::decode(&data)
   }
 
   /// An image from straight (not premultiplied) sRGB pixels.
+  ///
+  /// # Panics
+  ///
+  /// If `image` does not have four bytes for each pixel.
   pub fn from_rgba(image: Rgba) -> Bitmap {
     let Rgba { width, height, pixels } = image;
     assert_eq!(

@@ -8,9 +8,10 @@ extern crate dovetail_core as dovetail;
 
 use std::cell::Cell;
 
+use dovetail::host::{NativeMenus, set_native_menus};
 use dovetail::{
-  KeyEvent, MenuItemSpec, MenuModel, Modifiers, NamedKey, NativeMenus,
-  PointerButton, Role, View, set_native_menus, use_state,
+  KeyEvent, MenuItemSpec, MenuModel, Modifiers, NamedKey, PointerButton, Role,
+  View, use_state,
 };
 use dovetail_commands::{
   CommandButton, CommandGroup, CommandScope, CommandSearch, Commands,
@@ -131,10 +132,10 @@ fn a_toggle_shows_a_tick_in_menus_and_a_pressed_button() {
   assert_eq!(ui.find(grid).is_on(), Some(false));
 
   // Command search says the state.
-  ui.press(KeyEvent::character('p').with(Modifiers {
-    shift: true,
-    ..dovetail_testing::command()
-  }));
+  ui.press(
+    KeyEvent::character('p')
+      .with(Modifiers { shift: true, ..Modifiers::COMMAND }),
+  );
   ui.type_text("grid");
   let found = ui.find(role(Role::ListBoxOption).label("Grid"));
   assert_eq!(found.node().description.as_deref(), Some("Off"));
@@ -330,12 +331,12 @@ fn a_group_opens_by_long_press_right_click_and_the_keyboard() {
   let mut ui = TestUi::new(ui! { Drawing {} });
   let pen = role(Role::RadioButton).label("Pen");
   let at = ui.find(pen.clone()).centre();
-  ui.press_at(at, PointerButton::Primary, Modifiers::default());
+  ui.pointer_down(at, PointerButton::Primary, Modifiers::default());
   ui.advance(LONG_PRESS / 2);
   assert!(!ui.has(role(Role::Menu).label("Tools in this group")));
   ui.advance(LONG_PRESS);
   assert!(ui.has(role(Role::Menu).label("Tools in this group")));
-  ui.release(PointerButton::Primary, Modifiers::default());
+  ui.pointer_up(PointerButton::Primary, Modifiers::default());
   assert_eq!(
     commands_now().chosen("tools").as_deref(),
     Some("tool.select"),
@@ -389,10 +390,10 @@ fn Narrow() -> View {
 
 #[test]
 fn a_narrow_toolbar_puts_the_rest_behind_a_more_button() {
-  let mut ui = TestUi::with(
+  let mut ui = TestUi::with_options(
     ui! { Narrow {} },
     Options {
-      size: (260.0, 300.0),
+      size: (260.0, 300.0).into(),
       ..Options::default()
     },
   );
@@ -412,7 +413,7 @@ fn a_narrow_toolbar_puts_the_rest_behind_a_more_button() {
   assert_eq!(commands_now().is_on("view.snap"), Some(true));
 
   // Wide enough, the More button goes.
-  ui.resize(900.0, 300.0);
+  ui.set_size((900.0, 300.0));
   assert!(!ui.has(more), "{}", ui.describe());
   assert!(ui.has(role(Role::Button).label("Clear")));
 }

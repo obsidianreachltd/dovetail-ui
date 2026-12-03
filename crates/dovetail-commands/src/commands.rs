@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use dovetail::{KeyEvent, Signal, create_signal};
+use dovetail::{CheckState, KeyEvent, Signal, create_signal};
 
 use crate::shortcut::Shortcut;
 
@@ -23,11 +23,10 @@ pub struct CommandInfo {
   /// Its icon, shown wherever the command is (M17).
   pub icon: Option<dovetail_image::Icon>,
   /// Whether it is on, for a toggle or a choice (M25), or `None` for a
-  /// plain command.
-  pub on: Option<bool>,
-  /// A toggle is on for part of what it applies to, as bold is for a
-  /// selection that is partly bold (M26).
-  pub mixed: bool,
+  /// plain command. A toggle is [`CheckState::Mixed`] when it is on for
+  /// part of what it applies to, as bold is for a selection that is partly
+  /// bold (M26).
+  pub state: Option<CheckState>,
   /// The group a choice is one of (M25).
   pub group: Option<String>,
 }
@@ -43,8 +42,7 @@ impl CommandInfo {
       default_shortcut: None,
       enabled: false,
       icon: None,
-      on: None,
-      mixed: false,
+      state: None,
       group: None,
     }
   }
@@ -533,8 +531,7 @@ impl Commands {
         default_shortcut: e.default_shortcut.clone(),
         enabled: false,
         icon: e.icon.clone(),
-        on: None,
-        mixed: false,
+        state: None,
         group: match &e.kind {
           Kind::Choice(g) => Some(g.clone()),
           _ => None,
@@ -543,8 +540,13 @@ impl Commands {
     })?;
     Some(CommandInfo {
       enabled: self.is_enabled(id),
-      on: self.is_on(id),
-      mixed: self.is_mixed(id),
+      state: self.is_on(id).map(|on| {
+        if !on && self.is_mixed(id) {
+          CheckState::Mixed
+        } else {
+          CheckState::from(on)
+        }
+      }),
       ..info
     })
   }
@@ -562,6 +564,11 @@ impl Commands {
 
   /// Gives a command a new shortcut, or none. A shortcut another command
   /// has is refused, and the clash is returned.
+  ///
+  /// # Errors
+  ///
+  /// [`ShortcutConflict`] when another command already has `shortcut`. Nothing
+  /// changes then.
   pub fn set_shortcut(
     self,
     id: &str,
@@ -588,6 +595,11 @@ impl Commands {
   }
 
   /// Gives a command back the shortcut it was defined with.
+  ///
+  /// # Errors
+  ///
+  /// [`ShortcutConflict`] when another command now has the shortcut this one
+  /// was defined with. Nothing changes then.
   pub fn reset_shortcut(
     self,
     id: &str,
@@ -785,8 +797,8 @@ mod tests {
     assert_eq!(commands.is_on("pen"), Some(false));
     let info = commands.info("brush").unwrap();
     assert_eq!(
-      (info.on, info.group.as_deref()),
-      (Some(true), Some("tools"))
+      (info.state, info.group.as_deref()),
+      (Some(CheckState::On), Some("tools"))
     );
     assert_eq!(commands.info("grid").unwrap().group, None);
 
@@ -817,7 +829,7 @@ mod tests {
     assert_eq!(commands.is_on("wrap"), Some(true), "the rule follows");
     commands.run("wrap");
     assert!(!wrap.get(), "running turns it over from what the rule says");
-    assert_eq!(commands.info("wrap").unwrap().on, Some(false));
+    assert_eq!(commands.info("wrap").unwrap().state, Some(CheckState::Off));
   }
 
   #[test]

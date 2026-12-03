@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use dovetail_core::{Color, Fit, fit_rect};
+use dovetail_core::{Color, Fit, Size};
 use dovetail_image::{Bitmap, Icon, WeakBitmap};
 use dovetail_layout::{Content, LayoutBox, Rect, TextStyle};
 use dovetail_text::Fonts;
@@ -21,7 +21,7 @@ use wgpu::util::DeviceExt;
 
 use crate::color::srgb_to_linear;
 use crate::font;
-use crate::{FrameOutcome, Gpu, WindowSurface};
+use crate::{FrameOutcome, Gpu, GpuGeneration, WindowSurface};
 
 /// The canvas pixel format: sRGB, so blending happens on linear values.
 pub const CANVAS_FORMAT: wgpu::TextureFormat =
@@ -48,6 +48,7 @@ pub const SELECTION: Color = Color::hex(0xc5cee0);
 pub const SELECTION_IDLE: Color = Color::hex(0xdce0e8);
 
 /// A texture that keeps a window's pixels between frames.
+#[derive(Debug)]
 pub struct Canvas {
   texture: wgpu::Texture,
   view: wgpu::TextureView,
@@ -56,7 +57,7 @@ pub struct Canvas {
   height: u32,
   /// Nothing has been painted yet, so the next paint covers everything.
   fresh: bool,
-  generation: u64,
+  generation: GpuGeneration,
 }
 
 impl Canvas {
@@ -305,6 +306,7 @@ type CanvasJob = (Rc<dyn CanvasPainter>, [f32; 4], [u32; 4]);
 /// draw inside `viewport` and only inside `scissor`: [`CanvasFrame::begin`]
 /// starts a pass set up that way. It is called again whenever the region
 /// it is in is painted, and must draw everything there each time.
+#[derive(Debug)]
 pub struct CanvasFrame<'a> {
   /// The GPU device, to make buffers and pipelines.
   pub device: &'a wgpu::Device,
@@ -327,7 +329,7 @@ pub struct CanvasFrame<'a> {
   pub scale: f32,
   /// The GPU device's generation: when it changes, the device was lost
   /// and replaced, and pipelines and buffers must be made again.
-  pub generation: u64,
+  pub generation: GpuGeneration,
 }
 
 impl CanvasFrame<'_> {
@@ -376,8 +378,10 @@ pub trait CanvasPainter {
 /// what it shows changes.
 pub fn canvas(
   painter: impl CanvasPainter + 'static
-) -> dovetail_core::CanvasSource {
-  dovetail_core::CanvasSource::new(Rc::new(painter) as Rc<dyn CanvasPainter>)
+) -> dovetail_core::host::CanvasSource {
+  dovetail_core::host::CanvasSource::new(
+    Rc::new(painter) as Rc<dyn CanvasPainter>
+  )
 }
 
 struct Batch {
@@ -424,7 +428,7 @@ pub struct Painter {
   /// The fonts text is drawn with.
   fonts: Fonts,
   sampler: wgpu::Sampler,
-  generation: u64,
+  generation: GpuGeneration,
   image_pipeline: wgpu::RenderPipeline,
   image_layout: wgpu::BindGroupLayout,
   /// Smooth, with mipmaps, for images.
@@ -434,6 +438,15 @@ pub struct Painter {
   /// How many paints there have been, to tell how recently an image was
   /// drawn.
   paints: u64,
+}
+
+impl std::fmt::Debug for Painter {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Painter").finish_non_exhaustive()
+  }
 }
 
 impl Painter {
@@ -1105,7 +1118,7 @@ impl Painter {
             } else {
               Fit::Contain
             };
-            let (dest, _) = fit_rect(fit, (icon.aspect(), 1.0), rect);
+            let (dest, _) = fit_in(fit, Size::new(icon.aspect(), 1.0), rect);
             // On whole pixels, so the icon is drawn pixel for pixel.
             let x = dest[0].round();
             let y = dest[1].round();
@@ -1164,8 +1177,9 @@ impl Painter {
               }
             }
           } else if let Some(bitmap) = picture.source::<Bitmap>() {
-            let natural = (bitmap.width() as f32, bitmap.height() as f32);
-            let (dest, part) = fit_rect(picture.fit, natural, rect);
+            let natural =
+              Size::new(bitmap.width() as f32, bitmap.height() as f32);
+            let (dest, part) = fit_in(picture.fit, natural, rect);
             // Edges on whole pixels, so an image drawn at its pixel size is
             // drawn pixel for pixel.
             let x0 = dest[0].round();
@@ -1586,13 +1600,16 @@ impl Painter {
       })
   }
 
-  /// Reads the canvas back as sRGB bytes, red, green, blue and alpha for each
-  /// pixel, row by row. Slow: for tests.
+  /// Reads the canvas back as an image of sRGB bytes. Slow: for tests.
+  ///
+  /// # Panics
+  ///
+  /// If the GPU cannot copy the canvas back, as when its device has been lost.
   pub fn read_pixels(
     &self,
     gpu: &Gpu,
     canvas: &Canvas,
-  ) -> Vec<[u8; 4]> {
+  ) -> dovetail_image::Rgba {
     let row = (canvas.width * 4).div_ceil(256) * 256;
     let buffer = gpu
       .device()
@@ -1643,21 +1660,14 @@ impl Painter {
       .slice(..)
       .get_mapped_range()
       .expect("mapped range");
-    let mut pixels =
-      Vec::with_capacity((canvas.width * canvas.height) as usize);
+    let line = (canvas.width * 4) as usize;
+    let mut pixels = Vec::with_capacity(line * canvas.height as usize);
     for y in 0..canvas.height {
       let start = (y * row) as usize;
-      for x in 0..canvas.width as usize {
-        let p = start + x * 4;
-        pixels.push([
-          data[p],
-          data[p + 1],
-          data[p + 2],
-          data[p + 3],
-        ]);
-      }
+      pixels.extend_from_slice(&data[start..start + line]);
     }
-    pixels
+    dovetail_image::Rgba::new(canvas.width, canvas.height, pixels)
+      .expect("four bytes for each pixel")
   }
 }
 
@@ -1784,7 +1794,7 @@ fn scrollbar(
     dovetail_layout::SCROLLBAR_THIN
   };
   let t = bar.thumb;
-  let thumb = if bar.vertical {
+  let thumb = if bar.axis == dovetail_core::Axis::Vertical {
     Rect::new(
       t.x + t.width - inset - thickness,
       t.y + inset,
@@ -1858,4 +1868,16 @@ fn instance_buffer(
     contents: &bytes(values),
     usage: wgpu::BufferUsages::VERTEX,
   })
+}
+
+/// [`Fit::place`] for a rectangle given as x, y, width and height, as the
+/// painter keeps them.
+fn fit_in(
+  fit: Fit,
+  natural: Size,
+  [x, y, width, height]: [f32; 4],
+) -> ([f32; 4], [f32; 4]) {
+  let (dest, part) = fit.place(natural, Rect::new(x, y, width, height));
+  let corners = |r: Rect| [r.x, r.y, r.width, r.height];
+  (corners(dest), corners(part))
 }

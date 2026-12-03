@@ -25,6 +25,7 @@
 extern crate dovetail_core as dovetail;
 
 mod canvas;
+mod error;
 mod host;
 mod measure;
 mod page;
@@ -40,13 +41,14 @@ mod views;
 pub use canvas::{
   PageCanvas, circle_path, line_path, rect_path, rounded_rect_path, stroke_of,
 };
+pub use error::{PdfError, PrintError};
 pub use host::{PrintJob, PrintOutcome, Printer, printer, set_printer};
 pub use measure::PageMeasure;
 pub use page::{
   Command, Glyph, GlyphRun, Page, PrintDocument, PrintFont, PrintImage,
 };
 pub use pages::{Decoration, DrawnPages, Pages, ViewPages, render};
-pub use pdf::{PdfOptions, write_pdf, write_pdf_with};
+pub use pdf::{PdfOptions, write_pdf, write_pdf_to, write_pdf_with};
 pub use preview::draw_page;
 pub use printing::{PrintQuestion, Printing, lp_printers};
 pub use setup::{Margins, Orientation, POINTS_PER_INCH, PageSetup, Paper, mm};

@@ -66,6 +66,16 @@ pub struct DrawnPages<C, D> {
   draw: D,
 }
 
+impl<C, D> std::fmt::Debug for DrawnPages<C, D> {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("DrawnPages")
+      .finish_non_exhaustive()
+  }
+}
+
 impl<C, D> DrawnPages<C, D>
 where
   C: Fn(&PageSetup) -> usize,
@@ -164,6 +174,17 @@ pub struct ViewPages {
   decorate: Option<Rc<Decoration>>,
   measure: PageMeasure,
   laid: RefCell<Option<Rc<Laid>>>,
+}
+
+impl std::fmt::Debug for ViewPages {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("ViewPages")
+      .field("outer", &self.outer)
+      .finish_non_exhaustive()
+  }
 }
 
 impl ViewPages {

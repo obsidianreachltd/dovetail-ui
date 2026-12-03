@@ -6,8 +6,8 @@ use std::rc::Rc;
 use dovetail::controls::{Camera, SelectionBox};
 use dovetail::prelude::*;
 use dovetail::{
-  Edges, Element, ElementKind, KeyCode, KeyHandler, NamedKey, PointerButton,
-  PointerHandler, PointerKind, Role, Size, Style,
+  Edges, Element, ElementKind, KeyCode, KeyHandler, Length, NamedKey,
+  PointerButton, PointerHandler, PointerKind, Role, Style, WheelSource,
 };
 
 use crate::render::{BoardPainter, ShapeRenderer};
@@ -50,7 +50,8 @@ pub fn first_camera(
   scene: &Scene,
   size: (f32, f32),
 ) -> Camera {
-  Camera::fit(scene.board, size, MARGIN)
+  let (x0, y0, x1, y1) = scene.board;
+  Camera::fit(Rect::new(x0, y0, x1 - x0, y1 - y0), size, MARGIN)
 }
 
 /// A board in a canvas of `width` × `height` logical pixels: the small
@@ -108,14 +109,14 @@ pub fn Board(
       match (e.kind, e.button) {
         (PointerKind::Down, PointerButton::Primary) => {
           drag.set(Some(Drag::Select {
-            area: SelectionBox { start: at, end: at },
+            area: SelectionBox { start: at.into(), end: at.into() },
             adding: e.modifiers.shift,
           }))
         },
         (PointerKind::Down, _) => drag.set(Some(Drag::Pan { last: at })),
         (PointerKind::Move, _) => match drag.get() {
           Some(Drag::Select { area, adding }) => drag.set(Some(Drag::Select {
-            area: SelectionBox { start: area.start, end: at },
+            area: SelectionBox { start: area.start, end: at.into() },
             adding,
           })),
           Some(Drag::Pan { last }) => {
@@ -126,16 +127,16 @@ pub fn Board(
         },
         (PointerKind::Up, _) => {
           if let Some(Drag::Select { area, adding }) = drag.get() {
-            let area = SelectionBox { start: area.start, end: at };
+            let area = SelectionBox { start: area.start, end: at.into() };
             let c = camera.get();
             if area.is_click(SLOP) {
-              let hit = scene.shape_at(c.to_world(at), SLOP / c.zoom);
+              let hit = scene.shape_at(c.to_world(at).into(), SLOP / c.zoom);
               select(hit.into_iter().collect(), adding, adding);
             } else {
-              let (x0, y0, x1, y1) = area.rect();
-              let a = c.to_world((x0, y0));
-              let b = c.to_world((x1, y1));
-              select(scene.shapes_in((a.0, a.1, b.0, b.1)), adding, false);
+              let r = area.rect();
+              let a = c.to_world(r.origin());
+              let b = c.to_world((r.right(), r.bottom()));
+              select(scene.shapes_in((a.x, a.y, b.x, b.y)), adding, false);
             }
           }
           drag.set(None);
@@ -146,7 +147,10 @@ pub fn Board(
 
   let wheel = Callback::new(move |e: dovetail::WheelEvent| {
     camera.update(|c| {
-      *c = if e.steps || e.modifiers.control || e.modifiers.meta {
+      *c = if e.source == WheelSource::Notches
+        || e.modifiers.control
+        || e.modifiers.meta
+      {
         c.zoom_at((e.x, e.y), Camera::wheel_factor(e.dy))
       } else {
         c.pan((-e.dx, -e.dy))
@@ -199,10 +203,10 @@ pub fn Board(
   let chosen = selected.get();
   let selecting = match drag.get() {
     Some(Drag::Select { area, .. }) if !area.is_click(SLOP) => {
-      let (x0, y0, x1, y1) = area.rect();
-      let a = c.to_world((x0, y0));
-      let b = c.to_world((x1, y1));
-      Some((a.0, a.1, b.0, b.1))
+      let r = area.rect();
+      let a = c.to_world(r.origin());
+      let b = c.to_world((r.right(), r.bottom()));
+      Some((a.x, a.y, b.x, b.y))
     },
     _ => None,
   };
@@ -216,8 +220,8 @@ pub fn Board(
   };
   let board: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(width),
-      height: Size::Fixed(height),
+      width: Length::Fixed(width),
+      height: Length::Fixed(height),
       background: Color::hex(0x10141a),
       radius: 6.0,
       clip: true,

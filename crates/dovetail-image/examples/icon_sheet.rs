@@ -30,8 +30,11 @@ fn main() {
       }
     }
   }
-  std::fs::write(&path, encode_png(&Rgba { width: w, height: h, pixels }))
-    .expect("write the sheet");
+  std::fs::write(
+    &path,
+    encode_png(&Rgba::new(w, h, pixels).expect("four bytes for each pixel")),
+  )
+  .expect("write the sheet");
   println!(
     "wrote {path}: {} icons at {sizes:?} pixels",
     icons::ALL.len()

@@ -23,14 +23,14 @@ use dovetail::commands::{
 };
 use dovetail::controls::{ColourButton, StatusBar, TextField};
 use dovetail::docking::{
-  Axis, Dock, DockArea, DockLayout, Node, PanelInfo, Tabs,
+  Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack,
 };
 use dovetail::image::icons;
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, theme};
 use dovetail::{
-  Align, Border, Edges, Element, ElementKind, PointerHandler, PointerKind,
-  Role, Size, Style,
+  Align, Border, Edges, Element, ElementKind, Length, PointerHandler,
+  PointerKind, Role, Style,
 };
 
 /// The space between grid lines, and what snapping rounds to.
@@ -184,11 +184,11 @@ fn draw(shape: &Shape) -> Vec<View> {
   let dot = |(x, y): (f32, f32), size: f32| -> View {
     Element::new(ElementKind::Box)
       .style(Style {
-        width: Size::Fixed(size),
-        height: Size::Fixed(size),
+        width: Length::Fixed(size),
+        height: Length::Fixed(size),
         radius: size / 2.0,
         background: shape.colour,
-        offset: (x - size / 2.0, y - size / 2.0),
+        offset: (x - size / 2.0, y - size / 2.0).into(),
         ..Style::default()
       })
       .into()
@@ -197,8 +197,8 @@ fn draw(shape: &Shape) -> Vec<View> {
     Kind::Rectangle | Kind::Ellipse => vec![
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(w.max(1.0)),
-          height: Size::Fixed(h.max(1.0)),
+          width: Length::Fixed(w.max(1.0)),
+          height: Length::Fixed(h.max(1.0)),
           radius: if shape.kind == Kind::Ellipse {
             w.min(h) / 2.0
           } else {
@@ -206,7 +206,7 @@ fn draw(shape: &Shape) -> Vec<View> {
           },
           background: Color { a: 0.3, ..shape.colour },
           border: Border { width: 2.0, color: shape.colour },
-          offset: (x0, y0),
+          offset: (x0, y0).into(),
           ..Style::default()
         })
         .into(),
@@ -238,7 +238,7 @@ fn Canvas(
   let s = state;
   let t = theme();
   let drawing = use_state(|| None::<Shape>);
-  let size = use_state(|| (0.0f32, 0.0f32));
+  let size = use_state(Size::default);
   let snap = move |(x, y): (f32, f32)| {
     if s.snap.get() {
       ((x / GRID).round() * GRID, (y / GRID).round() * GRID)
@@ -288,14 +288,14 @@ fn Canvas(
   });
   let mut children: Vec<View> = Vec::new();
   if s.grid.get() {
-    let (w, h) = size.get();
+    let Size { width: w, height: h } = size.get();
     let line = |x: f32, y: f32, across: bool| -> View {
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(if across { w } else { 1.0 }),
-          height: Size::Fixed(if across { 1.0 } else { h }),
+          width: Length::Fixed(if across { w } else { 1.0 }),
+          height: Length::Fixed(if across { 1.0 } else { h }),
           background: t.colors.outline_variant,
-          offset: (x, y),
+          offset: (x, y).into(),
           ..Style::default()
         })
         .into()
@@ -319,8 +319,8 @@ fn Canvas(
   }
   Element::new(ElementKind::Stack)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       clip: true,
       background: t.colors.surface,
       ..Style::default()
@@ -328,7 +328,7 @@ fn Canvas(
     .role(Role::Canvas)
     .label("Drawing")
     .on_pointer(pointer)
-    .on_size(Callback::new(move |wh: (f32, f32)| {
+    .on_size(Callback::new(move |wh: Size| {
       if size.get() != wh {
         size.set(wh);
       }
@@ -377,10 +377,10 @@ pub(crate) fn App() -> View {
         PanelInfo::new("canvas", "Canvas"),
       ],
       DockLayout::new(Node::split(
-        Axis::Row,
+        Axis::Horizontal,
         vec![
-          (0.12, Node::Tabs(Tabs::one("tools"))),
-          (0.88, Node::Tabs(Tabs::one("canvas"))),
+          (0.12, Node::Tabs(TabStack::one("tools"))),
+          (0.88, Node::Tabs(TabStack::one("canvas"))),
         ],
       )),
       move |id| panel(id, state, history),
@@ -442,8 +442,8 @@ pub(crate) fn App() -> View {
   );
   let window: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       ..Style::default()
     })
     .children([
@@ -452,8 +452,8 @@ pub(crate) fn App() -> View {
       Element::new(ElementKind::Box)
         .style(Style {
           grow: 1.0,
-          width: Size::Fill,
-          height: Size::Fill,
+          width: Length::Fill,
+          height: Length::Fill,
           align: Align::Stretch,
           padding: Edges::default(),
           ..Style::default()

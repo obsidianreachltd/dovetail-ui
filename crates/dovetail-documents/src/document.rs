@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use dovetail::{
   Callback, CloseGuard, FileDialog, FileFilter, Signal, Task, create_signal,
@@ -10,13 +11,14 @@ use dovetail::{
 };
 use dovetail_commands::{Commands, History};
 
+use crate::error::{DocumentError, FormatError};
 use crate::recent::RecentFiles;
 use crate::recovery::{Recovered, Recovery, Snapshots};
 
 /// Turns a document into bytes.
 type ToBytes<T> = Rc<dyn Fn(&T) -> Vec<u8>>;
 /// Reads a document from bytes, or says what is wrong with them.
-type FromBytes<T> = Rc<dyn Fn(&[u8]) -> Result<T, String>>;
+type FromBytes<T> = Rc<dyn Fn(&[u8]) -> Result<T, FormatError>>;
 
 /// A kind of document: its name, its file extensions, how to make an empty
 /// one, and how to turn it into bytes and back. The format is the
@@ -29,18 +31,34 @@ pub struct DocumentKind<T> {
   from_bytes: FromBytes<T>,
 }
 
+impl<T> std::fmt::Debug for DocumentKind<T> {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("DocumentKind")
+      .field("name", &self.name)
+      .field("extensions", &self.extensions)
+      .finish_non_exhaustive()
+  }
+}
+
 impl<T> DocumentKind<T> {
   /// A kind called `name`, such as "Board", saved in files with these
   /// extensions (the first is the one new files get). `new` makes an empty
   /// document; `to_bytes` and `from_bytes` write and read the format, and
-  /// `from_bytes` says what is wrong with a file it cannot read.
-  pub fn new(
+  /// `from_bytes` says what is wrong with a file it cannot read. Its error
+  /// can be any error type, or a `String` or `&str`.
+  pub fn new<E>(
     name: impl Into<String>,
     extensions: &[&str],
     new: impl Fn() -> T + 'static,
     to_bytes: impl Fn(&T) -> Vec<u8> + 'static,
-    from_bytes: impl Fn(&[u8]) -> Result<T, String> + 'static,
-  ) -> DocumentKind<T> {
+    from_bytes: impl Fn(&[u8]) -> Result<T, E> + 'static,
+  ) -> DocumentKind<T>
+  where
+    E: Into<FormatError>,
+  {
     DocumentKind {
       name: name.into(),
       extensions: extensions
@@ -49,7 +67,7 @@ impl<T> DocumentKind<T> {
         .collect(),
       new: Rc::new(new),
       to_bytes: Rc::new(to_bytes),
-      from_bytes: Rc::new(from_bytes),
+      from_bytes: Rc::new(move |bytes| from_bytes(bytes).map_err(Into::into)),
     }
   }
 }
@@ -73,8 +91,8 @@ pub enum Question {
   /// There are unsaved changes: save them first, throw them away, or
   /// cancel what was asked.
   Unsaved(After),
-  /// Saving or opening failed, for this reason.
-  Failed(String),
+  /// Saving, opening or recovering failed, for this reason.
+  Failed(DocumentError),
   /// Work left by a program that stopped can be recovered.
   Recover(Vec<Recovered>),
   /// No system file dialog is available here, so the frame shows its own.
@@ -402,13 +420,19 @@ impl DocumentFile {
 
   /// Saves to `path`, which then becomes the document's file. Nothing
   /// changes when it fails.
+  ///
+  /// # Errors
+  ///
+  /// [`DocumentError::Save`] when the file cannot be written.
   pub fn save_to(
     self,
     path: &Path,
-  ) -> Result<(), String> {
+  ) -> Result<(), DocumentError> {
     let bytes = self.0.map(|s| Rc::clone(&s.ops.bytes));
-    write_whole(path, &bytes())
-      .map_err(|e| format!("{} could not be saved: {e}", path.display()))?;
+    write_whole(path, &bytes()).map_err(|e| DocumentError::Save {
+      path: path.to_owned(),
+      source: Arc::new(e),
+    })?;
     self.0.update(|s| {
       s.path = Some(path.to_owned());
       s.saved = s.version;
@@ -447,15 +471,22 @@ impl DocumentFile {
 
   /// Opens `path` in place of the document, forgetting its undo history.
   /// Nothing changes when it fails.
+  ///
+  /// # Errors
+  ///
+  /// [`DocumentError::Open`] when the file cannot be read, and
+  /// [`DocumentError::Format`] when the document's kind cannot make a
+  /// document from its bytes.
   pub fn open_from(
     self,
     path: &Path,
-  ) -> Result<(), String> {
-    let bytes = std::fs::read(path)
-      .map_err(|e| format!("{} could not be opened: {e}", path.display()))?;
+  ) -> Result<(), DocumentError> {
+    let bytes = std::fs::read(path).map_err(|e| DocumentError::Open {
+      path: path.to_owned(),
+      source: Arc::new(e),
+    })?;
     let load = self.0.map(|s| Rc::clone(&s.ops.load));
-    load(&bytes)
-      .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
+    load(&bytes).map_err(|e| DocumentError::format(Some(path), e))?;
     self.became(Some(path.to_owned()));
     self.note_recent(path);
     Ok(())
@@ -630,7 +661,7 @@ impl DocumentFile {
       }
     });
     self.set_question(None);
-    if !show_file_dialog(dialog.clone(), done.clone()) {
+    if show_file_dialog(dialog.clone(), done.clone()).is_err() {
       self.set_question(Some(Question::ChooseFile(dialog, done)));
     }
   }
@@ -657,16 +688,20 @@ impl DocumentFile {
 
   /// Takes back the newest recovered work: the document then holds it,
   /// with unsaved changes, and the snapshots it came from are removed.
+  ///
+  /// # Errors
+  ///
+  /// [`DocumentError::Format`] when the document's kind cannot make a
+  /// document from the recovered bytes. Nothing changes then.
   pub fn recover(
     self,
     found: &[Recovered],
-  ) -> Result<(), String> {
+  ) -> Result<(), DocumentError> {
     let Some(newest) = found.first() else {
       return Ok(());
     };
     let load = self.0.map(|s| Rc::clone(&s.ops.load));
-    load(&newest.bytes)
-      .map_err(|e| format!("The work could not be recovered: {e}"))?;
+    load(&newest.bytes).map_err(|e| DocumentError::format(None, e))?;
     self.became(newest.original.clone());
     // Unsaved: the work is newer than the file, if there is one.
     let version = self.new_version();

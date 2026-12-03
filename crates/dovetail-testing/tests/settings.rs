@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use dovetail::prelude::*;
 use dovetail_core::{
-  Element, ElementKind, PointerEvent, PointerHandler, PointerKind, Size, Style,
-  SystemSettings, set_system_settings,
+  Element, ElementKind, Length, PointerEvent, PointerHandler, PointerKind,
+  Style, SystemSettings, set_system_settings,
 };
 use dovetail_testing::{TestUi, label};
 
@@ -24,8 +24,8 @@ fn presses() -> Vec<u32> {
 fn pad() -> View {
   Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(100.0),
-      height: Size::Fixed(100.0),
+      width: Length::Fixed(100.0),
+      height: Length::Fixed(100.0),
       ..Style::default()
     })
     .on_pointer(PointerHandler::new(|e: &PointerEvent| {

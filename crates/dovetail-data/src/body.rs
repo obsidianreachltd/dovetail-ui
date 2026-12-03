@@ -13,9 +13,10 @@ use std::rc::Rc;
 
 use dovetail::{
   Align, Border, Callback, Color, DragData, DragEnd, DropEvent, DropHandler,
-  DropKind, Edges, Element, ElementKind, ItemPlace, Key, KeyEvent, KeyHandler,
-  Modifiers, PointerEvent, PointerHandler, PointerKind, Role, ScrollRequest,
-  Signal, Size, Style, View, Viewport, start_drag, use_state,
+  DropKind, Edges, Element, ElementKind, ItemPlace, KeyEvent, KeyHandler,
+  Length, Modifiers, PointerEvent, PointerHandler, PointerKind, Role,
+  ScrollRequest, Signal, Size, Style, View, ViewKey, Viewport, start_drag,
+  use_state,
 };
 use dovetail_theme::{RowLook, theme};
 
@@ -50,7 +51,7 @@ function_prop!(
 function_prop!(
   /// The key of row `index`, which stays with its row when the data
   /// changes. Without one, a row's key is its index.
-  KeyFn, (usize) -> Key
+  KeyFn, (usize) -> ViewKey
 );
 
 impl RowFn {
@@ -65,7 +66,7 @@ impl RowFn {
 }
 
 impl KeyFn {
-  pub(crate) fn function(&self) -> Rc<dyn Fn(usize) -> Key> {
+  pub(crate) fn function(&self) -> Rc<dyn Fn(usize) -> ViewKey> {
     self.0.clone()
   }
 
@@ -73,14 +74,14 @@ impl KeyFn {
   pub fn call(
     &self,
     index: usize,
-  ) -> Key {
+  ) -> ViewKey {
     (self.0)(index)
   }
 }
 
 impl Default for KeyFn {
   fn default() -> Self {
-    KeyFn::from(Key::from)
+    KeyFn::from(ViewKey::from)
   }
 }
 
@@ -138,7 +139,7 @@ pub struct RowDrag {
   /// The view they come from: its `id`.
   pub source: String,
   /// The rows' keys, in order.
-  pub keys: Vec<Key>,
+  pub keys: Vec<ViewKey>,
 }
 
 /// Rows dropped on a view (M16).
@@ -147,7 +148,7 @@ pub struct RowsDropped {
   /// The view they come from, which may be this one.
   pub source: String,
   /// The rows' keys, in order.
-  pub keys: Vec<Key>,
+  pub keys: Vec<ViewKey>,
   /// Where they go: before the row at this index, or after the last row
   /// when it is the number of rows.
   pub at: usize,
@@ -206,7 +207,7 @@ pub(crate) type ExtraKeys = Rc<dyn Fn(&KeyEvent, Option<usize>) -> bool>;
 pub(crate) struct BodyProps<'a> {
   pub state: BodyState,
   pub count: usize,
-  pub key_of: Rc<dyn Fn(usize) -> Key>,
+  pub key_of: Rc<dyn Fn(usize) -> ViewKey>,
   pub text_of: Option<Rc<dyn Fn(usize) -> String>>,
   pub row: &'a dyn Fn(usize, &RowState) -> RowSpec,
   pub row_height: RowHeight,
@@ -223,8 +224,8 @@ pub(crate) struct BodyProps<'a> {
   /// How wide each row is, when wider than the view: a table's columns.
   pub row_width: Option<f32>,
   /// What a table puts before the rows: nothing for lists and trees.
-  pub width: Size,
-  pub height: Size,
+  pub width: Length,
+  pub height: Length,
   /// Told where the body is scrolled to, as a table's header follows it.
   pub on_scrolled: Option<Callback<Viewport>>,
   /// How many rows and columns, for a table.
@@ -367,7 +368,8 @@ pub(crate) fn body(p: BodyProps<'_>) -> Element {
         return false;
       }
       let page = page_rows(s);
-      let moved = selection.key(event, count, page, &*key_of, texts.as_deref());
+      let moved =
+        selection.handle_key(event, count, page, &*key_of, texts.as_deref());
       if let Some(i) = moved {
         scroll_into_view(s, i);
         true
@@ -442,7 +444,7 @@ fn spacer(
   colour: Color,
 ) -> Element {
   let mut e = Element::new(ElementKind::Column).style(Style {
-    height: Size::Fixed(height.max(if line { 2.0 } else { 0.0 })),
+    height: Length::Fixed(height.max(if line { 2.0 } else { 0.0 })),
     ..Style::default()
   });
   if line {
@@ -453,8 +455,8 @@ fn spacer(
 
 fn drop_line(colour: Color) -> Element {
   Element::new(ElementKind::Box).style(Style {
-    width: Size::Fill,
-    height: Size::Fixed(2.0),
+    width: Length::Fill,
+    height: Length::Fixed(2.0),
     background: colour,
     ..Style::default()
   })
@@ -465,7 +467,7 @@ fn row_element(
   p: &BodyProps<'_>,
   look: &RowLook,
   (fixed, measured): (Option<f32>, bool),
-  (index, key): (usize, Key),
+  (index, key): (usize, ViewKey),
   state: &RowState,
   spec: RowSpec,
   (drop_before, hovered): (bool, bool),
@@ -486,8 +488,8 @@ fn row_element(
   let t = theme();
   let inner = Element::new(ElementKind::Row)
     .style(Style {
-      width: p.row_width.map_or(Size::Fill, Size::Fixed),
-      height: fixed.map_or(Size::Fit, Size::Fixed),
+      width: p.row_width.map_or(Length::Fill, Length::Fixed),
+      height: fixed.map_or(Length::Fit, Length::Fixed),
       min_height: if measured { 0.0 } else { fixed.unwrap_or(0.0) },
       padding: if p.tight {
         Edges::default()
@@ -582,7 +584,7 @@ fn row_element(
 
   let mut row = Element::new(ElementKind::Stack)
     .style(Style {
-      width: p.row_width.map_or(Size::Fit, Size::Fixed),
+      width: p.row_width.map_or(Length::Fit, Length::Fixed),
       ..Style::default()
     })
     .role(spec.role)
@@ -604,7 +606,7 @@ fn row_element(
   }
   if measured {
     let key = key.clone();
-    row = row.on_size(Callback::new(move |(_, h): (f32, f32)| {
+    row = row.on_size(Callback::new(move |Size { height: h, .. }: Size| {
       let changed = s.heights.map(|hs| {
         !hs.is_measured(index, &key) || (hs.height(index) - h).abs() >= 0.5
       });

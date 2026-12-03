@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use dovetail::controls::Camera;
 use dovetail::render::wgpu::util::DeviceExt;
-use dovetail::render::{CanvasFrame, CanvasPainter, wgpu};
+use dovetail::render::{CanvasFrame, CanvasPainter, GpuGeneration, wgpu};
 
 use crate::scene::{Kind, Scene};
 
@@ -27,7 +27,7 @@ pub struct ShapeRenderer {
 }
 
 struct Pipeline {
-  generation: u64,
+  generation: GpuGeneration,
   format: wgpu::TextureFormat,
   pipeline: wgpu::RenderPipeline,
   layout: wgpu::BindGroupLayout,
@@ -35,7 +35,7 @@ struct Pipeline {
 
 struct Shapes {
   /// The scene and selection it was made from, and the device.
-  key: (usize, usize, u64),
+  key: (usize, usize, GpuGeneration),
   buffer: wgpu::Buffer,
   count: u32,
 }
@@ -232,8 +232,8 @@ impl CanvasPainter for BoardPainter {
     let [_, _, w, h] = frame.viewport;
     let c = self.camera;
     let view = [
-      c.origin.0,
-      c.origin.1,
+      c.origin.x,
+      c.origin.y,
       c.zoom,
       frame.scale,
       w,

@@ -5,9 +5,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use dovetail::{
-  Align, Border, Callback, Color, Edges, Element, ElementKind, FocusTarget,
-  Justify, KeyCode, KeyHandler, Layer, NamedKey, PointerButton, PointerHandler,
-  PointerKind, Role, Size, Style, Task, View, current_component, use_state,
+  Align, Border, Callback, CheckState, Color, Edges, Element, ElementKind,
+  FocusTarget, Justify, KeyCode, KeyHandler, Layer, Length, NamedKey,
+  PointerButton, PointerHandler, PointerKind, Role, Size, Style, Task, View,
+  current_component, use_state,
 };
 use dovetail_controls::Tooltip;
 use dovetail_macros::{component, ui};
@@ -170,11 +171,11 @@ pub fn ToolPalette(
     let info = commands
       .info(&id)
       .unwrap_or_else(|| CommandInfo::missing(&id));
-    let on = info.on == Some(true);
+    let on = info.state == Some(CheckState::On);
     let grouped = slot.len() > 1;
     let fill = if on { look.pressed } else { Color::TRANSPARENT };
     let ink = if !info.enabled {
-      t.disabled_look().1
+      t.disabled_look().text
     } else if on {
       look.pressed_text
     } else {
@@ -186,8 +187,8 @@ pub fn ToolPalette(
     };
     let face: View = Element::new(ElementKind::Row)
       .style(Style {
-        width: Size::Fixed(ICON),
-        height: Size::Fixed(ICON),
+        width: Length::Fixed(ICON),
+        height: Length::Fixed(ICON),
         align: Align::Center,
         justify: Justify::Center,
         ..Style::default()
@@ -200,11 +201,11 @@ pub fn ToolPalette(
       inside.push(
         Element::new(ElementKind::Box)
           .style(Style {
-            width: Size::Fixed(4.0),
-            height: Size::Fixed(4.0),
+            width: Length::Fixed(4.0),
+            height: Length::Fixed(4.0),
             radius: 1.0,
             background: ink,
-            offset: (PAD - 2.0, PAD - 2.0),
+            offset: (PAD - 2.0, PAD - 2.0).into(),
             ..Style::default()
           })
           .into(),
@@ -215,8 +216,8 @@ pub fn ToolPalette(
     }
     let stack: View = Element::new(ElementKind::Stack)
       .style(Style {
-        width: Size::Fixed(ICON),
-        height: Size::Fixed(ICON),
+        width: Length::Fixed(ICON),
+        height: Length::Fixed(ICON),
         align: Align::End,
         ..Style::default()
       })
@@ -354,9 +355,9 @@ pub fn ToolPalette(
   Element::new(ElementKind::Column)
     .style(Style {
       width: if columns.is_some() {
-        Size::Fit
+        Length::Fit
       } else {
-        Size::Fill
+        Length::Fill
       },
       padding: Edges::all(GAP),
       gap: GAP,
@@ -365,7 +366,7 @@ pub fn ToolPalette(
     .role(Role::Toolbar)
     .label(label)
     .on_key(keys)
-    .on_size(Callback::new(move |(w, _): (f32, f32)| {
+    .on_size(Callback::new(move |Size { width: w, .. }: Size| {
       if width.get() != w {
         width.set(w);
       }
@@ -384,7 +385,7 @@ fn group_layer(
   target: impl Fn(usize) -> FocusTarget + Copy + 'static,
 ) -> View {
   let t = theme();
-  let highlight = t.menu_look().2;
+  let highlight = t.menu_look().highlight;
   let count = slot.len();
   let choose = move |id: &str| {
     open.set(None);
@@ -401,7 +402,7 @@ fn group_layer(
       let key = info
         .shortcut
         .as_ref()
-        .map(|s| s.label())
+        .map(|s| s.to_string())
         .unwrap_or_default();
       let id = id.clone();
       let mut row = Element::new(ElementKind::Row)
@@ -418,13 +419,13 @@ fn group_layer(
           text_color: Some(if info.enabled {
             t.colors.on_surface
           } else {
-            t.disabled_look().1
+            t.disabled_look().text
           }),
           ..Style::default()
         })
         .role(Role::MenuItemRadio)
         .label(info.name.clone())
-        .toggled(info.on == Some(true))
+        .toggled(info.state == Some(CheckState::On))
         .on_hover(Callback::new(move |over| {
           if over {
             lit.set(i);

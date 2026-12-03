@@ -208,7 +208,7 @@ impl Shell {
     &self,
     event_loop: &ActiveEventLoop,
   ) {
-    dovetail_core::set_monitors(read_monitors(event_loop));
+    dovetail_core::host::set_monitors(read_monitors(event_loop));
   }
 
   /// Gives components the windows opened through the host, in the order
@@ -227,8 +227,8 @@ impl Shell {
         })
       })
       .collect();
-    windows.sort_by_key(|w| w.id.0);
-    dovetail_core::set_app_windows(windows);
+    windows.sort_by_key(|w| w.id.number());
+    dovetail_core::host::set_app_windows(windows);
   }
 
   /// Brings a window to the front and gives it the keyboard, and ignores

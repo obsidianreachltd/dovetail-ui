@@ -1,6 +1,6 @@
 //! A list of rows that makes only those in sight (M16).
 
-use dovetail::{Callback, ItemPlace, Role, Size, View};
+use dovetail::{Callback, ItemPlace, Length, Role, View};
 use dovetail_macros::component;
 
 use crate::body::{
@@ -34,8 +34,8 @@ pub fn DataList(
   #[prop(default = Callback::new(|_: usize| {}))] on_activate: Callback<usize>,
   #[prop(default)] draggable: bool,
   #[prop(default)] on_drop: Option<Callback<RowsDropped>>,
-  #[prop(default = Size::Fill)] width: Size,
-  #[prop(default = Size::Fill)] height: Size,
+  #[prop(into, default = Length::Fill)] width: Length,
+  #[prop(into, default = Length::Fill)] height: Length,
 ) -> View {
   let state = use_body();
   let build = |index: usize, s: &RowState| RowSpec {

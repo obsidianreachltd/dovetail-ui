@@ -1,34 +1,40 @@
 //! Formatting commands and the formatting toolbar (M26).
 
 use dovetail::{
-  Align, Border, Callback, Edges, Element, ElementKind, KeyHandler, Layer,
-  NamedKey, Role, Style, TextAlign, View, use_state,
+  Align, Border, Callback, CheckState, Edges, Element, ElementKind, KeyHandler,
+  Layer, NamedKey, Role, Style, TextAlign, View, use_state,
 };
 use dovetail_commands::{CommandButton, CommandGroup, Commands, Toolbar};
 use dovetail_controls::{Button, ColourButton, TextField};
 use dovetail_image::icons;
 use dovetail_macros::{component, ui};
+use dovetail_theme::DialogLook;
 use dovetail_theme::theme;
 
-use crate::editor::{RichEditor, Toggle};
-use crate::model::{Block, State};
+use crate::editor::{RichEditor, StyleToggle};
+use crate::model::Block;
 
 /// The styles that are on or off, their commands, names, shortcuts and
 /// icons.
-const TOGGLES: [(&str, &str, Option<&str>, Toggle); 4] = [
-  ("format.bold", "Bold", Some("Mod+B"), Toggle::Bold),
-  ("format.italic", "Italic", Some("Mod+I"), Toggle::Italic),
+const TOGGLES: [(&str, &str, Option<&str>, StyleToggle); 4] = [
+  ("format.bold", "Bold", Some("Mod+B"), StyleToggle::Bold),
+  (
+    "format.italic",
+    "Italic",
+    Some("Mod+I"),
+    StyleToggle::Italic,
+  ),
   (
     "format.underline",
     "Underline",
     Some("Mod+U"),
-    Toggle::Underline,
+    StyleToggle::Underline,
   ),
   (
     "format.strikethrough",
     "Strikethrough",
     None,
-    Toggle::Strikethrough,
+    StyleToggle::Strikethrough,
   ),
 ];
 
@@ -47,12 +53,12 @@ const ALIGNS: [(&str, &str, TextAlign); 3] = [
   ("format.align_right", "Align right", TextAlign::Right),
 ];
 
-fn toggle_icon(t: Toggle) -> dovetail_image::Icon {
+fn toggle_icon(t: StyleToggle) -> dovetail_image::Icon {
   match t {
-    Toggle::Bold => icons::bold(),
-    Toggle::Italic => icons::italic(),
-    Toggle::Underline => icons::underline(),
-    Toggle::Strikethrough => icons::strikethrough(),
+    StyleToggle::Bold => icons::bold(),
+    StyleToggle::Italic => icons::italic(),
+    StyleToggle::Underline => icons::underline(),
+    StyleToggle::Strikethrough => icons::strikethrough(),
   }
 }
 
@@ -69,33 +75,29 @@ pub fn define_format_commands(
   let mut c = commands;
   for (id, name, key, toggle) in TOGGLES {
     let get = move |s: &crate::model::Styles| match toggle {
-      Toggle::Bold => s.bold,
-      Toggle::Italic => s.italic,
-      Toggle::Underline => s.underline,
-      Toggle::Strikethrough => s.strikethrough,
+      StyleToggle::Bold => s.bold,
+      StyleToggle::Italic => s.italic,
+      StyleToggle::Underline => s.underline,
+      StyleToggle::Strikethrough => s.strikethrough,
     };
     c = c
       .define_toggle(id, name, key, move |_| {
         editor.toggle(toggle);
         back();
       })
-      .on_when(id, move || get(&editor.styles()) == State::On)
-      .mixed_when(id, move || get(&editor.styles()) == State::Mixed)
+      .on_when(id, move || get(&editor.styles()) == CheckState::On)
+      .mixed_when(id, move || get(&editor.styles()) == CheckState::Mixed)
       .with_icon(id, toggle_icon(toggle));
   }
   for (id, name, block) in BLOCKS {
     c = c
       .define_choice(id, "format.block", name, None, move || {
-        let (now, same) = editor.styles().block;
-        if !(same && now == block) {
-          editor.set_block(block);
+        if editor.styles().block != Some(block) {
+          editor.toggle_block(block);
         }
         back();
       })
-      .on_when(id, move || {
-        let (now, same) = editor.styles().block;
-        same && now == block
-      });
+      .on_when(id, move || editor.styles().block == Some(block));
   }
   for (id, name, numbered, icon) in [
     (
@@ -113,8 +115,12 @@ pub fn define_format_commands(
   ] {
     c = c
       .define_toggle(id, name, None, move |_| {
-        let depth = editor.styles().block.0.depth().unwrap_or(0);
-        editor.set_block(if numbered {
+        let depth = editor
+          .styles()
+          .block
+          .and_then(|b| b.depth())
+          .unwrap_or(0);
+        editor.toggle_block(if numbered {
           Block::Numbered(depth)
         } else {
           Block::Bullet(depth)
@@ -122,12 +128,10 @@ pub fn define_format_commands(
         back();
       })
       .on_when(id, move || {
-        let (b, same) = editor.styles().block;
-        same
-          && matches!(
-            (b, numbered),
-            (Block::Numbered(_), true) | (Block::Bullet(_), false)
-          )
+        matches!(
+          (editor.styles().block, numbered),
+          (Some(Block::Numbered(_)), true) | (Some(Block::Bullet(_)), false)
+        )
       })
       .with_icon(id, icon);
   }
@@ -142,13 +146,15 @@ pub fn define_format_commands(
         back();
       })
       .on_when(id, move || {
-        let (now, same) = editor.styles().align;
-        let now = if now == TextAlign::Left {
-          TextAlign::Start
-        } else {
-          now
-        };
-        same && now == align
+        // Left is shown as the start.
+        let now = editor.styles().align.map(|a| {
+          if a == TextAlign::Left {
+            TextAlign::Start
+          } else {
+            a
+          }
+        });
+        now == Some(align)
       })
       .with_icon(id, icon);
   }
@@ -210,7 +216,7 @@ pub fn FormattingToolbar(
       link_open.set(false);
       editor.focus_target().focus();
     };
-    let (background, _, radius) = t.dialog_look();
+    let DialogLook { background, radius, .. } = t.dialog_look();
     link.push(
       Element::new(ElementKind::Box)
         .style(Style {

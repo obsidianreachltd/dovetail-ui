@@ -3,7 +3,7 @@
 
 use dovetail_core::{
   BuildContext, Component, DropHandler, Element, ElementKind, FocusTarget,
-  Size, Style, Tree, View,
+  Length, Style, Tree, View,
 };
 use dovetail_layout::{FixedPitch, Layout};
 
@@ -25,8 +25,8 @@ fn sized(
   height: f32,
 ) -> Style {
   Style {
-    width: Size::Fixed(width),
-    height: Size::Fixed(height),
+    width: Length::Fixed(width),
+    height: Length::Fixed(height),
     ..Style::default()
   }
 }

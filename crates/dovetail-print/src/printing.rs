@@ -10,6 +10,7 @@ use dovetail_core::{
   create_signal, show_file_dialog, spawn_task,
 };
 
+use crate::error::PrintError;
 use crate::host::{PrintJob, PrintOutcome, printer};
 use crate::page::PrintDocument;
 use crate::pages::{Pages, render};
@@ -20,8 +21,8 @@ use crate::setup::PageSetup;
 /// [`PrintDialogs`](crate::PrintDialogs).
 #[derive(Clone, Debug, PartialEq)]
 pub enum PrintQuestion {
-  /// Something failed, with a message for the user.
-  Failed(String),
+  /// Something failed. The error's text is for the user.
+  Failed(PrintError),
   /// Dovetail's own print dialog, where the system has none: the printers
   /// `lpstat` lists, the one chosen, how many copies, and the setup.
   Print {
@@ -217,8 +218,8 @@ impl Printing {
     self.0.update(|s| {
       s.task = None;
       s.progress = None;
-      if let PrintOutcome::Failed(message) = &outcome {
-        s.question = Some(PrintQuestion::Failed(message.clone()));
+      if let PrintOutcome::Failed(error) = &outcome {
+        s.question = Some(PrintQuestion::Failed(error.clone()));
       }
       s.outcome = Some(outcome);
     });
@@ -251,9 +252,7 @@ impl Printing {
           setup: self.setup(),
         }));
       },
-      _ => self.finish(PrintOutcome::Failed(
-        "There is no printer to print with here. Save as PDF instead.".into(),
-      )),
+      _ => self.finish(PrintOutcome::Failed(PrintError::NoPrinter)),
     }
   }
 
@@ -286,10 +285,8 @@ impl Printing {
         }
       }),
     );
-    if !shown {
-      self.finish(PrintOutcome::Failed(
-        "There is no file dialog here to choose where to save.".into(),
-      ));
+    if shown.is_err() {
+      self.finish(PrintOutcome::Failed(PrintError::NoFileDialog));
     }
   }
 
@@ -303,8 +300,9 @@ impl Printing {
     let doc = self.document();
     let path = path.to_owned();
     self.run("Saving as PDF", doc, move |bytes, _| {
-      std::fs::write(&path, bytes).map_err(|e| {
-        format!("The PDF could not be saved to {}: {e}", path.display())
+      std::fs::write(&path, bytes).map_err(|e| PrintError::Save {
+        path: path.clone(),
+        source: std::sync::Arc::new(e),
       })
     })
   }
@@ -315,7 +313,9 @@ impl Printing {
     self,
     what: &str,
     doc: PrintDocument,
-    then: impl FnOnce(&[u8], &PrintDocument) -> Result<(), String> + Send + 'static,
+    then: impl FnOnce(&[u8], &PrintDocument) -> Result<(), PrintError>
+    + Send
+    + 'static,
   ) -> Task {
     let pages = doc.pages.len();
     let task = spawn_task(
@@ -327,17 +327,20 @@ impl Printing {
             format!("Page {done} of {total}"),
           );
           !cx.is_cancelled()
-        })?;
-        Some(then(&bytes, &doc))
+        })
+        // A cancelled task ends as cancelled, whatever its error.
+        .map_err(|e| PrintError::System(e.to_string()))?;
+        then(&bytes, &doc)
       },
       Some(Callback::new(move |p: Progress| {
         self.0.update(|s| s.progress = Some(p));
       })),
-      Callback::new(move |end: TaskEnd<Result<(), String>>| {
+      Callback::new(move |end: TaskEnd<(), PrintError>| {
         self.finish(match end {
-          TaskEnd::Done(Ok(())) => PrintOutcome::Printed(pages),
-          TaskEnd::Done(Err(message)) | TaskEnd::Failed(message) => {
-            PrintOutcome::Failed(message)
+          TaskEnd::Done(()) => PrintOutcome::Printed(pages),
+          TaskEnd::Failed(error) => PrintOutcome::Failed(error),
+          TaskEnd::Panicked(message) => {
+            PrintOutcome::Failed(PrintError::Panicked(message))
           },
           TaskEnd::Cancelled => PrintOutcome::Cancelled,
         });
@@ -429,7 +432,7 @@ fn lp(
   printer: &str,
   copies: u32,
   title: &str,
-) -> Result<(), String> {
+) -> Result<(), PrintError> {
   use std::sync::atomic::{AtomicU32, Ordering};
   static NEXT: AtomicU32 = AtomicU32::new(0);
   let file = std::env::temp_dir().join(format!(
@@ -438,7 +441,7 @@ fn lp(
     NEXT.fetch_add(1, Ordering::Relaxed)
   ));
   std::fs::write(&file, pdf)
-    .map_err(|e| format!("The pages could not be written for lp: {e}"))?;
+    .map_err(|e| PrintError::Io(std::sync::Arc::new(e)))?;
   let result = std::process::Command::new("lp")
     .args([
       "-d",
@@ -454,10 +457,10 @@ fn lp(
   let _ = std::fs::remove_file(&file);
   match result {
     Ok(o) if o.status.success() => Ok(()),
-    Ok(o) => Err(format!(
+    Ok(o) => Err(PrintError::System(format!(
       "lp could not print: {}",
       String::from_utf8_lossy(&o.stderr).trim()
-    )),
-    Err(e) => Err(format!("lp could not start: {e}")),
+    ))),
+    Err(e) => Err(PrintError::System(format!("lp could not start: {e}"))),
   }
 }

@@ -27,8 +27,11 @@ mod model;
 mod text;
 mod views;
 
-pub use model::{Axis, DockLayout, Floating, Node, Place, Side, StackAt, Tabs};
-pub use text::{ReadError, valid_panel_id};
+pub use model::{
+  Axis, DockLayout, Floating, FloatingId, Node, Place, Side, Split, StackAt,
+  TabStack,
+};
+pub use text::{LayoutReadError, PanelId, PanelIdError};
 pub use views::{
   Dock, DockArea, DraggedPanel, FloatingStack, PanelInfo, placeholder,
 };

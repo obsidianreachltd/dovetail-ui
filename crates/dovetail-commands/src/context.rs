@@ -3,7 +3,8 @@
 
 use dovetail::{
   Align, Border, Callback, Children, Edges, Element, ElementKind, KeyCode,
-  KeyHandler, Layer, NamedKey, Role, Signal, Size, Style, View, use_state,
+  KeyHandler, Layer, Length, NamedKey, Point, Role, Signal, Style, View,
+  use_state,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
@@ -49,9 +50,9 @@ pub fn ContextMenu(
     inside.extend(menu(commands, &items, &label, at, open, highlight));
   }
   Element::new(ElementKind::Box)
-    .on_context_menu(Callback::new(move |at| {
+    .on_context_menu(Callback::new(move |at: Point| {
       highlight.set(None);
-      open.set(Some(at));
+      open.set(Some(at.into()));
     }))
     .children(inside)
     .into()
@@ -71,7 +72,7 @@ fn row(
     MenuItem::Separator => {
       return Element::new(ElementKind::Box)
         .style(Style {
-          height: Size::Fixed(1.0),
+          height: Length::Fixed(1.0),
           background: bar_colour(),
           ..Style::default()
         })

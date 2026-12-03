@@ -72,14 +72,9 @@ impl Bench {
       .on_wheel
       .clone()
       .expect("a wheel handler");
-    on_wheel.call(WheelEvent {
-      x: WIDTH / 2.0,
-      y: HEIGHT / 2.0,
-      dx: 0.0,
-      dy,
-      steps: true,
-      modifiers: Modifiers::default(),
-    });
+    let mut event = WheelEvent::new(WIDTH / 2.0, HEIGHT / 2.0, 0.0, dy);
+    event.source = dovetail::WheelSource::Notches;
+    on_wheel.call(event);
   }
 
   fn key(

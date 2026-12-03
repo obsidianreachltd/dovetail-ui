@@ -14,8 +14,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dovetail::controls::{Button, Column, Row, Text};
-use dovetail::package::archive;
-use dovetail::package::windows::{self, Installed};
+use dovetail::package::installer::{self, Installed};
 use dovetail::prelude::*;
 use dovetail::{TaskEnd, spawn_task};
 
@@ -42,10 +41,13 @@ enum Phase {
 
 fn run(job: Job) -> Result<Vec<String>, String> {
   match job {
-    Job::Install { files, stub } => windows::install(files, &stub),
+    Job::Install { files, stub } => {
+      installer::install(files, &stub).map_err(|e| e.to_string())
+    },
     Job::Uninstall(folder) => {
       let me = std::env::current_exe().map_err(|e| e.to_string())?;
-      let left = windows::uninstall(&folder, Some(&me))?;
+      let left =
+        installer::uninstall(&folder, Some(&me)).map_err(|e| e.to_string())?;
       Ok(if left.is_empty() {
         vec!["Everything was removed.".to_owned()]
       } else {
@@ -76,12 +78,12 @@ fn Setup(
       phase.set(Phase::Working);
       let job = job.clone();
       spawn_task(
-        move |_| Some(run(job)),
+        move |_| run(job),
         None,
-        Callback::new(move |end: TaskEnd<Result<Vec<String>, String>>| {
+        Callback::new(move |end: TaskEnd<Vec<String>, String>| {
           phase.set(match end {
-            TaskEnd::Done(Ok(done)) => Phase::Done(done),
-            TaskEnd::Done(Err(e)) | TaskEnd::Failed(e) => Phase::Failed(e),
+            TaskEnd::Done(done) => Phase::Done(done),
+            TaskEnd::Failed(e) | TaskEnd::Panicked(e) => Phase::Failed(e),
             TaskEnd::Cancelled => Phase::Failed("Cancelled.".into()),
           });
         }),
@@ -176,9 +178,8 @@ fn job(uninstall: bool) -> Result<(Installed, Job), String> {
     return Ok((Installed::from_text(&text), Job::Uninstall(folder)));
   }
   let bytes = std::fs::read(&me).map_err(|e| e.to_string())?;
-  let (stub, payload) = archive::split(&bytes)
-    .ok_or("this installer holds no application: make one with `dovetail build --package`")?;
-  let files = archive::unpack(payload)?;
+  let (stub, files) =
+    installer::read_installer(&bytes).map_err(|e| e.to_string())?;
   let text = files
     .iter()
     .find(|(p, _)| p == "install.txt")

@@ -21,7 +21,7 @@ struct Inner {
 #[derive(Clone, Debug, PartialEq)]
 pub struct IconOutline {
   /// The polygons, filled together.
-  pub polygons: Vec<Vec<path::P>>,
+  pub polygons: Vec<Vec<path::Point>>,
   /// Which parts of them are inside.
   pub rule: raster::FillRule,
   /// Its own colour, straight sRGB from 0 to 1, or `None` for the colour
@@ -70,6 +70,11 @@ pub struct Coverage {
 
 impl Icon {
   /// Reads an icon from SVG text in the subset D0023 describes.
+  ///
+  /// # Errors
+  ///
+  /// [`SvgError`] when the text is not well-formed XML, its root is not `svg`,
+  /// it has no size, or its path data is broken.
   pub fn from_svg(text: &str) -> Result<Icon, SvgError> {
     let svg = svg::parse(text)?;
     // The colours it paints with, apart from the text's.

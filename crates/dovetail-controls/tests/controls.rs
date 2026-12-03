@@ -20,17 +20,17 @@ fn Panel() -> View {
     Column {
       Text { value: format!("Clicks: {}", clicks.get()), size: Some(20.0), color: Some(Color::hex(0x4c4f69)) }
       Button { text: "Add one", on_click: move |_| clicks.update(|c| *c += 1) }
-      Toggle { on: lights.get(), on_change: move |on| lights.set(on), label: "Lights" }
+      Toggle { value: lights.get(), on_change: move |on| lights.set(on), label: "Lights" }
       Text { value: if lights.get() { "on" } else { "off" } }
     }
   }
 }
 
 fn open() -> TestUi {
-  TestUi::with(
+  TestUi::with_options(
     ui! { Panel {} },
     Options {
-      size: (400.0, 300.0),
+      size: (400.0, 300.0).into(),
       ..Options::default()
     },
   )

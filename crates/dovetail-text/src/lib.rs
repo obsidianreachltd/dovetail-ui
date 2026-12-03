@@ -13,7 +13,7 @@
 //!   directions is put in order by the bidirectional algorithm (M13,
 //!   D0018).
 //!
-//! [D0002]: ../../../docs/decisions/D0002-build-own-stack.md
+//! [D0002]: https://github.com/obsidianreachltd/dovetail-ui/blob/main/docs/decisions/D0002-build-own-stack.md
 
 mod bidi;
 mod cff;
@@ -33,8 +33,8 @@ pub use bidi::{
   BidiLevels, bracket_key, paragraph_level, resolve as resolve_bidi,
   visual_order,
 };
-pub use edit::TextBuffer;
-pub use font::{Font, FontError, LineMetrics};
+pub use edit::{Direction, Extend, Step, TextBuffer, Visual};
+pub use font::{Font, FontError, LineMetrics, WeakFont};
 pub use fonts::{
   ClusterPlace, Family, Fonts, SYNTHETIC_SLANT, ShapedGlyph, ShapedLine,
 };
@@ -42,7 +42,7 @@ pub use language::Language;
 pub use outline::{Outline, Point, Segment};
 pub use raster::{GlyphBitmap, embolden, rasterize};
 pub use unicode::{
-  BidiClass, JoiningType, Lb, UNICODE_VERSION, bidi_class, grapheme_boundaries,
-  joining_type, line_break_class, line_breaks, mirror, next_grapheme,
-  previous_grapheme,
+  BidiClass, JoiningType, LineBreakClass, UNICODE_VERSION, bidi_class,
+  grapheme_boundaries, joining_type, line_break_class, line_breaks, mirror,
+  next_grapheme, previous_grapheme,
 };

@@ -68,7 +68,7 @@ impl Shell {
 
   /// The windows whose guards asked to close them now.
   pub(super) fn guarded_to_close(&self) -> Vec<WindowId> {
-    let wanted = dovetail_core::take_close_requests();
+    let wanted = dovetail_core::host::take_close_requests();
     if wanted.is_empty() {
       return Vec::new();
     }
@@ -105,7 +105,7 @@ impl TaskWaker {
   pub(super) fn install(
     proxy: winit::event_loop::EventLoopProxy<super::UserEvent>
   ) -> TaskWaker {
-    dovetail_core::set_task_waker(Some(std::sync::Arc::new(move || {
+    dovetail_core::host::set_task_waker(Some(std::sync::Arc::new(move || {
       let _ = proxy.send_event(super::UserEvent::Tasks);
     })));
     TaskWaker
@@ -114,11 +114,11 @@ impl TaskWaker {
 
 impl Drop for TaskWaker {
   fn drop(&mut self) {
-    dovetail_core::set_task_waker(None);
+    dovetail_core::host::set_task_waker(None);
   }
 }
 
 /// Runs the tasks' callbacks. Their changes to state redraw the windows.
 pub(super) fn run_tasks(_: &ActiveEventLoop) {
-  dovetail_core::run_task_messages();
+  dovetail_core::host::run_task_messages();
 }

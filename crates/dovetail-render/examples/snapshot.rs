@@ -4,7 +4,7 @@
 
 use dovetail_core::{
   Align, Border, BuildContext, Color, Component, Edges, Element, ElementKind,
-  Size, Style, TextCursor, Tree, View,
+  Length, Style, TextCursor, Tree, View,
 };
 use dovetail_layout::Layout;
 use dovetail_render::{Gpu, PaintInput, Painter, font_measure};
@@ -41,7 +41,7 @@ impl Component for Sample {
     let field = Element::new(ElementKind::Box)
       .style(Style {
         padding: Edges::xy(8.0, 5.0),
-        width: Size::Fixed(220.0),
+        width: Length::Fixed(220.0),
         background: Color::WHITE,
         border: Border { width: 1.0, color: Color::hex(0x1e66f5) },
         radius: 4.0,
@@ -85,8 +85,8 @@ A second line",
     Element::new(ElementKind::Box)
       .style(Style {
         padding: Edges::all(20.0),
-        width: Size::Fill,
-        height: Size::Fill,
+        width: Length::Fill,
+        height: Length::Fill,
         background: Color::hex(0xeff1f5),
         ..Style::default()
       })
@@ -116,11 +116,7 @@ fn main() {
   layout.update(&tree, width, height, &font_measure());
   painter.paint(&gpu, &mut canvas, &PaintInput::new(layout.boxes(), scale));
   let pixels = painter.read_pixels(&gpu, &canvas);
-  let png = dovetail_image::encode_png(&dovetail_image::Rgba {
-    width: canvas.width(),
-    height: canvas.height(),
-    pixels: pixels.into_iter().flatten().collect(),
-  });
+  let png = dovetail_image::encode_png(&pixels);
   std::fs::write(&path, png).expect("write the PNG");
   println!("wrote {path} ({} x {})", canvas.width(), canvas.height());
 }

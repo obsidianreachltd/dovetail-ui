@@ -15,9 +15,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
 
+use dovetail::host::{FileDialogs, set_file_dialogs};
 use dovetail::print::testing::{PdfReader, TestPrinter};
 use dovetail::print::{Orientation, PageSetup, Paper, PrintOutcome};
-use dovetail::{Callback, FileDialog, FileDialogs, Role, set_file_dialogs};
+use dovetail::{Callback, FileDialog, NoDialog, Role};
 use dovetail_testing::role;
 use dovetail_testing::windows::TestWindows;
 
@@ -45,10 +46,10 @@ impl FileDialogs for SaveTo {
     &self,
     dialog: FileDialog,
     done: Callback<Option<PathBuf>>,
-  ) -> bool {
+  ) -> Result<(), NoDialog> {
     self.1.borrow_mut().push(dialog);
     done.call(Some(self.0.clone()));
-    true
+    Ok(())
   }
 }
 

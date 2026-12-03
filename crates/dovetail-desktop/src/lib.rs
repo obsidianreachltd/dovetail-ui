@@ -41,13 +41,18 @@ pub mod install;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod linux_shell;
 mod platform;
+// The pieces the prototypes use, only with the `prototypes` feature.
+#[cfg(feature = "prototypes")]
 #[doc(hidden)]
 pub mod prototype_files;
 /// The M27 prototype's name for [`install`].
+#[cfg(feature = "prototypes")]
 #[doc(hidden)]
 pub use install as prototype_package;
+#[cfg(feature = "prototypes")]
 #[doc(hidden)]
 pub mod prototype_print;
+#[cfg(feature = "prototypes")]
 #[doc(hidden)]
 pub mod prototype_shell;
 mod settings;
@@ -56,13 +61,13 @@ mod system_settings;
 mod xbel;
 
 pub use app::{
-  Application, Context, Error, ExitPolicy, Frame, Pumped, WindowId,
-  WindowOptions, WindowStats, run, run_windows, run_windows_with,
+  Application, Context, Error, ExitPolicy, Frame, Pumped, SystemError,
+  WindowId, WindowOptions, WindowStats, run, run_windows, run_windows_with,
 };
-pub use dovetail_core::{KeyCode, KeyEvent, Modifiers, NamedKey};
+pub use dovetail_core::{KeyCode, KeyEvent, Modifiers, NamedKey, Size};
 pub use dovetail_render::PhysicalSize;
-pub use files::single_instance;
-pub use geometry::{LogicalSize, WindowInfo};
+pub use files::{Instance, single_instance};
+pub use geometry::WindowInfo;
 pub use settings::settings_dir;
 pub use shell::toast_activator;
 
@@ -74,19 +79,23 @@ pub use shell::toast_activator;
 ///
 /// # Errors
 ///
-/// When there is no such printer, the printer refuses, or not on Windows.
+/// [`PrintError::System`](dovetail_print::PrintError::System) when there
+/// is no such printer, the printer refuses, or not on Windows.
 pub fn print_without_dialog(
   printer: &str,
   output: Option<&std::path::Path>,
   doc: &dovetail_print::PrintDocument,
-) -> Result<usize, String> {
+) -> Result<usize, dovetail_print::PrintError> {
   #[cfg(windows)]
   {
     platform::windows_printer::print_to(printer, output, doc)
+      .map_err(dovetail_print::PrintError::System)
   }
   #[cfg(not(windows))]
   {
     let _ = (printer, output, doc);
-    Err("Printing without the dialog is for Windows only.".into())
+    Err(dovetail_print::PrintError::System(
+      "Printing without the dialog is for Windows only.".into(),
+    ))
   }
 }

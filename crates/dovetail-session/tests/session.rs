@@ -8,7 +8,7 @@ use dovetail_core::{
   NamedKey, PointerButton, Role, View,
 };
 use dovetail_layout::FixedPitch;
-use dovetail_session::{AccessId, AccessKind, Session, Settings};
+use dovetail_session::{AccessId, AccessKind, Session};
 
 /// Shows a fixed view.
 struct Show;
@@ -44,11 +44,12 @@ fn button(
 
 fn session(view: View) -> Session {
   let mut session = Session::new(
-    "test",
     View::component::<Show>(ShowProps { view }),
-    None,
-    Settings::default(),
     Box::new(FixedPitch::default()),
+    dovetail_session::SessionOptions {
+      title: "test".into(),
+      ..Default::default()
+    },
   );
   session.update(Some((200.0, 100.0)));
   session
@@ -120,7 +121,7 @@ fn the_accessibility_tree_names_a_button_by_its_text() {
   assert_eq!(tree.root().kind, AccessKind::Window);
   assert_eq!(tree.root().label.as_deref(), Some("test"));
   let buttons: Vec<_> = tree
-    .nodes
+    .nodes()
     .iter()
     .filter(|n| n.role() == Some(Role::Button))
     .collect();
@@ -129,7 +130,7 @@ fn the_accessibility_tree_names_a_button_by_its_text() {
   assert!(buttons[0].actions.click && buttons[0].actions.focus);
   // Its text names it, so it is not read again as a label of its own.
   assert!(buttons[0].children.is_empty());
-  assert_eq!(tree.focus, AccessId::ROOT);
+  assert_eq!(tree.focus(), AccessId::ROOT);
 }
 
 /// A box that is built again, with a new press handler, when it takes

@@ -4,7 +4,7 @@
 
 use dovetail_core::Color;
 use dovetail_image::Rgba;
-use dovetail_image::path::{self, Affine, P, Path};
+use dovetail_image::path::{self, Affine, Path, Point as PathPoint};
 use dovetail_image::raster::{self, FillRule};
 
 use crate::page::{Command, GlyphRun, Page, PrintImage};
@@ -62,7 +62,7 @@ type Covered = ((usize, usize, usize, usize), Vec<f32>);
 /// The pixels a set of polygons covers, as the box round them and a
 /// coverage for each pixel in it. `None` when they cover none of the page.
 fn cover(
-  polygons: &[Vec<P>],
+  polygons: &[Vec<PathPoint>],
   rule: FillRule,
   width: usize,
   height: usize,
@@ -86,12 +86,12 @@ fn cover(
     return None;
   }
   let (bw, bh) = (ex - bx, ey - by);
-  let moved: Vec<Vec<P>> = polygons
+  let moved: Vec<Vec<PathPoint>> = polygons
     .iter()
     .map(|poly| {
       poly
         .iter()
-        .map(|p| P::new(p.x - bx as f32, p.y - by as f32))
+        .map(|p| PathPoint::new(p.x - bx as f32, p.y - by as f32))
         .collect()
     })
     .collect();
@@ -102,7 +102,7 @@ fn cover(
 fn polygons(
   path: &Path,
   transform: &Affine,
-) -> Vec<Vec<P>> {
+) -> Vec<Vec<PathPoint>> {
   path::flatten(path, transform, TOLERANCE)
     .into_iter()
     .map(|l| l.points)
@@ -121,8 +121,8 @@ pub fn draw_page(
   page: &Page,
   scale: f32,
 ) -> Rgba {
-  let width = (page.size.0 * scale).ceil().max(1.0) as usize;
-  let height = (page.size.1 * scale).ceil().max(1.0) as usize;
+  let width = (page.size.width * scale).ceil().max(1.0) as usize;
+  let height = (page.size.height * scale).ceil().max(1.0) as usize;
   let mut target = Target {
     width,
     height,
@@ -196,11 +196,8 @@ pub fn draw_page(
       255,
     ]);
   }
-  Rgba {
-    width: width as u32,
-    height: height as u32,
-    pixels,
-  }
+  Rgba::new(width as u32, height as u32, pixels)
+    .expect("four bytes for each pixel")
 }
 
 /// Draws text. Text that is only moved and scaled is drawn with the glyph
@@ -228,9 +225,9 @@ fn draw_run(
         continue;
       }
       let x =
-        ((run.origin.0 + g.x) * a + e).round() as i64 + i64::from(bitmap.left);
+        ((run.origin.x + g.x) * a + e).round() as i64 + i64::from(bitmap.left);
       let y =
-        ((run.origin.1 - g.y) * a + f).round() as i64 - i64::from(bitmap.top);
+        ((run.origin.y - g.y) * a + f).round() as i64 - i64::from(bitmap.top);
       if x + i64::from(bitmap.width) < 0 || y + i64::from(bitmap.height) < 0 {
         continue;
       }
@@ -291,7 +288,7 @@ fn draw_image(
   state: &State,
 ) {
   let rgba = image.rgba();
-  let (iw, ih) = (rgba.width as usize, rgba.height as usize);
+  let (iw, ih) = (rgba.width() as usize, rgba.height() as usize);
   if iw == 0 || ih == 0 {
     return;
   }
@@ -311,7 +308,7 @@ fn draw_image(
     (0.0, ih as f32),
     (iw as f32, ih as f32),
   ]
-  .map(|(x, y)| to_target.apply(P::new(x, y)));
+  .map(|(x, y)| to_target.apply(PathPoint::new(x, y)));
   let x0 = corners
     .iter()
     .map(|p| p.x)
@@ -348,7 +345,7 @@ fn draw_image(
         continue;
       }
       let s = ((iy as usize) * iw + ix as usize) * 4;
-      let p = &rgba.pixels[s..s + 4];
+      let p = &rgba.pixels()[s..s + 4];
       let color = pixel_color(p, opacity);
       target.paint((px, py, 1, 1), &[1.0], color, state.clip.as_deref());
     }
@@ -364,25 +361,23 @@ mod tests {
   #[test]
   fn fills_clips_and_images_land_where_drawn() {
     let red = pixel_color(&[255, 0, 0, 255], 1.0);
-    let mut c = PageCanvas::new((20.0, 10.0));
+    let mut c = PageCanvas::new((20.0, 10.0).into());
     c.save();
     c.clip_rect(Rect::new(0.0, 0.0, 10.0, 10.0));
     c.fill(rect_path(Rect::new(5.0, 0.0, 10.0, 10.0)), red);
     c.restore();
-    let image = PrintImage::from_rgba(Rgba {
-      width: 1,
-      height: 1,
-      pixels: vec![0, 0, 255, 255],
-    });
+    let image = PrintImage::from_rgba(
+      Rgba::new(1, 1, vec![0, 0, 255, 255]).expect("four bytes for each pixel"),
+    );
     c.image(&image, Rect::new(15.0, 5.0, 5.0, 5.0));
     let page = c.finish();
     let out = draw_page(&page, 1.0);
     let at = |x: usize, y: usize| {
-      let i = (y * out.width as usize + x) * 4;
+      let i = (y * out.width() as usize + x) * 4;
       [
-        out.pixels[i],
-        out.pixels[i + 1],
-        out.pixels[i + 2],
+        out.pixels()[i],
+        out.pixels()[i + 1],
+        out.pixels()[i + 2],
       ]
     };
     assert_eq!(at(2, 5), [255, 255, 255], "left of the fill");

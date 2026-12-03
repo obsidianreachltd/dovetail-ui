@@ -52,13 +52,27 @@ pub struct Pumped {
   _tasks: lifecycle::TaskWaker,
 }
 
+impl std::fmt::Debug for Pumped {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Pumped").finish_non_exhaustive()
+  }
+}
+
 impl Pumped {
   /// Makes the event loop. A process may make only one, and on macOS only
   /// on the main thread.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::EventLoop`] when the event loop cannot be made, as when one has
+  /// been made already.
   pub fn new() -> Result<Self, Error> {
     let event_loop = EventLoop::<UserEvent>::with_user_event()
       .build()
-      .map_err(Error::EventLoop)?;
+      .map_err(Error::from)?;
     let (shell, tasks) = start(&event_loop, true);
     let runner = Runner {
       app: Nothing,
@@ -71,6 +85,10 @@ impl Pumped {
 
   /// Lets the loop go round once, waiting a few milliseconds at most for
   /// events.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::Ended`] when the event loop has ended.
   pub fn pump(&mut self) -> Result<(), Error> {
     match self
       .event_loop
@@ -83,6 +101,11 @@ impl Pumped {
 
   /// Runs `work` with a [`Context`] the next time the loop goes round, and
   /// returns what it gives.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::Ended`] when the event loop ends, and [`Error::Stalled`] when
+  /// it goes round many times without doing the work.
   pub fn with<R: 'static>(
     &mut self,
     work: impl FnOnce(&mut Context<'_>) -> R + 'static,
@@ -99,7 +122,7 @@ impl Pumped {
         return Ok(result);
       }
     }
-    Err(Error::Ended(-1))
+    Err(Error::Stalled)
   }
 }
 

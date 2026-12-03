@@ -70,8 +70,8 @@ Dovetail's controls are in `dovetail::controls`, and the most common are also in
 | `TextField` | `value: String` | `on_change: String` |
 | `Select` | `options: Vec<String>`, `selected: Option<usize>` | `on_change: usize` |
 | `NumberField` | `value: f32`, with `min`, `max` and `step` | `on_change: f32` |
-| `CheckBox` | `checked: bool` | `on_change: bool` |
-| `Toggle` | `on: bool` | `on_change: bool` |
+| `CheckBox` | `value: bool`, or a `CheckState` that can be mixed | `on_change: bool` |
+| `Toggle` | `value: bool` | `on_change: bool` |
 | `Slider` | `value: f32`, with `min` and `max` | `on_change: f32` |
 | `Button` | `text` | `on_click: ()` |
 
@@ -120,7 +120,7 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>) -> View {
                 on_change: move |spacing| edit(&|p| p.spacing = spacing),
             }
             CheckBox {
-                checked: plant.perennial,
+                value: plant.perennial,
                 label: "Comes back each year",
                 on_change: move |on| edit(&|p| p.perennial = on),
             }
@@ -141,7 +141,7 @@ Each control's callback calls `edit`, which finds the plant by its id and change
 
 <!-- sample: src/bin/chapter-04.rs#imports -->
 ```rust
-use dovetail::data::{Column as TableColumn, DataTable, RowState, Selection, SelectionMode, Sort};
+use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
 ```
 
 <!-- sample: src/bin/chapter-04.rs#table -->
@@ -172,7 +172,7 @@ fn PlantTable(
                     _ => format!("{} cm", plant.spacing),
                 })
             },
-            key: move |row: usize| Key::from(keys[row].id),
+            key: move |row: usize| ViewKey::from(keys[row].id),
             text: move |row: usize| names[row].name.clone(),
             selection: selection,
             sort: sort.get(),
@@ -190,7 +190,7 @@ A table does not hold its rows. It asks for them through functions:
 
 - **`count`** is how many rows there are.
 - **`cell`** makes the view for one cell, given its row and column.
-- **`key`** gives each row a `Key` that stays with it, here the plant's id.
+- **`key`** gives each row a `ViewKey` that stays with it, here the plant's id.
 - **`text`** gives each row's text, for screen readers and for typing to find a row.
 
 A table makes only the rows in sight, and a few more, so the same table can show a hundred thousand rows as quickly as two. The [data example](../../examples/data/src/main.rs) does that.

@@ -71,10 +71,10 @@ mod tests {
     let s = Shortcut::parse(full_screen_shortcut()).unwrap();
     if cfg!(target_os = "macos") {
       assert!(s.primary && s.other && !s.shift && !s.alt);
-      assert_eq!(s.label(), "⌃⌘F");
+      assert_eq!(s.to_string(), "⌃⌘F");
     } else {
       assert!(!s.primary && !s.other);
-      assert_eq!(s.label(), "F11");
+      assert_eq!(s.to_string(), "F11");
     }
   }
 
@@ -89,11 +89,11 @@ mod tests {
       m.control = true;
       m.meta = true;
     }
-    let press = |modifiers| dovetail::KeyEvent {
-      key: dovetail::KeyCode::Character("f".into()),
-      modifiers,
-      text: None,
-      repeat: false,
+    let press = |modifiers| {
+      dovetail::KeyEvent::new(
+        dovetail::KeyCode::Character("f".into()),
+        modifiers,
+      )
     };
     assert!(s.matches(&press(m)));
     let mut without = m;

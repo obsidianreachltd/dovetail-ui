@@ -5,7 +5,7 @@
 //! counts how many times a sample is wound round, so shapes that overlap,
 //! such as a stroke's pieces, are covered once.
 
-use crate::path::P;
+use crate::path::Point;
 
 /// Sample rows in each pixel row.
 const ROWS: usize = 16;
@@ -23,7 +23,7 @@ pub enum FillRule {
 /// The coverage of `polygons`, in pixels with y down, from 0 to 1 for each
 /// pixel of a `width` × `height` grid.
 pub fn fill(
-  polygons: &[Vec<P>],
+  polygons: &[Vec<Point>],
   rule: FillRule,
   width: usize,
   height: usize,
@@ -164,12 +164,12 @@ mod tests {
     y0: f32,
     x1: f32,
     y1: f32,
-  ) -> Vec<P> {
+  ) -> Vec<Point> {
     vec![
-      P::new(x0, y0),
-      P::new(x1, y0),
-      P::new(x1, y1),
-      P::new(x0, y1),
+      Point::new(x0, y0),
+      Point::new(x1, y0),
+      Point::new(x1, y1),
+      Point::new(x0, y1),
     ]
   }
 

@@ -2,11 +2,12 @@
 
 use dovetail::{
   AccessAction, Align, Callback, Edges, Element, ElementKind, KeyCode,
-  KeyHandler, NamedKey, PointerHandler, PointerKind, Role, Size, Style,
+  KeyHandler, Length, NamedKey, PointerHandler, PointerKind, Role, Style,
   ValueRange, View, use_state,
 };
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
+use dovetail_theme::{DisabledLook, SliderLook};
 
 use crate::text_field::TextField;
 
@@ -166,9 +167,9 @@ pub fn NumberField(
     let on_change = on_change.clone();
     let b = Element::new(ElementKind::Row)
       .style(Style {
-        width: Size::Fixed(18.0),
+        width: Length::Fixed(18.0),
         // The two share the field's height.
-        height: Size::Fixed(((field_height - 1.0) / 2.0).floor()),
+        height: Length::Fixed(((field_height - 1.0) / 2.0).floor()),
         align: Align::Center,
         justify: dovetail::Justify::Center,
         radius: 2.0,
@@ -177,7 +178,7 @@ pub fn NumberField(
         text_color: Some(if enabled {
           t.colors.on_surface_variant
         } else {
-          t.disabled_look().1
+          t.disabled_look().text
         }),
         ..Style::default()
       })
@@ -282,9 +283,9 @@ pub fn Slider(
 ) -> View {
   let t = theme();
   let range = ValueRange { min, max, step };
-  let (mut active, mut track, mut thumb) = t.slider_look();
+  let SliderLook { mut active, mut track, mut thumb } = t.slider_look();
   if !enabled {
-    let (off, ink) = t.disabled_look();
+    let DisabledLook { background: off, text: ink } = t.disabled_look();
     (active, track, thumb) = (ink, off, ink);
   }
   let span = (max - min).max(f32::EPSILON);
@@ -294,8 +295,8 @@ pub fn Slider(
   let bar = |length: f32, colour| -> View {
     Element::new(ElementKind::Box)
       .style(Style {
-        width: Size::Fixed(length),
-        height: Size::Fixed(4.0),
+        width: Length::Fixed(length),
+        height: Length::Fixed(4.0),
         radius: 2.0,
         background: colour,
         ..Style::default()
@@ -304,8 +305,8 @@ pub fn Slider(
   };
   let knob: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(THUMB),
-      height: Size::Fixed(THUMB),
+      width: Length::Fixed(THUMB),
+      height: Length::Fixed(THUMB),
       radius: THUMB / 2.0,
       background: thumb,
       ..Style::default()
@@ -334,8 +335,8 @@ pub fn Slider(
   });
   let slider = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fixed(width),
-      height: Size::Fixed(THUMB + 4.0),
+      width: Length::Fixed(width),
+      height: Length::Fixed(THUMB + 4.0),
       padding: Edges::xy(0.0, 2.0),
       align: Align::Center,
       ..Style::default()

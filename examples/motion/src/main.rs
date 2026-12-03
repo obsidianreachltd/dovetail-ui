@@ -24,8 +24,8 @@ use dovetail::image::{GifFrame, Rgba, encode_gif};
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData};
 use dovetail::{
-  Edges, Element, ElementKind, PointerEvent, PointerHandler, PointerKind, Role,
-  Size, Style, now, system_settings,
+  Edges, Element, ElementKind, Length, PointerEvent, PointerHandler,
+  PointerKind, Role, Style, now, system_settings,
 };
 
 /// How long the box takes to move.
@@ -82,17 +82,17 @@ fn Mover() -> View {
   MOVES.with_borrow_mut(|m| m.push((now(), at)));
   let block: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(24.0),
-      height: Size::Fixed(24.0),
+      width: Length::Fixed(24.0),
+      height: Length::Fixed(24.0),
       radius: 4.0,
       background: Color::hex(0x1e66f5),
-      offset: (at, 0.0),
+      offset: (at, 0.0).into(),
       ..Style::default()
     })
     .into();
   let lane: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(MOVE_BY + 24.0),
+      width: Length::Fixed(MOVE_BY + 24.0),
       ..Style::default()
     })
     .children([block])
@@ -142,11 +142,8 @@ fn Pad() -> View {
 /// Three frames of one colour each, played for ever.
 fn spinner() -> Arc<[u8]> {
   let frame = |c: [u8; 3]| GifFrame {
-    image: Rgba {
-      width: 8,
-      height: 8,
-      pixels: [c[0], c[1], c[2], 255].repeat(64),
-    },
+    image: Rgba::new(8, 8, [c[0], c[1], c[2], 255].repeat(64))
+      .expect("four bytes for each pixel"),
     left: 0,
     top: 0,
     delay: Duration::from_millis(250),
@@ -172,22 +169,22 @@ fn App() -> View {
     .style(Style {
       gap: 12.0,
       padding: Edges::all(20.0),
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .children([
       ui! { Settings {} },
       ui! {
         Row {
-          Toggle { on: on.get(), on_change: move |v| on.set(v), label: "Lights" }
-          CheckBox { checked: on.get(), on_change: move |v| on.set(v), label: "Tick" }
+          Toggle { value: on.get(), on_change: move |v| on.set(v), label: "Lights" }
+          CheckBox { value: on.get(), on_change: move |v| on.set(v), label: "Tick" }
         }
       },
       ui! {
         Collapsible {
           title: "More",
           open: on.get(),
-          on_toggle: move |v| on.set(v),
+          on_change: move |v| on.set(v),
           Text { value: "Inside the section" }
         }
       },
@@ -200,8 +197,8 @@ fn App() -> View {
         Image {
           source: ImageSource::Bytes(picture.clone()),
           label: "Spinner",
-          width: Size::Fixed(32.0),
-          height: Size::Fixed(32.0),
+          width: Length::Fixed(32.0),
+          height: Length::Fixed(32.0),
         }
       },
     ])

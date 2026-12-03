@@ -135,11 +135,11 @@ fn inline(p: &Paragraph) -> String {
 }
 
 /// Writes `doc` as Markdown.
-pub fn to_markdown(doc: &RichDocument) -> String {
+pub(crate) fn to_markdown(doc: &RichDocument) -> String {
   let mut out = String::new();
   let mut numbers: Vec<u32> = Vec::new();
   let mut was_list = false;
-  for (i, p) in doc.paragraphs.iter().enumerate() {
+  for (i, p) in doc.paragraphs().iter().enumerate() {
     let block = p.format.block;
     let is_list = block.depth().is_some();
     if i > 0 {
@@ -227,7 +227,7 @@ fn block_of(line: &str) -> (Block, &str) {
 }
 
 /// Reads Markdown into a document.
-pub fn from_markdown(text: &str) -> RichDocument {
+pub(crate) fn from_markdown(text: &str) -> RichDocument {
   let mut paragraphs: Vec<Paragraph> = Vec::new();
   // The block and text of the paragraph being read.
   let mut current: Option<(Block, String)> = None;
@@ -452,7 +452,7 @@ mod tests {
     d: &RichDocument,
     p: usize,
   ) -> Vec<(String, bool, bool, bool)> {
-    d.paragraphs[p]
+    d.paragraphs()[p]
       .runs
       .iter()
       .map(|r| {
@@ -472,7 +472,7 @@ mod tests {
       "# Title\n\nSome **bold** and *italic*, ~~gone~~\nand on.\n\n- one\n  - two\n1. first\n2. second\n\nSee [the site](https://example.com) or <https://x.org>, `code` and 2\\*3.\n",
     );
     let blocks: Vec<Block> = d
-      .paragraphs
+      .paragraphs()
       .iter()
       .map(|p| p.format.block)
       .collect();
@@ -488,7 +488,7 @@ mod tests {
         Block::Body
       ]
     );
-    assert_eq!(d.paragraphs[0].text(), "Title");
+    assert_eq!(d.paragraphs()[0].text(), "Title");
     assert_eq!(
       runs(&d, 1),
       [
@@ -501,7 +501,7 @@ mod tests {
         (" and on.".into(), false, false, false),
       ]
     );
-    let last = &d.paragraphs[6];
+    let last = &d.paragraphs()[6];
     assert_eq!(last.text(), "See the site or https://x.org, code and 2*3.");
     assert_eq!(
       last.runs[1].style.link.as_deref(),

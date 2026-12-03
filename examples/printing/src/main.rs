@@ -30,7 +30,7 @@ use dovetail::print::{
 };
 use dovetail::theme::{ThemeData, theme};
 use dovetail::{
-  Edges, Element, ElementKind, FontWeight, Role, Size, Style, TextSpan,
+  Edges, Element, ElementKind, FontWeight, Length, Role, Style, TextSpan,
 };
 
 /// What the self-test reads.
@@ -81,7 +81,7 @@ fn board_picture() -> Bitmap {
       pixels.extend([r, g, b, a]);
     }
   }
-  Bitmap::from_rgba(Rgba { width: w, height: h, pixels })
+  Bitmap::from_rgba(Rgba::new(w, h, pixels).expect("four bytes for each pixel"))
 }
 
 /// One line of text in a box of its own.
@@ -126,7 +126,7 @@ fn intro() -> View {
   Element::new(ElementKind::Box)
     .style(Style {
       wrap: Some(true),
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .rich_text(dovetail::RichText { spans, paragraphs: Vec::new() })
@@ -140,7 +140,7 @@ fn table(repeat: usize) -> View {
   let cell = |text: String, width: f32, bold: bool| -> View {
     Element::new(ElementKind::Box)
       .style(Style {
-        width: Size::Fixed(width),
+        width: Length::Fixed(width),
         font_weight: bold.then_some(FontWeight::BOLD),
         ..Style::default()
       })
@@ -151,7 +151,7 @@ fn table(repeat: usize) -> View {
     Element::new(ElementKind::Row)
       .style(Style {
         padding: Edges::xy(6.0, 3.0),
-        width: Size::Fill,
+        width: Length::Fill,
         background: if shaded {
           t.colors.surface_container
         } else {
@@ -195,7 +195,7 @@ fn table(repeat: usize) -> View {
   }
   Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       border: dovetail::Border {
         width: 1.0,
         color: t.colors.outline_variant,
@@ -246,7 +246,7 @@ pub(crate) fn Report(#[prop(default = 1)] repeat: usize) -> View {
   Element::new(ElementKind::Column)
     .style(Style {
       gap: 10.0,
-      width: Size::Fill,
+      width: Length::Fill,
       text_color: Some(t.colors.on_surface),
       font_size: Some(11.0),
       ..Style::default()
@@ -269,10 +269,10 @@ impl ReportPages {
     ReportPages {
       view: ViewPages::new(move || ui! { Report { repeat: repeat } }).decorate(
         move |canvas, i, count, setup| {
-          let (w, h) = setup.size();
+          let (w, h): (f32, f32) = (setup.size()).into();
           let text = format!("Page {} of {}", i + 1, count + 1);
           let style = TextStyle::from(9.0);
-          let width = canvas.measure_text(&text, style).0;
+          let width = canvas.measure_text(&text, style).width;
           canvas.text(&text, ((w - width) / 2.0, h - 18.0), style, ink);
         },
       ),
@@ -327,10 +327,10 @@ fn draw_chart(
     c.outline,
   );
   canvas.stroke(rect_path(chart), 0.25, c.outline_variant);
-  let (w, h) = setup.size();
+  let (w, h): (f32, f32) = (setup.size()).into();
   let text = format!("Page {} of {count}", page + 1);
   let style = TextStyle::from(9.0);
-  let width = canvas.measure_text(&text, style).0;
+  let width = canvas.measure_text(&text, style).width;
   canvas.text(
     &text,
     ((w - width) / 2.0, h - 18.0),
@@ -382,8 +382,8 @@ pub(crate) fn App() -> View {
   ];
   let body: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       align: dovetail::Align::Stretch,
       ..Style::default()
     })
@@ -421,8 +421,8 @@ fn measure() -> ExitCode {
     "printing: {} pages laid out and drawn in {drawn:.2?}; PDF written in {written:.2?}, {} bytes; one page previewed at 96 dpi ({}×{}) in {previewed:.2?}",
     doc.pages.len(),
     pdf.len(),
-    first.width,
-    first.height,
+    first.width(),
+    first.height(),
   );
   ExitCode::SUCCESS
 }

@@ -8,11 +8,11 @@
 
 use dovetail::controls::{CheckBox, NumberField, Select};
 // guide: imports
-use dovetail::data::{Column as TableColumn, DataTable, RowState, Selection, SelectionMode, Sort};
+use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
 // guide: end
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Size, SortOrder, Style};
+use dovetail::{Edges, Element, ElementKind, Length, SortOrder, Style};
 
 // guide: plant
 /// The kinds of plant, in the order the menu shows them.
@@ -51,7 +51,7 @@ const MODES: [(&str, ThemeMode); 3] = [
 ];
 
 /// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Size, children: Vec<View>) -> View {
+fn panel(title: &str, width: Length, children: Vec<View>) -> View {
     let t = theme();
     let heading = ui! {
         Text { value: title, size: Some(t.text.title.size) }
@@ -59,7 +59,7 @@ fn panel(title: &str, width: Size, children: Vec<View>) -> View {
     Element::new(ElementKind::Column)
         .style(Style {
             width,
-            height: Size::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(2.0),
             background: t.colors.surface_container_low,
@@ -114,7 +114,7 @@ fn PlantTable(
                     _ => format!("{} cm", plant.spacing),
                 })
             },
-            key: move |row: usize| Key::from(keys[row].id),
+            key: move |row: usize| ViewKey::from(keys[row].id),
             text: move |row: usize| names[row].name.clone(),
             selection: selection,
             sort: sort.get(),
@@ -164,7 +164,7 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>) -> View {
                 on_change: move |spacing| edit(&|p| p.spacing = spacing),
             }
             CheckBox {
-                checked: plant.perennial,
+                value: plant.perennial,
                 label: "Comes back each year",
                 on_change: move |on| edit(&|p| p.perennial = on),
             }
@@ -214,7 +214,7 @@ fn Planner(mode: Signal<usize>) -> View {
     let t = theme();
     let list = panel(
         "Plants",
-        Size::Fixed(340.0),
+        Length::Fixed(340.0),
         vec![
             ui! {
                 Row {
@@ -251,13 +251,13 @@ fn Planner(mode: Signal<usize>) -> View {
 
     let body: View = Element::new(ElementKind::Row)
         .style(Style {
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(4.0),
             ..Style::default()
         })
-        .children([list, panel("Details", Size::Fill, vec![details])])
+        .children([list, panel("Details", Length::Fill, vec![details])])
         .into();
 
     let menu = ui! {
@@ -299,7 +299,7 @@ fn toolbar(menu: View) -> View {
     let t = theme();
     Element::new(ElementKind::Row)
         .style(Style {
-            width: Size::Fill,
+            width: Length::Fill,
             padding: Edges::xy(t.spacing.of(4.0), t.spacing.of(2.0)),
             gap: t.spacing.of(2.0),
             ..Style::default()

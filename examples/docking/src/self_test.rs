@@ -166,7 +166,7 @@ fn neighbours(
   }
   matches!(
     layout.root.as_ref().and_then(|r| r.at(parent_a)),
-    Some(Node::Split { axis: s, .. }) if *s == axis
+    Some(Node::Split(s)) if s.axis() == axis
   )
 }
 
@@ -197,7 +197,7 @@ fn focus_name(
 
 fn root_share(layout: &DockLayout) -> Option<f32> {
   match &layout.root {
-    Some(Node::Split { parts, .. }) => Some(parts[0].0),
+    Some(Node::Split(s)) => Some(s.parts()[0].0),
     _ => None,
   }
 }
@@ -217,7 +217,7 @@ impl Test {
     let size = cx
       .window_info(main)
       .map(|i| i.logical_size())
-      .map(|s| (s.width as f32, s.height as f32))
+      .map(|s| (s.width, s.height))
       .unwrap_or((800.0, 600.0));
     let zone = |title: &str, fx: f32, fy: f32| {
       panel(&boxes, title).map(|r| (r.x + r.width * fx, r.y + r.height * fy))
@@ -378,16 +378,18 @@ impl Test {
         layout == default_layout()
           && tab(cx.ui_boxes(main), "Inspector").is_some()
       },
-      Step::DockLeft => neighbours(&layout, "inspector", "board", Axis::Row),
+      Step::DockLeft => {
+        neighbours(&layout, "inspector", "board", Axis::Horizontal)
+      },
       Step::DockRightEdge => match &layout.root {
-        Some(Node::Split { axis: Axis::Row, parts }) => matches!(
-          parts.last(),
-          Some((_, Node::Tabs(t))) if t.panels == ["console"]
+        Some(Node::Split(s)) if s.axis() == Axis::Horizontal => matches!(
+          s.parts().last(),
+          Some((_, Node::Tabs(t))) if t.panels() == ["console"]
         ),
         _ => false,
       },
-      Step::DockBottom => neighbours(&layout, "board", "files", Axis::Column),
-      Step::DockTop => neighbours(&layout, "layers", "console", Axis::Column),
+      Step::DockBottom => neighbours(&layout, "board", "files", Axis::Vertical),
+      Step::DockTop => neighbours(&layout, "layers", "console", Axis::Vertical),
       Step::DockAsTab => {
         matches!((layout.find("board"), layout.find("inspector")), (Some((a, _)), Some((b, _))) if a == b)
       },
@@ -403,7 +405,7 @@ impl Test {
         let floats = layout
           .floating
           .iter()
-          .any(|f| f.tabs.panels == ["console"]);
+          .any(|f| f.tabs.panels() == ["console"]);
         let window = cx.windows().into_iter().find(|w| *w != main);
         floats
           && window.is_some_and(|w| {
@@ -413,7 +415,7 @@ impl Test {
       },
       Step::DragBack => {
         layout.floating.is_empty()
-          && neighbours(&layout, "console", "inspector", Axis::Row)
+          && neighbours(&layout, "console", "inspector", Axis::Horizontal)
           && cx.window_count() == 1
       },
       Step::F6(n) => {
@@ -475,7 +477,7 @@ impl Application for Test {
     let _ = std::fs::remove_file(&self.file);
     let file = Some(self.file.clone());
     let options = WindowOptions::new("Docking self-test")
-      .with_size(dovetail::desktop::LogicalSize::new(900.0, 640.0));
+      .with_size(dovetail::Size::new(900.0, 640.0));
     match cx.open_ui_window(options, ui! { crate::App { file: file } }) {
       Ok(id) => self.main = Some(id),
       Err(e) => {

@@ -9,6 +9,7 @@
 //! element whose content is larger than it is: [`Layout::scrollbars`] says
 //! where, and windows draw and drag them.
 
+use dovetail_core::{Axis, Point};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -24,9 +25,9 @@ use crate::{
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ScrollState {
   /// How far the children are moved left and up.
-  pub offset: (f32, f32),
+  pub offset: Point,
   /// The largest offset the content allows.
-  pub max: (f32, f32),
+  pub max: Point,
   /// The caret and text last seen, while the caret is shown: a change
   /// scrolls to the caret.
   follow: Option<(TextCursor, u64)>,
@@ -88,7 +89,7 @@ pub(crate) fn settle(
     let request = e.scroll_to;
     let key = boxes[i].key.clone();
     let old = states.get(&key).cloned().unwrap_or_default();
-    let (ox, oy) = old.offset;
+    let Point { x: ox, y: oy } = old.offset;
     let c = content_box(&boxes[i]);
 
     // How far the content reaches, as if not scrolled.
@@ -151,7 +152,15 @@ pub(crate) fn settle(
         shift(boxes, child, ox - x, oy - y);
       }
     }
-    next.insert(key, ScrollState { offset: (x, y), max, follow, applied });
+    next.insert(
+      key,
+      ScrollState {
+        offset: Point::new(x, y),
+        max: max.into(),
+        follow,
+        applied,
+      },
+    );
   }
   next
 }
@@ -169,8 +178,8 @@ const MIN_THUMB: f32 = 24.0;
 pub struct Scrollbar {
   /// The scrolling element.
   pub key: BoxKey,
-  /// Up and down, or (false) across.
-  pub vertical: bool,
+  /// Which way it runs.
+  pub axis: Axis,
   /// What the thumb runs along, in window coordinates.
   pub track: Rect,
   /// The part that is dragged.
@@ -194,7 +203,7 @@ impl Scrollbar {
     start: f32,
     max: f32,
   ) -> f32 {
-    let (track, thumb) = if self.vertical {
+    let (track, thumb) = if self.axis == Axis::Vertical {
       (self.track.height, self.thumb.height)
     } else {
       (self.track.width, self.thumb.width)
@@ -245,7 +254,7 @@ impl Layout {
       let view = content_box(b);
       let clip = b.rect.intersect(&b.clip);
       let after = last_inside(&self.boxes, i);
-      let both = state.max.0 > 0.5 && state.max.1 > 0.5;
+      let both = state.max.x > 0.5 && state.max.y > 0.5;
       // Where two bars meet, each stops short of the other.
       let corner = if both { SCROLLBAR_WIDTH } else { 0.0 };
       let thumb = |track: f32, view: f32, max: f32, offset: f32| {
@@ -258,7 +267,7 @@ impl Layout {
         };
         (start, length)
       };
-      if state.max.1 > 0.5 && inner.height > 0.0 {
+      if state.max.y > 0.5 && inner.height > 0.0 {
         let track = Rect::new(
           inner.x + inner.width - SCROLLBAR_WIDTH,
           inner.y,
@@ -266,10 +275,10 @@ impl Layout {
           (inner.height - corner).max(0.0),
         );
         let (start, length) =
-          thumb(track.height, view.height, state.max.1, state.offset.1);
+          thumb(track.height, view.height, state.max.y, state.offset.y);
         bars.push(Scrollbar {
           key: b.key.clone(),
-          vertical: true,
+          axis: Axis::Vertical,
           track,
           thumb: Rect::new(track.x, track.y + start, track.width, length),
           clip,
@@ -277,7 +286,7 @@ impl Layout {
           page: view.height,
         });
       }
-      if state.max.0 > 0.5 && inner.width > 0.0 {
+      if state.max.x > 0.5 && inner.width > 0.0 {
         let track = Rect::new(
           inner.x,
           inner.y + inner.height - SCROLLBAR_WIDTH,
@@ -285,10 +294,10 @@ impl Layout {
           SCROLLBAR_WIDTH,
         );
         let (start, length) =
-          thumb(track.width, view.width, state.max.0, state.offset.0);
+          thumb(track.width, view.width, state.max.x, state.offset.x);
         bars.push(Scrollbar {
           key: b.key.clone(),
-          vertical: false,
+          axis: Axis::Horizontal,
           track,
           thumb: Rect::new(track.x + start, track.y, length, track.height),
           clip,
@@ -329,15 +338,15 @@ impl Layout {
     let Some(state) = self.scroll.get_mut(key) else {
       return false;
     };
-    let (ox, oy) = state.offset;
+    let Point { x: ox, y: oy } = state.offset;
     let moved = (
-      x.unwrap_or(ox).clamp(0.0, state.max.0),
-      y.unwrap_or(oy).clamp(0.0, state.max.1),
+      x.unwrap_or(ox).clamp(0.0, state.max.x),
+      y.unwrap_or(oy).clamp(0.0, state.max.y),
     );
     if moved == (ox, oy) {
       return false;
     }
-    state.offset = moved;
+    state.offset = moved.into();
     true
   }
 
@@ -367,12 +376,12 @@ impl Layout {
       let Some(state) = self.scroll.get_mut(&key) else {
         continue;
       };
-      let (ox, oy) = state.offset;
-      let moved = (
-        (ox + dx).clamp(0.0, state.max.0),
-        (oy + dy).clamp(0.0, state.max.1),
+      let Point { x: ox, y: oy } = state.offset;
+      let moved = Point::new(
+        (ox + dx).clamp(0.0, state.max.x),
+        (oy + dy).clamp(0.0, state.max.y),
       );
-      if moved != (ox, oy) {
+      if moved != Point::new(ox, oy) {
         state.offset = moved;
         return true;
       }
@@ -385,7 +394,7 @@ impl Layout {
   pub fn scroll_extent(
     &self,
     key: &BoxKey,
-  ) -> Option<((f32, f32), (f32, f32))> {
+  ) -> Option<(Point, Point)> {
     self.scroll.get(key).map(|s| (s.offset, s.max))
   }
 
@@ -409,6 +418,6 @@ impl Layout {
     self
       .scroll
       .get(key)
-      .map_or((0.0, 0.0), |s| s.offset)
+      .map_or((0.0, 0.0), |s| s.offset.into())
   }
 }

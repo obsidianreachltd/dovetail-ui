@@ -4,13 +4,18 @@
 
 use dovetail::{
   AccessAction, Align, Border, Callback, Edges, Element, ElementKind, ImeEvent,
-  KeyCode, KeyEvent, KeyHandler, NamedKey, PointerEvent, PointerHandler,
-  PointerKind, Role, Size, Style, TextCursor, View, open_url, use_state,
+  KeyCode, KeyEvent, KeyHandler, Length, NamedKey, PointerEvent,
+  PointerHandler, PointerKind, Role, Style, TextCursor, View, open_url,
+  use_state,
 };
 use dovetail_macros::component;
+use dovetail_text::{Direction, Extend, Step};
+use dovetail_theme::TextFieldLook;
 use dovetail_theme::theme;
 
-use crate::editor::{Composing, RichEditor, Toggle, word_after, word_before};
+use crate::editor::{
+  Composing, RichEditor, StyleToggle, word_after, word_before,
+};
 use crate::model::{RichDocument, RunStyle};
 use crate::show::{Look, show};
 
@@ -32,14 +37,19 @@ fn key(
   let m = event.modifiers;
   let command = m.command();
   // Moving by word: Alt on macOS, Ctrl elsewhere.
-  let word = if cfg!(target_os = "macos") {
+  let step = Step::word_if(if cfg!(target_os = "macos") {
     m.alt
   } else {
     m.control
-  };
+  });
+  let extend = Extend::with_shift(m.shift);
   match &event.key {
-    KeyCode::Named(NamedKey::ArrowLeft) => editor.move_by(false, word, m.shift),
-    KeyCode::Named(NamedKey::ArrowRight) => editor.move_by(true, word, m.shift),
+    KeyCode::Named(NamedKey::ArrowLeft) => {
+      editor.move_by(Direction::Backward, step, extend)
+    },
+    KeyCode::Named(NamedKey::ArrowRight) => {
+      editor.move_by(Direction::Forward, step, extend)
+    },
     // With the shortcut modifier, Home and End go to the ends of the
     // document; alone, the window moves by lines.
     KeyCode::Named(NamedKey::Home) if command => {
@@ -68,9 +78,9 @@ fn key(
       }
       return editor.indent(m.shift);
     },
-    KeyCode::Named(NamedKey::Backspace) if !read_only => editor.backspace(word),
+    KeyCode::Named(NamedKey::Backspace) if !read_only => editor.backspace(step),
     KeyCode::Named(NamedKey::Delete) if !read_only => {
-      editor.delete_forward(word)
+      editor.delete_forward(step)
     },
     KeyCode::Character(c) if command => match c.to_lowercase().as_str() {
       "a" => editor.select_all(),
@@ -95,9 +105,9 @@ fn key(
       "y" if !read_only => {
         editor.redo();
       },
-      "b" if !read_only => editor.toggle(Toggle::Bold),
-      "i" if !read_only => editor.toggle(Toggle::Italic),
-      "u" if !read_only => editor.toggle(Toggle::Underline),
+      "b" if !read_only => editor.toggle(StyleToggle::Bold),
+      "i" if !read_only => editor.toggle(StyleToggle::Italic),
+      "u" if !read_only => editor.toggle(StyleToggle::Underline),
       _ => return false,
     },
     _ if read_only => return false,
@@ -127,7 +137,7 @@ fn next_link(
   let links: Vec<std::ops::Range<usize>> = editor.with_document(|d| {
     let mut out = Vec::new();
     let mut at = 0;
-    for p in &d.paragraphs {
+    for p in d.paragraphs() {
       let mut last: Option<(std::rc::Rc<str>, usize)> = None;
       for run in &p.runs {
         let end = at + run.text.len();
@@ -206,7 +216,7 @@ fn pointer(
       let (p, _) = editor.with_document(|d| d.locate(at));
       let (start, end) = editor.with_document(|d| {
         let s = d.paragraph_start(p);
-        (s, s + d.paragraphs[p].len())
+        (s, s + d.paragraphs()[p].len())
       });
       editor.set_selection(start, end);
     },
@@ -310,12 +320,19 @@ fn text_box(
       editor.set_composing(None);
       editor.insert_text(&text);
     },
+    // Input-method events added later are not used here yet.
+    _ => {},
   });
-  let (background, edge, focused_edge, radius) = t.text_field_look();
+  let TextFieldLook {
+    background,
+    border: edge,
+    focused_border: focused_edge,
+    radius,
+  } = t.text_field_look();
   let mut e = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: height.map_or(Size::Fit, Size::Fixed),
+      width: Length::Fill,
+      height: height.map_or(Length::Fit, Length::Fixed),
       padding: Edges::xy(10.0, 8.0),
       align: Align::Stretch,
       background: if border {

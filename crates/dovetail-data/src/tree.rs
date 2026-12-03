@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use dovetail::{
-  Align, Callback, Edges, Element, ElementKind, ItemPlace, Key, KeyCode,
-  KeyEvent, NamedKey, Role, Signal, Size, Style, View, use_state,
+  Align, Callback, Edges, Element, ElementKind, ItemPlace, KeyCode, KeyEvent,
+  Length, NamedKey, Role, Signal, Style, View, ViewKey, use_state,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
@@ -20,16 +20,16 @@ use crate::selection::Selection;
 function_prop!(
   /// The children of a node, or the top-level nodes for `None`. A tree
   /// asks only for the children of open nodes.
-  ChildrenFn, (Option<&Key>) -> Vec<Key>
+  ChildrenFn, (Option<&ViewKey>) -> Vec<ViewKey>
 );
 function_prop!(
   /// Whether a node has children, without making them: closed nodes show
   /// that they can open.
-  HasChildrenFn, (&Key) -> bool
+  HasChildrenFn, (&ViewKey) -> bool
 );
 function_prop!(
   /// Builds the contents of a node's row.
-  NodeFn, (&Key, &RowState) -> View
+  NodeFn, (&ViewKey, &RowState) -> View
 );
 
 /// A node's text, for finding rows by typing their first letters. Made
@@ -37,7 +37,7 @@ function_prop!(
 #[derive(Clone, Default)]
 pub struct NodeTextFn(Option<NodeText>);
 
-type NodeText = Rc<dyn Fn(&Key) -> String>;
+type NodeText = Rc<dyn Fn(&ViewKey) -> String>;
 
 impl PartialEq for NodeTextFn {
   fn eq(
@@ -61,7 +61,7 @@ impl std::fmt::Debug for NodeTextFn {
   }
 }
 
-impl<F: Fn(&Key) -> String + 'static> From<F> for NodeTextFn {
+impl<F: Fn(&ViewKey) -> String + 'static> From<F> for NodeTextFn {
   fn from(f: F) -> Self {
     NodeTextFn(Some(Rc::new(f)))
   }
@@ -70,7 +70,7 @@ impl<F: Fn(&Key) -> String + 'static> From<F> for NodeTextFn {
 /// Which nodes of a tree are open. It is `Copy`: make it while a component
 /// builds, with `use_state(Expansion::new).get()`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Expansion(Signal<(HashSet<Key>, u64)>);
+pub struct Expansion(Signal<(HashSet<ViewKey>, u64)>);
 
 impl Expansion {
   /// Every node closed.
@@ -81,7 +81,7 @@ impl Expansion {
   /// True when the node `key` is open.
   pub fn is_open(
     self,
-    key: &Key,
+    key: &ViewKey,
   ) -> bool {
     self.0.map(|s| s.0.contains(key))
   }
@@ -89,7 +89,7 @@ impl Expansion {
   /// Opens or closes the node `key`.
   pub fn set(
     self,
-    key: Key,
+    key: ViewKey,
     open: bool,
   ) {
     if self.is_open(&key) != open {
@@ -107,7 +107,7 @@ impl Expansion {
   /// Opens a closed node and closes an open one.
   pub fn toggle(
     self,
-    key: Key,
+    key: ViewKey,
   ) {
     let open = self.is_open(&key);
     self.set(key, !open);
@@ -138,7 +138,7 @@ impl Default for Expansion {
 /// One row of the tree as shown: a node and where it is.
 #[derive(Clone, Debug)]
 struct Shown {
-  key: Key,
+  key: ViewKey,
   /// From 1 at the top level.
   level: usize,
   /// The row of its parent.
@@ -169,8 +169,12 @@ fn flatten(
   // (parent row, level, the nodes left to show, their count), deepest
   // last.
   let roots = (children.0)(None);
-  let mut stack: Vec<(Option<usize>, usize, std::vec::IntoIter<Key>, usize)> =
-    vec![(None, 1, roots.clone().into_iter(), roots.len())];
+  let mut stack: Vec<(
+    Option<usize>,
+    usize,
+    std::vec::IntoIter<ViewKey>,
+    usize,
+  )> = vec![(None, 1, roots.clone().into_iter(), roots.len())];
   while let Some((parent, level, nodes, siblings)) = stack.last_mut() {
     let Some(key) = nodes.next() else {
       stack.pop();
@@ -228,11 +232,13 @@ pub fn DataTree(
   #[prop(default)] row_height: RowHeight,
   #[prop(into, default = "")] label: String,
   #[prop(into, default = "")] id: String,
-  #[prop(default = Callback::new(|_: Key| {}))] on_activate: Callback<Key>,
+  #[prop(default = Callback::new(|_: ViewKey| {}))] on_activate: Callback<
+    ViewKey,
+  >,
   #[prop(default)] draggable: bool,
   #[prop(default)] on_drop: Option<Callback<RowsDropped>>,
-  #[prop(default = Size::Fill)] width: Size,
-  #[prop(default = Size::Fill)] height: Size,
+  #[prop(into, default = Length::Fill)] width: Length,
+  #[prop(into, default = Length::Fill)] height: Length,
 ) -> View {
   let own = use_state(Expansion::new).get();
   let expansion = expansion.unwrap_or(own);
@@ -266,7 +272,7 @@ pub fn DataTree(
     rows
   };
   let count = rows.len();
-  let key_of: Rc<dyn Fn(usize) -> Key> = {
+  let key_of: Rc<dyn Fn(usize) -> ViewKey> = {
     let rows = rows.clone();
     Rc::new(move |i| rows[i].key.clone())
   };
@@ -284,7 +290,7 @@ pub fn DataTree(
       let key = r.key.clone();
       Element::new(ElementKind::Row)
         .style(Style {
-          width: Size::Fixed(indent),
+          width: Length::Fixed(indent),
           justify: dovetail::Justify::Center,
           align: Align::Center,
           text_color: Some(if s.highlighted() {
@@ -307,7 +313,7 @@ pub fn DataTree(
     } else {
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(indent),
+          width: Length::Fixed(indent),
           ..Style::default()
         })
         .into()
@@ -322,7 +328,7 @@ pub fn DataTree(
       content: vec![
         Element::new(ElementKind::Box)
           .style(Style {
-            width: Size::Fixed(indent * (r.level - 1) as f32),
+            width: Length::Fixed(indent * (r.level - 1) as f32),
             ..Style::default()
           })
           .into(),

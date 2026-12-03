@@ -37,6 +37,7 @@ pub struct Shortcut {
 
 /// Why text is not a shortcut.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ShortcutError {
   /// There was no key, only modifiers, or nothing at all.
   NoKey,
@@ -170,6 +171,10 @@ impl FromStr for Shortcut {
 
 impl Shortcut {
   /// Reads a shortcut; see [`Shortcut::from_str`].
+  ///
+  /// # Errors
+  ///
+  /// As [`Shortcut::from_str`].
   pub fn parse(text: &str) -> Result<Shortcut, ShortcutError> {
     text.parse()
   }
@@ -204,9 +209,8 @@ impl Shortcut {
     }
   }
 
-  /// The text shown for this shortcut: "Ctrl+Shift+Z" on Windows and
-  /// Linux, "⇧⌘Z" on macOS.
-  pub fn label(&self) -> String {
+  /// The text shown for this shortcut, as `Display` writes it.
+  fn label(&self) -> String {
     let key = match &self.key {
       ShortcutKey::Char('+') => "Plus".to_owned(),
       ShortcutKey::Char(c) => c.to_uppercase().collect(),
@@ -346,13 +350,13 @@ mod tests {
   fn shortcuts_are_shown_the_platforms_way() {
     let label = Shortcut::parse("Mod+Alt+Shift+K")
       .unwrap()
-      .label();
+      .to_string();
     if cfg!(target_os = "macos") {
       assert_eq!(label, "⌥⇧⌘K");
     } else {
       assert_eq!(label, "Ctrl+Alt+Shift+K");
     }
-    assert_eq!(Shortcut::parse("F2").unwrap().label(), "F2");
+    assert_eq!(Shortcut::parse("F2").unwrap().to_string(), "F2");
     let key = Shortcut::parse("Mod+Shift+Z").unwrap().menu_key();
     assert_eq!(key.key, "z");
     assert!(key.primary && key.shift && !key.alt);

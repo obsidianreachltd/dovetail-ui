@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use dovetail_core::{
   Border, BuildContext, Callback, Color, Component, Edges, Element,
-  ElementKind, Signal, Size, Style, Tree, View,
+  ElementKind, Length, Signal, Style, Tree, View,
 };
 use dovetail_layout::Layout;
 use dovetail_render::{Canvas, Gpu, Painter, font_measure};
@@ -103,7 +103,11 @@ impl Fixture {
   }
 
   fn pixels(&self) -> Vec<[u8; 4]> {
-    self.painter.read_pixels(&self.gpu, &self.canvas)
+    self
+      .painter
+      .read_pixels(&self.gpu, &self.canvas)
+      .colours()
+      .to_vec()
   }
 
   fn at(
@@ -152,8 +156,8 @@ fn close(
 #[ignore = "needs a GPU adapter"]
 fn rectangles_borders_and_rounded_corners() {
   let style = Style {
-    width: Size::Fixed(60.0),
-    height: Size::Fixed(40.0),
+    width: Length::Fixed(60.0),
+    height: Length::Fixed(40.0),
     background: Color::rgb(1.0, 0.0, 0.0),
     border: Border {
       width: 4.0,
@@ -194,14 +198,14 @@ fn rectangles_borders_and_rounded_corners() {
 #[ignore = "needs a GPU adapter"]
 fn clipping_stops_children_drawing_outside() {
   let clipper = Style {
-    width: Size::Fixed(50.0),
-    height: Size::Fixed(50.0),
+    width: Length::Fixed(50.0),
+    height: Length::Fixed(50.0),
     clip: true,
     ..Style::default()
   };
   let big = Style {
-    width: Size::Fixed(80.0),
-    height: Size::Fixed(80.0),
+    width: Length::Fixed(80.0),
+    height: Length::Fixed(80.0),
     background: Color::rgb(0.0, 1.0, 0.0),
     ..Style::default()
   };
@@ -275,8 +279,8 @@ fn text_is_drawn_inside_its_box() {
 #[ignore = "needs a GPU adapter"]
 fn a_colour_change_repaints_only_its_box() {
   let swatch = |c: Color| Style {
-    width: Size::Fixed(20.0),
-    height: Size::Fixed(20.0),
+    width: Length::Fixed(20.0),
+    height: Length::Fixed(20.0),
     background: c,
     ..Style::default()
   };
@@ -312,8 +316,8 @@ fn a_colour_change_repaints_only_its_box() {
 #[ignore = "needs a GPU adapter"]
 fn a_moved_box_leaves_nothing_behind() {
   let block = Style {
-    width: Size::Fixed(20.0),
-    height: Size::Fixed(20.0),
+    width: Length::Fixed(20.0),
+    height: Length::Fixed(20.0),
     background: Color::rgb(0.0, 0.0, 1.0),
     ..Style::default()
   };
@@ -339,8 +343,8 @@ fn a_moved_box_leaves_nothing_behind() {
 #[ignore = "needs a GPU adapter"]
 fn the_focus_ring_is_drawn_round_the_element() {
   let style = Style {
-    width: Size::Fixed(40.0),
-    height: Size::Fixed(20.0),
+    width: Length::Fixed(40.0),
+    height: Length::Fixed(20.0),
     background: Color::rgb(0.0, 1.0, 0.0),
     ..Style::default()
   };
@@ -475,14 +479,14 @@ fn a_scrollbar_is_thin_until_the_pointer_is_over_it() {
   // A 60 × 60 box at (20, 20) with a 200-pixel-tall child: a vertical bar.
   let child: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(40.0),
-      height: Size::Fixed(200.0),
+      width: Length::Fixed(40.0),
+      height: Length::Fixed(200.0),
       ..Style::default()
     })
     .into();
   let style = Style {
-    width: Size::Fixed(60.0),
-    height: Size::Fixed(60.0),
+    width: Length::Fixed(60.0),
+    height: Length::Fixed(60.0),
     clip: true,
     scroll: true,
     ..Style::default()
@@ -534,17 +538,17 @@ fn a_scrollbar_is_thin_until_the_pointer_is_over_it() {
 #[ignore = "needs a GPU adapter"]
 fn an_offset_moves_a_box_and_its_children() {
   let inner = Style {
-    width: Size::Fixed(10.0),
-    height: Size::Fixed(10.0),
+    width: Length::Fixed(10.0),
+    height: Length::Fixed(10.0),
     background: Color::rgb(1.0, 0.0, 0.0),
     ..Style::default()
   };
   let outer = |offset: (f32, f32)| Style {
-    width: Size::Fixed(30.0),
-    height: Size::Fixed(30.0),
+    width: Length::Fixed(30.0),
+    height: Length::Fixed(30.0),
     padding: Edges::all(10.0),
     background: Color::rgb(0.0, 0.0, 1.0),
-    offset,
+    offset: offset.into(),
     ..Style::default()
   };
   let scene = |offset| {
@@ -552,8 +556,8 @@ fn an_offset_moves_a_box_and_its_children() {
       .style(inner.clone())
       .into();
     let clipper = Style {
-      width: Size::Fixed(70.0),
-      height: Size::Fixed(70.0),
+      width: Length::Fixed(70.0),
+      height: Length::Fixed(70.0),
       clip: true,
       ..Style::default()
     };
@@ -590,7 +594,7 @@ fn an_offset_moves_a_box_and_its_children() {
     .layout
     .boxes()
     .iter()
-    .find(|b| matches!(&b.content, dovetail_layout::Content::Element(e) if e.style.offset != (0.0, 0.0)))
+    .find(|b| matches!(&b.content, dovetail_layout::Content::Element(e) if e.style.offset != (0.0, 0.0).into()))
     .expect("the moved box");
   assert_eq!((moved.rect.x, moved.rect.y), (40.0, 50.0));
 }
@@ -603,8 +607,8 @@ fn opacity_fades_a_box_and_everything_in_it() {
   let scene = |outer: f32, inner: f32| {
     let child: View = Element::new(ElementKind::Box)
       .style(Style {
-        width: Size::Fixed(20.0),
-        height: Size::Fixed(20.0),
+        width: Length::Fixed(20.0),
+        height: Length::Fixed(20.0),
         background: Color::BLACK,
         opacity: inner,
         ..Style::default()
@@ -614,8 +618,8 @@ fn opacity_fades_a_box_and_everything_in_it() {
       10.0,
       10.0,
       Style {
-        width: Size::Fixed(60.0),
-        height: Size::Fixed(60.0),
+        width: Length::Fixed(60.0),
+        height: Length::Fixed(60.0),
         padding: Edges::all(20.0),
         background: Color::rgb(1.0, 0.0, 0.0),
         opacity: outer,

@@ -18,7 +18,8 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use dovetail_core::{ClipFormat, Clipboard};
+use dovetail_core::ClipFormat;
+use dovetail_core::host::Clipboard;
 
 type Display = c_void;
 type Window = c_ulong;
@@ -627,7 +628,7 @@ impl Clipboard for X11Clipboard {
   fn set_text(
     &self,
     text: &str,
-  ) -> bool {
+  ) -> Result<(), dovetail_core::ClipboardError> {
     self.set_formats(&[(ClipFormat::Text, text.to_owned())])
   }
 
@@ -648,13 +649,17 @@ impl Clipboard for X11Clipboard {
   fn set_formats(
     &self,
     items: &[(ClipFormat, String)],
-  ) -> bool {
+  ) -> Result<(), dovetail_core::ClipboardError> {
     // RTF is not offered on X11.
     let items: Vec<(ClipFormat, String)> = items
       .iter()
       .filter(|(f, _)| *f != ClipFormat::Rtf)
       .cloned()
       .collect();
-    self.send(Command::Own(items))
+    if self.send(Command::Own(items)) {
+      Ok(())
+    } else {
+      Err(dovetail_core::ClipboardError::new())
+    }
   }
 }

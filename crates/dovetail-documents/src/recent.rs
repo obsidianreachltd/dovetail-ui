@@ -33,11 +33,25 @@ struct Recent {
 /// Make it while a component builds:
 /// `use_state(|| RecentFiles::new("my-app", 10)).get()`. Give it to a
 /// document with [`DocumentFile::use_recent`](crate::DocumentFile::use_recent),
-/// and show it with [`recent_files_menu`].
+/// and show it with [`RecentFiles::menu`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RecentFiles(Signal<Recent>);
 
 impl RecentFiles {
+  /// The recent files as menu items, made each time the menu opens (M21):
+  /// up to ten files, numbered, each opened with `on_open`, then Clear
+  /// Recent. A file that no longer exists is shown as missing, and cannot
+  /// be chosen. With no files, one greyed-out item says so. Each file's
+  /// item is read out with its name and folder.
+  ///
+  /// Add it to a menu with `Menu::list`.
+  pub fn menu(
+    self,
+    on_open: impl Fn(PathBuf) + 'static,
+  ) -> MenuList {
+    recent_files_menu(self, on_open)
+  }
+
   /// The recent files of `app`, kept in `recent.txt` in its settings
   /// folder (`dovetail_core::settings_dir`), at most `limit` of them.
   ///
@@ -174,14 +188,7 @@ fn read(text: &str) -> Vec<PathBuf> {
 /// How many recent files a menu shows.
 pub const MENU_FILES: usize = 10;
 
-/// The recent files as menu items, made each time the menu opens (M21):
-/// up to ten files, numbered, each opened with `on_open`, then Clear
-/// Recent. A file that no longer exists is shown as missing, and cannot
-/// be chosen. With no files, one greyed-out item says so. Each file's
-/// item is read out with its name and folder.
-///
-/// Add it to a menu with `Menu::list`.
-pub fn recent_files_menu(
+fn recent_files_menu(
   recent: RecentFiles,
   on_open: impl Fn(PathBuf) + 'static,
 ) -> MenuList {

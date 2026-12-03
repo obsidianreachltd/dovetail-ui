@@ -2,11 +2,12 @@
 
 use dovetail::Animate;
 use dovetail::{
-  Align, Border, Callback, Color, Edges, Element, ElementKind, FocusTarget,
-  Justify, KeyCode, KeyHandler, NamedKey, Role, Style, View, current_component,
-  use_animated, use_state,
+  Align, Axis, Border, Callback, CheckState, Color, Edges, Element,
+  ElementKind, FocusTarget, Justify, KeyCode, KeyHandler, NamedKey, Role,
+  Style, View, current_component, use_animated, use_state,
 };
 use dovetail_macros::component;
+use dovetail_theme::DisabledLook;
 use dovetail_theme::{GroupLook, theme};
 
 /// What a button shows: text, an icon, or both. With only an icon, the
@@ -45,7 +46,7 @@ fn pressed_colours(
   enabled: bool,
 ) -> (Color, Color) {
   if !enabled {
-    let (fill, ink) = theme().disabled_look();
+    let DisabledLook { background: fill, text: ink } = theme().disabled_look();
     return (Color { a: fill.a * pressed, ..fill }, ink);
   }
   let clear = Color { a: 0.0, ..look.pressed };
@@ -57,21 +58,23 @@ fn pressed_colours(
 
 /// A button that stays pressed until it is pressed again (M25). Pressing
 /// it, or Space or Enter while it has focus, calls `on_change` with the new
-/// state; the component that owns it updates `on`.
+/// state; the component that owns it updates `value`, which takes a
+/// [`CheckState`] or a `bool`. A [`CheckState::Mixed`] button, on for part
+/// of what it applies to (M26), is shown half pressed.
 ///
 /// It shows `text`, an `icon`, or both. With only an icon, `label` names
 /// it. Assistive tools read it as a toggle button that is pressed or not.
 #[component]
 pub fn ToggleButton(
-  on: bool,
+  #[prop(into)] value: CheckState,
   #[prop(default = Callback::new(|_: bool| {}))] on_change: Callback<bool>,
   #[prop(into, default = "")] text: String,
   #[prop(default)] icon: Option<dovetail_image::Icon>,
   #[prop(into, default = "")] label: String,
   #[prop(default = true)] enabled: bool,
-  // On for part of what it applies to (M26): shown half pressed.
-  #[prop(default)] mixed: bool,
 ) -> View {
+  let on = value.is_on();
+  let mixed = value.is_mixed();
   let t = theme();
   let look = t.group_look();
   let target = if on {
@@ -133,11 +136,12 @@ pub enum Choose {
   /// Any number, each on or off, as bold, italic and underline.
   Many,
   /// None: the buttons are plain buttons, joined.
-  None,
+  Plain,
 }
 
-/// One button of a [`ButtonGroup`].
-#[derive(Clone, Debug, Default, PartialEq)]
+/// One button of a [`ButtonGroup`]. The default is an enabled button
+/// with no text or icon.
+#[derive(Clone, Debug, PartialEq)]
 pub struct GroupButton {
   /// Its text. Leave it empty for an icon only.
   pub text: String,
@@ -145,11 +149,22 @@ pub struct GroupButton {
   pub icon: Option<dovetail_image::Icon>,
   /// Its name for assistive tools, when it has only an icon.
   pub label: String,
-  /// It can be pressed. Buttons are enabled when made with
-  /// [`GroupButton::text`] or [`GroupButton::icon`].
+  /// It can be pressed: true unless [`GroupButton::enabled`] says not.
   pub enabled: bool,
   /// It is on for part of what it applies to (M26), shown half pressed.
   pub mixed: bool,
+}
+
+impl Default for GroupButton {
+  fn default() -> Self {
+    GroupButton {
+      text: String::new(),
+      icon: None,
+      label: String::new(),
+      enabled: true,
+      mixed: false,
+    }
+  }
 }
 
 impl GroupButton {
@@ -157,7 +172,6 @@ impl GroupButton {
   pub fn text(text: impl Into<String>) -> GroupButton {
     GroupButton {
       text: text.into(),
-      enabled: true,
       ..GroupButton::default()
     }
   }
@@ -170,7 +184,6 @@ impl GroupButton {
     GroupButton {
       icon: Some(icon),
       label: label.into(),
-      enabled: true,
       ..GroupButton::default()
     }
   }
@@ -194,22 +207,22 @@ impl GroupButton {
   }
 }
 
-/// Buttons joined side by side, or one above the other with `vertical`
+/// Buttons joined side by side, or one above the other with `axis: Axis::Vertical`
 /// (M25). Pressing one calls `on_press` with its place; the component that
-/// owns the choice updates `chosen`, the places of the buttons shown
+/// owns the choice updates `selected`, the places of the buttons shown
 /// pressed.
 ///
 /// With [`Choose::One`] it is a segmented control: one Tab stop, the
-/// chosen button, and the arrow keys, Home and End move the choice. With
-/// [`Choose::Many`] or [`Choose::None`] it is still one Tab stop; the arrow
+/// selected button, and the arrow keys, Home and End move the choice. With
+/// [`Choose::Many`] or [`Choose::Plain`] it is still one Tab stop; the arrow
 /// keys move focus, and Space or Enter presses. `label` names the group.
 #[component]
 pub fn ButtonGroup(
   buttons: Vec<GroupButton>,
-  #[prop(default)] chosen: Vec<usize>,
+  #[prop(default)] selected: Vec<usize>,
   #[prop(default = Callback::new(|_: usize| {}))] on_press: Callback<usize>,
   #[prop(default)] choose: Choose,
-  #[prop(default)] vertical: bool,
+  #[prop(default)] axis: Axis,
   #[prop(into, default = "")] label: String,
 ) -> View {
   let t = theme();
@@ -224,7 +237,7 @@ pub fn ButtonGroup(
   let at = use_state(|| None::<usize>);
   let enabled_at: Vec<bool> = buttons.iter().map(|b| b.enabled).collect();
   let tab_stop = match choose {
-    Choose::One => chosen.first().copied(),
+    Choose::One => selected.first().copied(),
     _ => at.get(),
   }
   .filter(|&i| i < count && enabled_at[i])
@@ -234,11 +247,11 @@ pub fn ButtonGroup(
     .iter()
     .enumerate()
     .map(|(i, b)| {
-      let on = chosen.contains(&i);
+      let on = selected.contains(&i);
       let view = View::component::<GroupSegment>(GroupSegmentProps {
         button: b.clone(),
         on,
-        stateful: choose != Choose::None,
+        stateful: choose != Choose::Plain,
         radio: choose == Choose::One,
         target: target(i),
         tab_stop: tab_stop == Some(i),
@@ -266,16 +279,16 @@ pub fn ButtonGroup(
       return false;
     }
     let from = match choose {
-      Choose::One => chosen.first().copied(),
+      Choose::One => selected.first().copied(),
       _ => at.get(),
     }
     .unwrap_or(0);
-    let forward = if vertical {
+    let forward = if axis == Axis::Vertical {
       NamedKey::ArrowDown
     } else {
       NamedKey::ArrowRight
     };
-    let back = if vertical {
+    let back = if axis == Axis::Vertical {
       NamedKey::ArrowUp
     } else {
       NamedKey::ArrowLeft
@@ -305,7 +318,7 @@ pub fn ButtonGroup(
     }
     true
   });
-  Element::new(if vertical {
+  Element::new(if axis == Axis::Vertical {
     ElementKind::Column
   } else {
     ElementKind::Row

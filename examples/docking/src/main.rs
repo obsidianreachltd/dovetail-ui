@@ -17,10 +17,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dovetail::docking::{
-  Axis, Dock, DockArea, DockLayout, Node, PanelInfo, Tabs, placeholder,
+  Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack, placeholder,
 };
 use dovetail::prelude::*;
-use dovetail::{Align, Edges, Element, ElementKind, Size, Style};
+use dovetail::{Align, Edges, Element, ElementKind, Length, Style};
 
 thread_local! {
   /// The dock, for the self-test.
@@ -42,20 +42,20 @@ fn panels() -> Vec<PanelInfo> {
 /// middle, and the inspector on the right.
 fn default_layout() -> DockLayout {
   DockLayout::new(Node::split(
-    Axis::Row,
+    Axis::Horizontal,
     vec![
-      (0.22, Node::Tabs(Tabs::of(&["files", "layers"]))),
+      (0.22, Node::Tabs(TabStack::of(&["files", "layers"]))),
       (
         0.53,
         Node::split(
-          Axis::Column,
+          Axis::Vertical,
           vec![
-            (0.7, Node::Tabs(Tabs::one("board"))),
-            (0.3, Node::Tabs(Tabs::one("console"))),
+            (0.7, Node::Tabs(TabStack::one("board"))),
+            (0.3, Node::Tabs(TabStack::one("console"))),
           ],
         ),
       ),
-      (0.25, Node::Tabs(Tabs::one("inspector"))),
+      (0.25, Node::Tabs(TabStack::one("inspector"))),
     ],
   ))
 }
@@ -92,7 +92,7 @@ fn column(children: Vec<View>) -> View {
     .style(Style {
       padding: Edges::all(10.0),
       gap: 8.0,
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .children(children)
@@ -129,7 +129,7 @@ fn panel_view(
           let on = p.layers.get()[i];
           ui! {
             Toggle {
-              on: on,
+              value: on,
               label: *name,
               on_change: move |on| {
                 p.layers.update(|l| l[i] = on);
@@ -201,7 +201,7 @@ fn App(#[prop(default)] file: Option<PathBuf>) -> View {
       padding: Edges::xy(10.0, 6.0),
       gap: 10.0,
       align: Align::Center,
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .children([
@@ -214,8 +214,8 @@ fn App(#[prop(default)] file: Option<PathBuf>) -> View {
     .into();
   Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       ..Style::default()
     })
     .children([
@@ -223,8 +223,8 @@ fn App(#[prop(default)] file: Option<PathBuf>) -> View {
       Element::new(ElementKind::Box)
         .style(Style {
           grow: 1.0,
-          width: Size::Fill,
-          height: Size::Fill,
+          width: Length::Fill,
+          height: Length::Fill,
           align: Align::Stretch,
           ..Style::default()
         })

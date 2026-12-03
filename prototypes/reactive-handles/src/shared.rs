@@ -53,6 +53,15 @@ pub struct State<T> {
   inner: Rc<Inner<T>>,
 }
 
+impl<T> std::fmt::Debug for State<T> {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("State").finish_non_exhaustive()
+  }
+}
+
 impl<T> Clone for State<T> {
   fn clone(&self) -> Self {
     Self { inner: Rc::clone(&self.inner) }
