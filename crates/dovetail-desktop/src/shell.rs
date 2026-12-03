@@ -1,5 +1,5 @@
 //! The system's notifications, tray icon and taskbar (M23, D0033), as
-//! `dovetail_core::SystemShell`:
+//! `dovetail_core::host::SystemShell`:
 //!
 //! - Windows: toasts through WinRT, with clicks through the toast
 //!   activator only, and balloons from the tray icon when toasts cannot
@@ -12,18 +12,20 @@
 //!
 //! The machinery starts the first time it is needed, once the event loop
 //! runs. What the user does comes back through
-//! `dovetail_core::queue_shell_event`.
+//! `dovetail_core::host::queue_shell_event`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use dovetail_core::{
-  IconPixels, NotificationSpec, SystemShell, TaskbarState, TraySpec,
-};
+use dovetail_core::host::{NotificationSpec, SystemShell};
+use dovetail_core::{IconPixels, NotificationHandle, TaskbarState, TraySpec};
 use winit::window::Window;
 
+#[cfg(any(windows, target_os = "macos", feature = "prototypes"))]
 /// What the tray machinery reports, on the UI thread.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// Some events come only from Windows' tray.
+#[cfg_attr(not(any(windows, feature = "prototypes")), allow(dead_code))]
 pub enum PlatformEvent {
   /// The tray icon was clicked, or chosen with the keyboard.
   TrayClicked,
@@ -38,6 +40,7 @@ pub enum PlatformEvent {
   TaskbarRestarted,
 }
 
+#[cfg(any(windows, target_os = "macos", feature = "prototypes"))]
 /// One line of the tray icon's menu, as the system's menus take it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MenuEntry {
@@ -54,6 +57,7 @@ pub enum MenuEntry {
   Separator,
 }
 
+#[cfg(feature = "prototypes")]
 /// How Windows is told where to send a clicked toast (the M23
 /// prototype's choices).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -264,17 +268,21 @@ impl DesktopShell {
 impl SystemShell for DesktopShell {
   fn notify(
     &self,
-    id: u64,
+    id: NotificationHandle,
     notification: &NotificationSpec,
-  ) -> bool {
-    system::notify(&self.inner, id, notification)
+  ) -> Result<(), dovetail_core::NotifyError> {
+    if system::notify(&self.inner, id.number(), notification) {
+      Ok(())
+    } else {
+      Err(dovetail_core::NotifyError::new())
+    }
   }
 
   fn withdraw(
     &self,
-    id: u64,
+    id: NotificationHandle,
   ) {
-    system::withdraw(&self.inner, id);
+    system::withdraw(&self.inner, id.number());
   }
 
   fn set_tray(
@@ -298,11 +306,12 @@ fn icon_file(
   icon: &dovetail_core::SystemIcon,
 ) -> Option<std::path::PathBuf> {
   let pixels = icon.draw(96);
-  let rgba = dovetail_image::Rgba {
-    width: pixels.width,
-    height: pixels.height,
-    pixels: inked(&pixels, icon.template),
-  };
+  let rgba = dovetail_image::Rgba::new(
+    pixels.width,
+    pixels.height,
+    inked(&pixels, icon.is_template()),
+  )
+  .expect("four bytes for each pixel");
   let path = std::env::temp_dir().join(format!(
     "dovetail-notification-{}-{id}.png",
     std::process::id()
@@ -373,9 +382,8 @@ mod system {
   use std::rc::{Rc, Weak};
   use std::sync::Arc;
 
-  use dovetail_core::{
-    NotificationSpec, ShellEvent, TaskbarState, TraySpec, queue_shell_event,
-  };
+  use dovetail_core::host::{NotificationSpec, queue_shell_event};
+  use dovetail_core::{ShellEvent, TaskbarState, TraySpec};
   use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
   use winit::window::Window;
 
@@ -424,7 +432,7 @@ mod system {
         PlatformEvent::BalloonClicked => {
           if let Some(id) = inner.balloon {
             queue_shell_event(ShellEvent::NotificationClicked {
-              id,
+              id: dovetail_core::NotificationHandle::from_number(id),
               button: None,
             });
           }
@@ -457,7 +465,10 @@ mod system {
       }
       win::set_on_activate(Some(Arc::new(|arguments: String| {
         if let Some((id, button)) = toast_clicked(&arguments) {
-          queue_shell_event(ShellEvent::NotificationClicked { id, button });
+          queue_shell_event(ShellEvent::NotificationClicked {
+            id: dovetail_core::NotificationHandle::from_number(id),
+            button,
+          });
         }
       })));
       inner.toaster = Some(win::Toaster::for_app(&id, &name, &activator));
@@ -536,7 +547,7 @@ mod system {
       return false;
     }
     let pixels = tray.icon.draw(tray_side());
-    let rgba = inked(&pixels, tray.icon.template);
+    let rgba = inked(&pixels, tray.icon.is_template());
     let Some(icon) = win::Icon::new(pixels.width, pixels.height, &rgba) else {
       return false;
     };
@@ -606,9 +617,8 @@ mod system {
   use std::rc::{Rc, Weak};
   use std::sync::Arc;
 
-  use dovetail_core::{
-    NotificationSpec, ShellEvent, TaskbarState, TraySpec, queue_shell_event,
-  };
+  use dovetail_core::host::{NotificationSpec, queue_shell_event};
+  use dovetail_core::{ShellEvent, TaskbarState, TraySpec};
   use winit::window::Window;
 
   use super::{PlatformEvent, chosen, menu_entries, premultiplied, tell_once};
@@ -675,7 +685,10 @@ mod system {
       if button.is_some()
         || action == "com.apple.UNNotificationDefaultActionIdentifier"
       {
-        queue_shell_event(ShellEvent::NotificationClicked { id, button });
+        queue_shell_event(ShellEvent::NotificationClicked {
+          id: dovetail_core::NotificationHandle::from_number(id),
+          button,
+        });
       }
     });
     let result = match i.notifier.as_mut() {
@@ -736,7 +749,7 @@ mod system {
       pixels.height,
       &premultiplied(&pixels),
       &tray.tooltip,
-      tray.icon.template,
+      tray.icon.is_template(),
     );
     if !shown {
       return false;
@@ -772,7 +785,8 @@ mod system {
   use std::cell::RefCell;
   use std::rc::Rc;
 
-  use dovetail_core::{MenuItemSpec, NotificationSpec, TaskbarState, TraySpec};
+  use dovetail_core::host::NotificationSpec;
+  use dovetail_core::{MenuItemSpec, TaskbarState, TraySpec};
   use winit::window::Window;
 
   use super::{inked, names, tell_once};
@@ -806,7 +820,7 @@ mod system {
   ) -> bool {
     let picture = n.icon.as_ref().map(|icon| {
       let pixels = icon.draw(64);
-      (pixels.width, inked(&pixels, icon.template))
+      (pixels.width, inked(&pixels, icon.is_template()))
     });
     let mut i = inner.borrow_mut();
     bus(&mut i)
@@ -833,7 +847,7 @@ mod system {
         .into_iter()
         .map(|side| {
           let pixels = tray.icon.draw(side);
-          (pixels.width, inked(&pixels, tray.icon.template))
+          (pixels.width, inked(&pixels, tray.icon.is_template()))
         })
         .collect(),
       menu: tray
@@ -884,7 +898,8 @@ mod system {
   use std::cell::RefCell;
   use std::rc::Rc;
 
-  use dovetail_core::{NotificationSpec, TaskbarState, TraySpec};
+  use dovetail_core::host::NotificationSpec;
+  use dovetail_core::{TaskbarState, TraySpec};
   use winit::window::Window;
 
   #[derive(Default)]

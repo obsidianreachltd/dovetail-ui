@@ -1,0 +1,117 @@
+//! Why a document could not be saved, opened or recovered.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// What a document's kind says is wrong with bytes it cannot read.
+pub type FormatError = Box<dyn std::error::Error + Send + Sync>;
+
+/// Why saving, opening or recovering a document failed. Nothing about the
+/// document changes when it does.
+///
+/// Its text names the file, and [`source`](std::error::Error::source)
+/// gives the system's error or the kind's. Cloning shares the error.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum DocumentError {
+  /// The file could not be written.
+  Save {
+    /// The file.
+    path: PathBuf,
+    /// What the system said.
+    source: Arc<std::io::Error>,
+  },
+  /// The file could not be read.
+  Open {
+    /// The file.
+    path: PathBuf,
+    /// What the system said.
+    source: Arc<std::io::Error>,
+  },
+  /// The bytes are not a document of this kind, as its `from_bytes` said.
+  Format {
+    /// The file they came from; none for recovered work.
+    path: Option<PathBuf>,
+    /// What the kind said is wrong.
+    source: Arc<dyn std::error::Error + Send + Sync>,
+  },
+}
+
+impl DocumentError {
+  /// The file the error is about, if there is one.
+  pub fn path(&self) -> Option<&Path> {
+    match self {
+      DocumentError::Save { path, .. } | DocumentError::Open { path, .. } => {
+        Some(path)
+      },
+      DocumentError::Format { path, .. } => path.as_deref(),
+    }
+  }
+
+  pub(crate) fn format(
+    path: Option<&Path>,
+    source: FormatError,
+  ) -> DocumentError {
+    DocumentError::Format {
+      path: path.map(Path::to_owned),
+      source: Arc::from(source),
+    }
+  }
+}
+
+impl fmt::Display for DocumentError {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    match self {
+      DocumentError::Save { path, source } => {
+        write!(f, "{} could not be saved: {source}", path.display())
+      },
+      DocumentError::Open { path, source } => {
+        write!(f, "{} could not be opened: {source}", path.display())
+      },
+      DocumentError::Format { path: Some(path), source } => {
+        write!(f, "{} could not be read: {source}", path.display())
+      },
+      DocumentError::Format { path: None, source } => {
+        write!(f, "The work could not be recovered: {source}")
+      },
+    }
+  }
+}
+
+impl std::error::Error for DocumentError {
+  fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    match self {
+      DocumentError::Save { source, .. }
+      | DocumentError::Open { source, .. } => Some(source.as_ref()),
+      DocumentError::Format { source, .. } => Some(source.as_ref()),
+    }
+  }
+}
+
+/// Two errors are equal when they are clones of one error.
+impl PartialEq for DocumentError {
+  fn eq(
+    &self,
+    other: &DocumentError,
+  ) -> bool {
+    match (self, other) {
+      (
+        DocumentError::Save { path: a, source: x },
+        DocumentError::Save { path: b, source: y },
+      )
+      | (
+        DocumentError::Open { path: a, source: x },
+        DocumentError::Open { path: b, source: y },
+      ) => a == b && Arc::ptr_eq(x, y),
+      (
+        DocumentError::Format { path: a, source: x },
+        DocumentError::Format { path: b, source: y },
+      ) => a == b && Arc::ptr_eq(x, y),
+      _ => false,
+    }
+  }
+}

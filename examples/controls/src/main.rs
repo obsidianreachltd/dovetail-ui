@@ -24,7 +24,7 @@ use dovetail::controls::{
 };
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, theme};
-use dovetail::{Date, Edges, Element, ElementKind, Role, Size, Style, Time};
+use dovetail::{Date, Edges, Element, ElementKind, Length, Role, Style, Time};
 
 /// Everything the window shows, kept together so the self-test can read
 /// it.
@@ -90,7 +90,7 @@ fn card(
   let t = theme();
   Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fixed(width),
+      width: Length::Fixed(width),
       gap: t.spacing.of(3.0),
       padding: Edges::all(t.spacing.of(4.0)),
       background: t.colors.surface_container_low,
@@ -110,28 +110,25 @@ fn card(
 fn Controls(state: State) -> View {
   let s = state;
   let say = move |what: String| s.status.set(what);
-  let all_on = s.wrap.get() && s.more.get();
-  let some_on = s.wrap.get() || s.more.get();
   card(
     440.0,
     vec![
       ui! { Heading { text: "Choices" } },
       ui! {
         CheckBox {
-          checked: s.wrap.get(),
+          value: s.wrap.get(),
           label: "Wrap lines",
           on_change: move |on| { s.wrap.set(on); say(format!("Wrap lines: {on}")); },
         }
       },
       ui! {
         CheckBox {
-          checked: all_on,
-          mixed: some_on && !all_on,
+          value: CheckState::from(s.wrap.get()).with(s.more.get()),
           label: "Everything",
           on_change: move |on| { s.wrap.set(on); s.more.set(on); },
         }
       },
-      ui! { CheckBox { checked: true, enabled: false, label: "Locked" } },
+      ui! { CheckBox { value: true, enabled: false, label: "Locked" } },
       ui! {
         RadioGroup {
           options: strings(&SIZES),
@@ -183,7 +180,7 @@ fn Controls(state: State) -> View {
         Collapsible {
           title: "More options",
           open: s.more.get(),
-          on_toggle: move |o| s.more.set(o),
+          on_change: move |o| s.more.set(o),
           Text { value: "Shown while the section is open." }
         }
       },
@@ -207,7 +204,7 @@ fn Pickers(state: State) -> View {
     Column {
       Row {
         ToggleButton {
-          on: s.bold.get(),
+          value: s.bold.get(),
           text: "Bold",
           on_change: move |on| { s.bold.set(on); say(format!("Bold: {on}")); },
         }
@@ -217,14 +214,14 @@ fn Pickers(state: State) -> View {
             (icons::align_centre(), ALIGN[1]),
             (icons::align_right(), ALIGN[2]),
           ]),
-          chosen: vec![s.align.get()],
+          selected: vec![s.align.get()],
           label: "Alignment",
           on_press: move |i| { s.align.set(i); say(format!("Alignment: {}", ALIGN[i])); },
         }
       }
       ButtonGroup {
         buttons: vec![GroupButton::text("Italic"), GroupButton::text("Underline")],
-        chosen: s.styles.get(),
+        selected: s.styles.get(),
         choose: Choose::Many,
         label: "Styles",
         on_press: move |i| s.styles.update(|v| {
@@ -271,8 +268,8 @@ fn Side(
   inside.extend(rows);
   let list: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fixed(220.0),
-      height: Size::Fixed(220.0),
+      width: Length::Fixed(220.0),
+      height: Length::Fixed(220.0),
       padding: Edges::all(8.0),
       gap: 4.0,
       clip: true,
@@ -381,7 +378,7 @@ fn App() -> View {
     .style(Style {
       gap: 16.0,
       padding: Edges::all(20.0),
-      width: Size::Fill,
+      width: Length::Fill,
       grow: 1.0,
       ..Style::default()
     })
@@ -390,8 +387,8 @@ fn App() -> View {
   let status_text = state.status.get();
   let window: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       ..Style::default()
     })
     .children([

@@ -19,7 +19,7 @@ fn Large() -> View {
     let para = "Lorem ipsum dolor sit amet, **consectetur** adipiscing elit, sed do eiusmod tempor incididunt ut labore et *dolore* magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.";
     // 36 words a paragraph: 2,800 paragraphs is about 100,000 words.
     let md: String = (0..2800).map(|i| format!("{i} {para}\n\n")).collect();
-    RichEditor::new(from_markdown(&md))
+    RichEditor::new(RichDocument::from_markdown(&md))
   }).get();
   E.set(Some(editor));
   ui! { RichTextEditor { editor: editor, label: "Large", height: Some(500.0) } }
@@ -29,10 +29,10 @@ fn Large() -> View {
 #[ignore = "a measurement: run it in a release build"]
 fn a_document_of_100000_words_takes_keys_quickly() {
   let start = Instant::now();
-  let mut ui = TestUi::with(
+  let mut ui = TestUi::with_options(
     ui! { Large {} },
     Options {
-      size: (800.0, 600.0),
+      size: (800.0, 600.0).into(),
       ..Options::default()
     },
   );

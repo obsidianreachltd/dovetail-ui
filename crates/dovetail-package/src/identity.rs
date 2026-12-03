@@ -61,6 +61,22 @@ pub struct Identity {
 }
 
 impl Identity {
+  /// Reads the identity of the package `package`, or of the project's
+  /// only package, from `[package.metadata.dovetail]` in the Cargo
+  /// project at `project`.
+  ///
+  /// # Errors
+  ///
+  /// [`PackageErrorKind::Identity`](crate::PackageErrorKind::Identity) when
+  /// Cargo fails, there is no such package, or its identity is missing or
+  /// wrong.
+  pub fn read(
+    project: &Path,
+    package: Option<&str>,
+  ) -> Result<Identity, crate::PackageError> {
+    read(project, package)
+  }
+
   /// The toast activator's COM class on Windows: a GUID made from the id,
   /// so every version of the application keeps it.
   pub fn activator(&self) -> String {
@@ -103,7 +119,11 @@ fn text(
 }
 
 /// Checks an id: reverse-domain, of letters, digits, `-` and `.`.
-pub fn check_id(id: &str) -> Result<(), String> {
+///
+/// # Errors
+///
+/// A message saying what an id should look like, when `id` is not one.
+pub(crate) fn check_id(id: &str) -> Result<(), String> {
   let parts: Vec<&str> = id.split('.').collect();
   if parts.len() < 2
     || parts.iter().any(|p| p.is_empty())
@@ -124,7 +144,7 @@ pub fn check_id(id: &str) -> Result<(), String> {
 /// # Errors
 ///
 /// When the identity is missing or wrong: the message names the key.
-pub fn from_metadata(p: &Json) -> Result<Identity, String> {
+pub(crate) fn from_metadata(p: &Json) -> Result<Identity, String> {
   let package = p
     .get("name")
     .and_then(Json::text)
@@ -261,9 +281,17 @@ pub fn from_metadata(p: &Json) -> Result<Identity, String> {
 ///
 /// # Errors
 ///
-/// When Cargo fails, there is no such package, or its identity is missing
-/// or wrong.
+/// [`PackageErrorKind::Identity`](crate::PackageErrorKind::Identity) when
+/// Cargo fails, there is no such package, or its identity is missing or
+/// wrong.
 pub fn read(
+  project: &Path,
+  package: Option<&str>,
+) -> Result<Identity, crate::PackageError> {
+  read_text(project, package).map_err(crate::PackageError::identity)
+}
+
+fn read_text(
   project: &Path,
   package: Option<&str>,
 ) -> Result<Identity, String> {

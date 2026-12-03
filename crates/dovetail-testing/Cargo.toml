@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 dovetail-core.workspace = true
@@ -27,7 +31,7 @@ dovetail-ui.workspace = true
 # adapter.
 pictures = ["dep:dovetail-image", "dep:dovetail-render"]
 # Real windows, driven from a test program with `harness = false` (D0026).
-windows = ["dep:dovetail-desktop"]
+windows = ["dep:dovetail-desktop", "dovetail-desktop/testing"]
 
 # Real-window tests. They need the `windows` feature, and run with
 # `cargo test -p dovetail-testing --features windows --test windows -- --ignored`.

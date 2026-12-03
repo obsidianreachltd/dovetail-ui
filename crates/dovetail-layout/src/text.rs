@@ -39,7 +39,7 @@ pub fn cursor_geometry(
   cursor: &TextCursor,
   measure: &dyn Measure,
 ) -> CursorGeometry {
-  let (Content::Text { text, .. }, Some(lines)) =
+  let (Content::Text { .. }, Some(lines)) =
     (&text_box.content, &text_box.lines)
   else {
     return CursorGeometry::default();
@@ -56,8 +56,9 @@ pub fn cursor_geometry(
     let (at, line_end) = (line.range.start, line.range.end);
     let size = line.pieces.first().map_or(14.0, |p| p.style.size);
     if start < end && start <= line_end && end > at {
-      for (x0, x1) in
-        lines.selection(text, i, start.max(at), end.min(line_end), measure)
+      for (x0, x1) in lines
+        .selection(i, start.max(at), end.min(line_end), measure)
+        .unwrap_or_default()
       {
         geometry
           .selection
@@ -83,8 +84,9 @@ pub fn cursor_geometry(
     {
       // Just above the bottom of the line, under the descenders.
       let thickness = (size / 16.0).max(1.0);
-      for (x0, x1) in
-        lines.selection(text, i, from.max(at), to.min(line_end), measure)
+      for (x0, x1) in lines
+        .selection(i, from.max(at), to.min(line_end), measure)
+        .unwrap_or_default()
       {
         geometry.composing.push(Rect::new(
           r.x + x0,
@@ -99,7 +101,9 @@ pub fn cursor_geometry(
     && let Some(i) = lines.line_of(cursor.caret)
   {
     let line = &lines.lines[i];
-    let x = lines.caret_x(text, i, cursor.caret, measure);
+    let x = lines
+      .caret_x(i, cursor.caret, measure)
+      .unwrap_or(0.0);
     geometry.caret = Some(Rect::new(r.x + x, r.y + line.y, 1.0, line.height));
   }
   geometry
@@ -138,13 +142,16 @@ impl Layout {
       return None;
     };
     let i = lines.line_of(caret)?;
-    let x = goal.unwrap_or_else(|| lines.caret_x(text, i, caret, measure));
+    let x = match goal {
+      Some(x) => x,
+      None => lines.caret_x(i, caret, measure)?,
+    };
     let line = &lines.lines[i];
     let to = match how {
       LineMove::Up if i == 0 => 0,
-      LineMove::Up => lines.byte_in_line(text, i - 1, x, measure),
+      LineMove::Up => lines.byte_in_line(i - 1, x, measure)?,
       LineMove::Down if i + 1 == lines.lines.len() => text.len(),
-      LineMove::Down => lines.byte_in_line(text, i + 1, x, measure),
+      LineMove::Down => lines.byte_in_line(i + 1, x, measure)?,
       LineMove::Home => line.range.start,
       LineMove::End if line.ends_paragraph => line.range.end,
       LineMove::End => {
@@ -168,11 +175,10 @@ impl Layout {
   ) -> Option<usize> {
     let index = first_text(&self.boxes, self.index_of(key)?)?;
     let b = &self.boxes[index];
-    let (Content::Text { text, .. }, Some(lines)) = (&b.content, &b.lines)
-    else {
+    let (Content::Text { .. }, Some(lines)) = (&b.content, &b.lines) else {
       return None;
     };
-    Some(lines.byte_at(text, x - b.rect.x, y - b.rect.y, measure))
+    Some(lines.byte_at(x - b.rect.x, y - b.rect.y, measure))
   }
 
   /// Where the caret of the element `key` is, shown or not: where an

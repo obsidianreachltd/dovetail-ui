@@ -8,7 +8,8 @@ use std::ptr;
 use std::thread;
 use std::time::Duration;
 
-use dovetail_core::{ClipFormat, Clipboard};
+use dovetail_core::ClipFormat;
+use dovetail_core::host::Clipboard;
 
 /// `SW_SHOWNORMAL`.
 const SW_SHOWNORMAL: i32 = 1;
@@ -214,7 +215,7 @@ impl Clipboard for WindowsClipboard {
   fn set_text(
     &self,
     text: &str,
-  ) -> bool {
+  ) -> Result<(), dovetail_core::ClipboardError> {
     self.set_formats(&[(ClipFormat::Text, text.to_owned())])
   }
 
@@ -240,14 +241,14 @@ impl Clipboard for WindowsClipboard {
   fn set_formats(
     &self,
     items: &[(ClipFormat, String)],
-  ) -> bool {
+  ) -> Result<(), dovetail_core::ClipboardError> {
     let Some(open) = Open::new() else {
-      return false;
+      return Err(dovetail_core::ClipboardError::new());
     };
     // SAFETY: the clipboard is open (`open`); emptying it makes this task
     // its owner.
     if unsafe { EmptyClipboard() } == 0 {
-      return false;
+      return Err(dovetail_core::ClipboardError::new());
     }
     let mut all = true;
     for (format, text) in items {
@@ -268,7 +269,11 @@ impl Clipboard for WindowsClipboard {
       };
       all &= ok;
     }
-    all
+    if all {
+      Ok(())
+    } else {
+      Err(dovetail_core::ClipboardError::new())
+    }
   }
 }
 
@@ -380,12 +385,12 @@ pub struct WindowsFileDialogs {
   pub owner: std::rc::Rc<std::cell::Cell<isize>>,
 }
 
-impl dovetail_core::FileDialogs for WindowsFileDialogs {
+impl dovetail_core::host::FileDialogs for WindowsFileDialogs {
   fn show(
     &self,
     dialog: dovetail_core::FileDialog,
     done: dovetail_core::Callback<Option<std::path::PathBuf>>,
-  ) -> bool {
+  ) -> Result<(), dovetail_core::NoDialog> {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
     let open = dialog.kind == dovetail_core::FileDialogKind::Open;
@@ -462,7 +467,7 @@ impl dovetail_core::FileDialogs for WindowsFileDialogs {
       std::path::PathBuf::from(std::ffi::OsString::from_wide(&file[..end]))
     });
     done.call(path.filter(|p| !p.as_os_str().is_empty()));
-    true
+    Ok(())
   }
 }
 

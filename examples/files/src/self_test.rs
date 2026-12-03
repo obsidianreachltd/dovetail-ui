@@ -166,7 +166,11 @@ pub fn run() -> ExitCode {
   RECENT_FILE.set(Some(recent));
   // This copy is the first for a name of its own.
   let name = format!("{}-self-test-{}", crate::APP, std::process::id());
-  assert!(dovetail::single_instance(Some(&name)), "the first copy");
+  assert_eq!(
+    dovetail::single_instance(Some(&name)),
+    dovetail::Instance::First,
+    "the first copy"
+  );
   let mut t = TestWindows::new();
   let w = t.open(
     "Files self-test",

@@ -17,12 +17,13 @@
 //! text, filters, masks, `use` and style sheets are not read; elements this
 //! subset does not know are skipped.
 
-use crate::path::{self, Affine, Cap, Join, P, Path, Seg, Stroke};
+use crate::path::{self, Affine, Cap, Join, Path, Point, Segment, Stroke};
 use crate::raster::FillRule;
 use crate::xml::{self, Node};
 
 /// Why an icon's SVG could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SvgError {
   /// The XML is broken at this byte.
   Xml(usize, &'static str),
@@ -169,7 +170,7 @@ fn walk(
         continue;
       },
       "path" => match child.get("d") {
-        Some(d) => path::parse(d).map_err(|e| SvgError::Path(e.0))?,
+        Some(d) => path::parse(d).map_err(|e| SvgError::Path(e.position()))?,
         None => continue,
       },
       "rect" => {
@@ -201,26 +202,30 @@ fn walk(
         ellipse(num("cx"), num("cy"), rx, ry)
       },
       "line" => Path(vec![
-        Seg::Move(P::new(num("x1"), num("y1"))),
-        Seg::Line(P::new(num("x2"), num("y2"))),
+        Segment::Move(Point::new(num("x1"), num("y1"))),
+        Segment::Line(Point::new(num("x2"), num("y2"))),
       ]),
       "polyline" | "polygon" => {
         let v = list(child.get("points").unwrap_or(""));
-        let mut segs: Vec<Seg> = v
+        let mut segs: Vec<Segment> = v
           .as_chunks::<2>()
           .0
           .iter()
           .enumerate()
           .map(|(i, p)| {
-            let p = P::new(p[0], p[1]);
-            if i == 0 { Seg::Move(p) } else { Seg::Line(p) }
+            let p = Point::new(p[0], p[1]);
+            if i == 0 {
+              Segment::Move(p)
+            } else {
+              Segment::Line(p)
+            }
           })
           .collect();
         if segs.is_empty() {
           continue;
         }
         if child.name == "polygon" {
-          segs.push(Seg::Close);
+          segs.push(Segment::Close);
         }
         Path(segs)
       },
@@ -489,28 +494,28 @@ fn ellipse(
   let k = 0.552_284_8;
   let (ox, oy) = (rx * k, ry * k);
   Path(vec![
-    Seg::Move(P::new(cx + rx, cy)),
-    Seg::Cubic(
-      P::new(cx + rx, cy + oy),
-      P::new(cx + ox, cy + ry),
-      P::new(cx, cy + ry),
+    Segment::Move(Point::new(cx + rx, cy)),
+    Segment::Cubic(
+      Point::new(cx + rx, cy + oy),
+      Point::new(cx + ox, cy + ry),
+      Point::new(cx, cy + ry),
     ),
-    Seg::Cubic(
-      P::new(cx - ox, cy + ry),
-      P::new(cx - rx, cy + oy),
-      P::new(cx - rx, cy),
+    Segment::Cubic(
+      Point::new(cx - ox, cy + ry),
+      Point::new(cx - rx, cy + oy),
+      Point::new(cx - rx, cy),
     ),
-    Seg::Cubic(
-      P::new(cx - rx, cy - oy),
-      P::new(cx - ox, cy - ry),
-      P::new(cx, cy - ry),
+    Segment::Cubic(
+      Point::new(cx - rx, cy - oy),
+      Point::new(cx - ox, cy - ry),
+      Point::new(cx, cy - ry),
     ),
-    Seg::Cubic(
-      P::new(cx + ox, cy - ry),
-      P::new(cx + rx, cy - oy),
-      P::new(cx + rx, cy),
+    Segment::Cubic(
+      Point::new(cx + ox, cy - ry),
+      Point::new(cx + rx, cy - oy),
+      Point::new(cx + rx, cy),
     ),
-    Seg::Close,
+    Segment::Close,
   ])
 }
 
@@ -524,43 +529,43 @@ fn rect(
 ) -> Path {
   if rx <= 0.0 || ry <= 0.0 {
     return Path(vec![
-      Seg::Move(P::new(x, y)),
-      Seg::Line(P::new(x + w, y)),
-      Seg::Line(P::new(x + w, y + h)),
-      Seg::Line(P::new(x, y + h)),
-      Seg::Close,
+      Segment::Move(Point::new(x, y)),
+      Segment::Line(Point::new(x + w, y)),
+      Segment::Line(Point::new(x + w, y + h)),
+      Segment::Line(Point::new(x, y + h)),
+      Segment::Close,
     ]);
   }
   let k = 0.552_284_8;
   let (ox, oy) = (rx * k, ry * k);
   let (r, b) = (x + w, y + h);
   Path(vec![
-    Seg::Move(P::new(x + rx, y)),
-    Seg::Line(P::new(r - rx, y)),
-    Seg::Cubic(
-      P::new(r - rx + ox, y),
-      P::new(r, y + ry - oy),
-      P::new(r, y + ry),
+    Segment::Move(Point::new(x + rx, y)),
+    Segment::Line(Point::new(r - rx, y)),
+    Segment::Cubic(
+      Point::new(r - rx + ox, y),
+      Point::new(r, y + ry - oy),
+      Point::new(r, y + ry),
     ),
-    Seg::Line(P::new(r, b - ry)),
-    Seg::Cubic(
-      P::new(r, b - ry + oy),
-      P::new(r - rx + ox, b),
-      P::new(r - rx, b),
+    Segment::Line(Point::new(r, b - ry)),
+    Segment::Cubic(
+      Point::new(r, b - ry + oy),
+      Point::new(r - rx + ox, b),
+      Point::new(r - rx, b),
     ),
-    Seg::Line(P::new(x + rx, b)),
-    Seg::Cubic(
-      P::new(x + rx - ox, b),
-      P::new(x, b - ry + oy),
-      P::new(x, b - ry),
+    Segment::Line(Point::new(x + rx, b)),
+    Segment::Cubic(
+      Point::new(x + rx - ox, b),
+      Point::new(x, b - ry + oy),
+      Point::new(x, b - ry),
     ),
-    Seg::Line(P::new(x, y + ry)),
-    Seg::Cubic(
-      P::new(x, y + ry - oy),
-      P::new(x + rx - ox, y),
-      P::new(x + rx, y),
+    Segment::Line(Point::new(x, y + ry)),
+    Segment::Cubic(
+      Point::new(x, y + ry - oy),
+      Point::new(x + rx - ox, y),
+      Point::new(x + rx, y),
     ),
-    Seg::Close,
+    Segment::Close,
   ])
 }
 
@@ -617,8 +622,8 @@ mod tests {
   #[test]
   fn transforms_apply_right_to_left() {
     let t = parse_transform("translate(10 0) scale(2)");
-    assert_eq!(t.apply(P::new(1.0, 1.0)), P::new(12.0, 2.0));
-    let r = parse_transform("rotate(90 5 5)").apply(P::new(10.0, 5.0));
+    assert_eq!(t.apply(Point::new(1.0, 1.0)), Point::new(12.0, 2.0));
+    let r = parse_transform("rotate(90 5 5)").apply(Point::new(10.0, 5.0));
     assert!(
       (r.x - 5.0).abs() < 1e-4 && (r.y - 10.0).abs() < 1e-4,
       "{r:?}"

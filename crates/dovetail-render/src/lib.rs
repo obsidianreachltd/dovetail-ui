@@ -24,17 +24,17 @@ mod paint;
 mod surface;
 
 pub use color::Color;
-pub use gpu::{Gpu, GpuError};
+pub use gpu::{Gpu, GpuError, GpuGeneration};
 pub use paint::{
-  CANVAS_FORMAT, Canvas, CanvasFrame, CanvasPainter, FOCUS_RING, PaintInput,
-  PaintStats, Painter, SELECTION, SELECTION_IDLE, canvas,
+  CANVAS_FORMAT, Canvas, CanvasFrame, CanvasPainter, FOCUS_RING, IMAGE_BUDGET,
+  PaintInput, PaintStats, Painter, SELECTION, SELECTION_IDLE, canvas,
 };
 pub use surface::{FrameOutcome, PhysicalSize, WindowSurface};
 
 /// Measures text the way the [`Painter`] draws it: with the system fonts
 /// ([`dovetail_text::Fonts::system`]), or with the built-in stroke font
 /// (D0012) when no font can be read.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct TextMeasure {
   pub(crate) fonts: dovetail_text::Fonts,
 }
@@ -71,19 +71,25 @@ impl dovetail_layout::Measure for TextMeasure {
   fn metrics(
     &self,
     font: TextStyle,
-  ) -> (f32, f32) {
+  ) -> dovetail_layout::LineMetrics {
     if self.fonts.is_empty() {
-      return (0.8 * font.size, font::LINE * font.size);
+      return dovetail_layout::LineMetrics {
+        baseline: 0.8 * font.size,
+        height: font::LINE * font.size,
+      };
     }
     let m = self.fonts_for(font).line_metrics(font.size);
-    (m.ascent, m.line_height())
+    dovetail_layout::LineMetrics {
+      baseline: m.ascent,
+      height: m.line_height(),
+    }
   }
 
   fn text(
     &self,
     text: &str,
     font: TextStyle,
-  ) -> (f32, f32) {
+  ) -> dovetail_core::Size {
     if self.fonts.is_empty() {
       let stroke = dovetail_layout::FixedPitch {
         advance: font::ADVANCE,
@@ -98,7 +104,10 @@ impl dovetail_layout::Measure for TextMeasure {
       .split('\n')
       .map(|l| fonts.shape(l, font.size).width)
       .fold(0.0, f32::max);
-    (widest, line_height * text.split('\n').count() as f32)
+    dovetail_core::Size::new(
+      widest,
+      line_height * text.split('\n').count() as f32,
+    )
   }
 
   fn caret_x(
@@ -108,7 +117,7 @@ impl dovetail_layout::Measure for TextMeasure {
     at: usize,
   ) -> f32 {
     if self.fonts.is_empty() {
-      return self.text(&line[..at], font).0;
+      return self.text(&line[..at], font).width;
     }
     self.fonts_for(font).caret_x(line, font.size, at)
   }

@@ -5,27 +5,88 @@
 //! `dovetail-package` and its installer use it. The `unsafe` code lives in
 //! `platform/` (D0013); this is its safe face.
 //!
-//! Every function works on Windows only, and does nothing or fails
-//! elsewhere.
+//! Every function works on Windows only. Elsewhere it does nothing, or
+//! fails with [`InstallError::Unsupported`].
 
+use std::fmt;
 use std::path::Path;
 
+/// Why a step of installing failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InstallError {
+  /// This works on Windows only.
+  Unsupported,
+  /// The toast activator's class is not a GUID in `{...}`.
+  BadActivator,
+  /// Windows refused, and this says what.
+  System(String),
+}
+
+impl fmt::Display for InstallError {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    match self {
+      InstallError::Unsupported => f.write_str("this works on Windows only"),
+      InstallError::BadActivator => f.write_str("the activator is not a GUID"),
+      InstallError::System(message) => f.write_str(message),
+    }
+  }
+}
+
+impl std::error::Error for InstallError {}
+
+/// A resource to write into a program, with [`update_resources`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resource {
+  /// Its type, such as 3 for an icon or 24 for a manifest.
+  pub kind: u16,
+  /// Its name, as a number.
+  pub name: u16,
+  /// Its language, such as `0x0409` for US English.
+  pub language: u16,
+  /// What it holds.
+  pub data: Vec<u8>,
+}
+
+/// Turns a platform function's answer into a result.
+#[cfg(windows)]
+fn done(
+  worked: bool,
+  what: impl FnOnce() -> String,
+) -> Result<(), InstallError> {
+  if worked {
+    Ok(())
+  } else {
+    Err(InstallError::System(what()))
+  }
+}
+
 /// Sets a string value under `HKEY_CURRENT_USER\path`, making the key if
-/// needed; `None` sets the key's default value. Windows only: false
-/// elsewhere.
+/// needed; `None` sets the key's default value.
+///
+/// # Errors
+///
+/// [`InstallError::System`] when Windows refuses, and
+/// [`InstallError::Unsupported`] elsewhere.
 pub fn set_user_string(
   path: &str,
   name: Option<&str>,
   value: &str,
-) -> bool {
+) -> Result<(), InstallError> {
   #[cfg(windows)]
   {
-    crate::platform::windows_shell::set_user_string(path, name, value)
+    done(
+      crate::platform::windows_shell::set_user_string(path, name, value),
+      || format!(r"HKCU\{path} could not be set"),
+    )
   }
   #[cfg(not(windows))]
   {
     let _ = (path, name, value);
-    false
+    Err(InstallError::Unsupported)
   }
 }
 
@@ -47,102 +108,134 @@ pub fn user_string(
 }
 
 /// Deletes the value `name` under `HKEY_CURRENT_USER\path`, or the key's
-/// default value with `None`. True when it is gone, or was never there.
-/// Windows only.
+/// default value with `None`. It is done when the value is gone, or was
+/// never there.
+///
+/// # Errors
+///
+/// [`InstallError::System`] when Windows refuses, and
+/// [`InstallError::Unsupported`] elsewhere.
 pub fn delete_user_value(
   path: &str,
   name: Option<&str>,
-) -> bool {
+) -> Result<(), InstallError> {
   #[cfg(windows)]
   {
-    crate::platform::windows_install::delete_user_value(path, name)
+    done(
+      crate::platform::windows_install::delete_user_value(path, name),
+      || format!(r"a value of HKCU\{path} could not be deleted"),
+    )
   }
   #[cfg(not(windows))]
   {
     let _ = (path, name);
-    false
+    Err(InstallError::Unsupported)
   }
 }
 
-/// Sets a number value under `HKEY_CURRENT_USER\path`. Windows only.
+/// Sets a number value under `HKEY_CURRENT_USER\path`.
+///
+/// # Errors
+///
+/// [`InstallError::System`] when Windows refuses, and
+/// [`InstallError::Unsupported`] elsewhere.
 pub fn set_user_number(
   path: &str,
   name: &str,
   value: u32,
-) -> bool {
+) -> Result<(), InstallError> {
   #[cfg(windows)]
   {
-    crate::platform::windows_install::set_user_number(path, name, value)
+    done(
+      crate::platform::windows_install::set_user_number(path, name, value),
+      || format!(r"HKCU\{path} could not be set"),
+    )
   }
   #[cfg(not(windows))]
   {
     let _ = (path, name, value);
-    false
+    Err(InstallError::Unsupported)
   }
 }
 
-/// Deletes `HKEY_CURRENT_USER\path` and all below it. Windows only.
-pub fn delete_user_key(path: &str) -> bool {
+/// Deletes `HKEY_CURRENT_USER\path` and all below it.
+///
+/// # Errors
+///
+/// [`InstallError::System`] when Windows refuses, and
+/// [`InstallError::Unsupported`] elsewhere.
+pub fn delete_user_key(path: &str) -> Result<(), InstallError> {
   #[cfg(windows)]
   {
-    crate::platform::windows_install::delete_user_key(path)
+    done(
+      crate::platform::windows_install::delete_user_key(path),
+      || format!(r"HKCU\{path} could not be deleted"),
+    )
   }
   #[cfg(not(windows))]
   {
     let _ = path;
-    false
+    Err(InstallError::Unsupported)
   }
 }
 
 /// Makes a shortcut at `link` to `target`, carrying the application id
-/// and the toast activator's class, given as `{...}` text. Windows only.
+/// and the toast activator's class, given as `{...}` text.
 ///
 /// # Errors
 ///
-/// When the class is not a GUID, the shortcut cannot be made, or not on
-/// Windows.
+/// [`InstallError::BadActivator`] when the class is not a GUID,
+/// [`InstallError::System`] when the shortcut cannot be made, and
+/// [`InstallError::Unsupported`] elsewhere than Windows.
 pub fn make_shortcut(
   link: &Path,
   target: &Path,
   app_id: &str,
   activator: &str,
-) -> Result<(), String> {
+) -> Result<(), InstallError> {
   #[cfg(windows)]
   {
     let class = crate::platform::windows_shell::parse_guid(activator)
-      .ok_or("the activator is not a GUID")?;
+      .ok_or(InstallError::BadActivator)?;
     crate::platform::windows_shell::shortcut_to(link, target, app_id, class)
+      .map_err(InstallError::System)
   }
   #[cfg(not(windows))]
   {
     let _ = (link, target, app_id, activator);
-    Err("shortcuts are Windows'".into())
+    Err(InstallError::Unsupported)
   }
 }
 
-/// Tells the shell that file types changed. Windows only.
+/// Tells the shell that file types changed. Windows only: nothing happens
+/// elsewhere.
 pub fn file_types_changed() {
   #[cfg(windows)]
   crate::platform::windows_install::file_types_changed();
 }
 
-/// Writes resources into a finished Windows program: each its type, its
-/// name as numbers, its language and its data. Windows only.
+/// Writes resources into a finished Windows program.
 ///
 /// # Errors
 ///
-/// When the program cannot be opened or written, or not on Windows.
+/// [`InstallError::System`] when the program cannot be opened or written,
+/// and [`InstallError::Unsupported`] elsewhere than Windows.
 pub fn update_resources(
   exe: &Path,
-  resources: &[(u16, u16, u16, Vec<u8>)],
-) -> Result<(), String> {
+  resources: &[Resource],
+) -> Result<(), InstallError> {
   #[cfg(windows)]
   {
-    crate::platform::windows_install::update_resources(exe, resources)
+    let list: Vec<(u16, u16, u16, Vec<u8>)> = resources
+      .iter()
+      .map(|r| (r.kind, r.name, r.language, r.data.clone()))
+      .collect();
+    crate::platform::windows_install::update_resources(exe, &list)
+      .map_err(InstallError::System)
   }
   #[cfg(not(windows))]
   {
     let _ = (exe, resources);
-    Err("resources are Windows'".into())
+    Err(InstallError::Unsupported)
   }
 }

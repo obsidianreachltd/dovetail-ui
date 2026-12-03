@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 
 use dovetail_desktop::install as win;
 
+use crate::PackageError;
+
 use crate::archive;
 use crate::icons::{self, Picture};
 use crate::identity::Identity;
@@ -159,18 +161,39 @@ impl Installed {
 /// # Errors
 ///
 /// When the program cannot be written.
-pub fn add_resources(
+pub(crate) fn add_resources(
   program: &Path,
   identity: &Identity,
   picture: &Picture,
 ) -> Result<(), String> {
   win::update_resources(program, &resources::resources(identity, picture))
+    .map_err(|e| e.to_string())
+}
+
+/// Files by their paths, as an installer holds them.
+type Files = Vec<(String, Vec<u8>)>;
+
+/// What an installer holds: the installer program on its own, and the
+/// application's files, `install.txt` among them.
+///
+/// # Errors
+///
+/// [`PackageErrorKind::Install`](crate::PackageErrorKind::Install) when
+/// `file` holds no application, or what it holds is broken.
+pub fn read_installer(file: &[u8]) -> Result<(&[u8], Files), PackageError> {
+  let (stub, payload) = crate::archive::split(file).ok_or_else(|| {
+    PackageError::install(
+      "this installer holds no application: make one with `dovetail build --package`",
+    )
+  })?;
+  let files = crate::archive::unpack(payload).map_err(PackageError::install)?;
+  Ok((stub, files))
 }
 
 /// Makes the installer: `stub`, the installer program, with the
 /// application's files appended. `program` is the built program, already
 /// given its resources.
-pub fn installer(
+pub(crate) fn installer(
   identity: &Identity,
   program: &[u8],
   picture: &Picture,
@@ -205,8 +228,16 @@ pub fn in_use(path: &Path) -> bool {
 ///
 /// # Errors
 ///
-/// When the application is running, or a step fails.
+/// [`PackageErrorKind::Install`](crate::PackageErrorKind::Install) when
+/// the application is running, or a step fails.
 pub fn install(
+  files: Vec<(String, Vec<u8>)>,
+  uninstaller: &[u8],
+) -> Result<Vec<String>, PackageError> {
+  install_steps(files, uninstaller).map_err(PackageError::install)
+}
+
+fn install_steps(
   files: Vec<(String, Vec<u8>)>,
   uninstaller: &[u8],
 ) -> Result<Vec<String>, String> {
@@ -232,7 +263,7 @@ pub fn install(
   if let Ok(old) = std::fs::read_to_string(folder.join("install.txt")) {
     let old = Installed::from_text(&old);
     for key in old.keys() {
-      win::delete_user_key(&key);
+      let _ = win::delete_user_key(&key);
     }
     app.owned = old.owned;
     done.push(format!("version {} replaced", old.version));
@@ -255,11 +286,7 @@ pub fn install(
   let exe_text = exe.display().to_string();
   let set =
     |path: &str, name: Option<&str>, value: &str| -> Result<(), String> {
-      if win::set_user_string(path, name, value) {
-        Ok(())
-      } else {
-        Err(format!(r"HKCU\{path} could not be set"))
-      }
+      win::set_user_string(path, name, value).map_err(|e| e.to_string())
     };
   set(
     &format!(r"Software\Classes\AppUserModelId\{}", app.id),
@@ -283,7 +310,8 @@ pub fn install(
     &exe,
     &app.id,
     &app.activator,
-  )?;
+  )
+  .map_err(|e| e.to_string())?;
   done.push("a Start menu shortcut".into());
   for (name, ext) in app.file_types.clone() {
     let prog = app.prog_id(&ext);
@@ -347,9 +375,11 @@ pub fn install(
     Some("QuietUninstallString"),
     &format!("\"{un}\" --uninstall --quiet"),
   )?;
-  win::set_user_number(&uninstall, "NoModify", 1);
-  win::set_user_number(&uninstall, "NoRepair", 1);
-  win::set_user_number(&uninstall, "EstimatedSize", (size / 1024) as u32);
+  // These only tidy the entry in Installed apps.
+  let _ = win::set_user_number(&uninstall, "NoModify", 1);
+  let _ = win::set_user_number(&uninstall, "NoRepair", 1);
+  let _ =
+    win::set_user_number(&uninstall, "EstimatedSize", (size / 1024) as u32);
   done.push("an entry in Installed apps".into());
   Ok(done)
 }
@@ -361,8 +391,16 @@ pub fn install(
 ///
 /// # Errors
 ///
-/// When nothing is installed there, or the application is running.
+/// [`PackageErrorKind::Install`](crate::PackageErrorKind::Install) when
+/// nothing is installed there, or the application is running.
 pub fn uninstall(
+  folder: &Path,
+  keep: Option<&Path>,
+) -> Result<Vec<String>, PackageError> {
+  uninstall_steps(folder, keep).map_err(PackageError::install)
+}
+
+fn uninstall_steps(
   folder: &Path,
   keep: Option<&Path>,
 ) -> Result<Vec<String>, String> {
@@ -379,13 +417,13 @@ pub fn uninstall(
   }
   let mut left = Vec::new();
   for key in app.keys() {
-    if !win::delete_user_key(&key) {
+    if win::delete_user_key(&key).is_err() {
       left.push(format!(r"HKCU\{key}"));
     }
   }
   for (_, ext) in &app.file_types {
     let key = format!(r"Software\Classes\.{ext}");
-    win::delete_user_value(
+    let _ = win::delete_user_value(
       &format!(r"{key}\OpenWithProgids"),
       Some(&app.prog_id(ext)),
     );
@@ -393,7 +431,7 @@ pub fn uninstall(
       && win::user_string(&key, None).as_deref()
         == Some(app.prog_id(ext).as_str())
     {
-      win::delete_user_value(&key, None);
+      let _ = win::delete_user_value(&key, None);
     }
   }
   if let Some(link) = app.shortcut()

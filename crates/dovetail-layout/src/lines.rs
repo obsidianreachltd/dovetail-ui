@@ -18,7 +18,7 @@ use dovetail_core::{
 };
 use dovetail_text::{BidiLevels, grapheme_boundaries, line_breaks};
 
-use crate::{Measure, TextStyle};
+use crate::{LineMetrics, Measure, TextStyle};
 
 /// How a piece of text looks, beyond its font.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -92,9 +92,11 @@ pub struct TextLine {
   pub marker: Option<Marker>,
 }
 
-/// All the lines of a text box.
+/// All the lines of a text box, and the text they were laid out from.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextLines {
+  /// The text the lines show.
+  text: std::rc::Rc<str>,
   /// The lines, top to bottom.
   pub lines: Vec<TextLine>,
   /// The width of the widest line, with its indent.
@@ -196,7 +198,7 @@ fn width_of(
     .filter_map(|(r, style, _)| {
       let a = r.start.max(range.start);
       let b = r.end.min(range.end);
-      (a < b).then(|| measure.text(&text[a..b], *style).0)
+      (a < b).then(|| measure.text(&text[a..b], *style).width)
     })
     .sum()
 }
@@ -329,7 +331,7 @@ fn lay_out_paragraph(
           Piece {
             range: s..e,
             x: 0.0,
-            width: measure.text(&text[s..e], *style).0,
+            width: measure.text(&text[s..e], *style).width,
             style: *style,
             look: look.clone(),
             rtl: level % 2 == 1,
@@ -375,7 +377,7 @@ fn lay_out_paragraph(
     };
     let (mut ascent, mut descent) = (0.0f32, 0.0f32);
     for piece in &placed {
-      let (a, h) = measure.metrics(piece.style);
+      let LineMetrics { baseline: a, height: h } = measure.metrics(piece.style);
       ascent = ascent.max(a);
       descent = descent.max(h - a);
     }
@@ -385,7 +387,7 @@ fn lay_out_paragraph(
       let text: Rc<str> = ps.marker.clone().unwrap_or_else(|| Rc::from(""));
       let (style, look) = styled(base, style_at(spans, 0));
       Marker {
-        x: measure.text(&text, style).0,
+        x: measure.text(&text, style).width,
         text,
         style,
         color: look.color,
@@ -455,8 +457,16 @@ fn paragraph_key(
   // The measuring: where it is, and what it gives for a sample, so another
   // measure at the same place is not mistaken for it.
   (std::ptr::from_ref(measure).cast::<()>() as usize).hash(&mut h);
-  measure.text("Mg", base).0.to_bits().hash(&mut h);
-  measure.metrics(base).1.to_bits().hash(&mut h);
+  measure
+    .text("Mg", base)
+    .width
+    .to_bits()
+    .hash(&mut h);
+  measure
+    .metrics(base)
+    .height
+    .to_bits()
+    .hash(&mut h);
   h.finish()
 }
 
@@ -531,13 +541,15 @@ fn spans_by_paragraph(
 /// line). Paragraphs that have not changed since they were last laid out
 /// are reused.
 pub fn lay_out(
-  text: &str,
+  text: impl Into<std::rc::Rc<str>>,
   base: TextStyle,
   rich: Option<&RichText>,
   wrap_width: Option<f32>,
   box_width: Option<f32>,
   measure: &dyn Measure,
 ) -> TextLines {
+  let shared: std::rc::Rc<str> = text.into();
+  let text: &str = &shared;
   let mut lines: Vec<TextLine> = Vec::new();
   let mut y = 0.0f32;
   let default_style = ParagraphStyle::default();
@@ -618,7 +630,12 @@ pub fn lay_out(
     }
     shift(line);
   }
-  TextLines { lines, width: widest, height: y }
+  TextLines {
+    text: std::rc::Rc::clone(&shared),
+    lines,
+    width: widest,
+    height: y,
+  }
 }
 
 /// Moves a line's pieces by its `x`, so they are from the box's left edge.
@@ -629,6 +646,11 @@ fn shift(line: &mut TextLine) {
 }
 
 impl TextLines {
+  /// The text the lines show.
+  pub fn text(&self) -> &str {
+    &self.text
+  }
+
   /// The line the caret before byte `at` is on: the line that holds it,
   /// or, where a line wraps, the line it starts.
   pub fn line_of(
@@ -649,15 +671,15 @@ impl TextLines {
   }
 
   /// How far from the box's left edge the caret before byte `at` goes,
-  /// on line `line`.
+  /// on line `line`, or `None` when there is no such line.
   pub fn caret_x(
     &self,
-    text: &str,
     line: usize,
     at: usize,
     measure: &dyn Measure,
-  ) -> f32 {
-    let l = &self.lines[line];
+  ) -> Option<f32> {
+    let text = &*self.text;
+    let l = self.lines.get(line)?;
     // Between two pieces, the caret goes at the end of the one before it
     // in the text, as it did before the line had pieces: where text runs
     // one way meets text that runs the other, that is the side it was
@@ -672,7 +694,7 @@ impl TextLines {
           .find(|p| p.range.end == at && p.range.start < at)
       })
       .or_else(|| l.pieces.iter().find(|p| p.range.start == at));
-    match piece {
+    Some(match piece {
       Some(p) => {
         let t = &text[p.range.clone()];
         p.x + measure.caret_x(t, p.style, at - p.range.start)
@@ -684,21 +706,22 @@ impl TextLines {
           l.x + l.width
         }
       },
-    }
+    })
   }
 
   /// The pieces of line `line` that bytes `from..to` cover, as left and
-  /// right edges from the box's left edge.
+  /// right edges from the box's left edge, or `None` when there is no
+  /// such line.
   pub fn selection(
     &self,
-    text: &str,
     line: usize,
     from: usize,
     to: usize,
     measure: &dyn Measure,
-  ) -> Vec<(f32, f32)> {
+  ) -> Option<Vec<(f32, f32)>> {
+    let text = &*self.text;
     let mut out = Vec::new();
-    for p in &self.lines[line].pieces {
+    for p in &self.lines.get(line)?.pieces {
       let a = from.max(p.range.start);
       let b = to.min(p.range.end);
       if a >= b {
@@ -711,14 +734,13 @@ impl TextLines {
         out.push((p.x + x0, p.x + x1));
       }
     }
-    out
+    Some(out)
   }
 
   /// The byte nearest the point (`x`, `y`) from the box's top-left corner:
   /// where a click there puts the caret.
   pub fn byte_at(
     &self,
-    text: &str,
     x: f32,
     y: f32,
     measure: &dyn Measure,
@@ -731,20 +753,21 @@ impl TextLines {
     else {
       return 0;
     };
-    self.byte_in_line(text, line, x, measure)
+    self.byte_in_line(line, x, measure).unwrap_or(0)
   }
 
-  /// The byte of line `line` nearest to `x` from the box's left edge.
+  /// The byte of line `line` nearest to `x` from the box's left edge, or
+  /// `None` when there is no such line.
   pub fn byte_in_line(
     &self,
-    text: &str,
     line: usize,
     x: f32,
     measure: &dyn Measure,
-  ) -> usize {
-    let l = &self.lines[line];
+  ) -> Option<usize> {
+    let text = &*self.text;
+    let l = self.lines.get(line)?;
     let Some(first) = l.pieces.first() else {
-      return l.range.start;
+      return Some(l.range.start);
     };
     let last = l.pieces.last().unwrap_or(first);
     let piece = if x < first.x {
@@ -763,8 +786,8 @@ impl TextLines {
     if !l.ends_paragraph && at >= l.range.end && l.range.end > l.range.start {
       let trimmed =
         text[l.range.clone()].trim_end_matches([' ', '\u{3000}', '\t']);
-      return (l.range.start + trimmed.len()).min(l.range.end);
+      return Some((l.range.start + trimmed.len()).min(l.range.end));
     }
-    at.clamp(l.range.start, l.range.end)
+    Some(at.clamp(l.range.start, l.range.end))
   }
 }

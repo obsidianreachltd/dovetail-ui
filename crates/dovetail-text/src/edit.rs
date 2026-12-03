@@ -21,6 +21,60 @@ enum EditKind {
   Other,
 }
 
+/// Which way the caret moves, in the order the text is read: backward
+/// is towards the start, forward towards the end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Direction {
+  /// Towards the start of the text.
+  Backward,
+  /// Towards the end of the text.
+  Forward,
+}
+
+/// Which way the caret moves on the screen, whichever way the text runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Visual {
+  /// To the left.
+  Left,
+  /// To the right.
+  Right,
+}
+
+/// How far one move or deletion goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Step {
+  /// One character, as the reader sees it (a grapheme cluster).
+  #[default]
+  Character,
+  /// One word.
+  Word,
+}
+
+/// What a move of the caret does to the selection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Extend {
+  /// The caret moves and nothing stays selected.
+  #[default]
+  Move,
+  /// The selection grows or shrinks to the caret, as with Shift.
+  Select,
+}
+
+impl Extend {
+  /// [`Extend::Select`] while Shift is held, [`Extend::Move`] otherwise.
+  pub fn with_shift(shift: bool) -> Extend {
+    if shift { Extend::Select } else { Extend::Move }
+  }
+}
+
+impl Step {
+  /// [`Step::Word`] with the word modifier held, [`Step::Character`]
+  /// otherwise.
+  pub fn word_if(word: bool) -> Step {
+    if word { Step::Word } else { Step::Character }
+  }
+}
+
 /// Text with a caret, a selection, and undo.
 ///
 /// Positions are byte offsets into the text, always on grapheme cluster
@@ -103,14 +157,15 @@ impl TextBuffer {
   }
 
   /// Moves the caret to `at` (snapped to a grapheme boundary). With
-  /// `extend`, the selection grows to it; otherwise nothing is selected.
+  /// [`Extend::Select`], the selection grows to it; otherwise nothing is
+  /// selected.
   pub fn set_caret(
     &mut self,
     at: usize,
-    extend: bool,
+    extend: Extend,
   ) {
     self.caret = snap(&self.text, at.min(self.text.len()));
-    if !extend {
+    if extend == Extend::Move {
       self.anchor = self.caret;
     }
     self.last = None;
@@ -172,61 +227,55 @@ impl TextBuffer {
     self.last = None;
   }
 
-  /// Moves one grapheme (or, with `word`, one word) to the left. Without
-  /// `extend`, a selection collapses to its left end instead.
-  pub fn move_left(
+  /// Moves one `step` towards the start or end of the text. With
+  /// [`Extend::Move`] and a selection, a character step collapses the
+  /// selection to its end that way instead.
+  pub fn move_by(
     &mut self,
-    extend: bool,
-    word: bool,
+    direction: Direction,
+    step: Step,
+    extend: Extend,
   ) {
-    let target = if !extend && self.caret != self.anchor && !word {
-      self.selection().start
-    } else if word {
-      self.word_left(self.caret)
-    } else {
-      previous_grapheme(&self.text, self.caret)
-    };
-    self.set_caret(target, extend);
-  }
-
-  /// Moves one grapheme (or, with `word`, one word) to the right. Without
-  /// `extend`, a selection collapses to its right end instead.
-  pub fn move_right(
-    &mut self,
-    extend: bool,
-    word: bool,
-  ) {
-    let target = if !extend && self.caret != self.anchor && !word {
-      self.selection().end
-    } else if word {
-      self.word_right(self.caret)
-    } else {
-      next_grapheme(&self.text, self.caret)
+    let collapse = extend == Extend::Move
+      && self.caret != self.anchor
+      && step == Step::Character;
+    let target = match (direction, step) {
+      (Direction::Backward, _) if collapse => self.selection().start,
+      (Direction::Forward, _) if collapse => self.selection().end,
+      (Direction::Backward, Step::Word) => self.word_left(self.caret),
+      (Direction::Forward, Step::Word) => self.word_right(self.caret),
+      (Direction::Backward, Step::Character) => {
+        previous_grapheme(&self.text, self.caret)
+      },
+      (Direction::Forward, Step::Character) => {
+        next_grapheme(&self.text, self.caret)
+      },
     };
     self.set_caret(target, extend);
   }
 
   /// Moves one place left or right on the screen, as the text is shown
   /// with `fonts` at `size` pixels (M13): Left always moves left, whichever
-  /// way the text runs. Without `extend`, a selection collapses to its
-  /// left or right end on the screen instead.
+  /// way the text runs. With [`Extend::Move`], a selection collapses to
+  /// its left or right end on the screen instead.
   pub fn move_visually(
     &mut self,
-    extend: bool,
-    right: bool,
+    towards: Visual,
+    extend: Extend,
     fonts: &crate::Fonts,
     size: f32,
   ) {
+    let right = towards == Visual::Right;
     let start = self.line_start(self.caret);
     let end = self.line_end(self.caret);
     let line = &self.text[start..end];
     let shaped = fonts.shape(line, size);
-    if !extend && self.caret != self.anchor {
+    if extend == Extend::Move && self.caret != self.anchor {
       let sel = self.selection();
       let (a, b) = (sel.start.max(start), sel.end.min(end));
       let (xa, xb) = (shaped.caret_x(a - start), shaped.caret_x(b - start));
       let target = if (xa < xb) == right { b } else { a };
-      self.set_caret(target, false);
+      self.set_caret(target, Extend::Move);
       return;
     }
     match shaped.move_visually(self.caret - start, right) {
@@ -234,11 +283,12 @@ impl TextBuffer {
       // At either end of a line, on to the line before or after, in the
       // order the text runs.
       None => {
-        if right != shaped.rtl {
-          self.move_right(extend, false);
+        let direction = if right != shaped.rtl {
+          Direction::Forward
         } else {
-          self.move_left(extend, false);
-        }
+          Direction::Backward
+        };
+        self.move_by(direction, Step::Character, extend);
       },
     }
   }
@@ -264,7 +314,7 @@ impl TextBuffer {
   /// Moves to the start of the line, or of the text with `whole`.
   pub fn home(
     &mut self,
-    extend: bool,
+    extend: Extend,
     whole: bool,
   ) {
     let target = if whole {
@@ -278,7 +328,7 @@ impl TextBuffer {
   /// Moves to the end of the line, or of the text with `whole`.
   pub fn end(
     &mut self,
-    extend: bool,
+    extend: Extend,
     whole: bool,
   ) {
     let target = if whole {
@@ -312,11 +362,12 @@ impl TextBuffer {
     self.anchor = self.caret;
   }
 
-  /// Deletes the selection, or the grapheme (or word) before the caret.
+  /// Deletes the selection, or the `step` before the caret.
   pub fn backspace(
     &mut self,
-    word: bool,
+    step: Step,
   ) {
+    let word = step == Step::Word;
     if self.caret == self.anchor {
       if self.caret == 0 {
         return;
@@ -338,11 +389,12 @@ impl TextBuffer {
     self.anchor = self.caret;
   }
 
-  /// Deletes the selection, or the grapheme (or word) after the caret.
+  /// Deletes the selection, or the `step` after the caret.
   pub fn delete(
     &mut self,
-    word: bool,
+    step: Step,
   ) {
+    let word = step == Step::Word;
     if self.caret == self.anchor {
       if self.caret == self.text.len() {
         return;
@@ -525,49 +577,49 @@ mod tests {
   #[test]
   fn typing_and_moving_work_by_grapheme() {
     let mut b = buffer("ae\u{301}b"); // a, e + accent, b
-    b.move_left(false, false);
+    b.move_by(Direction::Backward, Step::Character, Extend::Move);
     assert_eq!(b.caret(), 4, "before b");
-    b.move_left(false, false);
+    b.move_by(Direction::Backward, Step::Character, Extend::Move);
     assert_eq!(b.caret(), 1, "over the accented e in one step");
-    b.backspace(false);
+    b.backspace(Step::Character);
     assert_eq!(b.text(), "e\u{301}b");
     b.insert("x");
     assert_eq!((b.text(), b.caret()), ("xe\u{301}b", 1));
-    b.delete(false);
+    b.delete(Step::Character);
     assert_eq!(b.text(), "xb", "Delete removes the accent with its letter");
   }
 
   #[test]
   fn selection_extends_collapses_and_is_replaced() {
     let mut b = buffer("hello world");
-    b.home(false, false);
-    b.move_right(true, true);
+    b.home(Extend::Move, false);
+    b.move_by(Direction::Forward, Step::Word, Extend::Select);
     assert_eq!(b.selected_text(), "hello ");
-    b.move_right(false, false);
+    b.move_by(Direction::Forward, Step::Character, Extend::Move);
     assert_eq!(
       (b.caret(), b.anchor()),
       (6, 6),
       "Right collapses to the end"
     );
-    b.end(true, false);
+    b.end(Extend::Select, false);
     assert_eq!(b.selected_text(), "world");
     b.insert("there");
     assert_eq!(b.text(), "hello there");
     b.select_all();
-    b.backspace(false);
+    b.backspace(Step::Character);
     assert_eq!(b.text(), "");
   }
 
   #[test]
   fn word_moves_skip_spaces_and_punctuation_runs() {
     let mut b = buffer("one, two  three");
-    b.move_left(false, true);
+    b.move_by(Direction::Backward, Step::Word, Extend::Move);
     assert_eq!(b.caret(), 10, "start of three");
-    b.move_left(false, true);
+    b.move_by(Direction::Backward, Step::Word, Extend::Move);
     assert_eq!(b.caret(), 5, "start of two");
-    b.move_left(false, true);
+    b.move_by(Direction::Backward, Step::Word, Extend::Move);
     assert_eq!(b.caret(), 3, "the comma");
-    b.backspace(true);
+    b.backspace(Step::Word);
     assert_eq!(b.text(), ", two  three", "Ctrl+Backspace deletes the word");
     b.select_word_at(6);
     assert_eq!(b.selected_text(), "  ", "the two spaces at 5 and 6");
@@ -581,8 +633,8 @@ mod tests {
     for c in "hi there".chars() {
       b.insert(&c.to_string());
     }
-    b.backspace(false);
-    b.backspace(false);
+    b.backspace(Step::Character);
+    b.backspace(Step::Character);
     assert_eq!(b.text(), "hi the");
     assert!(b.undo());
     assert_eq!(b.text(), "hi there", "the run of deletes undoes together");
@@ -600,7 +652,7 @@ mod tests {
     let mut b = buffer("");
     b.insert("a");
     b.insert("b");
-    b.move_left(false, false);
+    b.move_by(Direction::Backward, Step::Character, Extend::Move);
     b.insert("c");
     assert_eq!(b.text(), "acb");
     b.undo();
@@ -615,10 +667,10 @@ mod tests {
     assert_eq!(b.text(), "a bc d");
     let mut m = TextBuffer::new("one\r\ntwo", true);
     assert_eq!(m.text(), "one\ntwo");
-    m.home(false, false);
+    m.home(Extend::Move, false);
     assert_eq!(m.caret(), 4, "start of line two");
-    m.home(false, true);
-    m.end(false, false);
+    m.home(Extend::Move, true);
+    m.end(Extend::Move, false);
     assert_eq!(m.caret(), 3, "end of line one");
   }
 

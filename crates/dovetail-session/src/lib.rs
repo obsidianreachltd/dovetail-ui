@@ -11,6 +11,7 @@
 //! What a session would read from the system is given to it instead, in
 //! [`Settings`] and the [`Measure`] it lays text out with.
 
+use dovetail_core::{Axis, Point, WheelSource};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -49,6 +50,7 @@ const FOCUS_RING_WIDTH: f32 = 2.0;
 /// window gives it new settings with [`Session::set_settings`] when the
 /// system's change (M18).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Settings {
   /// How long the caret stays on, and then off; `None` when it does not
   /// blink.
@@ -166,35 +168,59 @@ pub struct Session {
   /// told (M15).
   within: Vec<BoxKey>,
   /// The scrollbar under the pointer, by element and direction (M15).
-  bar_hot: Option<(BoxKey, bool)>,
+  bar_hot: Option<(BoxKey, Axis)>,
   /// The scrollbar whose thumb is being dragged, and how far along the
   /// thumb it was grabbed (M15).
-  bar_drag: Option<(BoxKey, bool, f32)>,
+  bar_drag: Option<(BoxKey, Axis, f32)>,
   /// When scrollbars that show only while scrolling hide again (M15).
   bars_hide_at: Option<Instant>,
 }
 
+impl std::fmt::Debug for Session {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Session")
+      .field("title", &self.title)
+      .field("focus", &self.focus)
+      .finish_non_exhaustive()
+  }
+}
+
+/// How a [`Session`] starts: its window's title, the component it is
+/// built inside, and the system's settings.
+#[derive(Clone, Debug, Default)]
+pub struct SessionOptions {
+  /// The window's title.
+  pub title: String,
+  /// The component whose provided values the session's components see,
+  /// as a window opened by a component does.
+  pub context: Option<ComponentId>,
+  /// The system's settings.
+  pub settings: Settings,
+}
+
 impl Session {
-  /// Mounts `root`, a component view, inside the component `context`
-  /// when given, as a window does when it opens. Nothing is built or laid
-  /// out until [`Session::update`].
+  /// Mounts `root`, a component view, as a window does when it opens.
+  /// `measure` measures its text. Nothing is built or laid out until
+  /// [`Session::update`].
   ///
   /// # Panics
   ///
   /// If `root` is not a component view.
   pub fn new(
-    title: impl Into<String>,
     root: View,
-    context: Option<ComponentId>,
-    settings: Settings,
     measure: Box<dyn Measure>,
+    options: SessionOptions,
   ) -> Self {
+    let SessionOptions { title, context, settings } = options;
     let mut tree = Tree::new();
     tree.mount_within(root, context);
     Self {
       settings,
       measure,
-      title: title.into(),
+      title,
       tree,
       layout: Layout::new(),
       cursor: (f32::NAN, f32::NAN),
@@ -337,8 +363,8 @@ impl Session {
   }
 
   /// The pointer, in logical pixels; NaN when it is outside the window.
-  pub fn cursor(&self) -> (f32, f32) {
-    self.cursor
+  pub fn cursor(&self) -> Point {
+    self.cursor.into()
   }
 
   /// Moves the pointer without telling anything, as before a press or a
@@ -575,7 +601,7 @@ impl Session {
         .and_then(|k| self.layout.element(&k))
         .and_then(|e| e.on_context_menu.clone())
     {
-      on_menu.call((x, y));
+      on_menu.call((x, y).into());
     }
     self.captured = self
       .layout
@@ -593,13 +619,13 @@ impl Session {
 
   /// The wheel over the pointer: an element that handles the wheel gets it
   /// (as a canvas zooms); otherwise what is under the pointer scrolls by
-  /// (`dx`, `dy`) logical pixels, sideways with Shift. `steps` is true for
-  /// a wheel that moves in notches. True when something used it.
+  /// (`dx`, `dy`) logical pixels, sideways with Shift. `source` says
+  /// what turned it. True when something used it.
   pub fn wheel(
     &mut self,
     dx: f32,
     dy: f32,
-    steps: bool,
+    source: WheelSource,
     modifiers: Modifiers,
   ) -> bool {
     let (x, y) = self.cursor;
@@ -611,14 +637,10 @@ impl Session {
         (self.layout.element(&key), self.layout.rect_of(&key))
       && let Some(on_wheel) = element.on_wheel.clone()
     {
-      on_wheel.call(WheelEvent {
-        x: x - rect.x,
-        y: y - rect.y,
-        dx,
-        dy,
-        steps,
-        modifiers,
-      });
+      let mut event = WheelEvent::new(x - rect.x, y - rect.y, dx, dy);
+      event.source = source;
+      event.modifiers = modifiers;
+      on_wheel.call(event);
       return true;
     }
     let (dx, dy) = if modifiers.shift && dx == 0.0 {
@@ -644,19 +666,20 @@ impl Session {
     let Some(bar) = self.layout.scrollbar_at(x, y) else {
       return false;
     };
-    let Some(((ox, oy), _)) = self.layout.scroll_extent(&bar.key) else {
+    let Some((Point { x: ox, y: oy }, _)) = self.layout.scroll_extent(&bar.key)
+    else {
       return false;
     };
-    let (along, start, length) = if bar.vertical {
+    let (along, start, length) = if bar.axis == Axis::Vertical {
       (y, bar.thumb.y, bar.thumb.height)
     } else {
       (x, bar.thumb.x, bar.thumb.width)
     };
     if (start..start + length).contains(&along) {
-      self.bar_drag = Some((bar.key.clone(), bar.vertical, along - start));
+      self.bar_drag = Some((bar.key.clone(), bar.axis, along - start));
     } else {
       let page = if along < start { -bar.page } else { bar.page };
-      if bar.vertical {
+      if bar.axis == Axis::Vertical {
         self
           .layout
           .scroll_to(&bar.key, None, Some(oy + page));
@@ -666,14 +689,14 @@ impl Session {
           .scroll_to(&bar.key, Some(ox + page), None);
       }
     }
-    self.bar_hot = Some((bar.key, bar.vertical));
+    self.bar_hot = Some((bar.key, bar.axis));
     self.show_bars();
     true
   }
 
   /// Drags a scrollbar's thumb to the pointer. True when it moved.
   fn drag_scrollbar(&mut self) -> bool {
-    let Some((key, vertical, grab)) = self.bar_drag.clone() else {
+    let Some((key, axis, grab)) = self.bar_drag.clone() else {
       return false;
     };
     let (x, y) = self.cursor;
@@ -681,15 +704,17 @@ impl Session {
       .layout
       .scrollbars()
       .into_iter()
-      .find(|b| b.key == key && b.vertical == vertical)
+      .find(|b| b.key == key && b.axis == axis)
     else {
       return false;
     };
-    let Some((_, (max_x, max_y))) = self.layout.scroll_extent(&key) else {
+    let Some((_, Point { x: max_x, y: max_y })) =
+      self.layout.scroll_extent(&key)
+    else {
       return false;
     };
     self.show_bars();
-    if vertical {
+    if axis == Axis::Vertical {
       let offset = bar.offset_for(y - grab - bar.track.y, max_y);
       self.layout.scroll_to(&key, None, Some(offset))
     } else {
@@ -722,7 +747,7 @@ impl Session {
       .scrollbars()
       .into_iter()
       .map(|b| {
-        let this = Some((&b.key, b.vertical));
+        let this = Some((&b.key, b.axis));
         let wide = this == dragged || this == hot;
         (b, wide)
       })
@@ -869,19 +894,16 @@ impl Session {
     if x.is_nan() || y.is_nan() {
       return;
     }
-    handler.handle(&PointerEvent {
-      kind,
-      button: *button,
-      x: x - rect.x,
-      y: y - rect.y,
-      window_x: x,
-      window_y: y,
-      text_at: self
-        .layout
-        .text_at(key, x, y, self.measure.as_ref()),
-      modifiers,
-      clicks: *clicks,
-    });
+    let mut event = PointerEvent::new(kind, x - rect.x, y - rect.y);
+    event.button = *button;
+    event.window_x = x;
+    event.window_y = y;
+    event.text_at = self
+      .layout
+      .text_at(key, x, y, self.measure.as_ref());
+    event.modifiers = modifiers;
+    event.clicks = *clicks;
+    handler.handle(&event);
   }
 
   /// The pointer moved to where [`Session::set_cursor`] last put it. True
@@ -894,12 +916,12 @@ impl Session {
     self.update_hover();
     let (x, y) = self.cursor;
     let hot = match &self.bar_drag {
-      Some((key, vertical, _)) => Some((key.clone(), *vertical)),
+      Some((key, axis, _)) => Some((key.clone(), *axis)),
       None if x.is_nan() => None,
       None => self
         .layout
         .scrollbar_at(x, y)
-        .map(|b| (b.key, b.vertical)),
+        .map(|b| (b.key, b.axis)),
     };
     let changed = hot != self.bar_hot;
     self.bar_hot = hot;
@@ -1040,7 +1062,7 @@ impl Session {
         .and_then(|e| e.on_context_menu.clone())
     {
       let r = self.layout.rect_of(&focus).unwrap_or_default();
-      on_menu.call((r.x, r.y + r.height));
+      on_menu.call((r.x, r.y + r.height).into());
       return true;
     }
     self
@@ -1084,7 +1106,7 @@ impl Session {
     }
     self.sizes = seen;
     for (on_size, size) in calls {
-      on_size.call(size);
+      on_size.call(size.into());
     }
   }
 
@@ -1113,13 +1135,13 @@ impl Session {
   /// After layout: carries out a request to move focus, if this window
   /// shows its target. True when focus moved here.
   fn take_focus_request(&mut self) -> bool {
-    let Some(target) = dovetail_core::pending_focus() else {
+    let Some(target) = dovetail_core::host::pending_focus() else {
       return false;
     };
     if !self.layout.has_focus_target(target) {
       return false;
     }
-    dovetail_core::focus_done(target);
+    dovetail_core::host::focus_done(target);
     match self.layout.focus_for(target) {
       Some(key) => {
         self.set_focus(Some(key));

@@ -11,15 +11,16 @@
 //! A drag can cross windows: `W` names a window, and each window has its
 //! own [`Session`]. A test with one window uses `()`.
 
+use dovetail_core::host::take_started_drag;
 use dovetail_core::{
   Callback, DragData, DragEnd, DropEvent, DropKind, DroppedFiles,
-  take_started_drag,
 };
 use dovetail_layout::BoxKey;
 
 use crate::Session;
 
 /// A drag in progress.
+#[derive(Debug)]
 pub struct Drag<W> {
   data: DragData,
   on_end: Callback<DragEnd>,
@@ -49,14 +50,12 @@ fn offer(
   let Some(handler) = &element.on_drop else {
     return false;
   };
-  handler.handle(&DropEvent {
+  handler.handle(&DropEvent::new(
     kind,
-    x: point.0 - rect.x,
-    y: point.1 - rect.y,
-    width: rect.width,
-    height: rect.height,
-    data: data.clone(),
-  })
+    (point.0 - rect.x, point.1 - rect.y),
+    (rect.width, rect.height),
+    data.clone(),
+  ))
 }
 
 impl<W: Copy + PartialEq> Drag<W> {

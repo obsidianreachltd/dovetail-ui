@@ -195,10 +195,7 @@ mod tests {{
     ("Cargo.toml", cargo_toml),
     ("src/main.rs", main_rs),
     (".gitignore", "/target\n".to_owned()),
-    (
-      "icon.svg",
-      dovetail::package::icons::DEFAULT_ICON.to_owned(),
-    ),
+    ("icon.svg", dovetail::package::DEFAULT_ICON.to_owned()),
   ]
 }
 

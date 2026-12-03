@@ -12,6 +12,7 @@
 //! The system's appearance is changed from inside the program, so the
 //! user's settings are not touched.
 
+use dovetail::theme::{ButtonLook, DisabledLook, TextFieldLook};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -90,7 +91,7 @@ fn check(
   {
     return Err("the outermost element's colours".into());
   }
-  let (fill, ink, radius, _) = t.button_look();
+  let ButtonLook { background: fill, text: ink, radius, .. } = t.button_look();
   let primary =
     find(boxes, Role::Button, "Primary").ok_or("no Primary button")?;
   if primary.style.background != fill
@@ -99,7 +100,7 @@ fn check(
   {
     return Err(format!("the Primary button: {:?}", primary.style));
   }
-  let (off, off_ink) = t.disabled_look();
+  let DisabledLook { background: off, text: off_ink } = t.disabled_look();
   let disabled =
     find(boxes, Role::Button, "Disabled").ok_or("no Disabled button")?;
   if disabled.style.background != off
@@ -111,7 +112,7 @@ fn check(
   let track = boxes
     .iter()
     .filter_map(element)
-    .find(|e| e.style.background == t.toggle_look().0)
+    .find(|e| e.style.background == t.toggle_look().on)
     .is_some();
   if !track || switch.toggled != Some(true) {
     return Err("the switch's track".into());
@@ -121,7 +122,12 @@ fn check(
     .filter_map(element)
     .find(|e| e.role == Role::TextInput)
     .ok_or("no text field")?;
-  let (background, border, focused, _) = t.text_field_look();
+  let TextFieldLook {
+    background,
+    border,
+    focused_border: focused,
+    ..
+  } = t.text_field_look();
   if field.style.background != background
     || (field.style.border.color != border
       && field.style.border.color != focused)
@@ -212,7 +218,7 @@ impl Application for Test {
   ) {
     set_system_appearance(SystemAppearance::default());
     let options = WindowOptions::new("Themes self-test")
-      .with_size(dovetail::desktop::LogicalSize::new(700.0, 560.0));
+      .with_size(dovetail::Size::new(700.0, 560.0));
     match cx.open_ui_window(options, ui! { crate::App {} }) {
       Ok(id) => self.main = Some(id),
       Err(e) => {

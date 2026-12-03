@@ -38,7 +38,7 @@ fn increment_counts() {
 }
 ```
 
-`TestUi::new` builds the component and lays it out in 800 by 600 logical pixels. `TestUi::with` and `Options` choose the size, scale, title, text measuring and the system's settings. A test changes the settings while it runs with `dovetail_core::set_system_settings`, and the window follows, as a real one does. Every action lays out again before it returns, so a test can check what changed straight away.
+`TestUi::new` builds the component and lays it out in 800 by 600 logical pixels. `TestUi::with_options` and `Options` choose the size, scale, title, text measuring and the system's settings. A test changes the settings while it runs with `dovetail_core::set_system_settings`, and the window follows, as a real one does. Every action lays out again before it returns, so a test can check what changed straight away.
 
 ### Finding
 
@@ -57,7 +57,7 @@ Give every control a role and a label, as AGENTS.md asks. A test that cannot fin
 
 All input goes to the window, never through the system. A test cannot type into another program, and needs no window in front.
 
-- The pointer: `click`, `double_click`, `right_click`, `hover`, `leave`, `drag`, `scroll`, and `click_at`, `move_to`, `press_at` and `release` at points.
+- The pointer: `click`, `double_click`, `right_click`, `hover`, `leave`, `drag`, `scroll`, and `click_at`, `move_to`, `pointer_down` and `pointer_up` at points.
 - The keyboard: `key(NamedKey::Tab)`, `type_text("Ann\n")`, `shortcut('s')` (Command on macOS, Ctrl elsewhere), `press(event)`.
 - `focus(..)` gives focus as an assistive tool would.
 - The clipboard is kept in memory: `paste(text)` and `clipboard()`.
@@ -90,13 +90,13 @@ A `TestUi` installs a window host with no windows (M19). Each `Window` a compone
 ```rust
 let mut ui = TestUi::new(ui! { App {} });
 assert_eq!(ui.windows().len(), 1);
-ui.switch_to(ui.window("Settings"));
+ui.switch_to(ui.window_titled("Settings"));
 ui.click(role(Role::Button).label("Done"));
 assert!(ui.windows().is_empty());
 ```
 
 - **The window in front:** `switch_to` makes finding, the pointer and the keys act in one window, as a user who brings it to the front. `switch_to_main` goes back. When the window in front closes, the main one is in front again.
-- **As the user:** `close_window` closes a window from its title bar, which asks its component. `set_window_state` and `move_window` change its state and place, and tell its component.
+- **As the user:** `close` closes a window from its title bar, which asks its component. `set_state` and `set_place` change its state and place, and tell its component. These are the names `TestWindows` uses for the same steps.
 - **Modal windows:** a window that a modal window blocks refuses clicks, keys and closing, and a click brings the modal window to the front. `blocked_by` says which window blocks another.
 - **Sizes:** each window is laid out at its own size, within its limits. Its text is measured with `FixedPitch`.
 
@@ -150,10 +150,11 @@ How these tests run:
 
 The counter's and the form's `--self-test` are written this way, as an example.
 
-A whole application, with its own windows, runs with `set_root`, as `run_windows` runs it (M19). `window_titled` waits for a window a component opened. `set_state`, `set_size` and `move_to` change a window as the system would, and `request_close` asks it to close as its close button does. The multi-window example's `--self-test` closes its windows and starts the application again, to check that they come back where they were.
+A whole application, with its own windows, runs with `set_root`, as `run_windows` runs it (M19). `window_titled` waits for a window a component opened. `set_state`, `set_size` and `set_position` change a window as the system would, and `request_close` asks it to close as its close button does. The multi-window example's `--self-test` closes its windows and starts the application again, to check that they come back where they were.
 
 ## Dovetail's own tests
 
 - Controls' headless tests use `TestUi`, as `crates/dovetail-controls/tests/controls.rs`, `everyday.rs` (tooltips) and `media.rs` (animation) do.
 - `crates/dovetail-testing/tests/` tests the package itself: `testing.rs` headless, `pictures.rs` and `windows.rs`.
 - Examples keep their `--self-test`, as AGENTS.md asks. Write new ones with `TestWindows`.
+- The desktop's `Context` methods that act as the user would, such as `click`, `key` and `pointer`, are there only with its `testing` feature (M30). `dovetail-testing`'s `windows` feature turns it on. An older self-test that calls them directly turns on the facade's `testing` feature instead.

@@ -4,7 +4,7 @@
 |---|---|
 | ID | R01 |
 | Status | Not started |
-| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29 |
+| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30 |
 | Plan | — |
 | Report | — |
 
@@ -43,6 +43,8 @@ Three milestones added on 2026-11-30 serve the release itself:
 - [M27](M27-packaging.md) packages the editor for each operating system;
 - [M28](M28-guide.md) writes a guide for developers new to Dovetail;
 - [M29](M29-diagnostics.md) gives the editor a log, and a report when it panics.
+
+[M30](M30-api-review.md), added on 2026-12-02, brings the crates' API in line with the Rust API Guidelines before they are published.
 
 Beyond the editor:
 

@@ -9,7 +9,7 @@ This report answers the open questions in the [M23 plan](../milestones/plans/M23
 
 [D0033](../decisions/D0033-notifications-and-tray.md) decides them, with this report as its evidence.
 
-The code is in `prototypes/notify-tray`. It is throw-away code, but it stays in the repository so these results can be checked again. Its `unsafe` code lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_shell.rs` and `platform/macos_shell.rs`. The prototype reaches them through `dovetail_desktop::prototype_shell`, which is hidden from the documentation and will be replaced by M23's real interface. Linux's parts use a D-Bus client in the prototype itself, `dbus.rs` and `linux.rs`, which need no `unsafe`.
+The code is in `prototypes/notify-tray`. It is throw-away code, but it stays in the repository so these results can be checked again. Its `unsafe` code lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_shell.rs` and `platform/macos_shell.rs`. The prototype reaches them through `dovetail_desktop::prototype_shell`, which is hidden from the documentation and, since M30, there only with the `prototypes` feature and will be replaced by M23's real interface. Linux's parts use a D-Bus client in the prototype itself, `dbus.rs` and `linux.rs`, which need no `unsafe`.
 
 Run it by hand:
 

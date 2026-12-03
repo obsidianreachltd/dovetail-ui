@@ -8,8 +8,8 @@ extern crate dovetail_core as dovetail;
 use std::time::Duration;
 
 use dovetail::{
-  AccessAction, KeyEvent, Modifiers, NamedKey, PointerButton, PointerEvent,
-  PointerKind, Role, Tree, View, use_state,
+  AccessAction, CheckState, KeyEvent, NamedKey, PointerEvent, PointerKind,
+  Role, Tree, View, use_state,
 };
 use dovetail_controls::{
   CheckBox, Collapsible, Column, Link, NumberField, RadioGroup, Select, Slider,
@@ -45,9 +45,9 @@ fn Panel() -> View {
       Text { value: format!("level {}", level.get()) }
       Text { value: format!("tab {}", tab.get()) }
       Text { value: format!("links {}", links.get()) }
-      CheckBox { checked: checked.get(), on_change: move |on| checked.set(on), label: "Wrap lines" }
-      CheckBox { checked: false, mixed: mixed.get(), on_change: move |on| mixed.set(!on), label: "All" }
-      CheckBox { checked: true, enabled: false, label: "Locked" }
+      CheckBox { value: checked.get(), on_change: move |on| checked.set(on), label: "Wrap lines" }
+      CheckBox { value: if mixed.get() { CheckState::Mixed } else { CheckState::Off }, on_change: move |on| mixed.set(!on), label: "All" }
+      CheckBox { value: true, enabled: false, label: "Locked" }
       RadioGroup {
         options: options(&["Small", "Medium", "Large"]),
         selected: radio.get(),
@@ -72,13 +72,13 @@ fn Panel() -> View {
       Collapsible {
         title: "More",
         open: open.get(),
-        on_toggle: move |o| open.set(o),
+        on_change: move |o| open.set(o),
         Text { value: "hidden part" }
       }
       Link { text: "Help", on_click: move |_| links.update(|n| *n += 1) }
       Tooltip {
         text: "Saves the file",
-        CheckBox { checked: false, label: "Save" }
+        CheckBox { value: false, label: "Save" }
       }
     }
   }
@@ -365,16 +365,10 @@ fn a_slider_moves_with_the_keys_and_the_pointer() {
   slider
     .on_pointer
     .expect("takes the pointer")
-    .handle(&PointerEvent {
-      kind: PointerKind::Down,
-      button: PointerButton::Primary,
-      x: 8.0 + 50.0,
-      y: 10.0,
-      window_x: 0.0,
-      window_y: 0.0,
-      text_at: None,
-      modifiers: Modifiers::default(),
-      clicks: 1,
+    .handle(&{
+      let mut event = PointerEvent::new(PointerKind::Down, 8.0 + 50.0, 10.0);
+      (event.window_x, event.window_y) = (0.0, 0.0);
+      event
     });
   w.refresh();
   assert_eq!(w.shown("level"), "level 25");
@@ -421,10 +415,10 @@ fn a_collapsible_section_opens_and_a_link_presses() {
 #[test]
 fn a_tooltip_shows_on_focus_at_once_and_after_a_pause_on_hover() {
   // Through the window, with the test's clock (M20): no real waiting.
-  let mut ui = TestUi::with(
+  let mut ui = TestUi::with_options(
     ui! { Panel {} },
     Options {
-      size: (800.0, 1200.0),
+      size: (800.0, 1200.0).into(),
       ..Options::default()
     },
   );

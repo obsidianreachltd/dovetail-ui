@@ -13,7 +13,7 @@ name = "counter"
 path = "src/main.rs"
 
 [dependencies]
-dovetail-ui.workspace = true
+dovetail-ui = { workspace = true, features = ["testing"] }
 # The self-test drives a real window (M20).
 dovetail-testing = { workspace = true, features = ["windows"] }
 

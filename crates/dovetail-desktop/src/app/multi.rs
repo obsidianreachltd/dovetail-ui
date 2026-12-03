@@ -3,19 +3,18 @@
 //! `dovetail_session::Drag` (D0027); this finds the window under the
 //! pointer.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
+use dovetail_core::host::{WindowHost, WindowRequest};
 use dovetail_core::{
-  Callback, HostWindow, WindowHost, WindowLimits, WindowPlace, WindowRequest,
-  WindowState,
+  Callback, HostWindow, Point, WindowLimits, WindowPlace, WindowState,
 };
 use dovetail_session::{Drag, Session};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
 use super::{Shell, UiWindow, WindowEntry, WindowOptions};
-use crate::geometry::LogicalSize;
 
 type WinitId = winit::window::WindowId;
 
@@ -45,7 +44,6 @@ enum HostRequest {
 /// Requests from components, carried out by the event loop.
 #[derive(Default)]
 pub(super) struct HostQueue {
-  next: Cell<u64>,
   requests: RefCell<Vec<HostRequest>>,
 }
 
@@ -57,8 +55,7 @@ impl WindowHost for DesktopHost {
     &self,
     request: WindowRequest,
   ) -> HostWindow {
-    let id = HostWindow(self.0.next.get() + 1);
-    self.0.next.set(id.0);
+    let id = HostWindow::unique();
     self
       .0
       .requests
@@ -131,14 +128,14 @@ pub(super) fn place_of(window: &Window) -> WindowPlace {
   let scale = window.scale_factor();
   let size = window.inner_size();
   WindowPlace {
-    position: window
-      .outer_position()
-      .ok()
-      .map(|p| ((p.x as f64 / scale) as f32, (p.y as f64 / scale) as f32)),
+    position: window.outer_position().ok().map(|p| {
+      Point::new((p.x as f64 / scale) as f32, (p.y as f64 / scale) as f32)
+    }),
     size: (
       (size.width as f64 / scale) as f32,
       (size.height as f64 / scale) as f32,
-    ),
+    )
+      .into(),
   }
 }
 
@@ -194,7 +191,7 @@ impl Shell {
     let Some(ui) = source.ui.as_ref() else {
       return (None, None);
     };
-    let (x, y) = ui.session.cursor();
+    let Point { x, y } = ui.session.cursor();
     if x.is_nan() || y.is_nan() {
       return (None, None);
     }
@@ -313,10 +310,7 @@ impl Shell {
         match request {
           HostRequest::Open(id, request) => {
             let mut options =
-              WindowOptions::new(request.title).with_size(LogicalSize::new(
-                f64::from(request.place.size.0),
-                f64::from(request.place.size.1),
-              ));
+              WindowOptions::new(request.title).with_size(request.place.size);
             options.position = request.place.position;
             options.limits = request.limits;
             options.state = request.state;
@@ -325,7 +319,7 @@ impl Shell {
             if request.modal
               && let Some(owner) = self.window_holding(request.context)
             {
-              options = options.with_owner(super::WindowId(owner), true);
+              options = options.with_owner(super::WindowId(owner)).modal();
             }
             let modal = options.modal;
             match self.open_ui(

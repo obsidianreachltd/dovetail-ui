@@ -13,7 +13,7 @@ name = "window"
 path = "src/main.rs"
 
 [dependencies]
-dovetail-desktop = { workspace = true, features = ["device-loss-testing"] }
+dovetail-desktop = { workspace = true, features = ["device-loss-testing", "testing"] }
 dovetail-render.workspace = true
 
 [lints]

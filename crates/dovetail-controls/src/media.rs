@@ -2,14 +2,15 @@
 //! file off the UI thread with a placeholder until it is ready, shares it
 //! with other `Image`s that show it, and plays animations (D0024).
 
+use dovetail_theme::DisabledLook;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use dovetail::{
-  Align, Callback, Color, Edges, Element, ElementKind, Fit, Role, Size, Style,
-  Task, View, use_state,
+  Align, Callback, Color, Edges, Element, ElementKind, Fit, Length, Role,
+  Style, Task, View, use_state,
 };
 use dovetail_image::{Animation, Bitmap, Icon as IconData, icons};
 use dovetail_macros::component;
@@ -48,7 +49,10 @@ pub fn IconButton(
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
-  let (off_background, off_foreground) = t.disabled_look();
+  let DisabledLook {
+    background: off_background,
+    text: off_foreground,
+  } = t.disabled_look();
   let pad = t.spacing.of(1.5);
   let button = Element::new(ElementKind::Box)
     .style(Style {
@@ -268,41 +272,37 @@ mod cache {
       _ => None,
     };
     spawn_task(
-      move |_| {
-        Some(match &wanted {
-          ImageSource::File(path) => Animation::open(path),
-          ImageSource::Bytes(bytes) => Animation::decode(bytes),
-          ImageSource::Bitmap(b) => Ok(Animation::still(b.clone())),
-          ImageSource::Animation(a) => Ok(a.clone()),
-        })
+      move |_| match &wanted {
+        ImageSource::File(path) => Animation::open(path),
+        ImageSource::Bytes(bytes) => Animation::decode(bytes),
+        ImageSource::Bitmap(b) => Ok(Animation::still(b.clone())),
+        ImageSource::Animation(a) => Ok(a.clone()),
       },
       None,
-      Callback::new(
-        move |end: TaskEnd<Result<Animation, dovetail_image::Error>>| {
-          let result = match end {
-            TaskEnd::Done(Ok(a)) => Ok(a),
-            TaskEnd::Done(Err(e)) => Err(e.to_string()),
-            TaskEnd::Failed(e) => Err(e),
-            TaskEnd::Cancelled => Err("cancelled".to_string()),
-          };
-          let waiting = match &key {
-            Some(k) => CACHE.with_borrow_mut(|c| {
-              let waiting = match c.remove(k) {
-                Some(Entry::Loading(w)) => w,
-                _ => Vec::new(),
-              };
-              if let Ok(a) = &result {
-                c.insert(k.clone(), Entry::Ready(a.downgrade(), bytes.clone()));
-              }
-              waiting
-            }),
-            None => vec![done.clone()],
-          };
-          for w in waiting {
-            w.call(result.clone());
-          }
-        },
-      ),
+      Callback::new(move |end: TaskEnd<Animation, dovetail_image::Error>| {
+        let result = match end {
+          TaskEnd::Done(a) => Ok(a),
+          TaskEnd::Failed(e) => Err(e.to_string()),
+          TaskEnd::Panicked(e) => Err(e),
+          TaskEnd::Cancelled => Err("cancelled".to_string()),
+        };
+        let waiting = match &key {
+          Some(k) => CACHE.with_borrow_mut(|c| {
+            let waiting = match c.remove(k) {
+              Some(Entry::Loading(w)) => w,
+              _ => Vec::new(),
+            };
+            if let Ok(a) = &result {
+              c.insert(k.clone(), Entry::Ready(a.downgrade(), bytes.clone()));
+            }
+            waiting
+          }),
+          None => vec![done.clone()],
+        };
+        for w in waiting {
+          w.call(result.clone());
+        }
+      }),
     );
   }
 }
@@ -350,8 +350,8 @@ struct Loader {
 pub fn Image(
   #[prop(into)] source: ImageSource,
   #[prop(into)] label: String,
-  #[prop(default)] width: Size,
-  #[prop(default)] height: Size,
+  #[prop(into, default)] width: Length,
+  #[prop(into, default)] height: Length,
   #[prop(default)] fit: Fit,
   #[prop(default = 1.0)] density: f32,
   #[prop(default = true)] playing: bool,
@@ -466,13 +466,13 @@ pub fn Image(
   let t = theme();
   let frame_box = |children: Vec<View>, own: Option<(f32, f32)>| -> Element {
     let (w, h) = match own {
-      Some((w, h)) => (Size::Fixed(w), Size::Fixed(h)),
-      None => (Size::Fit, Size::Fit),
+      Some((w, h)) => (Length::Fixed(w), Length::Fixed(h)),
+      None => (Length::Fit, Length::Fit),
     };
     Element::new(ElementKind::Stack)
       .style(Style {
-        width: if width == Size::Fit { w } else { width },
-        height: if height == Size::Fit { h } else { height },
+        width: if width == Length::Fit { w } else { width },
+        height: if height == Length::Fit { h } else { height },
         align: Align::Stretch,
         clip: true,
         ..Style::default()

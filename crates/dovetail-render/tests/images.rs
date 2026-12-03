@@ -12,7 +12,7 @@
 
 use dovetail_core::{
   Align, BuildContext, Color, Component, Edges, Element, ElementKind, Fit,
-  Size, Style, Tree, View,
+  Length, Style, Tree, View,
 };
 use dovetail_image::{Bitmap, Rgba, icons};
 use dovetail_layout::Layout;
@@ -61,7 +61,14 @@ fn paint(
       ..PaintInput::new(layout.boxes(), scale)
     },
   );
-  (painter.read_pixels(gpu, &canvas), w, stats)
+  (
+    painter
+      .read_pixels(gpu, &canvas)
+      .colours()
+      .to_vec(),
+    w,
+    stats,
+  )
 }
 
 /// A little image of colours that differ in every pixel, some partly
@@ -81,7 +88,7 @@ fn pattern(
       ]);
     }
   }
-  Rgba { width: w, height: h, pixels }
+  Rgba::new(w, h, pixels).expect("four bytes for each pixel")
 }
 
 /// `view` with `padding` logical pixels before it, so it starts part way
@@ -123,7 +130,7 @@ fn images_drawn_at_their_size_are_pixel_for_pixel() {
       for x in 0..30 {
         let got = pixels[((origin + y) * w + origin + x) as usize];
         let i = ((y * 30 + x) * 4) as usize;
-        let want = &source.pixels[i..i + 3];
+        let want = &source.pixels()[i..i + 3];
         for c in 0..3 {
           assert!(
             got[c].abs_diff(want[c]) <= 1,
@@ -156,7 +163,9 @@ fn halves() -> Bitmap {
       });
     }
   }
-  Bitmap::from_rgba(Rgba { width: 40, height: 20, pixels })
+  Bitmap::from_rgba(
+    Rgba::new(40, 20, pixels).expect("four bytes for each pixel"),
+  )
 }
 
 fn in_box(
@@ -165,8 +174,8 @@ fn in_box(
 ) -> View {
   Element::new(ElementKind::Stack)
     .style(Style {
-      width: Size::Fixed(40.0),
-      height: Size::Fixed(40.0),
+      width: Length::Fixed(40.0),
+      height: Length::Fixed(40.0),
       align: Align::Stretch,
       clip: true,
       ..Style::default()
@@ -249,7 +258,9 @@ fn shrunk_images_are_smooth() {
       pixels.extend([v, v, v, 255]);
     }
   }
-  let bitmap = Bitmap::from_rgba(Rgba { width: 64, height: 64, pixels });
+  let bitmap = Bitmap::from_rgba(
+    Rgba::new(64, 64, pixels).expect("four bytes for each pixel"),
+  );
   let view: View = bitmap.picture().sized(8.0, 8.0).into();
   let (p, _, _) = paint(&gpu, &mut painter, view, (8.0, 8.0), 1.0);
   for px in &p {
@@ -360,11 +371,10 @@ fn large_images_upload_over_several_frames() {
   let gpu = Gpu::headless().expect("a GPU adapter");
   let mut painter = Painter::new(&gpu);
   // 48 megabytes with its smaller copies: three frames' worth.
-  let big = Bitmap::from_rgba(Rgba {
-    width: 3000,
-    height: 3000,
-    pixels: [40, 40, 40, 255].repeat(3000 * 3000),
-  });
+  let big = Bitmap::from_rgba(
+    Rgba::new(3000, 3000, [40, 40, 40, 255].repeat(3000 * 3000))
+      .expect("four bytes for each pixel"),
+  );
   let view = || -> View { big.picture().sized(100.0, 100.0).into() };
   let mut frames = 0;
   loop {

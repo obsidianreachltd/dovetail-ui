@@ -16,7 +16,7 @@ pub const DEFAULT_ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewB
 </svg>"##;
 
 /// The picture icons are made from.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum Picture {
   /// An outline, drawn at each size.
   Svg(Icon),
@@ -41,12 +41,12 @@ pub fn load(file: Option<&Path>) -> Result<Picture, String> {
   if bytes.starts_with(b"\x89PNG") {
     let rgba = dovetail_image::decode_rgba(&bytes)
       .map_err(|e| format!("{}: {e}", file.display()))?;
-    if rgba.width < 512 || rgba.height < 512 {
+    if rgba.width() < 512 || rgba.height() < 512 {
       return Err(format!(
         "{} is {} × {}: an icon must be at least 512 × 512, or an SVG",
         file.display(),
-        rgba.width,
-        rgba.height
+        rgba.width(),
+        rgba.height()
       ));
     }
     return Ok(Picture::Image(rgba));
@@ -64,7 +64,7 @@ fn shrink(
   image: &Rgba,
   size: u32,
 ) -> Rgba {
-  let (w, h) = (image.width as f32, image.height as f32);
+  let (w, h) = (image.width() as f32, image.height() as f32);
   let scale = (w / size as f32).max(h / size as f32);
   let mut pixels = Vec::with_capacity((size * size * 4) as usize);
   for y in 0..size {
@@ -73,12 +73,13 @@ fn shrink(
       let (x1, y1) = ((x0 + scale).min(w), (y0 + scale).min(h));
       let mut sum = [0.0f32; 4];
       let mut n = 0.0f32;
-      for sy in y0 as u32..(y1.ceil() as u32).min(image.height) {
-        for sx in x0 as u32..(x1.ceil() as u32).min(image.width) {
-          let i = ((sy * image.width + sx) * 4) as usize;
-          let a = f32::from(image.pixels[i + 3]) / 255.0;
-          for c in 0..3 {
-            sum[c] += f32::from(image.pixels[i + c]) * a;
+      for sy in y0 as u32..(y1.ceil() as u32).min(image.height()) {
+        for sx in x0 as u32..(x1.ceil() as u32).min(image.width()) {
+          let i = ((sy * image.width() + sx) * 4) as usize;
+          let a = f32::from(image.pixels()[i + 3]) / 255.0;
+          let pixel = &image.pixels()[i..i + 3];
+          for (s, p) in sum.iter_mut().zip(pixel) {
+            *s += f32::from(*p) * a;
           }
           sum[3] += a;
           n += 1.0;
@@ -96,7 +97,7 @@ fn shrink(
       }
     }
   }
-  Rgba { width: size, height: size, pixels }
+  Rgba::new(size, size, pixels).expect("four bytes for each pixel")
 }
 
 /// The picture `size` pixels square.
@@ -194,7 +195,7 @@ mod tests {
     // The first image's PNG starts where its entry says.
     let at = u32::from_le_bytes(i[18..22].try_into().unwrap()) as usize;
     let rgba = dovetail_image::decode_rgba(&i[at..]).unwrap();
-    assert_eq!((rgba.width, rgba.height), (16, 16));
+    assert_eq!((rgba.width(), rgba.height()), (16, 16));
     let n = icns(&picture);
     assert_eq!(&n[..4], b"icns");
     assert_eq!(
@@ -208,18 +209,19 @@ mod tests {
 
   #[test]
   fn a_large_image_is_made_smaller_evenly() {
-    let image = Rgba {
-      width: 4,
-      height: 4,
-      pixels: [[255u8, 0, 0, 255], [0, 0, 255, 255]]
+    let image = Rgba::new(
+      4,
+      4,
+      [[255u8, 0, 0, 255], [0, 0, 255, 255]]
         .iter()
         .cycle()
         .take(16)
         .flatten()
         .copied()
         .collect(),
-    };
+    )
+    .expect("four bytes for each pixel");
     let small = shrink(&image, 2);
-    assert_eq!(&small.pixels[..4], &[128, 0, 128, 255]);
+    assert_eq!(&small.pixels()[..4], &[128, 0, 128, 255]);
   }
 }

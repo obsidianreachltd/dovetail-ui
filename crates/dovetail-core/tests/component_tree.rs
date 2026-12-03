@@ -3,10 +3,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use dovetail_core::host::{RuntimeStats, runtime_stats};
 use dovetail_core::{
   BuildContext, Callback, Children, Color, Component, ComponentId, Edges,
-  Element, ElementKind, Invalidation, RuntimeStats, Signal, Style, Tree, View,
-  runtime_stats,
+  Element, ElementKind, Invalidation, Signal, Style, Tree, View,
 };
 
 /// Collects values that components hand out, so a test can reach them.

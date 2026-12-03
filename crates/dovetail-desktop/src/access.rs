@@ -24,7 +24,7 @@ use dovetail_session::{
 };
 
 /// The id of the window's own node.
-const ROOT: NodeId = NodeId(AccessId::ROOT.0);
+const ROOT: NodeId = NodeId(AccessId::ROOT.number());
 
 /// What a node stands for, to carry out actions on it.
 #[derive(Clone, Debug)]
@@ -53,7 +53,7 @@ pub(crate) struct Access {
 }
 
 fn node_id(id: AccessId) -> NodeId {
-  NodeId(id.0)
+  NodeId(id.number())
 }
 
 fn node_ids(ids: &[AccessId]) -> Vec<NodeId> {
@@ -452,10 +452,10 @@ impl Access {
     let mut t = Translator {
       layout,
       measure,
-      nodes: Vec::with_capacity(tree.nodes.len()),
+      nodes: Vec::with_capacity(tree.nodes().len()),
       targets: HashMap::new(),
     };
-    for n in &tree.nodes {
+    for n in tree.nodes() {
       let id = node_id(n.id);
       let node = match n.kind {
         AccessKind::Window => {
@@ -495,11 +495,13 @@ impl Access {
           }
           node
         },
+        // A kind added later shows as a plain group until it is mapped.
+        _ => Node::new(AkRole::GenericContainer),
       };
       t.nodes.push((id, node));
     }
 
-    let focus = node_id(tree.focus);
+    let focus = node_id(tree.focus());
     let mut changed = Vec::new();
     let mut sent = HashMap::with_capacity(t.nodes.len());
     for (id, node) in t.nodes {
@@ -1061,14 +1063,14 @@ mod tests {
   fn a_scrolling_element_tells_its_scroll_position() {
     let tall: View = Element::new(ElementKind::Box)
       .style(dovetail_core::Style {
-        height: dovetail_core::Size::Fixed(400.0),
+        height: dovetail_core::Length::Fixed(400.0),
         ..Default::default()
       })
       .children([button("Inside")])
       .into();
     let scroller: View = Element::new(ElementKind::Box)
       .style(dovetail_core::Style {
-        height: dovetail_core::Size::Fixed(100.0),
+        height: dovetail_core::Length::Fixed(100.0),
         clip: true,
         scroll: true,
         ..Default::default()

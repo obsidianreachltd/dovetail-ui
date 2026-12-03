@@ -9,7 +9,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use dovetail::{Color, FontFamily, TextAlign};
+use dovetail::{CheckState, Color, FontFamily, TextAlign};
 
 /// How a run of text looks.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -208,59 +208,33 @@ impl Paragraph {
   }
 }
 
-/// Whether a style is on across a range: on everywhere, off everywhere, or
-/// mixed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum State {
-  /// On for all of it.
-  On,
-  /// Off for all of it.
-  Off,
-  /// On for some of it.
-  Mixed,
-}
-
-impl State {
-  /// Combines the state so far with one more piece.
-  fn with(
-    self,
-    on: bool,
-  ) -> State {
-    match (self, on) {
-      (State::On, true) | (State::Off, false) => self,
-      _ => State::Mixed,
-    }
-  }
-}
-
 /// The styles of a selection, as a formatting toolbar shows them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Styles {
   /// Bold.
-  pub bold: State,
+  pub bold: CheckState,
   /// Italic.
-  pub italic: State,
+  pub italic: CheckState,
   /// Underlined.
-  pub underline: State,
+  pub underline: CheckState,
   /// Struck through.
-  pub strikethrough: State,
-  /// The block of the first paragraph, and whether every paragraph is the
-  /// same.
-  pub block: (Block, bool),
-  /// The alignment of the first paragraph, and whether every paragraph is
-  /// the same.
-  pub align: (TextAlign, bool),
+  pub strikethrough: CheckState,
+  /// The paragraphs' block, if every paragraph has the same one.
+  pub block: Option<Block>,
+  /// The paragraphs' alignment, if every paragraph has the same one.
+  pub align: Option<TextAlign>,
   /// The link of the first run, if every run has the same one.
   pub link: Option<Rc<str>>,
   /// The colour of the first run, if every run has the same one.
   pub color: Option<Color>,
 }
 
-/// A rich text document: paragraphs of runs.
+/// A rich text document: paragraphs of runs. There is always at least
+/// one paragraph.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RichDocument {
   /// The paragraphs, in order. Never empty.
-  pub paragraphs: Vec<Paragraph>,
+  pub(crate) paragraphs: Vec<Paragraph>,
 }
 
 impl Default for RichDocument {
@@ -273,6 +247,21 @@ impl RichDocument {
   /// An empty document.
   pub fn new() -> RichDocument {
     RichDocument::default()
+  }
+
+  /// A document of these paragraphs, or `None` when there are none.
+  pub fn from_paragraphs(paragraphs: Vec<Paragraph>) -> Option<RichDocument> {
+    (!paragraphs.is_empty()).then_some(RichDocument { paragraphs })
+  }
+
+  /// The paragraphs, in order.
+  pub fn paragraphs(&self) -> &[Paragraph] {
+    &self.paragraphs
+  }
+
+  /// The paragraphs, to change. Their number cannot change here.
+  pub fn paragraphs_mut(&mut self) -> &mut [Paragraph] {
+    &mut self.paragraphs
   }
 
   /// A document of plain text: a paragraph for each line.
@@ -534,26 +523,26 @@ impl RichDocument {
     &self,
     range: Range<usize>,
     on: impl Fn(&RunStyle) -> bool,
-  ) -> State {
+  ) -> CheckState {
     if range.start >= range.end {
       return if on(&self.style_at(range.start)) {
-        State::On
+        CheckState::On
       } else {
-        State::Off
+        CheckState::Off
       };
     }
-    let mut state: Option<State> = None;
+    let mut state: Option<CheckState> = None;
     for p in self.slice(range).paragraphs {
       for run in p.runs.iter().filter(|r| !r.text.is_empty()) {
         let v = on(&run.style);
         state = Some(match state {
-          None if v => State::On,
-          None => State::Off,
+          None if v => CheckState::On,
+          None => CheckState::Off,
           Some(s) => s.with(v),
         });
       }
     }
-    state.unwrap_or(State::Off)
+    state.unwrap_or(CheckState::Off)
   }
 
   /// The styles of `range`, for a formatting toolbar.
@@ -594,8 +583,8 @@ impl RichDocument {
       italic: self.state(range.clone(), |s| s.italic),
       underline: self.state(range.clone(), |s| s.underline),
       strikethrough: self.state(range, |s| s.strikethrough),
-      block: (first.block, same_block),
-      align: (first.align, same_align),
+      block: same_block.then_some(first.block),
+      align: same_align.then_some(first.align),
       link: {
         let v = runs.first().and_then(|r| r.link.clone());
         runs
@@ -652,9 +641,9 @@ mod tests {
         (" three", false)
       ]
     );
-    assert_eq!(d.state(4..7, |s| s.bold), State::On);
-    assert_eq!(d.state(0..7, |s| s.bold), State::Mixed);
-    assert_eq!(d.state(0..3, |s| s.bold), State::Off);
+    assert_eq!(d.state(4..7, |s| s.bold), CheckState::On);
+    assert_eq!(d.state(0..7, |s| s.bold), CheckState::Mixed);
+    assert_eq!(d.state(0..3, |s| s.bold), CheckState::Off);
     // Typing after "two" takes its style; at the start of "three", the
     // style before it.
     assert!(d.style_at(7).bold);
@@ -726,7 +715,7 @@ mod tests {
       ]
     );
     let s = d.styles(0..5);
-    assert_eq!(s.block, (Block::Body, false));
+    assert_eq!(s.block, None, "the paragraphs differ");
     // A new paragraph typed in a list item is an item too.
     let at = d.insert(3, "\n", &RunStyle::default());
     assert_eq!(at, 4);

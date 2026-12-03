@@ -38,6 +38,16 @@ pub struct DropTarget {
   _target: windows_files::DropTarget,
 }
 
+impl std::fmt::Debug for DropTarget {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("DropTarget")
+      .finish_non_exhaustive()
+  }
+}
+
 /// Registers a drop target of our own on `window`, which must be made
 /// without winit's (`with_drag_and_drop(false)`). `handler` is told what
 /// the drag does, and answers whether the files would be taken at that
@@ -217,6 +227,15 @@ pub fn on_open_files(handler: impl Fn(Vec<PathBuf>) + 'static) {
 pub struct Pipe {
   #[cfg(windows)]
   pipe: windows_files::Pipe,
+}
+
+impl std::fmt::Debug for Pipe {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Pipe").finish_non_exhaustive()
+  }
 }
 
 impl Pipe {

@@ -39,7 +39,12 @@ fn pngsuite_basic_images_decode_at_their_size() {
     }
     let image = decode_rgba(&std::fs::read(&path).unwrap())
       .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    assert_eq!((image.width, image.height), (32, 32), "{}", path.display());
+    assert_eq!(
+      (image.width(), image.height()),
+      (32, 32),
+      "{}",
+      path.display()
+    );
     count += 1;
   }
   assert_eq!(count, 15);
@@ -50,10 +55,10 @@ fn pngsuite_basic_images_decode_at_their_size() {
         .unwrap();
     let i = (y * 32 + x) * 4;
     [
-      image.pixels[i],
-      image.pixels[i + 1],
-      image.pixels[i + 2],
-      image.pixels[i + 3],
+      image.pixels()[i],
+      image.pixels()[i + 1],
+      image.pixels()[i + 2],
+      image.pixels()[i + 3],
     ]
   };
   // basn3p02: palette entry 3 is blue, and the first pixel uses it.
@@ -86,10 +91,10 @@ fn formula(
 fn a_png_from_windows_is_exact() {
   let image =
     decode_rgba(&std::fs::read(here("fixtures/gdi.png")).unwrap()).unwrap();
-  assert_eq!((image.width, image.height), (64, 48));
+  assert_eq!((image.width(), image.height()), (64, 48));
   for (i, want) in formula(64, 48).iter().enumerate() {
-    assert_eq!(&image.pixels[i * 4..i * 4 + 3], want, "pixel {i}");
-    assert_eq!(image.pixels[i * 4 + 3], 255);
+    assert_eq!(&image.pixels()[i * 4..i * 4 + 3], want, "pixel {i}");
+    assert_eq!(image.pixels()[i * 4 + 3], 255);
   }
 }
 
@@ -102,7 +107,7 @@ fn difference(
   let mut most = 0u8;
   for (i, want) in b.iter().enumerate() {
     for (c, &w) in want.iter().enumerate() {
-      let d = a.pixels[i * 4 + c].abs_diff(w);
+      let d = a.pixels()[i * 4 + c].abs_diff(w);
       sum += u64::from(d);
       most = most.max(d);
     }
@@ -114,7 +119,7 @@ fn difference(
 fn a_jpeg_from_windows_decodes_as_windows_does() {
   let image =
     decode_rgba(&std::fs::read(here("fixtures/gdi.jpg")).unwrap()).unwrap();
-  assert_eq!((image.width, image.height), (64, 48));
+  assert_eq!((image.width(), image.height()), (64, 48));
   let windows: Vec<[u8; 3]> = std::fs::read(here("fixtures/gdi-jpg.rgb"))
     .unwrap()
     .chunks(3)
@@ -142,15 +147,18 @@ fn exif_orientation_turns_a_jpeg_upright() {
   turned_file.extend(&tiff);
   turned_file.extend(&file[2..]);
   let turned = decode_rgba(&turned_file).unwrap();
-  assert_eq!((turned.width, turned.height), (48, 64));
+  assert_eq!((turned.width(), turned.height()), (48, 64));
   // The stored top-left pixel is now at the top right.
-  let (w, h) = (upright.width as usize, upright.height as usize);
+  let (w, h) = (upright.width() as usize, upright.height() as usize);
   for y in 0..h {
     for x in 0..w {
       let from = (y * w + x) * 4;
       let (tx, ty) = (h - 1 - y, x);
       let to = (ty * h + tx) * 4;
-      assert_eq!(upright.pixels[from..from + 4], turned.pixels[to..to + 4]);
+      assert_eq!(
+        upright.pixels()[from..from + 4],
+        turned.pixels()[to..to + 4]
+      );
     }
   }
 }
@@ -454,7 +462,11 @@ fn every_colour_type_depth_filter_and_interlacing() {
               eight(s[3], depth),
             ],
           };
-          assert_eq!(image.pixels[i * 4..i * 4 + 4], want, "{what}, pixel {i}");
+          assert_eq!(
+            image.pixels()[i * 4..i * 4 + 4],
+            want,
+            "{what}, pixel {i}"
+          );
         }
       }
     }
@@ -476,8 +488,8 @@ fn broken_and_cut_short_pngs_are_errors() {
     bad[at] ^= 0x55;
     assert!(decode_rgba(&bad).is_err(), "changed at {at}");
   }
-  assert_eq!(decode_rgba(b"BM\0\0\0\0"), Err(Error::NotAnImage));
-  assert_eq!(decode_rgba(b"GIF89a"), Err(Error::Truncated));
+  assert!(matches!(decode_rgba(b"BM\0\0\0\0"), Err(Error::NotAnImage)));
+  assert!(matches!(decode_rgba(b"GIF89a"), Err(Error::Truncated)));
   assert!(Bitmap::decode(&[]).is_err());
 }
 
@@ -598,11 +610,7 @@ fn sng(text: &str) -> Rgba {
       pixels.extend(px);
     }
   }
-  Rgba {
-    width: w as u32,
-    height: h as u32,
-    pixels,
-  }
+  Rgba::new(w as u32, h as u32, pixels).expect("four bytes for each pixel")
 }
 
 #[test]
@@ -637,11 +645,15 @@ fn pngsuite_matches_its_descriptions() {
     let file = path.with_extension("png");
     let got = decode_rgba(&std::fs::read(&file).unwrap())
       .unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert_eq!((got.width, got.height), (want.width, want.height), "{name}");
-    for i in 0..(got.width * got.height) as usize {
+    assert_eq!(
+      (got.width(), got.height()),
+      (want.width(), want.height()),
+      "{name}"
+    );
+    for i in 0..(got.width() * got.height()) as usize {
       let (g, w) = (
-        &got.pixels[i * 4..i * 4 + 4],
-        &want.pixels[i * 4..i * 4 + 4],
+        &got.pixels()[i * 4..i * 4 + 4],
+        &want.pixels()[i * 4..i * 4 + 4],
       );
       // A fully transparent pixel's colour does not matter.
       if w[3] == 0 && g[3] == 0 {
@@ -710,7 +722,7 @@ fn go_jpeg_files_match_their_png_decodings() {
   };
   let rgb = |image: &Rgba| -> Vec<[u8; 3]> {
     image
-      .pixels
+      .pixels()
       .chunks(4)
       .map(|p| [p[0], p[1], p[2]])
       .collect()
@@ -725,7 +737,11 @@ fn go_jpeg_files_match_their_png_decodings() {
   ] {
     let got = nearest(name);
     let want = png(reference);
-    assert_eq!((got.width, got.height), (want.width, want.height), "{name}");
+    assert_eq!(
+      (got.width(), got.height()),
+      (want.width(), want.height()),
+      "{name}"
+    );
     let (mean, most) = difference(&got, &rgb(&want));
     eprintln!("{name}: mean {mean:.3}, largest {most}");
     assert!(
@@ -839,7 +855,7 @@ fn solid(
       pixels.extend(if hole(x, y) { [0, 0, 0, 0] } else { colour });
     }
   }
-  Rgba { width: w, height: h, pixels }
+  Rgba::new(w, h, pixels).expect("four bytes for each pixel")
 }
 
 /// Draws `part` on `canvas` at (`x`, `y`): replacing, or over what is there.
@@ -850,24 +866,24 @@ fn put(
   y: u32,
   over: bool,
 ) {
-  for py in 0..part.height {
-    for px in 0..part.width {
-      let s = ((py * part.width + px) * 4) as usize;
-      let d = (((y + py) * canvas.width + x + px) * 4) as usize;
-      let src = &part.pixels[s..s + 4];
+  for py in 0..part.height() {
+    for px in 0..part.width() {
+      let s = ((py * part.width() + px) * 4) as usize;
+      let d = (((y + py) * canvas.width() + x + px) * 4) as usize;
+      let src = &part.pixels()[s..s + 4];
       if !over || src[3] == 255 {
-        canvas.pixels[d..d + 4].copy_from_slice(src);
+        canvas.pixels_mut()[d..d + 4].copy_from_slice(src);
       } else if src[3] > 0 {
         let sa = f32::from(src[3]) / 255.0;
-        let da = f32::from(canvas.pixels[d + 3]) / 255.0;
+        let da = f32::from(canvas.pixels()[d + 3]) / 255.0;
         let a = sa + da * (1.0 - sa);
         for (k, &sk) in src[..3].iter().enumerate() {
           let c = (f32::from(sk) * sa
-            + f32::from(canvas.pixels[d + k]) * da * (1.0 - sa))
+            + f32::from(canvas.pixels()[d + k]) * da * (1.0 - sa))
             / a;
-          canvas.pixels[d + k] = (c + 0.5) as u8;
+          canvas.pixels_mut()[d + k] = (c + 0.5) as u8;
         }
-        canvas.pixels[d + 3] = (a * 255.0 + 0.5) as u8;
+        canvas.pixels_mut()[d + 3] = (a * 255.0 + 0.5) as u8;
       }
     }
   }
@@ -1004,7 +1020,7 @@ fn apng_frames_blend_and_dispose() {
   want.push(canvas);
   for (i, (g, w)) in got.iter().zip(&want).enumerate() {
     let g = g.bitmap.to_rgba();
-    for (k, (a, b)) in g.pixels.iter().zip(&w.pixels).enumerate() {
+    for (k, (a, b)) in g.pixels().iter().zip(w.pixels()).enumerate() {
       // Half-transparent pixels go through premultiplying and back.
       assert!(a.abs_diff(*b) <= 2, "frame {i}, byte {k}: {a} not {b}");
     }
@@ -1023,7 +1039,7 @@ fn go_gif_files() {
   let gray_png =
     decode_rgba(&read(&tools("go/video-005.gray.png")).unwrap()).unwrap();
   let grey: Vec<[u8; 3]> = gray_png
-    .pixels
+    .pixels()
     .chunks(4)
     .map(|p| [p[0], p[1], p[2]])
     .collect();
@@ -1038,7 +1054,7 @@ fn go_gif_files() {
   // Fewer colours than the PNG, but close to it.
   let png = decode_rgba(&read(&tools("go/video-001.png")).unwrap()).unwrap();
   let rgb: Vec<[u8; 3]> = png
-    .pixels
+    .pixels()
     .chunks(4)
     .map(|p| [p[0], p[1], p[2]])
     .collect();

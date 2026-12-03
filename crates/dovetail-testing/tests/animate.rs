@@ -202,12 +202,12 @@ thread_local! {
 /// where it is drawn.
 #[test]
 fn clicks_and_bounds_follow_an_offset() {
-  use dovetail_core::{Element, ElementKind, Role, Size, Style};
+  use dovetail_core::{Element, ElementKind, Length, Role, Style};
   let button: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(40.0),
-      height: Size::Fixed(20.0),
-      offset: (100.0, 50.0),
+      width: Length::Fixed(40.0),
+      height: Length::Fixed(20.0),
+      offset: (100.0, 50.0).into(),
       ..Style::default()
     })
     .role(Role::Button)

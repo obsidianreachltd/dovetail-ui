@@ -2,11 +2,11 @@
 //! component opens as a session of its own, so a test can find the
 //! windows a tree has open, look inside them, and close them.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 
+use dovetail_core::host::{WindowHost, WindowRequest};
 use dovetail_core::{
-  Callback, ComponentId, HostWindow, WindowHost, WindowLimits, WindowPlace,
-  WindowRequest, WindowState,
+  Callback, ComponentId, HostWindow, WindowLimits, WindowPlace, WindowState,
 };
 use dovetail_layout::FixedPitch;
 use dovetail_session::{Session, Settings};
@@ -23,7 +23,6 @@ enum Request {
 /// Requests from components, carried out at the next update.
 #[derive(Default)]
 pub(crate) struct TestHost {
-  next: Cell<u64>,
   requests: RefCell<Vec<Request>>,
 }
 
@@ -35,8 +34,7 @@ impl WindowHost for Queue {
     &self,
     request: WindowRequest,
   ) -> HostWindow {
-    let id = HostWindow(self.0.next.get() + 1);
-    self.0.next.set(id.0);
+    let id = HostWindow::unique();
     self
       .0
       .requests
@@ -153,11 +151,13 @@ impl TestHost {
             focus.push(id);
           }
           let session = Session::new(
-            r.title.clone(),
             r.root,
-            r.context,
-            Settings::from(dovetail_core::system_settings()),
             Box::new(FixedPitch::default()),
+            dovetail_session::SessionOptions {
+              title: r.title.clone(),
+              context: r.context,
+              settings: Settings::from(dovetail_core::system_settings()),
+            },
           );
           windows.push(Hosted {
             info: TestWindowInfo {

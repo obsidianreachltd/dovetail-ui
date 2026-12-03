@@ -11,7 +11,7 @@ This report answers the open questions in the [M24 plan](../milestones/plans/M24
 
 [D0034](../decisions/D0034-printing.md) decided them on 2026-11-30, with this report as its evidence. It follows the recommendation at the end of this report.
 
-The code is in `prototypes/print`. It is throw-away code, but it stays in the repository so these results can be checked again. Its PDF writer, deflate compressor, font subsetting and preview are safe code in the prototype. Printing on Windows with GDI and on macOS with PDFKit needs `unsafe`, so it lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_print.rs` and `platform/macos_print.rs`. The prototype reaches them through `dovetail_desktop::prototype_print`, which is hidden from the documentation and will be replaced by M24's real interface.
+The code is in `prototypes/print`. It is throw-away code, but it stays in the repository so these results can be checked again. Its PDF writer, deflate compressor, font subsetting and preview are safe code in the prototype. Printing on Windows with GDI and on macOS with PDFKit needs `unsafe`, so it lives in `dovetail-desktop`'s platform modules, as [D0013](../decisions/D0013-scoped-unsafe-for-platform-code.md) requires: `platform/windows_print.rs` and `platform/macos_print.rs`. The prototype reaches them through `dovetail_desktop::prototype_print`, which is hidden from the documentation and, since M30, there only with the `prototypes` feature and will be replaced by M24's real interface.
 
 Run it:
 

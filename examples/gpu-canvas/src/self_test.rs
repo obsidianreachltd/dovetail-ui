@@ -80,7 +80,7 @@ fn cameras() -> (Camera, Camera, Camera, (f32, f32)) {
   let pad = first.to_screen(centre_of("Pad 9"));
   let zoomed = first.zoom_at(pad, Camera::wheel_factor(ZOOM_STEPS * 48.0));
   let panned = zoomed.pan(PAN);
-  (first, zoomed, panned, pad)
+  (first, zoomed, panned, pad.into())
 }
 
 impl Application for Test {
@@ -162,8 +162,8 @@ impl Application for Test {
     match self.step {
       // Drag a box round the first chip.
       1 => {
-        let a = window_at(first.to_screen((17.0, 17.0)));
-        let b = window_at(first.to_screen((33.0, 43.0)));
+        let a = window_at(first.to_screen((17.0, 17.0)).into());
+        let b = window_at(first.to_screen((33.0, 43.0)).into());
         cx.pointer(window, PointerKind::Down, a.0, a.1, none);
         for t in [0.25, 0.5, 0.75, 1.0] {
           let p = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
@@ -204,9 +204,17 @@ impl Application for Test {
         cx.key(window, &KeyEvent::named(NamedKey::Escape));
       },
       // Pad 9 moved with the drag: click where it is now.
-      8 => click(cx, window_at(panned.to_screen(centre_of("Pad 9"))), none),
+      8 => click(
+        cx,
+        window_at(panned.to_screen(centre_of("Pad 9")).into()),
+        none,
+      ),
       // Shift+click adds Pad 10.
-      9 => click(cx, window_at(panned.to_screen(centre_of("Pad 10"))), shift),
+      9 => click(
+        cx,
+        window_at(panned.to_screen(centre_of("Pad 10")).into()),
+        shift,
+      ),
       // Ctrl+A selects everything.
       10 => {
         cx.key(window, &command('a'));

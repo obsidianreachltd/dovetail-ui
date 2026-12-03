@@ -31,14 +31,16 @@
 //! session, the clipboard is kept in memory, and time stands still until
 //! the test moves it with [`TestUi::advance`].
 
+use dovetail_core::{Point, Size};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use dovetail_core::host::TestClock;
 use dovetail_core::{
   BuildContext, Callback, Component, DragData, DragEnd, DroppedFiles,
   HostWindow, KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton,
-  SystemSettings, TestClock, View, WindowPlace, WindowState,
+  SystemSettings, View, WindowPlace, WindowState,
 };
 use dovetail_layout::{FixedPitch, Layout, Measure};
 use dovetail_session::{AccessTree, Drag, Request, Session, Settings};
@@ -51,10 +53,12 @@ mod shell;
 #[cfg(feature = "windows")]
 pub mod windows;
 
+#[cfg(feature = "pictures")]
+pub use dovetail_image::Rgba;
 pub use find::{Find, FindError, Found, label, role, text};
 pub use host::TestWindowInfo;
 #[cfg(feature = "pictures")]
-pub use pictures::{ODD_PIXELS_PER_THOUSAND, Picture, TOLERANCE};
+pub use pictures::{ODD_PIXELS_PER_THOUSAND, TOLERANCE};
 
 /// How long [`TestUi::run_tasks`] and [`TestUi::wait_until`] wait, in real
 /// time, before they fail.
@@ -63,7 +67,7 @@ pub const PATIENCE: Duration = Duration::from_secs(10);
 /// How a [`TestUi`] is set up.
 pub struct Options {
   /// The window's size, in logical pixels.
-  pub size: (f32, f32),
+  pub size: Size,
   /// The display scale: physical pixels for each logical pixel. Only
   /// pictures use it.
   pub scale: f32,
@@ -80,11 +84,25 @@ pub struct Options {
   pub settings: SystemSettings,
 }
 
+impl std::fmt::Debug for Options {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Options")
+      .field("size", &self.size)
+      .field("scale", &self.scale)
+      .field("title", &self.title)
+      .field("settings", &self.settings)
+      .finish_non_exhaustive()
+  }
+}
+
 impl Default for Options {
   /// 800 by 600 at scale 1, titled "test", measured with [`FixedPitch`].
   fn default() -> Self {
     Self {
-      size: (800.0, 600.0),
+      size: (800.0, 600.0).into(),
       scale: 1.0,
       title: "test".into(),
       measure: Box::new(FixedPitch::default()),
@@ -109,16 +127,6 @@ impl Component for Show {
     _: &mut BuildContext<'_>,
   ) -> View {
     props.view.clone()
-  }
-}
-
-/// The usual shortcut modifier on this system: Command on macOS, Ctrl
-/// elsewhere.
-pub fn command() -> Modifiers {
-  if cfg!(target_os = "macos") {
-    Modifiers { meta: true, ..Modifiers::default() }
-  } else {
-    Modifiers { control: true, ..Modifiers::default() }
   }
 }
 
@@ -156,6 +164,18 @@ pub struct TestUi {
   last_frame: Option<Instant>,
 }
 
+impl std::fmt::Debug for TestUi {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("TestUi")
+      .field("session", &self.session)
+      .field("size", &self.size)
+      .finish_non_exhaustive()
+  }
+}
+
 /// Today's date in a [`TestUi`], so tests do not change with the day they
 /// run (M25, D0030): 2026-01-15, a Thursday.
 pub const TEST_TODAY: dovetail_core::Date =
@@ -171,7 +191,7 @@ pub const FRAME: Duration = Duration::from_nanos(16_666_667);
 impl TestUi {
   /// Runs `root` in a window 800 by 600 logical pixels, and lays it out.
   pub fn new(root: View) -> Self {
-    Self::with(root, Options::default())
+    Self::with_options(root, Options::default())
   }
 
   /// Runs `root` as `options` say, and lays it out.
@@ -180,29 +200,31 @@ impl TestUi {
   /// that stands still until [`TestUi::advance`] moves it,
   /// `options.settings` as the system's settings, and [`TEST_TODAY`] as
   /// today's date (M25), which a test can change with
-  /// `dovetail_core::set_today`.
-  pub fn with(
+  /// `dovetail_core::host::set_today`.
+  pub fn with_options(
     root: View,
     options: Options,
   ) -> Self {
-    dovetail_core::set_clipboard(None);
+    dovetail_core::host::set_clipboard(None);
     let clock = TestClock::install();
     dovetail_core::set_system_settings(options.settings);
-    dovetail_core::set_today(Some(TEST_TODAY));
+    dovetail_core::host::set_today(Some(TEST_TODAY));
     let host = Rc::new(host::TestHost::default());
-    dovetail_core::set_window_host(Some(Rc::new(host::Queue(Rc::clone(
-      &host,
-    )))));
+    dovetail_core::host::set_window_host(Some(Rc::new(host::Queue(
+      Rc::clone(&host),
+    ))));
     let session = Session::new(
-      options.title,
       View::component::<Show>(ShowProps { view: root }),
-      None,
-      Settings::from(dovetail_core::system_settings()),
       options.measure,
+      dovetail_session::SessionOptions {
+        title: options.title,
+        context: None,
+        settings: Settings::from(dovetail_core::system_settings()),
+      },
     );
     let mut ui = Self {
       session,
-      size: options.size,
+      size: options.size.into(),
       host,
       hosted: Vec::new(),
       front: None,
@@ -237,7 +259,7 @@ impl TestUi {
       }
       // Components that read the list of windows see it.
       let front = self.front_window();
-      dovetail_core::set_app_windows(
+      dovetail_core::host::set_app_windows(
         self
           .hosted
           .iter()
@@ -278,7 +300,7 @@ impl TestUi {
       self
         .hosted
         .iter_mut()
-        .filter_map(|w| Some((w.session.as_mut()?, w.info.place.size))),
+        .filter_map(|w| Some((w.session.as_mut()?, w.info.place.size.into()))),
     );
     for (session, size) in sessions {
       // The window follows the system's settings, as a real one does when
@@ -384,14 +406,14 @@ impl TestUi {
 
   /// Gives the window in front a new size, in logical pixels, and lays it
   /// out.
-  pub fn resize(
+  pub fn set_size(
     &mut self,
-    width: f32,
-    height: f32,
+    size: impl Into<Size>,
   ) {
-    self.size = (width, height);
+    let size: Size = size.into();
+    self.size = (size.width, size.height);
     if let Some(w) = self.front_hosted() {
-      w.info.place.size = (width, height);
+      w.info.place.size = size;
     }
     self.update();
   }
@@ -414,7 +436,7 @@ impl TestUi {
   /// When none or more than one has that title. The message lists the
   /// windows open.
   #[track_caller]
-  pub fn window(
+  pub fn window_titled(
     &self,
     title: &str,
   ) -> HostWindow {
@@ -470,7 +492,7 @@ impl TestUi {
       .expect("a window in the back has its session");
     let size = w.info.place.size;
     let main = std::mem::replace(&mut self.session, session);
-    let main_size = std::mem::replace(&mut self.size, size);
+    let main_size = std::mem::replace(&mut self.size, size.into());
     self.front = Some((window, main, main_size));
   }
 
@@ -510,7 +532,7 @@ impl TestUi {
   ///
   /// When `window` is not open.
   #[track_caller]
-  pub fn close_window(
+  pub fn close(
     &mut self,
     window: HostWindow,
   ) {
@@ -530,7 +552,7 @@ impl TestUi {
   ///
   /// When `window` is not open.
   #[track_caller]
-  pub fn set_window_state(
+  pub fn set_state(
     &mut self,
     window: HostWindow,
     state: WindowState,
@@ -549,7 +571,7 @@ impl TestUi {
   ///
   /// When `window` is not open.
   #[track_caller]
-  pub fn move_window(
+  pub fn set_place(
     &mut self,
     window: HostWindow,
     place: WindowPlace,
@@ -562,7 +584,7 @@ impl TestUi {
     let place = w.info.place;
     let tell = w.on_place.clone();
     if self.front_window() == Some(window) {
-      self.size = place.size;
+      self.size = place.size.into();
     }
     tell.call(place);
     self.update();
@@ -574,7 +596,13 @@ impl TestUi {
   }
 
   /// The session underneath, for what these functions do not cover.
-  pub fn session(&mut self) -> &mut Session {
+  pub fn session(&self) -> &Session {
+    &self.session
+  }
+
+  /// The session underneath, to change, for what these functions do not
+  /// cover.
+  pub fn session_mut(&mut self) -> &mut Session {
     &mut self.session
   }
 
@@ -606,6 +634,10 @@ impl TestUi {
 
   /// The one element that matches `search`, or why there is not exactly
   /// one.
+  ///
+  /// # Errors
+  ///
+  /// [`FindError`] when no element matches, or more than one does.
   pub fn try_find(
     &self,
     search: Find,
@@ -677,10 +709,11 @@ impl TestUi {
   /// Clicks at a point in the window, in logical pixels.
   pub fn click_at(
     &mut self,
-    at: (f32, f32),
+    at: impl Into<Point>,
   ) {
-    self.press_at(at, PointerButton::Primary, Modifiers::default());
-    self.release(PointerButton::Primary, Modifiers::default());
+    let at: Point = at.into();
+    self.pointer_down(at, PointerButton::Primary, Modifiers::default());
+    self.pointer_up(PointerButton::Primary, Modifiers::default());
   }
 
   /// Clicks the element `search` finds twice, quickly, in the same place.
@@ -710,8 +743,8 @@ impl TestUi {
     search: Find,
   ) {
     let at = self.find(search).centre();
-    self.press_at(at, PointerButton::Secondary, Modifiers::default());
-    self.release(PointerButton::Secondary, Modifiers::default());
+    self.pointer_down(at, PointerButton::Secondary, Modifiers::default());
+    self.pointer_up(PointerButton::Secondary, Modifiers::default());
   }
 
   /// Moves the pointer onto the element `search` finds, with no button
@@ -732,10 +765,11 @@ impl TestUi {
   /// Moves the pointer to a point in the window, in logical pixels.
   pub fn move_to(
     &mut self,
-    at: (f32, f32),
+    at: impl Into<Point>,
     modifiers: Modifiers,
   ) {
-    self.session.set_cursor(at);
+    let at: Point = at.into();
+    self.session.set_cursor(at.into());
     if self.drag.is_some() {
       self.drag_moved(true);
     } else {
@@ -757,18 +791,19 @@ impl TestUi {
   }
 
   /// Presses `button` at a point in the window, in logical pixels.
-  pub fn press_at(
+  pub fn pointer_down(
     &mut self,
-    at: (f32, f32),
+    at: impl Into<Point>,
     button: PointerButton,
     modifiers: Modifiers,
   ) {
+    let at: Point = at.into();
     // A window a modal window blocks refuses presses (M19).
     if self.refused() {
       self.update();
       return;
     }
-    self.session.set_cursor(at);
+    self.session.set_cursor(at.into());
     if self.drag.is_none() {
       self.session.pointer_moved(modifiers);
     }
@@ -778,7 +813,7 @@ impl TestUi {
   }
 
   /// Lets go of `button` where the pointer is.
-  pub fn release(
+  pub fn pointer_up(
     &mut self,
     button: PointerButton,
     modifiers: Modifiers,
@@ -825,7 +860,7 @@ impl TestUi {
     let Some(mut drag) = self.drag.take() else {
       return;
     };
-    let at = inside.then(|| ((), &self.session, self.session.cursor()));
+    let at = inside.then(|| ((), &self.session, self.session.cursor().into()));
     drag.moved(at, None, |()| Some(&self.session));
     self.drag = Some(drag);
   }
@@ -836,18 +871,20 @@ impl TestUi {
   /// ([`TestUi::drag_end`] says how).
   pub fn drag(
     &mut self,
-    from: (f32, f32),
-    to: (f32, f32),
+    from: impl Into<Point>,
+    to: impl Into<Point>,
   ) {
+    let from: Point = from.into();
+    let to: Point = to.into();
     let none = Modifiers::default();
-    self.press_at(from, PointerButton::Primary, none);
+    self.pointer_down(from, PointerButton::Primary, none);
     const STEPS: u8 = 4;
     for i in 1..=STEPS {
       let t = f32::from(i) / f32::from(STEPS);
-      let at = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+      let at = (from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
       self.move_to(at, none);
     }
-    self.release(PointerButton::Primary, none);
+    self.pointer_up(PointerButton::Primary, none);
   }
 
   /// Drags `files` over the element `search` finds, as if from another
@@ -873,7 +910,7 @@ impl TestUi {
         Callback::new(|_| {}),
       ),
     };
-    drag.moved(Some(((), &self.session, at)), None, |()| {
+    drag.moved(Some(((), &self.session, at.into())), None, |()| {
       Some(&self.session)
     });
     let taken = drag.taken_here();
@@ -931,10 +968,13 @@ impl TestUi {
     if self.blocked_by(self.front_window()).is_some() {
       return false;
     }
-    self.session.set_cursor(at);
-    let used = self
-      .session
-      .wheel(dx, dy, false, Modifiers::default());
+    self.session.set_cursor(at.into());
+    let used = self.session.wheel(
+      dx,
+      dy,
+      dovetail_core::WheelSource::Smooth,
+      Modifiers::default(),
+    );
     self.update();
     used
   }
@@ -1013,12 +1053,10 @@ impl TestUi {
     &mut self,
     key: char,
   ) -> bool {
-    self.press(KeyEvent {
-      key: KeyCode::Character(key.to_string()),
-      modifiers: command(),
-      text: None,
-      repeat: false,
-    })
+    self.press(KeyEvent::new(
+      KeyCode::Character(key.to_string()),
+      Modifiers::COMMAND,
+    ))
   }
 
   /// Puts `text` on the clipboard and pastes it with the shortcut.
@@ -1026,7 +1064,8 @@ impl TestUi {
     &mut self,
     text: &str,
   ) -> bool {
-    dovetail_core::set_clipboard_text(text);
+    dovetail_core::set_clipboard_text(text)
+      .expect("the clipboard took the text");
     self.shortcut('v')
   }
 
@@ -1077,7 +1116,7 @@ impl TestUi {
       let now = dovetail_core::now();
       if frame == Some(at) {
         self.last_frame = Some(now);
-        dovetail_core::start_frame();
+        dovetail_core::host::start_frame();
       }
       if deadline.is_some_and(|d| d <= now) {
         self.session.tick(now);
@@ -1101,10 +1140,10 @@ impl TestUi {
   pub fn run_tasks(&mut self) {
     let start = Instant::now();
     loop {
-      dovetail_core::run_task_messages();
+      dovetail_core::host::run_task_messages();
       self.update();
-      let left =
-        dovetail_core::tasks_running() - dovetail_core::timers_waiting();
+      let left = dovetail_core::host::tasks_running()
+        - dovetail_core::host::timers_waiting();
       if left == 0 {
         return;
       }
@@ -1143,7 +1182,7 @@ impl TestUi {
         );
       }
       std::thread::sleep(Duration::from_millis(5));
-      dovetail_core::run_task_messages();
+      dovetail_core::host::run_task_messages();
       self.update();
     }
   }
@@ -1153,8 +1192,8 @@ impl Drop for TestUi {
   fn drop(&mut self) {
     // The next test on this thread starts with the real time, and the
     // usual settings, and with no host for windows.
-    dovetail_core::set_window_host(None);
-    dovetail_core::set_clock(None);
+    dovetail_core::host::set_window_host(None);
+    dovetail_core::host::set_clock(None);
     dovetail_core::set_system_settings(SystemSettings::default());
   }
 }

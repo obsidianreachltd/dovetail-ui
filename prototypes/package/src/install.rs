@@ -141,7 +141,7 @@ pub fn install(
   let exe_text = exe.display().to_string();
   let set =
     |path: &str, name: Option<&str>, value: &str| -> Result<(), String> {
-      if win::set_user_string(path, name, value) {
+      if win::set_user_string(path, name, value).is_ok() {
         Ok(())
       } else {
         Err(format!(r"HKCU\{path} could not be set"))
@@ -162,7 +162,8 @@ pub fn install(
     &exe,
     &app.id,
     &app.activator,
-  )?;
+  )
+  .map_err(|e| e.to_string())?;
   done
     .push("a Start menu shortcut with the application id and activator".into());
   for (name, ext) in &app.file_types {
@@ -211,9 +212,10 @@ pub fn install(
     Some("QuietUninstallString"),
     &format!("\"{un}\" --uninstall --quiet"),
   )?;
-  win::set_user_number(&uninstall, "NoModify", 1);
-  win::set_user_number(&uninstall, "NoRepair", 1);
-  win::set_user_number(&uninstall, "EstimatedSize", (size / 1024) as u32);
+  let _ = win::set_user_number(&uninstall, "NoModify", 1);
+  let _ = win::set_user_number(&uninstall, "NoRepair", 1);
+  let _ =
+    win::set_user_number(&uninstall, "EstimatedSize", (size / 1024) as u32);
   done.push("an entry in Installed apps".into());
   Ok(done)
 }
@@ -227,7 +229,7 @@ pub fn uninstall(folder: &Path) -> Result<Vec<String>, String> {
   let app = Installed::from_text(&text);
   let mut left = Vec::new();
   for key in app.keys() {
-    if !win::delete_user_key(&key) {
+    if win::delete_user_key(&key).is_err() {
       left.push(format!(r"HKCU\{key}"));
     }
   }

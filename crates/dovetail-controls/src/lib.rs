@@ -12,11 +12,12 @@ extern crate dovetail_core as dovetail;
 
 use dovetail::Animate;
 use dovetail::{
-  Align, Callback, Children, Color, Edges, Element, ElementKind, Role, Size,
+  Align, Callback, Children, Color, Edges, Element, ElementKind, Length, Role,
   Style, View, use_animated,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
+use dovetail_theme::{ButtonLook, DisabledLook, ToggleLook};
 
 mod canvas;
 mod choice;
@@ -139,8 +140,16 @@ pub fn Button(
   #[prop(default)] icon: Option<dovetail_image::Icon>,
 ) -> View {
   let t = theme();
-  let (background, foreground, radius, padding) = t.button_look();
-  let (off_background, off_foreground) = t.disabled_look();
+  let ButtonLook {
+    background,
+    text: foreground,
+    radius,
+    padding,
+  } = t.button_look();
+  let DisabledLook {
+    background: off_background,
+    text: off_foreground,
+  } = t.disabled_look();
   let button = Element::new(ElementKind::Box)
     .style(Style {
       padding,
@@ -161,19 +170,24 @@ pub fn Button(
 }
 
 /// A switch that is on or off. Clicking it calls `on_change` with the new
-/// value; the component that owns the value updates `on`.
+/// value; the component that owns the value updates `value`.
 ///
 /// The knob slides and the track's colour fades over the theme's short
 /// [`Motion`](dovetail_theme::Motion) time, unless less motion is set
 /// (M18).
 #[component]
 pub fn Toggle(
-  on: bool,
+  value: bool,
   #[prop(default = Callback::new(|_: bool| {}))] on_change: Callback<bool>,
   #[prop(into, default = "")] label: String,
 ) -> View {
+  let on = value;
   let t = theme();
-  let (track_on, track_off, knob_colour) = t.toggle_look();
+  let ToggleLook {
+    on: track_on,
+    off: track_off,
+    knob: knob_colour,
+  } = t.toggle_look();
   // How far on it is, from 0 to 1. The colours are mixed from it, so a
   // theme that fades reaches the track at once.
   let shown = use_animated(if on { 1.0f32 } else { 0.0 }, t.motion.short());
@@ -182,18 +196,18 @@ pub fn Toggle(
   let background = track_off.animate(&track_on, shown);
   let knob: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(16.0),
-      height: Size::Fixed(16.0),
+      width: Length::Fixed(16.0),
+      height: Length::Fixed(16.0),
       radius: 8.0,
       background: knob_colour,
-      offset: (travel, 0.0),
+      offset: (travel, 0.0).into(),
       ..Style::default()
     })
     .into();
   let track: View = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fixed(36.0),
-      height: Size::Fixed(20.0),
+      width: Length::Fixed(36.0),
+      height: Length::Fixed(20.0),
       padding: Edges::all(2.0),
       radius: 10.0,
       background,

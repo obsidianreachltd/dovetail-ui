@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use dovetail_core::{
   Border, BuildContext, Callback, Color, Component, Edges, Element,
-  ElementKind, Signal, Size, Style, Tree, View,
+  ElementKind, Length, Signal, Style, Tree, View,
 };
 use dovetail_layout::Layout;
 use dovetail_render::{Canvas, Gpu, Painter, font_measure};
@@ -47,7 +47,7 @@ impl Component for Grid {
       let row = row.iter().map(|(text, colour)| {
         Element::new(ElementKind::Box)
           .style(Style {
-            width: Size::Fixed(76.0),
+            width: Length::Fixed(76.0),
             padding: Edges::all(6.0),
             background: Color::hex(*colour),
             border: Border { width: 1.0, color: Color::hex(0x8c8fa1) },

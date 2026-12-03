@@ -39,66 +39,26 @@ pub(crate) struct Painting {
   painter: Painter,
 }
 
-/// A picture: its size in physical pixels, and sRGB red, green, blue and
-/// alpha bytes for each pixel, row by row.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Picture {
-  /// Width in pixels.
-  pub width: u32,
-  /// Height in pixels.
-  pub height: u32,
-  /// Each pixel, row by row.
-  pub pixels: Vec<[u8; 4]>,
-}
-
-impl Picture {
-  /// The pixel at (`x`, `y`).
-  pub fn at(
-    &self,
-    x: u32,
-    y: u32,
-  ) -> [u8; 4] {
-    self.pixels[(y * self.width + x) as usize]
-  }
-
-  /// The picture as a PNG file.
-  pub fn to_png(&self) -> Vec<u8> {
-    dovetail_image::encode_png(&Rgba {
-      width: self.width,
-      height: self.height,
-      pixels: self.pixels.iter().flatten().copied().collect(),
-    })
-  }
-
-  /// Reads a PNG file.
-  pub fn from_png(data: &[u8]) -> Result<Picture, String> {
-    let rgba = dovetail_image::decode_rgba(data).map_err(|e| e.to_string())?;
-    Ok(Picture {
-      width: rgba.width,
-      height: rgba.height,
-      pixels: rgba.pixels.as_chunks::<4>().0.to_vec(),
-    })
-  }
-
-  /// The part of the picture inside `rect`, in physical pixels: from the
-  /// pixel that `rect` starts in to the one it ends in.
-  fn crop(
-    &self,
-    rect: Rect,
-  ) -> Picture {
-    let x0 = (rect.x.floor().max(0.0) as u32).min(self.width);
-    let y0 = (rect.y.floor().max(0.0) as u32).min(self.height);
-    let x1 = (((rect.x + rect.width).ceil().max(0.0)) as u32).min(self.width);
-    let y1 = (((rect.y + rect.height).ceil().max(0.0)) as u32).min(self.height);
-    let (width, height) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
-    let mut pixels = Vec::with_capacity((width * height) as usize);
-    for y in y0..y0 + height {
-      for x in x0..x0 + width {
-        pixels.push(self.at(x, y));
-      }
+/// The part of `picture` inside `rect`, in physical pixels: from the
+/// pixel that `rect` starts in to the one it ends in.
+fn crop(
+  picture: &Rgba,
+  rect: Rect,
+) -> Rgba {
+  let (w, h) = (picture.width(), picture.height());
+  let x0 = (rect.x.floor().max(0.0) as u32).min(w);
+  let y0 = (rect.y.floor().max(0.0) as u32).min(h);
+  let x1 = (((rect.x + rect.width).ceil().max(0.0)) as u32).min(w);
+  let y1 = (((rect.y + rect.height).ceil().max(0.0)) as u32).min(h);
+  let (width, height) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+  let colours = picture.colours();
+  let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+  for y in y0..y0 + height {
+    for x in x0..x0 + width {
+      pixels.extend_from_slice(&colours[(y * w + x) as usize]);
     }
-    Picture { width, height, pixels }
   }
+  Rgba::new(width, height, pixels).expect("four bytes for each pixel")
 }
 
 /// Where a test package keeps its saved pictures: `tests/pictures/`.
@@ -132,14 +92,14 @@ fn updating() -> bool {
 
 fn write(
   path: &Path,
-  picture: &Picture,
+  picture: &Rgba,
 ) {
   if let Some(dir) = path.parent()
     && let Err(e) = std::fs::create_dir_all(dir)
   {
     panic!("could not make {}: {e}", dir.display());
   }
-  if let Err(e) = std::fs::write(path, picture.to_png()) {
+  if let Err(e) = std::fs::write(path, dovetail_image::encode_png(picture)) {
     panic!("could not save {}: {e}", path.display());
   }
 }
@@ -149,17 +109,17 @@ fn write(
 /// Also gives how many pixels differ, and the largest difference in any
 /// channel.
 fn difference(
-  now: &Picture,
-  saved: &Picture,
+  now: &Rgba,
+  saved: &Rgba,
   tolerance: u8,
-) -> (Picture, usize, u8) {
+) -> (Rgba, usize, u8) {
   let mut count = 0;
   let mut largest = 0;
-  let pixels = now
-    .pixels
+  let pixels: Vec<u8> = now
+    .colours()
     .iter()
-    .zip(&saved.pixels)
-    .map(|(a, b)| {
+    .zip(saved.colours())
+    .flat_map(|(a, b)| {
       let off = a
         .iter()
         .zip(b)
@@ -178,11 +138,8 @@ fn difference(
     })
     .collect();
   (
-    Picture {
-      width: now.width,
-      height: now.height,
-      pixels,
-    },
+    Rgba::new(now.width(), now.height(), pixels)
+      .expect("four bytes for each pixel"),
     count,
     largest,
   )
@@ -194,7 +151,7 @@ impl TestUi {
   /// # Panics
   ///
   /// When there is no GPU adapter.
-  pub fn window_picture(&self) -> Picture {
+  pub fn window_picture(&self) -> Rgba {
     let mut painting = self.painting.borrow_mut();
     let Painting { gpu, painter } = painting.get_or_insert_with(|| {
       let gpu = Gpu::headless()
@@ -222,11 +179,7 @@ impl TestUi {
         scrollbars: &bars,
       },
     );
-    Picture {
-      width,
-      height,
-      pixels: painter.read_pixels(gpu, &canvas),
-    }
+    painter.read_pixels(gpu, &canvas)
   }
 
   /// Paints the window and keeps the part where `element` is.
@@ -237,15 +190,13 @@ impl TestUi {
   pub fn picture(
     &self,
     element: &Found,
-  ) -> Picture {
+  ) -> Rgba {
     let r = element.rect();
     let s = self.scale;
-    self.window_picture().crop(Rect::new(
-      r.x * s,
-      r.y * s,
-      r.width * s,
-      r.height * s,
-    ))
+    crop(
+      &self.window_picture(),
+      Rect::new(r.x * s, r.y * s, r.width * s, r.height * s),
+    )
   }
 
   /// Compares `element`'s picture with the one saved as
@@ -303,7 +254,7 @@ impl TestUi {
 /// Compares `picture` with the saved one called `name`.
 #[track_caller]
 fn compare(
-  picture: &Picture,
+  picture: &Rgba,
   name: &str,
   tolerance: u8,
 ) {
@@ -324,7 +275,7 @@ fn compare(
   let now_path = failed.join(format!("{name}.png"));
   let diff_path = failed.join(format!("{name}.difference.png"));
   let saved = match std::fs::read(&saved_path) {
-    Ok(data) => Picture::from_png(&data).unwrap_or_else(|e| {
+    Ok(data) => dovetail_image::decode_rgba(&data).unwrap_or_else(|e| {
       panic!(
         "could not read the saved picture {}: {e}",
         saved_path.display()
@@ -340,20 +291,20 @@ fn compare(
       );
     },
   };
-  if (saved.width, saved.height) != (picture.width, picture.height) {
+  if (saved.width(), saved.height()) != (picture.width(), picture.height()) {
     write(&now_path, picture);
     panic!(
       "the picture {name:?} is {} by {} pixels, but the saved one is {} by \
        {}. The picture painted now is {}.",
-      picture.width,
-      picture.height,
-      saved.width,
-      saved.height,
+      picture.width(),
+      picture.height(),
+      saved.width(),
+      saved.height(),
       now_path.display()
     );
   }
   let (diff, count, largest) = difference(picture, &saved, tolerance);
-  let allowed = picture.pixels.len() * ODD_PIXELS_PER_THOUSAND / 1000;
+  let allowed = picture.colours().len() * ODD_PIXELS_PER_THOUSAND / 1000;
   if count > allowed {
     write(&now_path, picture);
     write(&diff_path, &diff);
@@ -362,7 +313,7 @@ fn compare(
        than {tolerance}, and {allowed} may. The largest difference is \
        {largest}. The picture painted now is {}, and the difference, in \
        red, is {}.",
-      picture.pixels.len(),
+      picture.colours().len(),
       saved_path.display(),
       now_path.display(),
       diff_path.display()

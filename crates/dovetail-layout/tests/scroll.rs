@@ -4,8 +4,8 @@
 use std::cell::Cell;
 
 use dovetail_core::{
-  BuildContext, Callback, Component, Edges, Element, ElementKind, Signal, Size,
-  Style, TextCursor, Tree, View,
+  BuildContext, Callback, Component, Edges, Element, ElementKind, Length,
+  Signal, Style, TextCursor, Tree, View,
 };
 use dovetail_layout::{Content, FixedPitch, Layout};
 
@@ -94,8 +94,8 @@ fn scroller(
 ) -> View {
   let mut e = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(100.0),
-      height: Size::Fixed(28.0),
+      width: Length::Fixed(100.0),
+      height: Length::Fixed(28.0),
       padding: Edges::all(4.0),
       clip: true,
       scroll: true,
@@ -111,8 +111,8 @@ fn scroller(
 fn wide() -> View {
   Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(300.0),
-      height: Size::Fixed(20.0),
+      width: Length::Fixed(300.0),
+      height: Length::Fixed(20.0),
       ..Style::default()
     })
     .into()
@@ -190,8 +190,8 @@ fn the_wheel_passes_out_when_the_inner_element_is_at_its_end() {
   let inner = scroller(wide(), None);
   let outer: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(200.0),
-      height: Size::Fixed(28.0),
+      width: Length::Fixed(200.0),
+      height: Length::Fixed(28.0),
       clip: true,
       scroll: true,
       ..Style::default()
@@ -218,8 +218,8 @@ fn an_element_that_takes_the_wheel_is_found_before_scrolling() {
   use dovetail_core::WheelEvent;
   let canvas: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(300.0),
-      height: Size::Fixed(20.0),
+      width: Length::Fixed(300.0),
+      height: Length::Fixed(20.0),
       ..Style::default()
     })
     .on_wheel(Callback::new(|_: WheelEvent| {}))

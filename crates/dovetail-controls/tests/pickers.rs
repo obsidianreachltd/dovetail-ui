@@ -35,23 +35,23 @@ fn Toggles() -> View {
       Text { value: format!("align {:?}", align.get()) }
       Text { value: format!("styles {:?}", styles.get()) }
       Text { value: format!("pressed {:?}", pressed.get()) }
-      ToggleButton { on: bold.get(), on_change: move |on| bold.set(on), text: "Bold" }
+      ToggleButton { value: bold.get(), on_change: move |on| bold.set(on), text: "Bold" }
       ButtonGroup {
         buttons: vec![GroupButton::text("Left"), GroupButton::text("Centre"), GroupButton::text("Right")],
-        chosen: align.get(),
+        selected: align.get(),
         on_press: move |i| align.set(vec![i]),
         label: "Alignment",
       }
       ButtonGroup {
         buttons: vec![GroupButton::text("Italic"), GroupButton::text("Underline")],
-        chosen: styles.get(),
+        selected: styles.get(),
         choose: Choose::Many,
         on_press: move |i| styles.update(|s| if let Some(p) = s.iter().position(|&x| x == i) { s.remove(p); } else { s.push(i); s.sort(); }),
         label: "Styles",
       }
       ButtonGroup {
         buttons: vec![GroupButton::text("Cut"), GroupButton::text("Copy").enabled(false), GroupButton::text("Paste")],
-        choose: Choose::None,
+        choose: Choose::Plain,
         on_press: move |i| pressed.set(Some(i)),
         label: "Clipboard",
       }

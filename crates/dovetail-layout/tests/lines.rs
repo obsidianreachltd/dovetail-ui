@@ -5,9 +5,9 @@
 use std::rc::Rc;
 
 use dovetail_core::{
-  BuildContext, Component, Element, ElementKind, FontWeight, ParagraphStyle,
-  RichText, Size, SpanStyle, Style, TextAlign, TextCursor, TextSpan, Tree,
-  View,
+  BuildContext, Component, Element, ElementKind, FontWeight, Length,
+  ParagraphStyle, RichText, SpanStyle, Style, TextAlign, TextCursor, TextSpan,
+  Tree, View,
 };
 use dovetail_layout::{
   Content, FixedPitch, Layout, TextLines, TextStyle, cursor_geometry, lay_out,
@@ -161,11 +161,13 @@ fn the_caret_and_clicks_find_places_across_wrapped_lines() {
   // Where the line wraps, the caret is at the start of the next line.
   assert_eq!(l.line_of(10), Some(1));
   assert_eq!(l.line_of(19), Some(1));
-  assert_eq!(l.caret_x(text, 1, 12, &M), 12.0);
+  assert_eq!(l.caret_x(1, 12, &M), Some(12.0));
+  assert_eq!(l.caret_x(9, 0, &M), None, "no such line");
+  assert_eq!(l.text(), text);
   // A click on the second line, between "b" and "r".
-  assert_eq!(l.byte_at(text, 7.0, 15.0, &M), 11);
+  assert_eq!(l.byte_at(7.0, 15.0, &M), 11);
   // A click past the end of the first line stops before its space.
-  assert_eq!(l.byte_at(text, 59.0, 2.0, &M), 9);
+  assert_eq!(l.byte_at(59.0, 2.0, &M), 9);
 }
 
 /// Shows the view it is given.
@@ -186,7 +188,7 @@ impl Component for Show {
 fn layout_wraps_text_in_an_element_that_asks_and_draws_its_selection() {
   let view: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(60.0),
+      width: Length::Fixed(60.0),
       font_size: Some(10.0),
       wrap: Some(true),
       ..Style::default()

@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use dovetail_core::{Element, Role, SortOrder};
+use dovetail_core::{Element, Point, Role, SortOrder};
 use dovetail_layout::{BoxKey, Content, Layout, LayoutBox, Rect};
 
 use crate::Session;
@@ -29,9 +29,14 @@ use crate::Session;
 /// A node's id: stable while its element stays, so only nodes that change
 /// need to be sent again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct AccessId(pub u64);
+pub struct AccessId(u64);
 
 impl AccessId {
+  /// The number that names the node, as assistive tools are given it.
+  pub const fn number(self) -> u64 {
+    self.0
+  }
+
   /// The window's own node.
   pub const ROOT: AccessId = AccessId(0);
 
@@ -50,6 +55,7 @@ impl AccessId {
 
 /// What a node is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AccessKind {
   /// The window, the root of the tree.
   Window,
@@ -132,6 +138,7 @@ pub struct TextField {
 
 /// One node of the accessibility tree.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct AccessNode {
   /// Its id.
   pub id: AccessId,
@@ -242,14 +249,22 @@ impl AccessNode {
 /// A window's accessibility tree.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccessTree {
-  /// Every node. A node comes after its children, and the window comes
-  /// last.
-  pub nodes: Vec<AccessNode>,
-  /// The node with keyboard focus; the window when no element has it.
-  pub focus: AccessId,
+  nodes: Vec<AccessNode>,
+  focus: AccessId,
 }
 
 impl AccessTree {
+  /// Every node. A node comes after its children, and the window comes
+  /// last.
+  pub fn nodes(&self) -> &[AccessNode] {
+    &self.nodes
+  }
+
+  /// The node with keyboard focus; the window when no element has it.
+  pub fn focus(&self) -> AccessId {
+    self.focus
+  }
+
   /// The node with id `id`.
   pub fn get(
     &self,
@@ -457,7 +472,9 @@ impl Builder<'_> {
         None => FILES_OVER.to_owned(),
       });
     }
-    if let Some(((x, y), (max_x, max_y))) = self.layout.scroll_extent(&b.key) {
+    if let Some((Point { x, y }, Point { x: max_x, y: max_y })) =
+      self.layout.scroll_extent(&b.key)
+    {
       if max_x > 0.0 {
         node.scroll_x = Some(Scroll { at: x, max: max_x });
       }

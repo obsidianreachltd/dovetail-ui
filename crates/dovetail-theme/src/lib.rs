@@ -23,11 +23,12 @@ mod data;
 mod scheme;
 
 pub use data::{
-  ButtonTheme, CalendarLook, CalendarTheme, CheckTheme, ColourPickerTheme,
-  DialogTheme, Extensions, GroupLook, GroupTheme, MenuTheme, Motion,
-  RichTextLook, RichTextTheme, RowLook, RowTheme, Shapes, SliderTheme, Spacing,
-  TabTheme, TextFieldTheme, TextStyle, TextTheme, ThemeData, ToggleTheme,
-  TooltipTheme,
+  ButtonLook, ButtonTheme, CalendarLook, CalendarTheme, CheckLook, CheckTheme,
+  ColourPickerLook, ColourPickerTheme, DialogLook, DialogTheme, DisabledLook,
+  Extensions, GroupLook, GroupTheme, MenuLook, MenuTheme, Motion, RichTextLook,
+  RichTextTheme, RowLook, RowTheme, Shapes, SliderLook, SliderTheme, Spacing,
+  TabLook, TabTheme, TextFieldLook, TextFieldTheme, TextStyle, TextTheme,
+  ThemeData, ToggleLook, ToggleTheme, TooltipLook, TooltipTheme,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -35,7 +36,7 @@ use std::rc::Rc;
 pub use scheme::{Brightness, ColorScheme, DOVETAIL_SLATE, TEXT_CONTRAST};
 
 use dovetail::{
-  Align, Children, Element, ElementKind, Signal, Size, Style, View,
+  Align, Children, Element, ElementKind, Length, Signal, Style, View,
   WindowStyle, provide_context, system_appearance, text_scale, use_animated,
   use_context, use_state,
 };
@@ -186,8 +187,8 @@ pub fn Theme(
   let c = &chosen.colors;
   Element::new(ElementKind::Stack)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       align: Align::Stretch,
       background: c.surface,
       text_color: Some(c.on_surface),

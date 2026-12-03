@@ -16,7 +16,7 @@
 //! default: `cargo test -p dovetail-render --test text_weight -- --ignored`.
 
 use dovetail_core::{
-  BuildContext, Color, Component, Edges, Element, ElementKind, Size, Style,
+  BuildContext, Color, Component, Edges, Element, ElementKind, Length, Style,
   Tree, View,
 };
 use dovetail_layout::Layout;
@@ -75,8 +75,8 @@ fn ink(
   let view: View = Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::all(4.0),
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       background,
       font_size: Some(SIZE),
       text_color: Some(foreground),
@@ -104,6 +104,7 @@ fn ink(
   let b = lightness([background.r, background.g, background.b]);
   painter
     .read_pixels(&gpu, &canvas)
+    .colours()
     .iter()
     .map(|p| {
       let l = lightness([p[0], p[1], p[2]].map(|v| f32::from(v) / 255.0));

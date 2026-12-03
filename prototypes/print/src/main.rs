@@ -477,11 +477,10 @@ fn main() -> ExitCode {
           picture.height
         ),
       );
-      let png = dovetail_image::encode_png(&dovetail_image::Rgba {
-        width: picture.width,
-        height: picture.height,
-        pixels: picture.rgba,
-      });
+      let png = dovetail_image::encode_png(
+        &dovetail_image::Rgba::new(picture.width, picture.height, picture.rgba)
+          .expect("four bytes for each pixel"),
+      );
       let _ =
         std::fs::write(out.join(format!("preview-{}-{dpi}.png", i + 1)), png);
     }

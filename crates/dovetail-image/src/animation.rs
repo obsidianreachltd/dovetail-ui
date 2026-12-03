@@ -51,6 +51,12 @@ impl WeakAnimation {
 impl Animation {
   /// Decodes a PNG, APNG, JPEG or GIF file's bytes: every frame of an
   /// animation, or the one image of a still file.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::NotAnImage`] when the data is not one of these formats, and
+  /// another [`Error`] when the file is broken or uses a feature that is not
+  /// supported.
   pub fn decode(data: &[u8]) -> Result<Animation, Error> {
     let (frames, loops) = if crate::gif::is_gif(data) {
       crate::gif::decode(data)?
@@ -73,8 +79,13 @@ impl Animation {
   }
 
   /// Reads and decodes a file, as [`Animation::decode`] does.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::Io`] when the file cannot be read, and otherwise as
+  /// [`Animation::decode`].
   pub fn open(path: impl AsRef<Path>) -> Result<Animation, Error> {
-    let data = std::fs::read(path).map_err(|e| Error::Io(e.to_string()))?;
+    let data = std::fs::read(path)?;
     Animation::decode(&data)
   }
 

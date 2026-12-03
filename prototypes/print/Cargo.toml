@@ -9,7 +9,7 @@ authors.workspace = true
 publish = false
 
 [dependencies]
-dovetail-desktop.workspace = true
+dovetail-desktop = { workspace = true, features = ["prototypes"] }
 dovetail-image.workspace = true
 dovetail-text.workspace = true
 

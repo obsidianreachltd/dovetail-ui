@@ -13,7 +13,7 @@ name = "documents"
 path = "src/main.rs"
 
 [dependencies]
-dovetail-ui.workspace = true
+dovetail-ui = { workspace = true, features = ["testing"] }
 
 # The application's identity, for packaging and at run time (M27,
 # D0035).

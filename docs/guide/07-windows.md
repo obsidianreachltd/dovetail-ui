@@ -8,7 +8,7 @@ Docking comes from `dovetail::docking`:
 
 <!-- sample: src/bin/chapter-07.rs#imports -->
 ```rust
-use dovetail::docking::{Axis, Dock, DockArea, DockLayout, Node, PanelInfo, Tabs};
+use dovetail::docking::{Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack};
 ```
 
 A `Dock` holds the panels and their layout. Make it with `use_state`:
@@ -22,10 +22,10 @@ let dock = use_state(|| {
             PanelInfo::new("details", "Details"),
         ],
         DockLayout::new(Node::split(
-            Axis::Row,
+            Axis::Horizontal,
             vec![
-                (0.45, Node::Tabs(Tabs::one("plants"))),
-                (0.55, Node::Tabs(Tabs::one("details"))),
+                (0.45, Node::Tabs(TabStack::one("plants"))),
+                (0.55, Node::Tabs(TabStack::one("details"))),
             ],
         )),
         move |id| match id {
@@ -55,8 +55,8 @@ let dock = use_state(|| {
 let area: View = Element::new(ElementKind::Box)
     .style(Style {
         grow: 1.0,
-        width: Size::Fill,
-        height: Size::Fill,
+        width: Length::Fill,
+        height: Length::Fill,
         ..Style::default()
     })
     .children([ui! { DockArea { dock: dock } }])

@@ -6,9 +6,10 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use dovetail::host::{FileDialogs, set_file_dialogs};
 use dovetail::{
-  Callback, Color, Element, ElementKind, FileDialog, FileDialogs, Role, Style,
-  View, set_file_dialogs, use_state,
+  Callback, Color, Element, ElementKind, FileDialog, NoDialog, Role, Style,
+  View, use_state,
 };
 use dovetail_commands::Commands;
 use dovetail_image::Rgba;
@@ -67,13 +68,16 @@ fn busy_page() -> PrintDocument {
       let mut half = ink(0, 128, 0);
       half.a = 0.5;
       c.fill(rect_path(Rect::new(300.0, 100.0, 40.0, 40.0)), half);
-      let image = PrintImage::from_rgba(Rgba {
-        width: 2,
-        height: 2,
-        pixels: vec![
-          255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 255, 255, 255, 255, 0,
-        ],
-      });
+      let image = PrintImage::from_rgba(
+        Rgba::new(
+          2,
+          2,
+          vec![
+            255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 255, 255, 255, 255, 0,
+          ],
+        )
+        .expect("four bytes for each pixel"),
+      );
       c.image(&image, Rect::new(100.0, 300.0, 40.0, 40.0));
       c.link(
         Rect::new(area.x, 400.0, 100.0, 14.0),
@@ -199,10 +203,10 @@ impl FileDialogs for SaveTo {
     &self,
     dialog: FileDialog,
     done: Callback<Option<PathBuf>>,
-  ) -> bool {
+  ) -> Result<(), NoDialog> {
     self.1.borrow_mut().push(dialog);
     done.call(Some(self.0.clone()));
-    true
+    Ok(())
   }
 }
 
@@ -309,8 +313,9 @@ fn without_a_printer_printing_says_so_or_offers_its_own_dialog() {
       assert!(!printers.is_empty());
       assert!(ui.has(role(Role::Dialog).label("Print")));
     },
-    Some(dovetail_print::PrintQuestion::Failed(message)) => {
-      assert!(message.contains("Save as PDF"), "{message}");
+    Some(dovetail_print::PrintQuestion::Failed(error)) => {
+      assert_eq!(error, dovetail_print::PrintError::NoPrinter);
+      assert!(error.to_string().contains("Save as PDF"), "{error}");
       assert!(ui.has(role(Role::Dialog).label("Could not print")));
     },
     other => panic!("{other:?}"),
@@ -328,7 +333,7 @@ fn without_a_printer_printing_says_so_or_offers_its_own_dialog() {
 
 /// A page with no text, so it draws the same on every system.
 fn shapes_page() -> dovetail_print::Page {
-  let mut c = PageCanvas::new((120.0, 80.0));
+  let mut c = PageCanvas::new((120.0, 80.0).into());
   c.fill(
     rect_path(Rect::new(10.0, 10.0, 40.0, 30.0)),
     ink(220, 40, 40),
@@ -367,11 +372,14 @@ fn the_preview_draws_a_page_as_its_saved_picture() {
     &std::fs::read(&saved).expect("a saved picture"),
   )
   .unwrap();
-  assert_eq!((want.width, want.height), (picture.width, picture.height));
+  assert_eq!(
+    (want.width(), want.height()),
+    (picture.width(), picture.height())
+  );
   let differ = want
-    .pixels
+    .pixels()
     .iter()
-    .zip(&picture.pixels)
+    .zip(picture.pixels())
     .filter(|(a, b)| a.abs_diff(**b) > 2)
     .count();
   if differ > 0 {

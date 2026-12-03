@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use dovetail_core::{
   BuildContext, Callback, Component, Element, ElementKind, KeyEvent,
-  KeyHandler, Modifiers, NamedKey, Size, Style, Tree, View,
+  KeyHandler, Length, Modifiers, NamedKey, Style, Tree, View,
 };
 use dovetail_layout::{BoxKey, FixedPitch, Layout};
 
@@ -31,8 +31,8 @@ fn sized(
   height: f32,
 ) -> Style {
   Style {
-    width: Size::Fixed(width),
-    height: Size::Fixed(height),
+    width: Length::Fixed(width),
+    height: Length::Fixed(height),
     ..Style::default()
   }
 }

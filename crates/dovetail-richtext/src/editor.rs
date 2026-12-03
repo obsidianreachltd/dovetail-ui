@@ -4,17 +4,19 @@
 use std::rc::Rc;
 
 use dovetail::{
-  ClipFormat, Color, Signal, TextAlign, clipboard_format, create_signal,
-  set_clipboard_formats,
+  CheckState, ClipFormat, Color, Signal, TextAlign, clipboard_format,
+  create_signal, set_clipboard_formats,
 };
 use dovetail_commands::History;
-use dovetail_text::{next_grapheme, previous_grapheme};
+use dovetail_text::{
+  Direction, Extend, Step, next_grapheme, previous_grapheme,
+};
 
-use crate::model::{Block, RichDocument, RunStyle, State, Styles};
+use crate::model::{Block, RichDocument, RunStyle, Styles};
 
 /// A style that can be on or off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Toggle {
+pub enum StyleToggle {
   /// Bold.
   Bold,
   /// Italic.
@@ -25,16 +27,16 @@ pub enum Toggle {
   Strikethrough,
 }
 
-impl Toggle {
+impl StyleToggle {
   fn get(
     self,
     s: &RunStyle,
   ) -> bool {
     match self {
-      Toggle::Bold => s.bold,
-      Toggle::Italic => s.italic,
-      Toggle::Underline => s.underline,
-      Toggle::Strikethrough => s.strikethrough,
+      StyleToggle::Bold => s.bold,
+      StyleToggle::Italic => s.italic,
+      StyleToggle::Underline => s.underline,
+      StyleToggle::Strikethrough => s.strikethrough,
     }
   }
 
@@ -44,10 +46,10 @@ impl Toggle {
     on: bool,
   ) {
     match self {
-      Toggle::Bold => s.bold = on,
-      Toggle::Italic => s.italic = on,
-      Toggle::Underline => s.underline = on,
-      Toggle::Strikethrough => s.strikethrough = on,
+      StyleToggle::Bold => s.bold = on,
+      StyleToggle::Italic => s.italic = on,
+      StyleToggle::Underline => s.underline = on,
+      StyleToggle::Strikethrough => s.strikethrough = on,
     }
   }
 }
@@ -321,12 +323,12 @@ impl RichEditor {
   pub fn new_paragraph(self) {
     let (p, empty, block, at_end) = self.0.map(|s| {
       let (p, o) = s.doc.locate(s.caret);
-      let para = &s.doc.paragraphs[p];
+      let para = &s.doc.paragraphs()[p];
       (p, para.is_empty(), para.format.block, o == para.len())
     });
     if empty && block.depth().is_some() && self.selected().is_empty() {
       self.edit("End list", None, |d, _, _| {
-        d.paragraphs[p].format.block = Block::Body;
+        d.paragraphs_mut()[p].format.block = Block::Body;
       });
       return;
     }
@@ -337,8 +339,8 @@ impl RichEditor {
       let at = d.insert(start, "\n", &style);
       if matches!(block, Block::Heading(_)) && at_end {
         let (q, _) = d.locate(at);
-        d.paragraphs[q].format.block = Block::Body;
-        d.paragraphs[q].runs[0].style = RunStyle::default();
+        d.paragraphs_mut()[q].format.block = Block::Body;
+        d.paragraphs_mut()[q].runs[0].style = RunStyle::default();
       }
       *a = at;
       *c = at;
@@ -350,8 +352,9 @@ impl RichEditor {
   /// ends the item's list instead.
   pub fn backspace(
     self,
-    word: bool,
+    step: Step,
   ) {
+    let word = step == Step::Word;
     if !self.selected().is_empty() {
       self.delete_selection("Delete");
       return;
@@ -360,13 +363,18 @@ impl RichEditor {
       let (p, o) = s.doc.locate(s.caret);
       (
         s.caret,
-        o == 0 && s.doc.paragraphs[p].format.block.depth().is_some(),
+        o == 0
+          && s.doc.paragraphs()[p]
+            .format
+            .block
+            .depth()
+            .is_some(),
       )
     });
     if list_start {
       self.edit("End list", None, |d, _, c| {
         let (p, _) = d.locate(*c);
-        d.paragraphs[p].format.block = Block::Body;
+        d.paragraphs_mut()[p].format.block = Block::Body;
       });
       return;
     }
@@ -390,8 +398,9 @@ impl RichEditor {
   /// as Delete does.
   pub fn delete_forward(
     self,
-    word: bool,
+    step: Step,
   ) {
+    let word = step == Step::Word;
     if !self.selected().is_empty() {
       self.delete_selection("Delete");
       return;
@@ -425,14 +434,17 @@ impl RichEditor {
     });
   }
 
-  /// Moves the caret left or right by a character, or with `word` by a
-  /// word, in text order. With `extend`, the selection grows.
+  /// Moves the caret one `step` towards the start or end of the text.
+  /// With [`Extend::Select`], the selection grows.
   pub fn move_by(
     self,
-    forward: bool,
-    word: bool,
-    extend: bool,
+    direction: Direction,
+    step: Step,
+    extend: Extend,
   ) {
+    let forward = direction == Direction::Forward;
+    let word = step == Step::Word;
+    let extend = extend == Extend::Select;
     let (anchor, caret) = self.selection();
     let text = self.with_document(RichDocument::text);
     let range = self.selected();
@@ -457,7 +469,7 @@ impl RichEditor {
   /// all of it. With nothing selected, it changes what typing takes.
   pub fn toggle(
     self,
-    toggle: Toggle,
+    toggle: StyleToggle,
   ) {
     let range = self.selected();
     if range.is_empty() {
@@ -468,7 +480,7 @@ impl RichEditor {
       return;
     }
     let on = self.with_document(|d| d.state(range.clone(), |s| toggle.get(s)))
-      != State::On;
+      != CheckState::On;
     self.edit("Format", None, |d, _, _| {
       d.restyle(range.clone(), |s| toggle.set(s, on));
     });
@@ -480,7 +492,7 @@ impl RichEditor {
     let mut styles = self.with_document(|d| d.styles(range.clone()));
     if range.is_empty() {
       let t = self.typing_style();
-      let state = |on: bool| if on { State::On } else { State::Off };
+      let state = CheckState::from;
       styles.bold = state(t.bold);
       styles.italic = state(t.italic);
       styles.underline = state(t.underline);
@@ -493,13 +505,13 @@ impl RichEditor {
 
   /// Makes every paragraph the selection touches a `block`, or body text
   /// if they all are one already.
-  pub fn set_block(
+  pub fn toggle_block(
     self,
     block: Block,
   ) {
     let range = self.selected();
     let all = self.with_document(|d| {
-      d.paragraphs[d.paragraphs_in(range.clone())]
+      d.paragraphs()[d.paragraphs_in(range.clone())]
         .iter()
         .all(|p| p.format.block == block)
     });
@@ -530,7 +542,7 @@ impl RichEditor {
   ) -> bool {
     let range = self.selected();
     let in_list = self.with_document(|d| {
-      d.paragraphs[d.paragraphs_in(range.clone())]
+      d.paragraphs()[d.paragraphs_in(range.clone())]
         .iter()
         .all(|p| p.format.block.depth().is_some())
     });
@@ -559,7 +571,7 @@ impl RichEditor {
       let (p, o) = d.locate(range.start);
       let start = d.paragraph_start(p);
       let mut at = 0;
-      let runs = &d.paragraphs[p].runs;
+      let runs = &d.paragraphs()[p].runs;
       for (i, run) in runs.iter().enumerate() {
         let end = at + run.text.len();
         // At a caret, the run before it; with a selection, the run its
@@ -640,7 +652,8 @@ impl RichEditor {
   }
 
   /// Puts the selection on the clipboard as plain text, HTML and RTF.
-  /// Returns false with nothing selected.
+  /// Returns false with nothing selected, or when the clipboard could not
+  /// be written.
   pub fn copy(self) -> bool {
     let range = self.selected();
     if range.is_empty() {
@@ -649,9 +662,10 @@ impl RichEditor {
     let piece = self.with_document(|d| d.slice(range));
     set_clipboard_formats(&[
       (ClipFormat::Text, piece.text()),
-      (ClipFormat::Html, crate::to_html(&piece)),
-      (ClipFormat::Rtf, crate::to_rtf(&piece)),
+      (ClipFormat::Html, piece.to_html()),
+      (ClipFormat::Rtf, piece.to_rtf()),
     ])
+    .is_ok()
   }
 
   /// Copies the selection and deletes it.
@@ -669,11 +683,11 @@ impl RichEditor {
   /// clipboard holds none of them.
   pub fn paste(self) -> bool {
     let piece = clipboard_format(ClipFormat::Html)
-      .map(|h| crate::from_html(&h))
+      .map(|h| RichDocument::from_html(&h))
       .filter(|d| !d.is_empty())
       .or_else(|| {
         clipboard_format(ClipFormat::Rtf)
-          .map(|r| crate::from_rtf(&r))
+          .map(|r| RichDocument::from_rtf(&r))
           .filter(|d| !d.is_empty())
       });
     match piece {
@@ -794,16 +808,16 @@ mod tests {
   #[test]
   fn typing_undoes_as_one_step_and_takes_the_typing_style() {
     let (_tree, e) = editor("");
-    e.toggle(Toggle::Bold);
+    e.toggle(StyleToggle::Bold);
     for c in "Hi".chars() {
       e.insert_text(&c.to_string());
     }
-    e.toggle(Toggle::Bold);
+    e.toggle(StyleToggle::Bold);
     e.insert_text(" there");
     let d = e.document();
     assert_eq!(d.text(), "Hi there");
-    assert!(d.paragraphs[0].runs[0].style.bold);
-    assert_eq!(d.paragraphs[0].runs[0].text, "Hi");
+    assert!(d.paragraphs()[0].runs[0].style.bold);
+    assert_eq!(d.paragraphs()[0].runs[0].text, "Hi");
     assert!(e.undo());
     assert_eq!(
       e.document().text(),
@@ -820,34 +834,34 @@ mod tests {
   fn formatting_a_selection_and_reading_its_styles() {
     let (_tree, e) = editor("one two");
     e.set_selection(0, 3);
-    e.toggle(Toggle::Italic);
-    assert_eq!(e.styles().italic, State::On);
+    e.toggle(StyleToggle::Italic);
+    assert_eq!(e.styles().italic, CheckState::On);
     e.set_selection(0, 7);
-    assert_eq!(e.styles().italic, State::Mixed);
-    e.toggle(Toggle::Italic);
-    assert_eq!(e.styles().italic, State::On, "mixed turns on");
-    e.set_block(Block::Heading(1));
-    assert_eq!(e.styles().block, (Block::Heading(1), true));
-    e.set_block(Block::Heading(1));
-    assert_eq!(e.styles().block.0, Block::Body, "again turns it off");
+    assert_eq!(e.styles().italic, CheckState::Mixed);
+    e.toggle(StyleToggle::Italic);
+    assert_eq!(e.styles().italic, CheckState::On, "mixed turns on");
+    e.toggle_block(Block::Heading(1));
+    assert_eq!(e.styles().block, Some(Block::Heading(1)));
+    e.toggle_block(Block::Heading(1));
+    assert_eq!(e.styles().block, Some(Block::Body), "again turns it off");
   }
 
   #[test]
   fn enter_and_backspace_in_lists() {
     let (_tree, e) = editor("item");
-    e.set_block(Block::Bullet(0));
+    e.toggle_block(Block::Bullet(0));
     e.set_selection(4, 4);
     e.new_paragraph();
-    assert_eq!(e.document().paragraphs[1].format.block, Block::Bullet(0));
+    assert_eq!(e.document().paragraphs()[1].format.block, Block::Bullet(0));
     assert!(e.indent(false));
-    assert_eq!(e.document().paragraphs[1].format.block, Block::Bullet(1));
+    assert_eq!(e.document().paragraphs()[1].format.block, Block::Bullet(1));
     // Enter in an empty item ends the list.
     e.new_paragraph();
-    assert_eq!(e.document().paragraphs[1].format.block, Block::Body);
-    assert_eq!(e.document().paragraphs.len(), 2);
+    assert_eq!(e.document().paragraphs()[1].format.block, Block::Body);
+    assert_eq!(e.document().paragraphs().len(), 2);
     e.set_selection(0, 0);
-    e.backspace(false);
-    assert_eq!(e.document().paragraphs[0].format.block, Block::Body);
+    e.backspace(Step::Character);
+    assert_eq!(e.document().paragraphs()[0].format.block, Block::Body);
     assert!(!e.indent(false), "not in a list any more");
   }
 
@@ -855,23 +869,23 @@ mod tests {
   fn deleting_by_characters_and_words() {
     let (_tree, e) = editor("hello big world");
     e.set_selection(15, 15);
-    e.backspace(true);
+    e.backspace(Step::Word);
     assert_eq!(e.document().text(), "hello big ");
-    e.backspace(false);
+    e.backspace(Step::Character);
     assert_eq!(e.document().text(), "hello big");
     e.set_selection(0, 0);
-    e.delete_forward(true);
+    e.delete_forward(Step::Word);
     assert_eq!(e.document().text(), "big");
-    e.move_by(true, false, true);
+    e.move_by(Direction::Forward, Step::Character, Extend::Select);
     assert_eq!(e.selected(), 0..1);
   }
 
   #[test]
   fn copy_and_paste_keep_styles_through_the_clipboard() {
-    dovetail::set_clipboard(None);
+    dovetail::host::set_clipboard(None);
     let (_tree, e) = editor("plain bold");
     e.set_selection(6, 10);
-    e.toggle(Toggle::Bold);
+    e.toggle(StyleToggle::Bold);
     e.set_selection(0, 10);
     assert!(e.copy());
     e.set_selection(10, 10);
@@ -879,11 +893,15 @@ mod tests {
     assert!(e.paste());
     let d = e.document();
     assert_eq!(d.text(), "plain bold\nplain bold");
-    assert!(d.paragraphs[1].runs[1].style.bold, "{:?}", d.paragraphs[1]);
+    assert!(
+      d.paragraphs()[1].runs[1].style.bold,
+      "{:?}",
+      d.paragraphs()[1]
+    );
     // A plain paste takes the text alone.
     e.set_selection(0, 0);
     assert!(e.paste_plain());
-    assert!(!e.document().paragraphs[0].runs[0].style.bold);
+    assert!(!e.document().paragraphs()[0].runs[0].style.bold);
   }
 
   #[test]
@@ -897,7 +915,7 @@ mod tests {
     e.set_link(None);
     assert!(e.link_at().is_none());
     assert!(
-      e.document().paragraphs[0]
+      e.document().paragraphs()[0]
         .runs
         .iter()
         .all(|r| r.style.link.is_none())

@@ -275,6 +275,34 @@ pub fn parse_hex(text: &str) -> Option<Color> {
   }
 }
 
+impl From<Color> for Oklch {
+  /// As [`Oklch::from_color`].
+  fn from(c: Color) -> Oklch {
+    Oklch::from_color(c)
+  }
+}
+
+impl From<Oklch> for Color {
+  /// As [`Oklch::to_color`].
+  fn from(c: Oklch) -> Color {
+    c.to_color()
+  }
+}
+
+impl From<Color> for Hsv {
+  /// As [`Hsv::from_color`].
+  fn from(c: Color) -> Hsv {
+    Hsv::from_color(c)
+  }
+}
+
+impl From<Hsv> for Color {
+  /// As [`Hsv::to_color`].
+  fn from(c: Hsv) -> Color {
+    c.to_color()
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;

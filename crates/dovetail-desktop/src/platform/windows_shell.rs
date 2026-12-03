@@ -16,12 +16,15 @@ use std::ffi::{OsStr, c_void};
 use std::os::windows::ffi::OsStrExt;
 use std::ptr;
 use std::rc::Rc;
+#[cfg(feature = "prototypes")]
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dovetail_core::TaskbarProgress;
 
-use crate::shell::{Activation, MenuEntry, PlatformEvent as ShellEvent};
+#[cfg(feature = "prototypes")]
+use crate::shell::Activation;
+use crate::shell::{MenuEntry, PlatformEvent as ShellEvent};
 
 type Handle = *mut c_void;
 type HResult = i32;
@@ -48,6 +51,7 @@ pub(crate) const fn guid(
 }
 
 const IID_IUNKNOWN: Guid = guid(0, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+#[cfg(feature = "prototypes")]
 const IID_IAGILE_OBJECT: Guid = guid(
   0x94EA_2B94,
   0xE9CC,
@@ -88,6 +92,7 @@ const IID_XML_DOCUMENT: Guid = guid(
     0xBC, 0xFB, 0xB8, 0xC8, 0x09, 0xFA, 0x54, 0x94,
   ],
 );
+#[cfg(feature = "prototypes")]
 /// `TypedEventHandler<ToastNotification, IInspectable>`.
 const IID_ACTIVATED_HANDLER: Guid = guid(
   0xAB54_DE2D,
@@ -97,6 +102,7 @@ const IID_ACTIVATED_HANDLER: Guid = guid(
     0xB6, 0xAD, 0x10, 0x5A, 0xFE, 0x15, 0x65, 0x30,
   ],
 );
+#[cfg(feature = "prototypes")]
 const IID_TOAST_ACTIVATED_ARGS: Guid = guid(
   0xE3BF_92F3,
   0xC197,
@@ -105,6 +111,7 @@ const IID_TOAST_ACTIVATED_ARGS: Guid = guid(
     0x82, 0x65, 0x06, 0x25, 0x82, 0x4F, 0x8D, 0xAC,
   ],
 );
+#[cfg(feature = "prototypes")]
 /// The prototype's toast activator class, named in the registry as its
 /// application id's `CustomActivator`. Made up for the prototype.
 const CLSID_ACTIVATOR: Guid = guid(
@@ -115,6 +122,7 @@ const CLSID_ACTIVATOR: Guid = guid(
     0x9F, 0x3A, 0x2B, 0x7C, 0x1D, 0x0E, 0x4A, 0x51,
   ],
 );
+#[cfg(feature = "prototypes")]
 const CLSID_ACTIVATOR_TEXT: &str = "{6D1A1F0B-5C2E-4E8B-9F3A-2B7C1D0E4A51}";
 const IID_ACTIVATION_CALLBACK: Guid = guid(
   0x53E3_1837,
@@ -182,6 +190,7 @@ struct NotifyIconData {
   balloon_icon: Handle,
 }
 
+#[cfg(feature = "prototypes")]
 /// `NOTIFYICONIDENTIFIER`.
 #[repr(C)]
 struct NotifyIconId {
@@ -191,6 +200,7 @@ struct NotifyIconId {
   guid: Guid,
 }
 
+#[cfg(feature = "prototypes")]
 #[repr(C)]
 #[derive(Default)]
 struct Rect {
@@ -309,11 +319,13 @@ unsafe extern "system" {
     message: u32,
     data: *mut NotifyIconData,
   ) -> i32;
+  #[cfg(feature = "prototypes")]
   fn Shell_NotifyIconGetRect(
     id: *const NotifyIconId,
     rect: *mut Rect,
   ) -> HResult;
   fn SetCurrentProcessExplicitAppUserModelID(id: *const u16) -> HResult;
+  #[cfg(feature = "prototypes")]
   fn SHQueryUserNotificationState(state: *mut i32) -> HResult;
 }
 
@@ -384,6 +396,7 @@ unsafe extern "system" {
     string: *mut Handle,
   ) -> HResult;
   fn WindowsDeleteString(string: Handle) -> HResult;
+  #[cfg(feature = "prototypes")]
   fn WindowsGetStringRawBuffer(
     string: Handle,
     length: *mut u32,
@@ -492,6 +505,7 @@ impl Drop for HString {
   }
 }
 
+#[cfg(feature = "prototypes")]
 /// The text of a WinRT string the caller holds.
 ///
 /// # Safety
@@ -791,6 +805,7 @@ pub(crate) fn remove_tray() {
   }
 }
 
+#[cfg(feature = "prototypes")]
 /// Where the tray icon is on the screen, in pixels: left, top, right and
 /// bottom. `None` when it is not shown, or is in the overflow.
 pub(crate) fn tray_rect() -> Option<[i32; 4]> {
@@ -812,6 +827,7 @@ pub(crate) fn tray_rect() -> Option<[i32; 4]> {
   ])
 }
 
+#[cfg(feature = "prototypes")]
 /// Whether the user can be shown notifications now, as
 /// `SHQueryUserNotificationState` says: 5 when they can, and otherwise
 /// why not (1 away or locked, 2 busy with a full-screen program, 3 a
@@ -844,6 +860,7 @@ pub(crate) fn balloon(
 // ---------------------------------------------------------------------------
 // Toast notifications.
 
+#[cfg(feature = "prototypes")]
 /// The handler for a toast's `Activated` event: a COM object, called on a
 /// thread of the system's, so its count is atomic and what it calls is
 /// `Send` and `Sync`.
@@ -854,6 +871,7 @@ struct Activated {
   on_activated: Arc<dyn Fn(String) + Send + Sync>,
 }
 
+#[cfg(feature = "prototypes")]
 #[repr(C)]
 struct ActivatedMethods {
   query_interface: unsafe extern "system" fn(
@@ -870,6 +888,7 @@ struct ActivatedMethods {
   ) -> HResult,
 }
 
+#[cfg(feature = "prototypes")]
 static ACTIVATED_METHODS: ActivatedMethods = ActivatedMethods {
   query_interface: activated_query_interface,
   add_ref: activated_add_ref,
@@ -877,6 +896,7 @@ static ACTIVATED_METHODS: ActivatedMethods = ActivatedMethods {
   invoke: activated_invoke,
 };
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn activated_query_interface(
   this: *mut Activated,
   id: *const Guid,
@@ -900,11 +920,13 @@ unsafe extern "system" fn activated_query_interface(
   }
 }
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn activated_add_ref(this: *mut Activated) -> u32 {
   // SAFETY: COM only calls this on a live object.
   unsafe { (*this).references.fetch_add(1, Ordering::Relaxed) + 1 }
 }
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn activated_release(this: *mut Activated) -> u32 {
   // SAFETY: as in add_ref. The last release frees what Box::into_raw made.
   unsafe {
@@ -916,6 +938,7 @@ unsafe extern "system" fn activated_release(this: *mut Activated) -> u32 {
   }
 }
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn activated_invoke(
   this: *mut Activated,
   _sender: *mut c_void,
@@ -1216,6 +1239,7 @@ pub(crate) fn shortcut_path(name: &str) -> Option<std::path::PathBuf> {
   })
 }
 
+#[cfg(feature = "prototypes")]
 /// Makes a Start menu shortcut to this program, named `name`, carrying the
 /// application id and the toast activator's class, as Windows asks of
 /// unpackaged programs whose toasts are clicked.
@@ -1367,6 +1391,7 @@ pub(crate) struct Toaster {
 }
 
 impl Toaster {
+  #[cfg(feature = "prototypes")]
   /// Registers `app_id` for the user with `name`, and makes a notifier for
   /// it. The error is the step that failed and its HRESULT.
   pub(crate) fn new(
@@ -1524,12 +1549,14 @@ impl Toaster {
     }
   }
 
+  #[cfg(feature = "prototypes")]
   /// Whether COM took the activator, which Windows calls when a toast is
   /// clicked.
   pub(crate) fn has_activator(&self) -> bool {
     self.cookie.is_some()
   }
 
+  #[cfg(feature = "prototypes")]
   /// Whether the system shows this application's toasts: 0 when it does,
   /// and otherwise why not, as `NotificationSetting` says.
   pub(crate) fn setting(&self) -> Result<i32, i32> {
@@ -1543,6 +1570,7 @@ impl Toaster {
     if result < 0 { Err(result) } else { Ok(setting) }
   }
 
+  #[cfg(feature = "prototypes")]
   /// Shows a toast made from `xml`. `on_activated` is called, on a thread
   /// of the system's, with the arguments of what was clicked.
   pub(crate) fn show(
@@ -1840,6 +1868,7 @@ mod tests {
   fn the_structures_are_the_size_windows_expects() {
     assert_eq!(size_of::<NotifyIconData>(), 976);
     assert_eq!(size_of::<WndClass>(), 80);
+    #[cfg(feature = "prototypes")]
     assert_eq!(size_of::<NotifyIconId>(), 40);
   }
 }

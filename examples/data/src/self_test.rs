@@ -16,9 +16,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use dovetail::desktop::{
-  Application, Context, Frame, LogicalSize, WindowId, WindowOptions,
-};
+use dovetail::desktop::{Application, Context, Frame, WindowId, WindowOptions};
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
 use dovetail::theme::{ThemeData, window_style};
@@ -216,21 +214,8 @@ fn key(named: NamedKey) -> KeyEvent {
   KeyEvent::named(named)
 }
 
-fn command() -> Modifiers {
-  if cfg!(target_os = "macos") {
-    Modifiers { meta: true, ..Modifiers::default() }
-  } else {
-    Modifiers { control: true, ..Modifiers::default() }
-  }
-}
-
 fn command_key(c: char) -> KeyEvent {
-  KeyEvent {
-    key: KeyCode::Character(c.to_string()),
-    modifiers: command(),
-    text: None,
-    repeat: false,
-  }
+  KeyEvent::new(KeyCode::Character(c.to_string()), Modifiers::COMMAND)
 }
 
 /// What the test remembers between steps.
@@ -526,14 +511,17 @@ impl Test {
         )
       },
       Step::TreeClick => want(
-        s.layers.current() == Some(Key::from(0u64)),
+        s.layers.current() == Some(ViewKey::from(0u64)),
         format!("{:?}", s.layers.current()),
       ),
       Step::TreeOpen => {
         let shapes = find(boxes, Role::TreeItem, "Shape 1.1").is_some();
         want(
-          s.open.is_open(&Key::from(0u64)) && shapes,
-          format!("open {}, shapes {shapes}", s.open.is_open(&Key::from(0u64))),
+          s.open.is_open(&ViewKey::from(0u64)) && shapes,
+          format!(
+            "open {}, shapes {shapes}",
+            s.open.is_open(&ViewKey::from(0u64))
+          ),
         )
       },
       Step::TreeInto => want(
@@ -541,11 +529,11 @@ impl Test {
         format!("{:?}", s.layers.current()),
       ),
       Step::TreeOut => want(
-        s.layers.current() == Some(Key::from(0u64)),
+        s.layers.current() == Some(ViewKey::from(0u64)),
         format!("{:?}", s.layers.current()),
       ),
       Step::TreeClose => want(
-        !s.open.is_open(&Key::from(0u64))
+        !s.open.is_open(&ViewKey::from(0u64))
           && find(boxes, Role::TreeItem, "Shape 1.1").is_none(),
         "still open".into(),
       ),
@@ -624,7 +612,7 @@ impl Application for Test {
     cx: &mut Context<'_>,
   ) {
     let options = WindowOptions::new("Data views self-test")
-      .with_size(LogicalSize::new(1180.0, 760.0));
+      .with_size(dovetail::Size::new(1180.0, 760.0));
     match cx.open_ui_window(options, ui! { crate::App {} }) {
       Ok(id) => self.main = Some(id),
       Err(e) => {

@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use dovetail_core::Callback;
 use dovetail_print::{
-  Margins, Orientation, PageSetup, Paper, PrintJob, PrintOutcome, Printer, mm,
-  write_pdf,
+  Margins, Orientation, PageSetup, Paper, PrintError, PrintJob, PrintOutcome,
+  Printer, mm, write_pdf,
 };
 
 use crate::dbus::{Connection, Kind, Message, Value, reply_body};
@@ -151,9 +151,9 @@ impl PortalPrinter {
       0 => {},
       1 => return PrintOutcome::Cancelled,
       _ => {
-        return PrintOutcome::Failed(
+        return PrintOutcome::Failed(PrintError::System(
           "The print dialog closed without printing.".into(),
-        );
+        ));
       },
     }
     if let Some(s) = results.get("settings")
@@ -165,16 +165,18 @@ impl PortalPrinter {
       .get("page-setup")
       .map_or(job.setup, |d| read_page_setup(d, job.setup));
     let Some(token) = results.get("token").and_then(Value::as_u32) else {
-      return PrintOutcome::Failed(
+      return PrintOutcome::Failed(PrintError::System(
         "The printing portal gave no token to print with.".into(),
-      );
+      ));
     };
 
     let doc = job.document(&setup);
     let pages = doc.pages.len();
     let pdf = write_pdf(&doc);
     if pdf.is_empty() {
-      return PrintOutcome::Failed("The pages could not be written.".into());
+      return PrintOutcome::Failed(PrintError::System(
+        "The pages could not be written.".into(),
+      ));
     }
     let (file, path) = match temp_pdf(&pdf) {
       Ok(f) => f,
@@ -188,9 +190,9 @@ impl PortalPrinter {
     match printed {
       Ok((0, _)) => PrintOutcome::Printed(pages),
       Ok((1, _)) => PrintOutcome::Cancelled,
-      Ok(_) => {
-        PrintOutcome::Failed("The printing portal did not print.".into())
-      },
+      Ok(_) => PrintOutcome::Failed(PrintError::System(
+        "The printing portal did not print.".into(),
+      )),
       Err(e) => failed(&e),
     }
   }
@@ -198,7 +200,9 @@ impl PortalPrinter {
 
 /// A failure, with a message for the user.
 fn failed(error: &io::Error) -> PrintOutcome {
-  PrintOutcome::Failed(format!("The printing portal failed: {error}."))
+  PrintOutcome::Failed(PrintError::System(format!(
+    "The printing portal failed: {error}."
+  )))
 }
 
 /// Connects to the session bus, checks that the portal has printing, and
@@ -383,7 +387,7 @@ fn pwg_name(paper: Paper) -> Option<&'static str> {
 /// the paper's name, its size upright, which way round it goes, and the
 /// margins.
 fn page_setup_dict(setup: &PageSetup) -> Value {
-  let (width, height) = setup.paper.size();
+  let dovetail_core::Size { width, height } = setup.paper.size();
   let m = setup.margins;
   let mut entries = Vec::new();
   if let Some(name) = pwg_name(setup.paper) {

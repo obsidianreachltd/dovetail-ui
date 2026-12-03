@@ -399,6 +399,129 @@ pub struct ColourPickerTheme {
   pub check_dark: Option<Color>,
 }
 
+/// A filled button, as [`ThemeData::button_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ButtonLook {
+  /// The fill.
+  pub background: Color,
+  /// The text and icons on it.
+  pub text: Color,
+  /// Corner radius.
+  pub radius: f32,
+  /// Room round the content.
+  pub padding: Edges,
+}
+
+/// A control that cannot be used now, as [`ThemeData::disabled_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DisabledLook {
+  /// The fill.
+  pub background: Color,
+  /// The text and marks on it.
+  pub text: Color,
+}
+
+/// A switch, as [`ThemeData::toggle_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ToggleLook {
+  /// The track when on.
+  pub on: Color,
+  /// The track when off.
+  pub off: Color,
+  /// The knob.
+  pub knob: Color,
+}
+
+/// A text field, as [`ThemeData::text_field_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextFieldLook {
+  /// The fill.
+  pub background: Color,
+  /// The border.
+  pub border: Color,
+  /// The border while it has focus.
+  pub focused_border: Color,
+  /// Corner radius.
+  pub radius: f32,
+}
+
+/// Menus, as [`ThemeData::menu_look`] gives them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuLook {
+  /// The menu bar.
+  pub bar: Color,
+  /// An open menu.
+  pub background: Color,
+  /// A highlighted item.
+  pub highlight: Color,
+}
+
+/// Tabs, as [`ThemeData::tab_look`] gives them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabLook {
+  /// A tab bar.
+  pub bar: Color,
+  /// Tabs that are not chosen.
+  pub tab: Color,
+  /// Lines between panels.
+  pub line: Color,
+}
+
+/// A check box or radio button, as [`ThemeData::check_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CheckLook {
+  /// The fill when on.
+  pub on: Color,
+  /// The mark on it.
+  pub mark: Color,
+  /// The border when off.
+  pub border: Color,
+}
+
+/// A slider, as [`ThemeData::slider_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderLook {
+  /// The track up to the thumb.
+  pub active: Color,
+  /// The rest of the track.
+  pub track: Color,
+  /// The thumb.
+  pub thumb: Color,
+}
+
+/// A tooltip, as [`ThemeData::tooltip_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TooltipLook {
+  /// The box.
+  pub background: Color,
+  /// The text.
+  pub text: Color,
+  /// Corner radius.
+  pub radius: f32,
+}
+
+/// A colour picker, as [`ThemeData::colour_picker_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColourPickerLook {
+  /// The ring round the chosen point and the handles.
+  pub ring: Color,
+  /// The light squares behind colours that are not solid.
+  pub check_light: Color,
+  /// The dark squares behind colours that are not solid.
+  pub check_dark: Color,
+}
+
+/// A dialog, as [`ThemeData::dialog_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DialogLook {
+  /// The box.
+  pub background: Color,
+  /// The scrim behind it.
+  pub scrim: Color,
+  /// Corner radius.
+  pub radius: f32,
+}
+
 /// Resolved colours for toggle buttons, groups and palettes (M25).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GroupLook {
@@ -591,114 +714,114 @@ impl ThemeData {
   // --- Resolved looks, for controls --------------------------------------
 
   /// A filled button's fill, text, radius and padding.
-  pub fn button_look(&self) -> (Color, Color, f32, Edges) {
+  pub fn button_look(&self) -> ButtonLook {
     let c = &self.colors;
-    (
-      self.button.background.unwrap_or(c.primary),
-      self.button.foreground.unwrap_or(c.on_primary),
-      self.button.radius.unwrap_or(self.shapes.medium),
-      self
+    ButtonLook {
+      background: self.button.background.unwrap_or(c.primary),
+      text: self.button.foreground.unwrap_or(c.on_primary),
+      radius: self.button.radius.unwrap_or(self.shapes.medium),
+      padding: self
         .button
         .padding
         .unwrap_or(Edges::xy(self.spacing.of(3.5), self.spacing.of(1.75))),
-    )
+    }
   }
 
   /// A control that cannot be used now: its fill and text.
-  pub fn disabled_look(&self) -> (Color, Color) {
+  pub fn disabled_look(&self) -> DisabledLook {
     let c = &self.colors;
-    (
-      with_alpha(c.on_surface, 0.12),
-      with_alpha(c.on_surface, 0.38),
-    )
+    DisabledLook {
+      background: with_alpha(c.on_surface, 0.12),
+      text: with_alpha(c.on_surface, 0.38),
+    }
   }
 
   /// A switch's track on, track off, and knob.
-  pub fn toggle_look(&self) -> (Color, Color, Color) {
+  pub fn toggle_look(&self) -> ToggleLook {
     let c = &self.colors;
-    (
-      self.toggle.on.unwrap_or(c.primary),
-      self.toggle.off.unwrap_or(c.outline),
-      self.toggle.knob.unwrap_or(c.surface),
-    )
+    ToggleLook {
+      on: self.toggle.on.unwrap_or(c.primary),
+      off: self.toggle.off.unwrap_or(c.outline),
+      knob: self.toggle.knob.unwrap_or(c.surface),
+    }
   }
 
   /// A text field's fill, border, border with focus, and radius.
-  pub fn text_field_look(&self) -> (Color, Color, Color, f32) {
+  pub fn text_field_look(&self) -> TextFieldLook {
     let c = &self.colors;
-    (
-      self.text_field.background.unwrap_or(c.surface),
-      self.text_field.border.unwrap_or(c.outline),
-      self
+    TextFieldLook {
+      background: self.text_field.background.unwrap_or(c.surface),
+      border: self.text_field.border.unwrap_or(c.outline),
+      focused_border: self
         .text_field
         .focused_border
         .unwrap_or(c.primary),
-      self
+      radius: self
         .text_field
         .radius
         .unwrap_or(self.shapes.small),
-    )
+    }
   }
 
   /// The menu bar, an open menu, and a highlighted item.
-  pub fn menu_look(&self) -> (Color, Color, Color) {
+  pub fn menu_look(&self) -> MenuLook {
     let c = &self.colors;
-    (
-      self.menu.bar.unwrap_or(c.surface_container),
-      self
+    MenuLook {
+      bar: self.menu.bar.unwrap_or(c.surface_container),
+      background: self
         .menu
         .background
         .unwrap_or(c.surface_container_low),
-      self.menu.highlight.unwrap_or(c.primary_container),
-    )
+      highlight: self.menu.highlight.unwrap_or(c.primary_container),
+    }
   }
 
   /// A tab bar, tabs that are not chosen, and lines between panels.
-  pub fn tab_look(&self) -> (Color, Color, Color) {
+  pub fn tab_look(&self) -> TabLook {
     let c = &self.colors;
-    (
-      self.tabs.bar.unwrap_or(c.surface_container),
-      self
+    TabLook {
+      bar: self.tabs.bar.unwrap_or(c.surface_container),
+      tab: self
         .tabs
         .tab
         .unwrap_or(c.surface_container_highest),
-      self.tabs.line.unwrap_or(c.outline_variant),
-    )
+      line: self.tabs.line.unwrap_or(c.outline_variant),
+    }
   }
 
   /// A check box or radio button: the fill when on, the mark on it, and
   /// the border when off.
-  pub fn check_look(&self) -> (Color, Color, Color) {
+  pub fn check_look(&self) -> CheckLook {
     let c = &self.colors;
-    (
-      self.check.on.unwrap_or(c.primary),
-      self.check.mark.unwrap_or(c.on_primary),
-      self.check.border.unwrap_or(c.on_surface_variant),
-    )
+    CheckLook {
+      on: self.check.on.unwrap_or(c.primary),
+      mark: self.check.mark.unwrap_or(c.on_primary),
+      border: self.check.border.unwrap_or(c.on_surface_variant),
+    }
   }
 
   /// A slider: the track up to the thumb, the rest, and the thumb.
-  pub fn slider_look(&self) -> (Color, Color, Color) {
+  pub fn slider_look(&self) -> SliderLook {
     let c = &self.colors;
-    (
-      self.slider.active.unwrap_or(c.primary),
-      self
+    SliderLook {
+      active: self.slider.active.unwrap_or(c.primary),
+      track: self
         .slider
         .track
         .unwrap_or(c.surface_container_highest),
-      self.slider.thumb.unwrap_or(c.primary),
-    )
+      thumb: self.slider.thumb.unwrap_or(c.primary),
+    }
   }
 
   /// A tooltip's box, text and corner radius: dark on a light theme and
   /// light on a dark one, so it stands out from what it is over.
-  pub fn tooltip_look(&self) -> (Color, Color, f32) {
+  pub fn tooltip_look(&self) -> TooltipLook {
     let c = &self.colors;
-    (
-      self.tooltip.background.unwrap_or(c.on_surface),
-      self.tooltip.foreground.unwrap_or(c.surface),
-      self.shapes.small,
-    )
+    TooltipLook {
+      background: self.tooltip.background.unwrap_or(c.on_surface),
+      text: self.tooltip.foreground.unwrap_or(c.surface),
+      radius: self.shapes.small,
+    }
   }
 
   /// Rows in lists, trees and tables (M16): a selected row is filled with
@@ -753,15 +876,16 @@ impl ThemeData {
 
   /// A colour picker (M25): the ring round the chosen point and handles,
   /// and the two colours of the squares behind colours that are not solid.
-  pub fn colour_picker_look(&self) -> (Color, Color, Color) {
+  pub fn colour_picker_look(&self) -> ColourPickerLook {
     let c = &self.colors;
     let p = &self.colour_picker;
-    (
-      p.ring.unwrap_or(c.on_surface),
-      p.check_light.unwrap_or(c.surface),
-      p.check_dark
+    ColourPickerLook {
+      ring: p.ring.unwrap_or(c.on_surface),
+      check_light: p.check_light.unwrap_or(c.surface),
+      check_dark: p
+        .check_dark
         .unwrap_or(c.surface_container_highest),
-    )
+    }
   }
 
   /// Rich text (M26): body text at the body size, headings from the
@@ -783,15 +907,15 @@ impl ThemeData {
   }
 
   /// A dialog's box, the scrim behind it, and its corner radius.
-  pub fn dialog_look(&self) -> (Color, Color, f32) {
+  pub fn dialog_look(&self) -> DialogLook {
     let c = &self.colors;
-    (
-      self
+    DialogLook {
+      background: self
         .dialog
         .background
         .unwrap_or(c.surface_container_high),
-      self.dialog.scrim.unwrap_or(c.scrim),
-      self.dialog.radius.unwrap_or(self.shapes.large),
-    )
+      scrim: self.dialog.scrim.unwrap_or(c.scrim),
+      radius: self.dialog.radius.unwrap_or(self.shapes.large),
+    }
   }
 }

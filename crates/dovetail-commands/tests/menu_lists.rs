@@ -7,9 +7,9 @@ extern crate dovetail_core as dovetail;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use dovetail::host::{NativeMenus, set_native_menus};
 use dovetail::{
-  Callback, MenuItemSpec, MenuModel, NamedKey, NativeMenus, Role, Signal, View,
-  set_native_menus, use_state,
+  Callback, MenuItemSpec, MenuModel, NamedKey, Role, Signal, View, use_state,
 };
 use dovetail_commands::{
   CommandScope, Commands, Menu, MenuAction, MenuBar, MenuItem, MenuList,

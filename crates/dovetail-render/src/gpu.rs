@@ -9,6 +9,7 @@ use crate::{
 
 /// Why the GPU could not be set up.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum GpuError {
   /// No GPU adapter fits (for example, no driver is installed).
   NoAdapter(wgpu::RequestAdapterError),
@@ -35,7 +36,15 @@ impl fmt::Display for GpuError {
   }
 }
 
-impl std::error::Error for GpuError {}
+impl std::error::Error for GpuError {
+  fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    match self {
+      GpuError::NoAdapter(e) => Some(e),
+      GpuError::NoDevice(e) => Some(e),
+      GpuError::Surface(e) => Some(e),
+    }
+  }
+}
 
 /// One device and queue, made from one adapter.
 pub(crate) struct DeviceSet {
@@ -43,6 +52,20 @@ pub(crate) struct DeviceSet {
   pub(crate) device: wgpu::Device,
   pub(crate) queue: wgpu::Queue,
   lost: Arc<AtomicBool>,
+}
+
+/// Which GPU device a [`Gpu`] has: it changes each time a lost device is
+/// replaced, so pipelines and buffers made for the old one can be told
+/// apart and made again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GpuGeneration(u64);
+
+impl GpuGeneration {
+  /// How many times the device had been replaced, since start-up, when
+  /// this one was made.
+  pub fn replacements(self) -> u64 {
+    self.0
+  }
 }
 
 /// The GPU, shared by every window in the application (D0009).
@@ -54,7 +77,19 @@ pub struct Gpu {
   instance: wgpu::Instance,
   current: DeviceSet,
   /// How many times the device has been replaced.
-  generation: u64,
+  generation: GpuGeneration,
+}
+
+impl std::fmt::Debug for Gpu {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Gpu")
+      .field("adapter", &self.current.adapter.get_info().name)
+      .field("generation", &self.generation)
+      .finish_non_exhaustive()
+  }
 }
 
 impl Gpu {
@@ -63,6 +98,12 @@ impl Gpu {
   ///
   /// `display` is the platform's display connection (from winit,
   /// `OwnedDisplayHandle`). Some backends need it, such as OpenGL on Wayland.
+  ///
+  /// # Errors
+  ///
+  /// [`GpuError::Surface`] when wgpu cannot make a surface for the window,
+  /// [`GpuError::NoAdapter`] when no adapter can draw into it, and
+  /// [`GpuError::NoDevice`] when the adapter will not make a device.
   pub fn with_window(
     display: Box<dyn WgpuHasDisplayHandle>,
     window: impl DisplayAndWindowHandle + 'static,
@@ -75,18 +116,31 @@ impl Gpu {
       .create_surface(window)
       .map_err(GpuError::Surface)?;
     let current = request_device(&instance, Some(&surface))?;
-    let gpu = Self { instance, current, generation: 0 };
+    let gpu = Self {
+      instance,
+      current,
+      generation: GpuGeneration(0),
+    };
     let surface = WindowSurface::from_raw(&gpu, surface, size);
     Ok((gpu, surface))
   }
 
   /// Sets up the GPU without any window, for tests and off-screen work.
+  ///
+  /// # Errors
+  ///
+  /// [`GpuError::NoAdapter`] when there is no adapter, and
+  /// [`GpuError::NoDevice`] when the adapter will not make a device.
   pub fn headless() -> Result<Self, GpuError> {
     let instance = wgpu::Instance::new(
       wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
     );
     let current = request_device(&instance, None)?;
-    Ok(Self { instance, current, generation: 0 })
+    Ok(Self {
+      instance,
+      current,
+      generation: GpuGeneration(0),
+    })
   }
 
   /// The wgpu instance. Window surfaces are created from it.
@@ -113,13 +167,14 @@ impl Gpu {
     self.current.adapter.get_info()
   }
 
-  /// How many times the device has been replaced since start-up.
-  pub fn generation(&self) -> u64 {
+  /// Which device this is: it changes each time the device is replaced.
+  pub fn generation(&self) -> GpuGeneration {
     self.generation
   }
 
-  /// True when the device has been lost and must be replaced with
-  /// [`Gpu::recover`].
+  /// True when the device has been lost and must be replaced: with
+  /// [`Gpu::recover`] when there are no windows, and otherwise by the
+  /// steps in [`Gpu::replacing`].
   pub fn is_lost(&self) -> bool {
     self.current.lost.load(Ordering::Acquire)
   }
@@ -141,22 +196,30 @@ impl Gpu {
   /// keeps the old swapchain, which then waits on the destroyed device.
   pub fn replacing(
     mut self,
-    lost_generation: u64,
+    lost_generation: GpuGeneration,
   ) -> Self {
-    self.generation = lost_generation + 1;
+    self.generation = GpuGeneration(lost_generation.0 + 1);
     self
   }
 
-  /// Replaces a lost device with a new one, for a GPU with no windows.
+  /// Replaces a lost device with a new one, for a GPU with no windows, or
+  /// one that must draw into `compatible_with`.
   /// With windows, follow the steps in [`Gpu::replacing`]. Afterwards, call
   /// [`WindowSurface::reconfigure`](crate::WindowSurface::reconfigure) on
   /// every surface.
+  ///
+  /// # Errors
+  ///
+  /// [`GpuError::NoAdapter`] when there is no adapter, and
+  /// [`GpuError::NoDevice`] when the adapter will not make a device. The lost
+  /// device is kept then.
   pub fn recover(
     &mut self,
-    compatible_with: Option<&wgpu::Surface<'_>>,
+    compatible_with: Option<&WindowSurface>,
   ) -> Result<(), GpuError> {
-    self.current = request_device(&self.instance, compatible_with)?;
-    self.generation += 1;
+    self.current =
+      request_device(&self.instance, compatible_with.map(|s| &s.surface))?;
+    self.generation = GpuGeneration(self.generation.0 + 1);
     Ok(())
   }
 
@@ -224,7 +287,7 @@ mod tests {
     assert!(gpu.is_lost());
     gpu.recover(None).expect("recover");
     assert!(!gpu.is_lost());
-    assert_eq!(gpu.generation(), 1);
+    assert_eq!(gpu.generation().replacements(), 1);
 
     // The new device works: submit an empty command buffer.
     let encoder = gpu

@@ -13,9 +13,9 @@ use std::ffi::{CStr, c_char, c_void};
 
 use std::cell::RefCell;
 
+use dovetail_core::host::{Clipboard, NativeMenus};
 use dovetail_core::{
-  Callback, ClipFormat, Clipboard, MenuIcon, MenuItemSpec, MenuKey, MenuModel,
-  NativeMenus,
+  Callback, ClipFormat, MenuIcon, MenuItemSpec, MenuKey, MenuModel,
 };
 
 type Id = *mut c_void;
@@ -315,7 +315,7 @@ impl Clipboard for MacClipboard {
   fn set_text(
     &self,
     text: &str,
-  ) -> bool {
+  ) -> Result<(), dovetail_core::ClipboardError> {
     self.set_formats(&[(ClipFormat::Text, text.to_owned())])
   }
 
@@ -337,7 +337,7 @@ impl Clipboard for MacClipboard {
   fn set_formats(
     &self,
     items: &[(ClipFormat, String)],
-  ) -> bool {
+  ) -> Result<(), dovetail_core::ClipboardError> {
     let typed: Vec<(Id, &str)> = items
       .iter()
       .map(|(format, text)| {
@@ -352,7 +352,11 @@ impl Clipboard for MacClipboard {
         (kind, text.as_str())
       })
       .collect();
-    write_strings(&typed)
+    if write_strings(&typed) {
+      Ok(())
+    } else {
+      Err(dovetail_core::ClipboardError::new())
+    }
   }
 }
 
@@ -757,16 +761,16 @@ pub struct MacFileDialogs;
 /// `NSModalResponseOK`.
 const MODAL_OK: isize = 1;
 
-impl dovetail_core::FileDialogs for MacFileDialogs {
+impl dovetail_core::host::FileDialogs for MacFileDialogs {
   fn show(
     &self,
     dialog: dovetail_core::FileDialog,
     done: Callback<Option<std::path::PathBuf>>,
-  ) -> bool {
+  ) -> Result<(), dovetail_core::NoDialog> {
     let open = dialog.kind == dovetail_core::FileDialogKind::Open;
     let panel_class = class(if open { c"NSOpenPanel" } else { c"NSSavePanel" });
     if panel_class.is_null() {
-      return false;
+      return Err(dovetail_core::NoDialog::new());
     }
     let _pool = Pool::new();
     let mut owned = Vec::new();
@@ -882,7 +886,7 @@ impl dovetail_core::FileDialogs for MacFileDialogs {
       }
     }
     done.call(chosen);
-    true
+    Ok(())
   }
 }
 

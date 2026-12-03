@@ -1,6 +1,7 @@
 //! Page setup: the paper, which way round it goes, and the margins, all in
 //! points (a 72nd of an inch).
 
+use dovetail_core::Size;
 use dovetail_layout::Rect;
 
 /// Points in an inch.
@@ -47,15 +48,15 @@ impl Paper {
   ];
 
   /// Its width and height in points, upright.
-  pub fn size(self) -> (f32, f32) {
+  pub fn size(self) -> Size {
     match self {
-      Paper::A3 => (mm(297.0), mm(420.0)),
-      Paper::A4 => (mm(210.0), mm(297.0)),
-      Paper::A5 => (mm(148.0), mm(210.0)),
-      Paper::Letter => (612.0, 792.0),
-      Paper::Legal => (612.0, 1008.0),
-      Paper::Tabloid => (792.0, 1224.0),
-      Paper::Custom { width, height } => (width, height),
+      Paper::A3 => Size::new(mm(297.0), mm(420.0)),
+      Paper::A4 => Size::new(mm(210.0), mm(297.0)),
+      Paper::A5 => Size::new(mm(148.0), mm(210.0)),
+      Paper::Letter => Size::new(612.0, 792.0),
+      Paper::Legal => Size::new(612.0, 1008.0),
+      Paper::Tabloid => Size::new(792.0, 1224.0),
+      Paper::Custom { width, height } => Size::new(width, height),
     }
   }
 
@@ -88,7 +89,7 @@ impl Paper {
     Paper::NAMED
       .into_iter()
       .find(|p| {
-        let (pw, ph) = p.size();
+        let Size { width: pw, height: ph } = p.size();
         (pw - w).abs() <= 1.0 && (ph - h).abs() <= 1.0
       })
       .unwrap_or(Paper::Custom { width: w, height: h })
@@ -181,18 +182,18 @@ impl PageSetup {
   }
 
   /// The page's width and height in points, turned as it is printed.
-  pub fn size(&self) -> (f32, f32) {
-    let (w, h) = self.paper.size();
+  pub fn size(&self) -> Size {
+    let Size { width: w, height: h } = self.paper.size();
     match self.orientation {
-      Orientation::Portrait => (w, h),
-      Orientation::Landscape => (h, w),
+      Orientation::Portrait => Size::new(w, h),
+      Orientation::Landscape => Size::new(h, w),
     }
   }
 
   /// The area inside the margins, in points from the page's top-left
   /// corner. Never less than one point each way.
   pub fn content(&self) -> Rect {
-    let (w, h) = self.size();
+    let Size { width: w, height: h } = self.size();
     let m = self.margins;
     Rect::new(
       m.left,
@@ -203,6 +204,16 @@ impl PageSetup {
   }
 }
 
+impl std::fmt::Display for Paper {
+  /// Its name, as [`Paper::name`].
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.write_str(&self.name())
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -210,9 +221,9 @@ mod tests {
   #[test]
   fn sizes_turn_and_are_found_again() {
     let a4 = PageSetup::new(Paper::A4);
-    let (w, h) = a4.size();
+    let (w, h): (f32, f32) = (a4.size()).into();
     assert!((w - 595.28).abs() < 0.01 && (h - 841.89).abs() < 0.01);
-    assert_eq!(a4.orientation(Orientation::Landscape).size(), (h, w));
+    assert_eq!(a4.orientation(Orientation::Landscape).size(), (h, w).into());
     assert_eq!(Paper::from_size(842.0, 595.0), Paper::A4);
     assert_eq!(Paper::from_size(612.0, 792.0), Paper::Letter);
     assert_eq!(

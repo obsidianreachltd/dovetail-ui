@@ -46,18 +46,25 @@ pub struct IconPixels {
 #[derive(Clone)]
 pub struct SystemIcon {
   draw: Rc<dyn Fn(u32) -> IconPixels>,
-  /// A one-colour icon, drawn in black, which the system may colour as it
-  /// colours its own, as macOS's menu bar does.
-  pub template: bool,
+  template: bool,
 }
 
 impl SystemIcon {
   /// An icon drawn by `draw` to fit a square of the pixels it is given.
-  pub fn new(
-    template: bool,
-    draw: impl Fn(u32) -> IconPixels + 'static,
-  ) -> SystemIcon {
-    SystemIcon { draw: Rc::new(draw), template }
+  pub fn new(draw: impl Fn(u32) -> IconPixels + 'static) -> SystemIcon {
+    SystemIcon { draw: Rc::new(draw), template: false }
+  }
+
+  /// This icon as a template: one colour, drawn in black, which the
+  /// system may colour as it colours its own, as macOS's menu bar does.
+  pub fn template(mut self) -> SystemIcon {
+    self.template = true;
+    self
+  }
+
+  /// True for a template icon (see [`SystemIcon::template`]).
+  pub fn is_template(&self) -> bool {
+    self.template
   }
 
   /// The icon drawn to fit a square `side` pixels across.
@@ -94,14 +101,15 @@ impl std::fmt::Debug for SystemIcon {
 /// ```
 /// use dovetail_core::{Notification, notify};
 ///
-/// let shown = notify(
+/// if let Ok(shown) = notify(
 ///   Notification::new("Backup done", "128 files were copied.")
 ///     .on_click(|| println!("opened"))
 ///     .button("Show files", || println!("show")),
-/// );
-/// shown.withdraw();
+/// ) {
+///   shown.withdraw();
+/// }
 /// ```
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Notification {
   /// Its title.
   pub title: String,
@@ -193,22 +201,33 @@ pub struct NotificationSpec {
 /// A notification shown with [`notify`]. It stays until the user closes
 /// it, or [`withdraw`](Self::withdraw) takes it away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct NotificationHandle(pub u64);
+pub struct NotificationHandle(u64);
 
 impl NotificationHandle {
+  /// The number that names it, for a host to give the system.
+  pub const fn number(self) -> u64 {
+    self.0
+  }
+
+  /// The handle the system names as `number`, when it tells of a click.
+  /// For hosts only: an application gets its handles from [`notify`].
+  pub fn from_number(number: u64) -> NotificationHandle {
+    NotificationHandle(number)
+  }
+
   /// Takes the notification away, where the system allows it. Its
   /// callbacks are not called after this.
   pub fn withdraw(self) {
     let removed = NOTIFICATIONS.with_borrow_mut(|n| n.remove(&self.0));
     if removed.is_some() {
-      system_shell().withdraw(self.0);
+      system_shell().withdraw(self);
     }
   }
 }
 
 /// A tray icon: an icon in the system tray (Windows and Linux) or the
 /// menu bar (macOS), with a tooltip and a menu (M23).
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Tray {
   /// Its picture.
   pub icon: SystemIcon,
@@ -266,17 +285,18 @@ pub struct TaskbarState {
 
 /// What came back from the system (M23).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ShellEvent {
   /// A notification was clicked: itself, or one of its buttons by its
   /// place.
   NotificationClicked {
     /// The notification.
-    id: u64,
+    id: NotificationHandle,
     /// The button, or `None` for the notification itself.
     button: Option<usize>,
   },
   /// A notification was closed, and its callbacks are no longer needed.
-  NotificationClosed(u64),
+  NotificationClosed(NotificationHandle),
   /// The tray icon was clicked.
   TrayClicked,
   /// An item of the tray icon's menu was chosen, by its id.
@@ -286,18 +306,21 @@ pub enum ShellEvent {
 /// The system's notifications and tray (M23). The taskbar is read from
 /// [`taskbar`] by the desktop, which knows the windows.
 pub trait SystemShell {
-  /// Shows a notification. `id` comes back in [`ShellEvent`]s. False when
-  /// the system refused it.
+  /// Shows a notification. `id` comes back in [`ShellEvent`]s.
+  ///
+  /// # Errors
+  ///
+  /// [`NotifyError`] when the system refused it.
   fn notify(
     &self,
-    id: u64,
+    id: NotificationHandle,
     notification: &NotificationSpec,
-  ) -> bool;
+  ) -> Result<(), NotifyError>;
 
   /// Takes a notification away, where the system allows it.
   fn withdraw(
     &self,
-    id: u64,
+    id: NotificationHandle,
   );
 
   /// Shows the tray icon, changes it, or takes it away with `None`. False
@@ -313,14 +336,14 @@ pub trait SystemShell {
 /// default until the desktop installs the system's, as in tests (M23).
 #[derive(Debug, Default)]
 pub struct MemoryShell {
-  shown: RefCell<Vec<(u64, NotificationSpec)>>,
+  shown: RefCell<Vec<(NotificationHandle, NotificationSpec)>>,
   tray: RefCell<Option<TraySpec>>,
   refuse_tray: Cell<bool>,
 }
 
 impl MemoryShell {
   /// The notifications shown and not withdrawn, oldest first.
-  pub fn notifications(&self) -> Vec<(u64, NotificationSpec)> {
+  pub fn notifications(&self) -> Vec<(NotificationHandle, NotificationSpec)> {
     self.shown.borrow().clone()
   }
 
@@ -341,19 +364,19 @@ impl MemoryShell {
 impl SystemShell for MemoryShell {
   fn notify(
     &self,
-    id: u64,
+    id: NotificationHandle,
     notification: &NotificationSpec,
-  ) -> bool {
+  ) -> Result<(), NotifyError> {
     self
       .shown
       .borrow_mut()
       .push((id, notification.clone()));
-    true
+    Ok(())
   }
 
   fn withdraw(
     &self,
-    id: u64,
+    id: NotificationHandle,
   ) {
     self.shown.borrow_mut().retain(|(i, _)| *i != id);
   }
@@ -379,7 +402,7 @@ struct TrayState {
 }
 
 /// What a desktop that waits for events is woken with.
-pub type ShellWaker = Box<dyn Fn() + Send + Sync>;
+pub type ShellWaker = std::sync::Arc<dyn Fn() + Send + Sync>;
 
 thread_local! {
   static MEMORY: RefCell<Rc<MemoryShell>> = RefCell::new(Rc::default());
@@ -436,17 +459,46 @@ pub fn memory_shell() -> Option<Rc<MemoryShell>> {
 
 /// Shows `notification`. Its callbacks are called on this thread, from
 /// [`deliver_shell_events`].
-pub fn notify(notification: Notification) -> NotificationHandle {
+///
+/// # Errors
+///
+/// [`NotifyError`] when the system refused it. Its callbacks are dropped.
+pub fn notify(
+  notification: Notification
+) -> Result<NotificationHandle, NotifyError> {
   UI_THREAD.set(true);
   let id = NEXT.get();
   NEXT.set(id + 1);
   let spec = notification.spec();
   NOTIFICATIONS.with_borrow_mut(|n| n.insert(id, notification));
-  if !system_shell().notify(id, &spec) {
+  if let Err(e) = system_shell().notify(NotificationHandle(id), &spec) {
     NOTIFICATIONS.with_borrow_mut(|n| n.remove(&id));
+    return Err(e);
   }
-  NotificationHandle(id)
+  Ok(NotificationHandle(id))
 }
+
+/// The system refused to show a notification.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NotifyError(());
+
+impl NotifyError {
+  /// The error, for a [`SystemShell`] to return.
+  pub fn new() -> NotifyError {
+    NotifyError(())
+  }
+}
+
+impl std::fmt::Display for NotifyError {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.write_str("the system did not show the notification")
+  }
+}
+
+impl std::error::Error for NotifyError {}
 
 /// Shows `tray`, changes it, or takes it away with `None`. True when the
 /// system shows it.
@@ -567,7 +619,7 @@ pub fn deliver_shell_events(bring_forward: impl FnOnce()) {
     match event {
       ShellEvent::NotificationClicked { id, button } => {
         // A notification is done with once clicked.
-        let n = NOTIFICATIONS.with_borrow_mut(|n| n.remove(&id));
+        let n = NOTIFICATIONS.with_borrow_mut(|n| n.remove(&id.0));
         let call = n.and_then(|n| match button {
           None => n.on_click,
           Some(b) => n.buttons.into_iter().nth(b).map(|(_, c)| c),
@@ -577,7 +629,7 @@ pub fn deliver_shell_events(bring_forward: impl FnOnce()) {
         }
       },
       ShellEvent::NotificationClosed(id) => {
-        NOTIFICATIONS.with_borrow_mut(|n| n.remove(&id));
+        NOTIFICATIONS.with_borrow_mut(|n| n.remove(&id.0));
       },
       ShellEvent::TrayClicked => {
         let call =
@@ -599,10 +651,10 @@ pub fn deliver_shell_events(bring_forward: impl FnOnce()) {
 
 /// The notifications still waiting for a click, oldest first: their ids
 /// and titles.
-pub fn notifications_waiting() -> Vec<(u64, String)> {
+pub fn notifications_waiting() -> Vec<(NotificationHandle, String)> {
   NOTIFICATIONS.with_borrow(|n| {
     n.iter()
-      .map(|(id, n)| (*id, n.title.clone()))
+      .map(|(id, n)| (NotificationHandle(*id), n.title.clone()))
       .collect()
   })
 }
@@ -612,7 +664,7 @@ mod tests {
   use super::*;
 
   fn icon() -> SystemIcon {
-    SystemIcon::new(true, |side| IconPixels {
+    SystemIcon::new(|side| IconPixels {
       width: side,
       height: side,
       rgba: vec![0; (side * side * 4) as usize].into(),
@@ -631,13 +683,14 @@ mod tests {
         .button("Show", move || b.borrow_mut().push("show"))
         .button("Later", move || c.borrow_mut().push("later"))
         .button("Never", || {}),
-    );
+    )
+    .unwrap();
     let memory = memory_shell().expect("the memory shell");
     let list = memory.notifications();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].1.buttons, ["Show", "Later"], "two at most");
     queue_shell_event(ShellEvent::NotificationClicked {
-      id: shown.0,
+      id: shown,
       button: Some(1),
     });
     let brought = Cell::new(false);
@@ -646,12 +699,12 @@ mod tests {
     assert_eq!(*clicks.borrow(), ["later"]);
     // Once clicked, it is done with.
     queue_shell_event(ShellEvent::NotificationClicked {
-      id: shown.0,
+      id: shown,
       button: None,
     });
     deliver_shell_events(|| {});
     assert_eq!(*clicks.borrow(), ["later"]);
-    let other = notify(Notification::new("Second", ""));
+    let other = notify(Notification::new("Second", "")).unwrap();
     other.withdraw();
     assert_eq!(memory.notifications().len(), 1, "withdrawn");
     assert!(notifications_waiting().is_empty());

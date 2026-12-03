@@ -78,7 +78,7 @@ Applications draw with Dovetail's own wgpu, so the canvas and the rest of the wi
 <!-- sample: src/bin/chapter-08.rs#imports -->
 ```rust
 use dovetail::render::wgpu::util::DeviceExt;
-use dovetail::render::{CanvasFrame, CanvasPainter, wgpu};
+use dovetail::render::{CanvasFrame, CanvasPainter, GpuGeneration, wgpu};
 ```
 
 A canvas is painted by a `CanvasPainter`. Its `paint` is given a `CanvasFrame`:
@@ -86,7 +86,7 @@ A canvas is painted by a `CanvasPainter`. Its `paint` is given a `CanvasFrame`:
 - **`device` and `queue`**, to make buffers and send work.
 - **`format`**, the texture's format, which a pipeline must match.
 - **`viewport`**, the canvas's place in the texture, and **`scale`**, physical pixels for each logical pixel.
-- **`generation`**, which changes when the GPU device is lost and replaced.
+- **`generation`**, a `GpuGeneration` that changes when the GPU device is lost and replaced.
 - **`begin(label)`**, which starts a render pass already set to the canvas's viewport and clip.
 
 Garden Planner draws circles and boxes. Each shape is one *instance* of a quad, and the shader, [`plan.wgsl`](../../examples/guide/src/bin/plan.wgsl), colours each pixel by its distance from the shape's edge, so edges stay smooth at any zoom:
@@ -159,7 +159,7 @@ struct PlanPainter {
 struct Pipeline {
     /// The GPU device's generation and the texture's format it was made
     /// for. When either changes, it is made again.
-    made_for: (u64, wgpu::TextureFormat),
+    made_for: (GpuGeneration, wgpu::TextureFormat),
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
 }
@@ -189,7 +189,7 @@ impl CanvasPainter for PlanPainter {
             });
         let [_, _, w, h] = frame.viewport;
         let c = self.camera;
-        let view = [c.origin.0, c.origin.1, c.zoom, frame.scale, w, h, 0.0, 0.0];
+        let view = [c.origin.x, c.origin.y, c.zoom, frame.scale, w, h, 0.0, 0.0];
         let uniform = frame
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -223,7 +223,7 @@ Three things here matter for any canvas:
 
 - **Colours from the theme are sRGB.** The canvas's texture takes linear light, so convert them, as `linear` does. Otherwise colours come out too light.
 - **Keep the pipeline between painters.** A new painter is made every time the plan changes, but making a pipeline is slow. The painter holds it in an `Rc<RefCell<..>>` made with `use_state`, so it lasts as long as the plan.
-- **Make it again after a device loss.** When a GPU device is lost, Dovetail makes a new one and raises the `generation`. Anything made with the old device is useless, so the pipeline remembers the generation and format it was made for, and is made again when either changes.
+- **Make it again after a device loss.** When a GPU device is lost, Dovetail makes a new one, with a new `generation`. Anything made with the old device is useless, so the pipeline remembers the generation and format it was made for, and is made again when either changes.
 
 The pipeline itself is plain wgpu:
 
@@ -313,7 +313,7 @@ fn Plan(parts: Parts) -> View {
     let t = theme();
     let doc = parts.doc;
     let pipeline = use_state(|| Rc::new(RefCell::new(None::<Pipeline>))).get();
-    let size = use_state(|| (0.0f32, 0.0f32));
+    let size = use_state(Size::default);
     // None while the whole bed is shown; the wheel sets a camera of its own.
     let zoomed = use_state(|| None::<Camera>);
     // The plant being dragged, the drag's number and where it started.
@@ -321,7 +321,7 @@ fn Plan(parts: Parts) -> View {
     let drags = use_state(|| 0u64);
     let camera = zoomed
         .get()
-        .unwrap_or_else(|| Camera::fit((0.0, 0.0, BED.0, BED.1), size.get(), MARGIN));
+        .unwrap_or_else(|| Camera::fit(Rect::new(0.0, 0.0, BED.0, BED.1), size.get(), MARGIN));
 ```
 
 A `Camera` turns centimetres into pixels and back. `Camera::fit` shows the whole bed with a margin round it, and the wheel replaces it with a camera of its own.
@@ -374,7 +374,7 @@ let pointer = PointerHandler::new(move |e| {
             let hit = doc.read(|g| plant_at(g, at));
             match hit {
                 Some((index, id)) => {
-                    parts.selection.select_only(index, Key::from(id));
+                    parts.selection.select_only(index, ViewKey::from(id));
                     drags.update(|n| *n += 1);
                     drag.set(Some((id, drags.get(), (e.x, e.y))));
                 }
@@ -391,7 +391,7 @@ let pointer = PointerHandler::new(move |e| {
             }
             // Every move in one drag joins one step, so Undo puts the
             // plant back where the drag started.
-            let (x, y) = (at.0.clamp(0.0, BED.0), at.1.clamp(0.0, BED.1));
+            let (x, y) = (at.x.clamp(0.0, BED.0), at.y.clamp(0.0, BED.1));
             doc.edit_joined("Move plant", &format!("move {number}"), |g| {
                 if let Some(p) = g.plants.iter_mut().find(|p| p.id == id) {
                     (p.x, p.y) = (x.round(), y.round());
@@ -417,10 +417,10 @@ Finding the plant under the pointer is plain arithmetic. The last plant drawn is
 ```rust
 /// The index and id of the plant at `at`, in centimetres: the last drawn,
 /// which is on top.
-fn plant_at(garden: &Garden, at: (f32, f32)) -> Option<(usize, u64)> {
+fn plant_at(garden: &Garden, at: Point) -> Option<(usize, u64)> {
     let (index, plant) = garden.plants.iter().enumerate().rev().find(|(_, p)| {
         let radius = (p.spacing / 2.0).max(5.0);
-        (p.x - at.0).hypot(p.y - at.1) <= radius
+        (p.x - at.x).hypot(p.y - at.y) <= radius
     })?;
     Some((index, plant.id))
 }
@@ -440,8 +440,8 @@ Last, the plan is an element that fills its panel, clips what is drawn outside i
     let count = doc.read(|g| g.plants.len());
     Element::new(ElementKind::Box)
         .style(Style {
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             clip: true,
             ..Style::default()
         })
@@ -452,7 +452,7 @@ Last, the plan is an element that fills its panel, clips what is drawn outside i
         ))
         .on_pointer(pointer)
         .on_wheel(wheel)
-        .on_size(Callback::new(move |wh: (f32, f32)| {
+        .on_size(Callback::new(move |wh: Size| {
             if size.get() != wh {
                 size.set(wh);
             }

@@ -46,14 +46,16 @@ pub fn set_clock(clock: Option<Rc<dyn Clock>>) {
 ///
 /// ```
 /// use std::time::Duration;
-/// use dovetail_core::{TestClock, now};
+/// use dovetail_core::host::TestClock;
+/// use dovetail_core::now;
 ///
 /// let clock = TestClock::install();
 /// let start = now();
 /// clock.advance(Duration::from_millis(500));
 /// assert_eq!(now() - start, Duration::from_millis(500));
-/// # dovetail_core::set_clock(None);
+/// # dovetail_core::host::set_clock(None);
 /// ```
+#[derive(Debug)]
 pub struct TestClock {
   time: Cell<Instant>,
 }

@@ -5,6 +5,7 @@
 //! side can have different scales. A window's size is in logical pixels,
 //! so it keeps its size across a change of scale.
 
+use crate::geometry::{Point, Size};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -149,9 +150,9 @@ pub struct SavedMonitor {
 pub struct SavedWindow {
   /// Its top-left corner, frame included, in logical pixels at `scale`.
   /// `None` where the system does not say, as on Wayland.
-  pub position: Option<(f32, f32)>,
+  pub position: Option<Point>,
   /// Its drawing area's size in its normal state, in logical pixels.
-  pub size: (f32, f32),
+  pub size: Size,
   /// The scale of the monitor it was on.
   pub scale: f32,
   /// Its state. A window is never saved minimised: it keeps the state it
@@ -164,99 +165,105 @@ pub struct SavedWindow {
 /// Room for a window's frame and title bar, in logical pixels, which its
 /// drawing area's size leaves out. The frame differs between systems, so
 /// fitting keeps this much more room.
-pub const FRAME_ROOM: (f32, f32) = (16.0, 40.0);
+pub const FRAME_ROOM: Size = Size::new(16.0, 40.0);
 
-/// Where a saved window opens, fitted onto the monitors there are (M19).
-///
-/// - The monitor: the saved one if one with its name and bounds is there;
-///   if not, the one the saved place overlaps most; if none, the primary
-///   monitor, with the window centred on it.
-/// - The size is kept in logical pixels, within `limits`, and made smaller
-///   to fit the monitor's work area, but not below the minimum size.
-/// - The position is moved so the whole window, with [`FRAME_ROOM`], is
-///   on the work area.
-///
-/// With no monitors, the saved place is used as it is. The returned
-/// position is in logical pixels at the scale of the monitor it is on, as
-/// [`WindowPlace`] positions are.
-pub fn fit(
-  saved: &SavedWindow,
-  monitors: &[Monitor],
-  limits: WindowLimits,
-) -> (WindowPlace, WindowState) {
-  let state = match saved.state {
-    WindowState::Minimised => WindowState::Normal,
-    s => s,
-  };
-  let size = limits.clamp(saved.size);
-  if monitors.is_empty() {
-    return (WindowPlace { position: saved.position, size }, state);
-  }
-  let scale = if saved.scale > 0.0 { saved.scale } else { 1.0 };
-  // Where it was, in physical pixels.
-  let was = saved.position.map(|(x, y)| {
-    ScreenRect::new(
-      x * scale,
-      y * scale,
-      (size.0 + FRAME_ROOM.0) * scale,
-      (size.1 + FRAME_ROOM.1) * scale,
+impl SavedWindow {
+  /// Where a saved window opens, fitted onto the monitors there are (M19).
+  ///
+  /// - The monitor: the saved one if one with its name and bounds is there;
+  ///   if not, the one the saved place overlaps most; if none, the primary
+  ///   monitor, with the window centred on it.
+  /// - The size is kept in logical pixels, within `limits`, and made smaller
+  ///   to fit the monitor's work area, but not below the minimum size.
+  /// - The position is moved so the whole window, with [`FRAME_ROOM`], is
+  ///   on the work area.
+  ///
+  /// With no monitors, the saved place is used as it is. The returned
+  /// position is in logical pixels at the scale of the monitor it is on, as
+  /// [`WindowPlace`] positions are.
+  pub fn fit(
+    &self,
+    monitors: &[Monitor],
+    limits: WindowLimits,
+  ) -> (WindowPlace, WindowState) {
+    let saved = self;
+    let state = match saved.state {
+      WindowState::Minimised => WindowState::Normal,
+      s => s,
+    };
+    let size = limits.clamp(saved.size);
+    if monitors.is_empty() {
+      return (WindowPlace { position: saved.position, size }, state);
+    }
+    let scale = if saved.scale > 0.0 { saved.scale } else { 1.0 };
+    // Where it was, in physical pixels.
+    let was = saved.position.map(|Point { x, y }| {
+      ScreenRect::new(
+        x * scale,
+        y * scale,
+        (size.width + FRAME_ROOM.width) * scale,
+        (size.height + FRAME_ROOM.height) * scale,
+      )
+    });
+    let same = saved.monitor.as_ref().and_then(|s| {
+      monitors
+        .iter()
+        .find(|m| m.name == s.name && m.bounds == s.bounds)
+    });
+    let overlapping = was.and_then(|r| {
+      monitors
+        .iter()
+        .map(|m| (m, m.bounds.overlap(&r)))
+        .filter(|(_, area)| *area > 0.0)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(m, _)| m)
+    });
+    let found = same.or(overlapping);
+    let target = found
+      .or_else(|| monitors.iter().find(|m| m.primary))
+      .unwrap_or(&monitors[0]);
+    let to = if target.scale > 0.0 {
+      target.scale
+    } else {
+      1.0
+    };
+    let area = target.work_area;
+
+    // The size, made smaller to fit the work area, but not below the minimum.
+    let room = (
+      area.width / to - FRAME_ROOM.width,
+      area.height / to - FRAME_ROOM.height,
+    );
+    let mut size = (size.width.min(room.0), size.height.min(room.1));
+    size = limits.clamp(size.into()).into();
+    let outer = (
+      (size.0 + FRAME_ROOM.width) * to,
+      (size.1 + FRAME_ROOM.height) * to,
+    );
+
+    let position = match (was, found) {
+      // Wayland: the system places it.
+      (None, _) => None,
+      // On a monitor that is there: kept, moved onto the work area if need be.
+      (Some(r), Some(_)) => Some(keep_inside((r.x, r.y), outer, &area)),
+      // Its monitor is gone: centred on the one chosen.
+      _ => Some(keep_inside(
+        (
+          area.x + (area.width - outer.0) / 2.0,
+          area.y + (area.height - outer.1) / 2.0,
+        ),
+        outer,
+        &area,
+      )),
+    };
+    (
+      WindowPlace {
+        position: position.map(|(x, y)| Point::new(x / to, y / to)),
+        size: size.into(),
+      },
+      state,
     )
-  });
-  let same = saved.monitor.as_ref().and_then(|s| {
-    monitors
-      .iter()
-      .find(|m| m.name == s.name && m.bounds == s.bounds)
-  });
-  let overlapping = was.and_then(|r| {
-    monitors
-      .iter()
-      .map(|m| (m, m.bounds.overlap(&r)))
-      .filter(|(_, area)| *area > 0.0)
-      .max_by(|a, b| a.1.total_cmp(&b.1))
-      .map(|(m, _)| m)
-  });
-  let found = same.or(overlapping);
-  let target = found
-    .or_else(|| monitors.iter().find(|m| m.primary))
-    .unwrap_or(&monitors[0]);
-  let to = if target.scale > 0.0 {
-    target.scale
-  } else {
-    1.0
-  };
-  let area = target.work_area;
-
-  // The size, made smaller to fit the work area, but not below the minimum.
-  let room = (
-    area.width / to - FRAME_ROOM.0,
-    area.height / to - FRAME_ROOM.1,
-  );
-  let mut size = (size.0.min(room.0), size.1.min(room.1));
-  size = limits.clamp(size);
-  let outer = ((size.0 + FRAME_ROOM.0) * to, (size.1 + FRAME_ROOM.1) * to);
-
-  let position = match (was, found) {
-    // Wayland: the system places it.
-    (None, _) => None,
-    // On a monitor that is there: kept, moved onto the work area if need be.
-    (Some(r), Some(_)) => Some(keep_inside((r.x, r.y), outer, &area)),
-    // Its monitor is gone: centred on the one chosen.
-    _ => Some(keep_inside(
-      (
-        area.x + (area.width - outer.0) / 2.0,
-        area.y + (area.height - outer.1) / 2.0,
-      ),
-      outer,
-      &area,
-    )),
-  };
-  (
-    WindowPlace {
-      position: position.map(|(x, y)| (x / to, y / to)),
-      size,
-    },
-    state,
-  )
+  }
 }
 
 /// `at` moved so that a window `outer` pixels big is inside `area`, or at
@@ -315,8 +322,8 @@ mod tests {
     size: (f32, f32),
   ) -> SavedWindow {
     SavedWindow {
-      position: Some(position),
-      size,
+      position: Some(position.into()),
+      size: size.into(),
       scale: m.scale,
       state: WindowState::Normal,
       monitor: Some(SavedMonitor { name: m.name.clone(), bounds: m.bounds }),
@@ -328,12 +335,12 @@ mod tests {
     place: &WindowPlace,
     scale: f32,
   ) -> ScreenRect {
-    let (x, y) = place.position.expect("a position");
+    let Point { x, y } = place.position.expect("a position");
     ScreenRect::new(
       x * scale,
       y * scale,
-      (place.size.0 + FRAME_ROOM.0) * scale,
-      (place.size.1 + FRAME_ROOM.1) * scale,
+      (place.size.width + FRAME_ROOM.width) * scale,
+      (place.size.height + FRAME_ROOM.height) * scale,
     )
   }
 
@@ -352,9 +359,9 @@ mod tests {
   fn a_window_on_a_monitor_that_is_there_comes_back_where_it_was() {
     let r = right();
     let saved = saved_on(&r, (1200.0, 100.0), (800.0, 600.0));
-    let (place, state) = fit(&saved, &[left(), r], WindowLimits::default());
-    assert_eq!(place.position, Some((1200.0, 100.0)));
-    assert_eq!(place.size, (800.0, 600.0));
+    let (place, state) = saved.fit(&[left(), r], WindowLimits::default());
+    assert_eq!(place.position, Some(Point::new(1200.0, 100.0)));
+    assert_eq!(place.size, (800.0, 600.0).into());
     assert_eq!(state, WindowState::Normal);
   }
 
@@ -364,10 +371,10 @@ mod tests {
     let saved = saved_on(&right(), (1500.0, 300.0), (800.0, 600.0));
     let l = left();
     let (place, _) =
-      fit(&saved, std::slice::from_ref(&l), WindowLimits::default());
+      saved.fit(std::slice::from_ref(&l), WindowLimits::default());
     assert!(fully_on(&outer(&place, l.scale), &l), "{place:?}");
     // Its size in logical pixels is kept, at the new scale.
-    assert_eq!(place.size, (800.0, 600.0));
+    assert_eq!(place.size, (800.0, 600.0).into());
   }
 
   #[test]
@@ -375,23 +382,23 @@ mod tests {
     let saved = saved_on(&right(), (1000.0, 50.0), (1800.0, 1000.0));
     let l = left();
     let (place, _) =
-      fit(&saved, std::slice::from_ref(&l), WindowLimits::default());
+      saved.fit(std::slice::from_ref(&l), WindowLimits::default());
     assert!(fully_on(&outer(&place, 1.0), &l), "{place:?}");
-    assert_eq!(place.size.0, 1800.0, "it was narrow enough");
-    assert!(place.size.1 < 1000.0, "but too high");
+    assert_eq!(place.size.width, 1800.0, "it was narrow enough");
+    assert!(place.size.height < 1000.0, "but too high");
   }
 
   #[test]
   fn making_a_window_smaller_keeps_its_minimum_size() {
     let saved = saved_on(&right(), (1000.0, 50.0), (1800.0, 1000.0));
     let limits = WindowLimits {
-      min_size: Some((1900.0, 1100.0)),
+      min_size: Some((1900.0, 1100.0).into()),
       ..WindowLimits::default()
     };
-    let (place, _) = fit(&saved, &[left()], limits);
-    assert_eq!(place.size, (1900.0, 1100.0));
+    let (place, _) = saved.fit(&[left()], limits);
+    assert_eq!(place.size, (1900.0, 1100.0).into());
     // Too high to fit, so its title bar is kept at the top.
-    assert_eq!(place.position.map(|p| p.1), Some(0.0));
+    assert_eq!(place.position.map(|p| p.y), Some(0.0));
   }
 
   #[test]
@@ -399,9 +406,9 @@ mod tests {
     let l = left();
     let saved = saved_on(&l, (1700.0, 900.0), (400.0, 300.0));
     let (place, _) =
-      fit(&saved, std::slice::from_ref(&l), WindowLimits::default());
+      saved.fit(std::slice::from_ref(&l), WindowLimits::default());
     assert!(fully_on(&outer(&place, 1.0), &l), "{place:?}");
-    assert_eq!(place.size, (400.0, 300.0));
+    assert_eq!(place.size, (400.0, 300.0).into());
   }
 
   #[test]
@@ -412,12 +419,9 @@ mod tests {
     let mut scaled = l.clone();
     scaled.scale = 1.5;
     scaled.work_area.height = scaled.bounds.height - 48.0 * 1.5;
-    let (place, _) = fit(
-      &saved,
-      std::slice::from_ref(&scaled),
-      WindowLimits::default(),
-    );
-    assert_eq!(place.size, (800.0, 600.0));
+    let (place, _) =
+      saved.fit(std::slice::from_ref(&scaled), WindowLimits::default());
+    assert_eq!(place.size, (800.0, 600.0).into());
     assert!(fully_on(&outer(&place, 1.5), &scaled), "{place:?}");
   }
 
@@ -432,7 +436,7 @@ mod tests {
       false,
     );
     let (place, _) =
-      fit(&saved, &[left(), moved.clone()], WindowLimits::default());
+      saved.fit(&[left(), moved.clone()], WindowLimits::default());
     assert!(fully_on(&outer(&place, 1.0), &moved), "{place:?}");
   }
 
@@ -449,7 +453,9 @@ mod tests {
         ..saved_on(&l, (0.0, 0.0), (300.0, 200.0))
       };
       assert_eq!(
-        fit(&saved, std::slice::from_ref(&l), WindowLimits::default()).1,
+        saved
+          .fit(std::slice::from_ref(&l), WindowLimits::default())
+          .1,
         opens
       );
     }
@@ -461,16 +467,16 @@ mod tests {
       position: None,
       ..saved_on(&left(), (0.0, 0.0), (500.0, 400.0))
     };
-    let (place, _) = fit(&saved, &[left()], WindowLimits::default());
+    let (place, _) = saved.fit(&[left()], WindowLimits::default());
     assert_eq!(place.position, None);
-    assert_eq!(place.size, (500.0, 400.0));
+    assert_eq!(place.size, (500.0, 400.0).into());
   }
 
   #[test]
   fn with_no_monitors_the_saved_place_is_used() {
     let saved = saved_on(&right(), (5000.0, 5000.0), (500.0, 400.0));
-    let (place, _) = fit(&saved, &[], WindowLimits::default());
-    assert_eq!(place.position, Some((5000.0, 5000.0)));
+    let (place, _) = saved.fit(&[], WindowLimits::default());
+    assert_eq!(place.position, Some(Point::new(5000.0, 5000.0)));
   }
 
   #[test]

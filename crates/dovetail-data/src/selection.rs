@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use dovetail::{Key, KeyCode, KeyEvent, Modifiers, NamedKey, Signal};
+use dovetail::{KeyCode, KeyEvent, Modifiers, NamedKey, Signal, ViewKey};
 
 /// How many rows can be selected at once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,12 +27,12 @@ const TYPE_AHEAD: Duration = Duration::from_millis(1000);
 #[derive(Clone, Debug, Default)]
 struct State {
   mode: SelectionMode,
-  chosen: HashSet<Key>,
+  chosen: HashSet<ViewKey>,
   /// Where Shift ranges start: the last row clicked or moved to without
   /// Shift, with its index when last seen.
-  anchor: Option<(usize, Key)>,
+  anchor: Option<(usize, ViewKey)>,
   /// The row the keyboard is on, with its index when last seen.
-  current: Option<(usize, Key)>,
+  current: Option<(usize, ViewKey)>,
   /// Letters typed so far, and when the last one was.
   typed: String,
   typed_at: Option<Instant>,
@@ -42,9 +42,9 @@ struct State {
 /// data may have changed since.
 fn find(
   hint: usize,
-  key: &Key,
+  key: &ViewKey,
   count: usize,
-  key_of: &dyn Fn(usize) -> Key,
+  key_of: &dyn Fn(usize) -> ViewKey,
 ) -> Option<usize> {
   if hint < count && key_of(hint) == *key {
     return Some(hint);
@@ -73,7 +73,7 @@ impl Selection {
   /// True when the row `key` is selected.
   pub fn is_selected(
     self,
-    key: &Key,
+    key: &ViewKey,
   ) -> bool {
     self.0.map(|s| s.chosen.contains(key))
   }
@@ -89,12 +89,12 @@ impl Selection {
   }
 
   /// The keys of the selected rows, in no order.
-  pub fn keys(self) -> Vec<Key> {
+  pub fn keys(self) -> Vec<ViewKey> {
     self.0.map(|s| s.chosen.iter().cloned().collect())
   }
 
   /// The row the keyboard is on.
-  pub fn current(self) -> Option<Key> {
+  pub fn current(self) -> Option<ViewKey> {
     self
       .0
       .map(|s| s.current.as_ref().map(|c| c.1.clone()))
@@ -105,7 +105,7 @@ impl Selection {
   pub fn current_index(
     self,
     count: usize,
-    key_of: &dyn Fn(usize) -> Key,
+    key_of: &dyn Fn(usize) -> ViewKey,
   ) -> Option<usize> {
     let (hint, key) = self.0.map(|s| s.current.clone())?;
     find(hint, &key, count, key_of)
@@ -115,7 +115,7 @@ impl Selection {
   pub fn select_only(
     self,
     index: usize,
-    key: Key,
+    key: ViewKey,
   ) {
     self.0.update(|s| {
       s.chosen.clear();
@@ -128,7 +128,7 @@ impl Selection {
   /// Selects exactly these rows, leaving the keyboard where it is.
   pub fn set(
     self,
-    keys: impl IntoIterator<Item = Key>,
+    keys: impl IntoIterator<Item = ViewKey>,
   ) {
     self.0.update(|s| {
       s.chosen = keys.into_iter().collect();
@@ -148,7 +148,7 @@ impl Selection {
   pub fn set_current(
     self,
     index: usize,
-    key: Key,
+    key: ViewKey,
   ) {
     self.0.update(|s| s.current = Some((index, key)));
   }
@@ -159,7 +159,7 @@ impl Selection {
     index: usize,
     modifiers: Modifiers,
     count: usize,
-    key_of: &dyn Fn(usize) -> Key,
+    key_of: &dyn Fn(usize) -> ViewKey,
   ) {
     let key = key_of(index);
     let many = self.mode() == SelectionMode::Multiple;
@@ -186,7 +186,7 @@ impl Selection {
     index: usize,
     add: bool,
     count: usize,
-    key_of: &dyn Fn(usize) -> Key,
+    key_of: &dyn Fn(usize) -> ViewKey,
   ) {
     let anchor = self
       .0
@@ -210,7 +210,7 @@ impl Selection {
   pub fn select_all(
     self,
     count: usize,
-    key_of: &dyn Fn(usize) -> Key,
+    key_of: &dyn Fn(usize) -> ViewKey,
   ) {
     if self.mode() == SelectionMode::Multiple {
       self
@@ -223,12 +223,12 @@ impl Selection {
   /// `text_of` gives a row's text, for typing its first letters. Returns
   /// the row the keyboard moved to, or `Some(current)` when the key was
   /// used without moving; `None` when the view does not use the key.
-  pub fn key(
+  pub fn handle_key(
     self,
     event: &KeyEvent,
     count: usize,
     page: usize,
-    key_of: &dyn Fn(usize) -> Key,
+    key_of: &dyn Fn(usize) -> ViewKey,
     text_of: Option<&dyn Fn(usize) -> String>,
   ) -> Option<usize> {
     if count == 0 {
@@ -342,21 +342,13 @@ fn type_ahead(
 mod tests {
   use super::*;
 
-  fn key_of(i: usize) -> Key {
-    Key::from(i)
+  fn key_of(i: usize) -> ViewKey {
+    ViewKey::from(i)
   }
 
   fn with<R>(f: impl FnOnce(Selection) -> R) -> R {
     let (_tree, s) = crate::owned(|| Selection::new(SelectionMode::Multiple));
     f(s)
-  }
-
-  fn command() -> Modifiers {
-    if cfg!(target_os = "macos") {
-      Modifiers { meta: true, ..Modifiers::default() }
-    } else {
-      Modifiers { control: true, ..Modifiers::default() }
-    }
   }
 
   fn shift() -> Modifiers {
@@ -376,9 +368,9 @@ mod tests {
     with(|s| {
       s.click(3, Modifiers::default(), 20, &key_of);
       assert_eq!(chosen(s), [3]);
-      s.click(6, command(), 20, &key_of);
+      s.click(6, Modifiers::COMMAND, 20, &key_of);
       assert_eq!(chosen(s), [3, 6], "the command key adds one");
-      s.click(3, command(), 20, &key_of);
+      s.click(3, Modifiers::COMMAND, 20, &key_of);
       assert_eq!(chosen(s), [6], "and takes one away");
       s.click(9, shift(), 20, &key_of);
       assert_eq!(
@@ -388,8 +380,8 @@ mod tests {
       );
       s.click(4, shift(), 20, &key_of);
       assert_eq!(chosen(s), [3, 4], "a new range replaces the old");
-      let both = Modifiers { shift: true, ..command() };
-      s.click(12, command(), 20, &key_of);
+      let both = Modifiers { shift: true, ..Modifiers::COMMAND };
+      s.click(12, Modifiers::COMMAND, 20, &key_of);
       s.click(14, both, 20, &key_of);
       assert_eq!(chosen(s), [3, 4, 12, 13, 14], "and adds with both");
       assert_eq!(s.current(), Some(key_of(14)));
@@ -400,7 +392,7 @@ mod tests {
   fn one_at_most_in_single_mode() {
     let (_tree, s) = crate::owned(|| Selection::new(SelectionMode::Single));
     s.click(2, Modifiers::default(), 20, &key_of);
-    s.click(5, command(), 20, &key_of);
+    s.click(5, Modifiers::COMMAND, 20, &key_of);
     s.click(8, shift(), 20, &key_of);
     assert_eq!(chosen(s), [8]);
     s.select_all(20, &key_of);
@@ -412,7 +404,7 @@ mod tests {
     key: KeyEvent,
   ) -> Option<usize> {
     let text = |i: usize| ["apple", "banana", "blue", "cherry"][i % 4].into();
-    s.key(&key, 20, 5, &key_of, Some(&text))
+    s.handle_key(&key, 20, 5, &key_of, Some(&text))
   }
 
   #[test]
@@ -430,7 +422,7 @@ mod tests {
       assert_eq!(press(s, KeyEvent::named(NamedKey::End)), Some(19));
       assert_eq!(press(s, KeyEvent::named(NamedKey::Home)), Some(0));
       let mut all = KeyEvent::character('a');
-      all.modifiers = command();
+      all.modifiers = Modifiers::COMMAND;
       press(s, all);
       assert_eq!(s.len(), 20, "Ctrl+A selects every row");
       assert_eq!(press(s, KeyEvent::named(NamedKey::Escape)), None);

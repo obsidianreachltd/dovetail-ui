@@ -740,6 +740,7 @@ impl Notifier {
   }
 
   /// Whether the user allowed notifications, once they have answered.
+  #[cfg(feature = "prototypes")]
   pub(crate) fn allowed(&self) -> Option<bool> {
     match ALLOWED.load(Ordering::Relaxed) {
       -1 => None,

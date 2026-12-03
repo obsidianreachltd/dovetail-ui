@@ -45,14 +45,14 @@ impl PrintJob {
 }
 
 /// How printing ended.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PrintOutcome {
   /// The pages went to the printer: how many.
   Printed(usize),
   /// The user cancelled.
   Cancelled,
-  /// Printing failed, with a message for the user.
-  Failed(String),
+  /// Printing failed. The error's text is for the user.
+  Failed(crate::PrintError),
 }
 
 /// Prints and shows page setup with the system's dialogs.

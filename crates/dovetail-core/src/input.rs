@@ -64,7 +64,7 @@ pub enum NamedKey {
   ContextMenu,
 }
 
-/// Which key was pressed. (`Key` is the list key of [`crate::View::keyed`].)
+/// Which key was pressed.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum KeyCode {
   /// A key that types a character, such as `a` or `A`. With Ctrl held, this
@@ -90,6 +90,15 @@ pub struct Modifiers {
 }
 
 impl Modifiers {
+  /// The usual shortcut modifier held alone: Command on macOS, Ctrl
+  /// elsewhere.
+  pub const COMMAND: Modifiers = Modifiers {
+    shift: false,
+    control: !cfg!(target_os = "macos"),
+    alt: false,
+    meta: cfg!(target_os = "macos"),
+  };
+
   /// The usual shortcut modifier: Command on macOS, Ctrl elsewhere.
   pub fn command(self) -> bool {
     if cfg!(target_os = "macos") {
@@ -107,6 +116,7 @@ impl Modifiers {
 
 /// One key press.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct KeyEvent {
   /// The key.
   pub key: KeyCode,
@@ -119,6 +129,29 @@ pub struct KeyEvent {
 }
 
 impl KeyEvent {
+  /// A press of `key` with `modifiers`, typing no text and not repeated.
+  /// Change the fields for other presses.
+  pub fn new(
+    key: KeyCode,
+    modifiers: Modifiers,
+  ) -> Self {
+    KeyEvent {
+      key,
+      modifiers,
+      text: None,
+      repeat: false,
+    }
+  }
+
+  /// The same press with `modifiers` held.
+  pub fn with_modifiers(
+    mut self,
+    modifiers: Modifiers,
+  ) -> Self {
+    self.modifiers = modifiers;
+    self
+  }
+
   /// A press of a named key with no modifiers.
   pub fn named(key: NamedKey) -> Self {
     KeyEvent {
@@ -178,6 +211,12 @@ impl KeyHandler {
   }
 }
 
+impl<F: Fn(&KeyEvent) -> bool + 'static> From<F> for KeyHandler {
+  fn from(handler: F) -> Self {
+    KeyHandler::new(handler)
+  }
+}
+
 impl Clone for KeyHandler {
   fn clone(&self) -> Self {
     KeyHandler(Rc::clone(&self.0))
@@ -227,6 +266,7 @@ pub enum PointerButton {
 
 /// The pointer, as an element with an `on_pointer` handler receives it.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PointerEvent {
   /// What happened.
   pub kind: PointerKind,
@@ -252,6 +292,29 @@ pub struct PointerEvent {
   pub clicks: u32,
 }
 
+impl PointerEvent {
+  /// The pointer at (`x`, `y`) from the element's corner, which is also
+  /// its place in the window: the primary button, one click, no modifiers
+  /// and no text under it. Change the fields for other events.
+  pub fn new(
+    kind: PointerKind,
+    x: f32,
+    y: f32,
+  ) -> PointerEvent {
+    PointerEvent {
+      kind,
+      button: PointerButton::Primary,
+      x,
+      y,
+      window_x: x,
+      window_y: y,
+      text_at: None,
+      modifiers: Modifiers::default(),
+      clicks: 1,
+    }
+  }
+}
+
 /// Something that receives the pointer. Two handlers are equal only when
 /// they are the same handler.
 pub struct PointerHandler(Rc<dyn Fn(&PointerEvent)>);
@@ -268,6 +331,12 @@ impl PointerHandler {
     event: &PointerEvent,
   ) {
     (self.0)(event)
+  }
+}
+
+impl<F: Fn(&PointerEvent) + 'static> From<F> for PointerHandler {
+  fn from(handler: F) -> Self {
+    PointerHandler::new(handler)
   }
 }
 
@@ -298,6 +367,7 @@ impl fmt::Debug for PointerHandler {
 /// Text from an input method (IME), such as one for Japanese or Chinese,
 /// for the focused element (M06).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ImeEvent {
   /// Text being composed, to show at the caret, underlined, until it is
   /// committed. Empty text means there is nothing being composed.
@@ -339,6 +409,7 @@ pub enum AccessAction {
 /// The mouse wheel or a trackpad, as an element with an `on_wheel` handler
 /// receives it (M09).
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct WheelEvent {
   /// The pointer's position from the element's left edge, in logical
   /// pixels.
@@ -350,10 +421,40 @@ pub struct WheelEvent {
   pub dx: f32,
   /// How far to scroll down: positive shows more of what is below.
   pub dy: f32,
-  /// The movement came from a wheel that turns in steps, rather than a
-  /// trackpad or smooth wheel that gives exact distances.
-  pub steps: bool,
+  /// What made the movement: a trackpad or smooth wheel, or a wheel that
+  /// turns in notches.
+  pub source: WheelSource,
   /// The modifier keys held. Windows sends a trackpad pinch as the wheel
   /// with Ctrl.
   pub modifiers: Modifiers,
+}
+
+impl WheelEvent {
+  /// A scroll by (`dx`, `dy`) logical pixels with the pointer at (`x`,
+  /// `y`): smooth, with no modifiers. Change the fields for other events.
+  pub fn new(
+    x: f32,
+    y: f32,
+    dx: f32,
+    dy: f32,
+  ) -> WheelEvent {
+    WheelEvent {
+      x,
+      y,
+      dx,
+      dy,
+      source: WheelSource::Smooth,
+      modifiers: Modifiers::default(),
+    }
+  }
+}
+
+/// What turned the wheel. The distances are in logical pixels either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WheelSource {
+  /// A trackpad or smooth wheel, which gives exact distances.
+  #[default]
+  Smooth,
+  /// A wheel that turns in notches, each a fixed distance.
+  Notches,
 }

@@ -44,21 +44,20 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use dovetail_core::{
-  KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton, PointerKind, View,
-  WindowPlace, WindowState,
+  KeyCode, KeyEvent, Modifiers, NamedKey, Point, PointerButton, PointerKind,
+  View, WindowPlace, WindowState,
 };
-use dovetail_desktop::{
-  Context, LogicalSize, Pumped, WindowId, WindowOptions, WindowStats,
-};
+use dovetail_desktop::{Context, Pumped, WindowId, WindowOptions, WindowStats};
 use dovetail_session::AccessTree;
 
-use crate::{Find, FindError, Found, PATIENCE, Show, ShowProps, command, find};
+use crate::{Find, FindError, Found, PATIENCE, Show, ShowProps, find};
 
 /// A window a test opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TestWindow(WindowId);
 
 /// Real windows, driven by a test. One serves every test in a program.
+#[derive(Debug)]
 pub struct TestWindows {
   pumped: Pumped,
 }
@@ -106,11 +105,10 @@ impl TestWindows {
   pub fn open(
     &mut self,
     title: &str,
-    size: (f32, f32),
+    size: impl Into<dovetail_core::Size>,
     root: View,
   ) -> TestWindow {
-    let options = WindowOptions::new(title)
-      .with_size(LogicalSize::new(f64::from(size.0), f64::from(size.1)));
+    let options = WindowOptions::new(title).with_size(size);
     self.open_with(options, root)
   }
 
@@ -197,13 +195,11 @@ impl TestWindows {
   pub fn set_size(
     &mut self,
     w: TestWindow,
-    size: (f32, f32),
+    size: impl Into<dovetail_core::Size>,
   ) {
+    let size = size.into();
     self.with(move |cx| {
-      cx.set_window_size(
-        w.0,
-        LogicalSize::new(f64::from(size.0), f64::from(size.1)),
-      );
+      cx.set_window_size(w.0, size);
     });
   }
 
@@ -244,11 +240,12 @@ impl TestWindows {
 
   /// Moves a window's top-left corner to `position`, in logical pixels.
   /// Wayland ignores this (M19).
-  pub fn move_to(
+  pub fn set_position(
     &mut self,
     w: TestWindow,
-    position: (f32, f32),
+    position: impl Into<Point>,
   ) {
+    let position: Point = position.into();
     self.with(move |cx| cx.set_window_position(w.0, position));
   }
 
@@ -341,6 +338,10 @@ impl TestWindows {
 
   /// The one element in the window that matches `search`, or why there
   /// is not exactly one.
+  ///
+  /// # Errors
+  ///
+  /// [`FindError`] when no element matches, or more than one does.
   pub fn try_find(
     &mut self,
     w: TestWindow,
@@ -405,8 +406,9 @@ impl TestWindows {
   pub fn click_at(
     &mut self,
     w: TestWindow,
-    (x, y): (f32, f32),
+    at: impl Into<Point>,
   ) {
+    let Point { x, y } = at.into();
     self.act(w, move |cx| cx.click(w.0, x, y));
   }
 
@@ -417,7 +419,7 @@ impl TestWindows {
     w: TestWindow,
     search: Find,
   ) {
-    let (x, y) = self.find(w, search).centre();
+    let Point { x, y } = self.find(w, search).centre();
     self.act(w, move |cx| {
       cx.click(w.0, x, y);
       cx.click(w.0, x, y);
@@ -475,18 +477,20 @@ impl TestWindows {
   pub fn drag(
     &mut self,
     w: TestWindow,
-    from: (f32, f32),
-    to: (f32, f32),
+    from: impl Into<Point>,
+    to: impl Into<Point>,
   ) {
+    let from: Point = from.into();
+    let to: Point = to.into();
     let none = Modifiers::default();
     self.act(w, move |cx| {
-      cx.pointer(w.0, PointerKind::Down, from.0, from.1, none);
+      cx.pointer(w.0, PointerKind::Down, from.x, from.y, none);
       for i in 1..=4u8 {
         let t = f32::from(i) / 4.0;
-        let at = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        let at = (from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
         cx.pointer(w.0, PointerKind::Move, at.0, at.1, none);
       }
-      cx.pointer(w.0, PointerKind::Up, to.0, to.1, none);
+      cx.pointer(w.0, PointerKind::Up, to.x, to.y, none);
     });
   }
 
@@ -504,7 +508,7 @@ impl TestWindows {
   ) -> bool {
     let at = self.find(w, search).centre();
     let files = files.to_vec();
-    self.act(w, move |cx| cx.drag_files_over(w.0, at, &files))
+    self.act(w, move |cx| cx.drag_files_over(w.0, at.into(), &files))
   }
 
   /// The files dragged over a window with
@@ -529,7 +533,7 @@ impl TestWindows {
   ) -> bool {
     let at = self.find(w, search).centre();
     let files = files.to_vec();
-    self.act(w, move |cx| cx.drop_files(w.0, at, &files))
+    self.act(w, move |cx| cx.drop_files(w.0, at.into(), &files))
   }
 
   /// Presses the main button on the element `search` finds, and holds it
@@ -540,14 +544,14 @@ impl TestWindows {
     &mut self,
     w: TestWindow,
     search: Find,
-  ) -> (f32, f32) {
-    let (x, y) = self.find(w, search).centre();
+  ) -> Point {
+    let Point { x, y } = self.find(w, search).centre();
     let none = Modifiers::default();
     self.act(w, move |cx| {
       cx.pointer(w.0, PointerKind::Move, x, y, none);
       cx.pointer(w.0, PointerKind::Down, x, y, none);
     });
-    (x, y)
+    Point::new(x, y)
   }
 
   /// Lets go of the main button at `at`, after [`TestWindows::pointer_down`].
@@ -555,8 +559,9 @@ impl TestWindows {
   pub fn pointer_up(
     &mut self,
     w: TestWindow,
-    (x, y): (f32, f32),
+    at: impl Into<Point>,
   ) {
+    let Point { x, y } = at.into();
     let none = Modifiers::default();
     self.act(w, move |cx| cx.pointer(w.0, PointerKind::Up, x, y, none));
   }
@@ -627,12 +632,7 @@ impl TestWindows {
   ) -> bool {
     self.press(
       w,
-      KeyEvent {
-        key: KeyCode::Character(key.to_string()),
-        modifiers: command(),
-        text: None,
-        repeat: false,
-      },
+      KeyEvent::new(KeyCode::Character(key.to_string()), Modifiers::COMMAND),
     )
   }
 
@@ -644,7 +644,8 @@ impl TestWindows {
     w: TestWindow,
     text: &str,
   ) -> bool {
-    dovetail_core::set_clipboard_text(text);
+    dovetail_core::set_clipboard_text(text)
+      .expect("the clipboard took the text");
     self.shortcut(w, 'v')
   }
 
@@ -657,7 +658,7 @@ impl TestWindows {
 
   /// The notifications the application showed and has not withdrawn,
   /// oldest first.
-  pub fn notifications(&self) -> Vec<dovetail_core::NotificationSpec> {
+  pub fn notifications(&self) -> Vec<dovetail_core::host::NotificationSpec> {
     crate::shell::notifications()
       .into_iter()
       .map(|(_, n)| n)
@@ -726,7 +727,7 @@ impl TestWindows {
   #[track_caller]
   fn wait_for_shell(&mut self) {
     self.wait_until("the click to be handed over", |_| {
-      !dovetail_core::shell_events_waiting()
+      !dovetail_core::host::shell_events_waiting()
     });
     // One more turn, to show what the click changed.
     self.with(|_| ());

@@ -59,8 +59,8 @@ impl Weekday {
     Weekday::Sunday,
   ];
 
-  /// Its place from Monday, 0 to 6.
-  pub fn from_monday(self) -> u32 {
+  /// How many days it is after Monday, 0 to 6.
+  pub fn days_from_monday(self) -> u32 {
     self as u32
   }
 
@@ -104,17 +104,37 @@ pub const fn is_leap_year(year: i32) -> bool {
   (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
-/// How many days `month` (1 to 12) of `year` has, or 0 for no month.
+/// How many days `month` (1 to 12) of `year` has, or `None` when there
+/// is no such month.
 pub const fn days_in_month(
   year: i32,
   month: u32,
-) -> u32 {
+) -> Option<u32> {
   match month {
-    1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-    4 | 6 | 9 | 11 => 30,
-    2 if is_leap_year(year) => 29,
-    2 => 28,
-    _ => 0,
+    1 | 3 | 5 | 7 | 8 | 10 | 12 => Some(31),
+    4 | 6 | 9 | 11 => Some(30),
+    2 if is_leap_year(year) => Some(29),
+    2 => Some(28),
+    _ => None,
+  }
+}
+
+/// Before or after noon, on the 12-hour clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Meridiem {
+  /// Before noon.
+  Am,
+  /// Noon and after.
+  Pm,
+}
+
+impl Meridiem {
+  /// "AM" or "PM".
+  pub fn label(self) -> &'static str {
+    match self {
+      Meridiem::Am => "AM",
+      Meridiem::Pm => "PM",
+    }
   }
 }
 
@@ -129,7 +149,7 @@ impl Date {
     if year < MIN_YEAR
       || year > MAX_YEAR
       || day == 0
-      || day > days_in_month(year, month)
+      || !matches!(days_in_month(year, month), Some(n) if day <= n)
     {
       return None;
     }
@@ -211,7 +231,7 @@ impl Date {
       i64::from(self.year) * 12 + i64::from(self.month) - 1 + i64::from(months);
     let year = i32::try_from(index.div_euclid(12)).ok()?;
     let month = index.rem_euclid(12) as u32 + 1;
-    let day = self.day().min(days_in_month(year, month));
+    let day = self.day().min(days_in_month(year, month)?);
     Date::new(year, month, day)
   }
 
@@ -222,7 +242,8 @@ impl Date {
 
   /// How many days this date's month has.
   pub fn days_in_month(self) -> u32 {
-    days_in_month(self.year, self.month())
+    // A date's month is always one of the twelve.
+    days_in_month(self.year, self.month()).unwrap_or(31)
   }
 
   /// Reads a date written year-month-day, such as `2026-11-27`, with or
@@ -314,11 +335,12 @@ impl Time {
     u32::from(self.second)
   }
 
-  /// The hour on the 12-hour clock, 1 to 12, and whether it is after
-  /// noon.
-  pub fn hour12(self) -> (u32, bool) {
+  /// The hour on the 12-hour clock, 1 to 12, and whether it is before or
+  /// after noon.
+  pub fn hour12(self) -> (u32, Meridiem) {
     let h = self.hour();
-    (if h.is_multiple_of(12) { 12 } else { h % 12 }, h >= 12)
+    let half = if h >= 12 { Meridiem::Pm } else { Meridiem::Am };
+    (if h.is_multiple_of(12) { 12 } else { h % 12 }, half)
   }
 
   /// Seconds since midnight.
@@ -425,6 +447,39 @@ fn utc_today() -> Date {
   })
 }
 
+/// Why text could not be read as a [`Date`] or a [`Time`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ParseDateError(());
+
+impl fmt::Display for ParseDateError {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    f.write_str("not a date or time that can be read")
+  }
+}
+
+impl std::error::Error for ParseDateError {}
+
+impl std::str::FromStr for Date {
+  type Err = ParseDateError;
+
+  /// As [`Date::parse`].
+  fn from_str(text: &str) -> Result<Date, ParseDateError> {
+    Date::parse(text).ok_or(ParseDateError(()))
+  }
+}
+
+impl std::str::FromStr for Time {
+  type Err = ParseDateError;
+
+  /// As [`Time::parse`].
+  fn from_str(text: &str) -> Result<Time, ParseDateError> {
+    Time::parse(text).ok_or(ParseDateError(()))
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -452,12 +507,16 @@ mod tests {
 
   #[test]
   fn months_have_the_right_lengths() {
-    assert_eq!(days_in_month(2024, 2), 29);
-    assert_eq!(days_in_month(2023, 2), 28);
-    assert_eq!(days_in_month(1900, 2), 28, "a century is not a leap year");
-    assert_eq!(days_in_month(2000, 2), 29, "unless it divides by 400");
-    assert_eq!(days_in_month(2026, 4), 30);
-    assert_eq!(days_in_month(2026, 13), 0);
+    assert_eq!(days_in_month(2024, 2), Some(29));
+    assert_eq!(days_in_month(2023, 2), Some(28));
+    assert_eq!(
+      days_in_month(1900, 2),
+      Some(28),
+      "a century is not a leap year"
+    );
+    assert_eq!(days_in_month(2000, 2), Some(29), "unless it divides by 400");
+    assert_eq!(days_in_month(2026, 4), Some(30));
+    assert_eq!(days_in_month(2026, 13), None);
     assert!(Date::new(2023, 2, 29).is_none());
     assert!(Date::new(2026, 0, 1).is_none());
     assert!(Date::new(2026, 1, 0).is_none());
@@ -508,8 +567,8 @@ mod tests {
     assert_eq!(Time::parse("12:00 am"), Some(Time::MIDNIGHT));
     assert_eq!(Time::parse("12:30PM"), Time::new(12, 30, 0));
     assert_eq!(Time::parse("9:05:07"), Time::new(9, 5, 7));
-    assert_eq!(t.hour12(), (2, true));
-    assert_eq!(Time::MIDNIGHT.hour12(), (12, false));
+    assert_eq!(t.hour12(), (2, Meridiem::Pm));
+    assert_eq!(Time::MIDNIGHT.hour12(), (12, Meridiem::Am));
     for bad in [
       "24:00", "12:60", "13:00 pm", "0:10 am", "12", "1:2:3:4", "a:00",
     ] {

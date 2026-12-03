@@ -1,8 +1,9 @@
 //! Scrollbars (M15, D0021): where layout puts them, dragging them and
 //! paging. No GPU is needed.
 
+use dovetail_core::{Axis, Point};
 use dovetail_core::{
-  BuildContext, Component, Element, ElementKind, Size, Style, Tree, View,
+  BuildContext, Component, Element, ElementKind, Length, Style, Tree, View,
 };
 use dovetail_layout::{Content, FixedPitch, Layout, SCROLLBAR_WIDTH};
 
@@ -15,15 +16,15 @@ fn scene(
 ) -> View {
   let child: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(width),
-      height: Size::Fixed(height),
+      width: Length::Fixed(width),
+      height: Length::Fixed(height),
       ..Style::default()
     })
     .into();
   let scroller: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(200.0),
-      height: Size::Fixed(100.0),
+      width: Length::Fixed(200.0),
+      height: Length::Fixed(100.0),
       clip: true,
       scroll: true,
       scrollbars: bars,
@@ -81,7 +82,7 @@ fn a_tall_child_gives_a_vertical_bar_along_the_right_edge() {
   let bars = layout.scrollbars();
   assert_eq!(bars.len(), 1);
   let bar = &bars[0];
-  assert!(bar.vertical);
+  assert_eq!(bar.axis, Axis::Vertical);
   assert_eq!(bar.track.x, 200.0 - SCROLLBAR_WIDTH);
   assert_eq!(bar.track.height, 100.0);
   // A quarter of the content shows, so the thumb is a quarter of the track.
@@ -99,9 +100,12 @@ fn both_bars_stop_short_of_the_corner() {
   assert_eq!(bars.len(), 2);
   let v = bars
     .iter()
-    .find(|b| b.vertical)
+    .find(|b| b.axis == Axis::Vertical)
     .expect("vertical");
-  let h = bars.iter().find(|b| !b.vertical).expect("across");
+  let h = bars
+    .iter()
+    .find(|b| b.axis == Axis::Horizontal)
+    .expect("across");
   assert_eq!(v.track.height, 100.0 - SCROLLBAR_WIDTH);
   assert_eq!(h.track.width, 200.0 - SCROLLBAR_WIDTH);
 }
@@ -129,7 +133,7 @@ fn scrolling_moves_the_thumb_and_scroll_to_stays_in_range() {
   layout.update(&tree, 400.0, 300.0, &FixedPitch::default());
   assert_eq!(
     layout.scroll_extent(&key),
-    Some(((0.0, 300.0), (0.0, 300.0)))
+    Some((Point::new(0.0, 300.0), Point::new(0.0, 300.0)))
   );
   assert!(!layout.scroll_to(&key, None, Some(300.0)));
 }

@@ -4,6 +4,7 @@
 //! Components then open and close windows through [`window_host`] without
 //! depending on the desktop crate.
 
+use crate::geometry::{Point, Size};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -16,9 +17,9 @@ use crate::view::{Callback, View};
 pub struct WindowPlace {
   /// The window's top-left corner on the screen, frame included, when the
   /// system says (Wayland does not).
-  pub position: Option<(f32, f32)>,
+  pub position: Option<Point>,
   /// The drawing area's size.
-  pub size: (f32, f32),
+  pub size: Size,
 }
 
 /// The state a window is in (M19).
@@ -40,9 +41,9 @@ pub enum WindowState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowLimits {
   /// The smallest drawing area the user can make it.
-  pub min_size: Option<(f32, f32)>,
+  pub min_size: Option<Size>,
   /// The largest drawing area the user can make it.
-  pub max_size: Option<(f32, f32)>,
+  pub max_size: Option<Size>,
   /// Whether the user can resize it.
   pub resizable: bool,
 }
@@ -61,22 +62,23 @@ impl WindowLimits {
   /// `size` kept between the minimum and the maximum.
   pub fn clamp(
     &self,
-    size: (f32, f32),
-  ) -> (f32, f32) {
-    let (mut w, mut h) = size;
-    if let Some((x, y)) = self.max_size {
+    size: Size,
+  ) -> Size {
+    let Size { width: mut w, height: mut h } = size;
+    if let Some(Size { width: x, height: y }) = self.max_size {
       w = w.min(x);
       h = h.min(y);
     }
-    if let Some((x, y)) = self.min_size {
+    if let Some(Size { width: x, height: y }) = self.min_size {
       w = w.max(x);
       h = h.max(y);
     }
-    (w, h)
+    Size::new(w, h)
   }
 }
 
 /// A window to open.
+#[derive(Debug)]
 pub struct WindowRequest {
   /// The title.
   pub title: String,
@@ -114,7 +116,10 @@ impl WindowRequest {
   ) -> Self {
     Self {
       title: title.into(),
-      place: WindowPlace { position: None, size: (800.0, 600.0) },
+      place: WindowPlace {
+        position: None,
+        size: (800.0, 600.0).into(),
+      },
       root,
       on_close: Callback::new(|()| {}),
       on_place: Callback::new(|_| {}),
@@ -129,7 +134,23 @@ impl WindowRequest {
 
 /// Names a window opened through the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct HostWindow(pub u64);
+pub struct HostWindow(u64);
+
+impl HostWindow {
+  /// A name no other window has had. For hosts only: an application gets
+  /// its windows' names from the host.
+  pub fn unique() -> HostWindow {
+    thread_local! {
+      static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
+    }
+    HostWindow(NEXT.replace(NEXT.get() + 1))
+  }
+
+  /// The number that names it, for a host's own records.
+  pub const fn number(self) -> u64 {
+    self.0
+  }
+}
 
 /// Opens and closes windows for components.
 ///
@@ -256,14 +277,10 @@ thread_local! {
   static CLOSE_NOW: RefCell<Vec<CloseGuard>> = const { RefCell::new(Vec::new()) };
 }
 
-impl Default for CloseGuard {
-  fn default() -> Self {
-    Self::new()
-  }
-}
-
 impl CloseGuard {
-  /// A guard no other guard is equal to.
+  /// A guard no other guard is equal to. There is no `Default`, since each
+  /// call makes a different guard.
+  #[allow(clippy::new_without_default)]
   pub fn new() -> CloseGuard {
     let id = NEXT_GUARD.get();
     NEXT_GUARD.set(id + 1);

@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use dovetail_desktop::{
-  Application, Context, Frame, LogicalSize, WindowId, WindowInfo, WindowOptions,
+  Application, Context, Frame, Size, WindowId, WindowInfo, WindowOptions,
 };
-use dovetail_render::Color;
+use dovetail_render::{Color, GpuGeneration};
 
 /// Set when any check fails, so `main` can return a failure exit code.
 pub static FAILED: AtomicBool = AtomicBool::new(false);
@@ -22,7 +22,7 @@ const MINIMISED_FOR: Duration = Duration::from_secs(1);
 /// restoring, macOS may still count it as hidden and skip the frame.
 const RESTORE_RETRY: Duration = Duration::from_millis(500);
 
-const RESIZED_TO: LogicalSize = LogicalSize::new(640.0, 480.0);
+const RESIZED_TO: Size = Size::new(640.0, 480.0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
@@ -148,11 +148,11 @@ impl Application for SelfTest {
       self.zero_size_seen = true;
     }
     let logical = info.logical_size();
-    let close = |a: f64, b: f64| (a - b).abs() <= 1.0;
+    let close = |a: f32, b: f32| (a - b).abs() <= 1.0;
     if self.step == Step::Resize
       && close(logical.width, RESIZED_TO.width)
       && close(logical.height, RESIZED_TO.height)
-      && info.size == RESIZED_TO.to_physical(info.scale_factor)
+      && info.size == info.to_physical(RESIZED_TO)
     {
       self.new_size_seen = true;
     }
@@ -206,7 +206,13 @@ impl Application for SelfTest {
         cx.simulate_device_loss();
         self.go(cx, Step::DeviceLoss, STEP_TIMEOUT);
       },
-      Step::DeviceLoss if first && cx.gpu_generation() == 1 => {
+      Step::DeviceLoss
+        if first
+          && cx
+            .gpu_generation()
+            .map(GpuGeneration::replacements)
+            == Some(1) =>
+      {
         self.pass(5, "GPU device lost, recreated, and the window drew again");
         match cx.open_window(WindowOptions::new("Dovetail self-test 2")) {
           Ok(id) => {
@@ -219,7 +225,12 @@ impl Application for SelfTest {
         }
       },
       Step::SecondWindow if !first => {
-        if cx.window_count() == 2 && cx.gpu_generation() == 1 {
+        if cx.window_count() == 2
+          && cx
+            .gpu_generation()
+            .map(GpuGeneration::replacements)
+            == Some(1)
+        {
           self.pass(6, "second window drew with the same GPU device");
         } else {
           return self

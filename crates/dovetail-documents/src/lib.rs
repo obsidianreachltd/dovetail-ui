@@ -26,6 +26,7 @@
 extern crate dovetail_core as dovetail;
 
 mod document;
+mod error;
 mod recent;
 mod recovery;
 mod taskbar;
@@ -34,9 +35,10 @@ mod views;
 pub use document::{
   After, Document, DocumentFile, DocumentKind, FileState, Question,
 };
-pub use recent::{MENU_FILES, RecentFiles, recent_files_menu};
+pub use error::{DocumentError, FormatError};
+pub use recent::{MENU_FILES, RecentFiles};
 pub use recovery::{Recovered, Recovery};
-pub use taskbar::{Badge, TaskbarTask};
+pub use taskbar::{Badge, TaskState, TaskbarTask};
 pub use views::{DocumentFrame, TaskProgress};
 
 /// State for tests: made while a component builds, as all state must be,

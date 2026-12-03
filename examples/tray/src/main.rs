@@ -91,7 +91,9 @@ impl Timer {
     }
     self.task.set(None);
     self.unseen.update(|n| *n += 1);
-    notify(
+    // Where the system shows no notification, the tray's count still says
+    // the timer is done.
+    let _ = notify(
       Notification::new(DONE, format!("{} seconds have passed.", self.length))
         .on_click(move || self.show())
         .button(AGAIN, move || self.start()),

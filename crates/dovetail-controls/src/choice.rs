@@ -1,11 +1,12 @@
 //! Check boxes and radio buttons (M15).
 
 use dovetail::{
-  Align, Border, Callback, Color, Element, ElementKind, FocusTarget, Justify,
-  KeyCode, KeyHandler, NamedKey, Role, Size, Style, View, current_component,
-  use_animated,
+  Align, Border, Callback, CheckState, Color, Element, ElementKind,
+  FocusTarget, Justify, KeyCode, KeyHandler, Length, NamedKey, Role, Style,
+  View, current_component, use_animated,
 };
 use dovetail_macros::component;
+use dovetail_theme::{CheckLook, DisabledLook};
 use dovetail_theme::{ThemeData, theme};
 
 /// The size of a check box's box and a radio button's circle.
@@ -40,32 +41,33 @@ fn label_ink(
   if enabled {
     t.colors.on_surface
   } else {
-    t.disabled_look().1
+    t.disabled_look().text
   }
 }
 
 /// A box that is ticked or not. Clicking it, or Space while it has focus,
 /// calls `on_change` with the new value; the component that owns the value
-/// updates `checked`.
+/// updates `value`, which takes a [`CheckState`] or a `bool`.
 ///
-/// With `mixed`, it shows a dash: what it stands for is partly on, as a
-/// "select all" box over a list that is partly chosen. Clicking a mixed box
-/// turns it on.
+/// A [`CheckState::Mixed`] box shows a dash: what it stands for is partly
+/// on, as a "select all" box over a list that is partly chosen. Clicking a
+/// mixed box turns it on.
 ///
 /// The fill and the tick fade in and out over the theme's short
 /// [`Motion`](dovetail_theme::Motion) time, unless less motion is set
 /// (M18).
 #[component]
 pub fn CheckBox(
-  checked: bool,
+  #[prop(into)] value: CheckState,
   #[prop(default = Callback::new(|_: bool| {}))] on_change: Callback<bool>,
   #[prop(into, default = "")] label: String,
-  #[prop(default)] mixed: bool,
   #[prop(default = true)] enabled: bool,
 ) -> View {
+  let checked = value.is_on();
+  let mixed = value.is_mixed();
   let t = theme();
-  let (on_fill, mark_ink, border) = t.check_look();
-  let (off_fill, off_ink) = t.disabled_look();
+  let CheckLook { on: on_fill, mark: mark_ink, border } = t.check_look();
+  let DisabledLook { background: off_fill, text: off_ink } = t.disabled_look();
   let filled = checked || mixed;
   let solid = if enabled { on_fill } else { off_ink };
   let transition = t.motion.short();
@@ -77,8 +79,8 @@ pub fn CheckBox(
   let mark: View = if mixed {
     Element::new(ElementKind::Box)
       .style(Style {
-        width: Size::Fixed(8.0),
-        height: Size::Fixed(2.0),
+        width: Length::Fixed(8.0),
+        height: Length::Fixed(2.0),
         background: mark_ink,
         ..Style::default()
       })
@@ -101,8 +103,8 @@ pub fn CheckBox(
   };
   let square: View = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fixed(MARK),
-      height: Size::Fixed(MARK),
+      width: Length::Fixed(MARK),
+      height: Length::Fixed(MARK),
       radius: 3.0,
       background: fill,
       // The border fades as the fill comes in.
@@ -158,8 +160,8 @@ pub fn RadioGroup(
   #[prop(default)] across: bool,
 ) -> View {
   let t = theme();
-  let (on_fill, _, border) = t.check_look();
-  let (_, off_ink) = t.disabled_look();
+  let CheckLook { on: on_fill, border, .. } = t.check_look();
+  let DisabledLook { text: off_ink, .. } = t.disabled_look();
   let count = options.len();
   // Each button can be given focus by its place, for the arrow keys.
   let owner = current_component();
@@ -176,8 +178,8 @@ pub fn RadioGroup(
       let dot: View = if on {
         Element::new(ElementKind::Box)
           .style(Style {
-            width: Size::Fixed(8.0),
-            height: Size::Fixed(8.0),
+            width: Length::Fixed(8.0),
+            height: Length::Fixed(8.0),
             radius: 4.0,
             background: if enabled { on_fill } else { off_ink },
             ..Style::default()
@@ -195,8 +197,8 @@ pub fn RadioGroup(
       };
       let circle: View = Element::new(ElementKind::Row)
         .style(Style {
-          width: Size::Fixed(MARK),
-          height: Size::Fixed(MARK),
+          width: Length::Fixed(MARK),
+          height: Length::Fixed(MARK),
           radius: MARK / 2.0,
           border: Border { width: 1.5, color: ring },
           align: Align::Center,

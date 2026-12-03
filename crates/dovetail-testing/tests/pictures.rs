@@ -24,10 +24,10 @@ fn Counter(start: i32) -> View {
 }
 
 fn small(start: i32) -> TestUi {
-  TestUi::with(
+  TestUi::with_options(
     ui! { Counter { start: start } },
     Options {
-      size: (240.0, 120.0),
+      size: (240.0, 120.0).into(),
       ..Options::default()
     },
   )
@@ -81,26 +81,26 @@ fn a_changed_picture_fails_and_saves_the_difference() {
   assert!(now.is_file(), "{}", now.display());
   assert!(difference.is_file(), "{}", difference.display());
   // Only the changed digit is red.
-  let diff = dovetail_testing::Picture::from_png(
+  let diff = dovetail::image::decode_rgba(
     &std::fs::read(&difference).expect("the difference"),
   )
   .expect("a PNG");
   let red = diff
-    .pixels
+    .colours()
     .iter()
     .filter(|p| **p == [255, 0, 0, 255])
     .count();
-  assert!(red > 0 && red < diff.pixels.len() / 4, "{red} red pixels");
+  assert!(red > 0 && red < diff.colours().len(), "{red} red pixels");
 }
 
 #[test]
 #[ignore = "needs a GPU adapter"]
 fn pictures_are_painted_at_the_windows_scale() {
   let one = small(0);
-  let two = TestUi::with(
+  let two = TestUi::with_options(
     ui! { Counter { start: 0 } },
     Options {
-      size: (240.0, 120.0),
+      size: (240.0, 120.0).into(),
       scale: 2.0,
       ..Options::default()
     },
@@ -111,13 +111,13 @@ fn pictures_are_painted_at_the_windows_scale() {
   // rounds to.
   let near = |x: u32, y: u32| x.abs_diff(y) <= 1;
   assert!(
-    near(b.width, a.width * 2) && near(b.height, a.height * 2),
+    near(b.width(), a.width() * 2) && near(b.height(), a.height() * 2),
     "{} by {} at 2, {} by {} at 1",
-    b.width,
-    b.height,
-    a.width,
-    a.height
+    b.width(),
+    b.height(),
+    a.width(),
+    a.height()
   );
   let window = two.window_picture();
-  assert_eq!((window.width, window.height), (480, 240));
+  assert_eq!((window.width(), window.height()), (480, 240));
 }

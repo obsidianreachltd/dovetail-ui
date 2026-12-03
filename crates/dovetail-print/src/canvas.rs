@@ -2,7 +2,10 @@
 //! commands, in points from the page's top-left corner with y down.
 
 use dovetail_core::{Color, Fit, Picture};
-use dovetail_image::path::{Affine, Cap, Join, P, Path, Seg, Stroke};
+use dovetail_core::{Point, Size};
+use dovetail_image::path::{
+  Affine, Cap, Join, Path, Point as PathPoint, Segment, Stroke,
+};
 use dovetail_image::raster::FillRule;
 use dovetail_image::{Bitmap, Icon};
 use dovetail_layout::{Rect, TextStyle};
@@ -17,11 +20,11 @@ const ICON_TOLERANCE: f32 = 0.01;
 /// A rectangle as a path.
 pub fn rect_path(r: Rect) -> Path {
   Path(vec![
-    Seg::Move(P::new(r.x, r.y)),
-    Seg::Line(P::new(r.x + r.width, r.y)),
-    Seg::Line(P::new(r.x + r.width, r.y + r.height)),
-    Seg::Line(P::new(r.x, r.y + r.height)),
-    Seg::Close,
+    Segment::Move(PathPoint::new(r.x, r.y)),
+    Segment::Line(PathPoint::new(r.x + r.width, r.y)),
+    Segment::Line(PathPoint::new(r.x + r.width, r.y + r.height)),
+    Segment::Line(PathPoint::new(r.x, r.y + r.height)),
+    Segment::Close,
   ])
 }
 
@@ -41,76 +44,78 @@ pub fn rounded_rect_path(
   let k = radius * (1.0 - 0.552_284_8);
   let (x0, y0, x1, y1) = (r.x, r.y, r.x + r.width, r.y + r.height);
   Path(vec![
-    Seg::Move(P::new(x0 + radius, y0)),
-    Seg::Line(P::new(x1 - radius, y0)),
-    Seg::Cubic(
-      P::new(x1 - k, y0),
-      P::new(x1, y0 + k),
-      P::new(x1, y0 + radius),
+    Segment::Move(PathPoint::new(x0 + radius, y0)),
+    Segment::Line(PathPoint::new(x1 - radius, y0)),
+    Segment::Cubic(
+      PathPoint::new(x1 - k, y0),
+      PathPoint::new(x1, y0 + k),
+      PathPoint::new(x1, y0 + radius),
     ),
-    Seg::Line(P::new(x1, y1 - radius)),
-    Seg::Cubic(
-      P::new(x1, y1 - k),
-      P::new(x1 - k, y1),
-      P::new(x1 - radius, y1),
+    Segment::Line(PathPoint::new(x1, y1 - radius)),
+    Segment::Cubic(
+      PathPoint::new(x1, y1 - k),
+      PathPoint::new(x1 - k, y1),
+      PathPoint::new(x1 - radius, y1),
     ),
-    Seg::Line(P::new(x0 + radius, y1)),
-    Seg::Cubic(
-      P::new(x0 + k, y1),
-      P::new(x0, y1 - k),
-      P::new(x0, y1 - radius),
+    Segment::Line(PathPoint::new(x0 + radius, y1)),
+    Segment::Cubic(
+      PathPoint::new(x0 + k, y1),
+      PathPoint::new(x0, y1 - k),
+      PathPoint::new(x0, y1 - radius),
     ),
-    Seg::Line(P::new(x0, y0 + radius)),
-    Seg::Cubic(
-      P::new(x0, y0 + k),
-      P::new(x0 + k, y0),
-      P::new(x0 + radius, y0),
+    Segment::Line(PathPoint::new(x0, y0 + radius)),
+    Segment::Cubic(
+      PathPoint::new(x0, y0 + k),
+      PathPoint::new(x0 + k, y0),
+      PathPoint::new(x0 + radius, y0),
     ),
-    Seg::Close,
+    Segment::Close,
   ])
 }
 
 /// A circle as a path of four cubic curves.
 pub fn circle_path(
-  centre: (f32, f32),
+  centre: impl Into<Point>,
   radius: f32,
 ) -> Path {
-  let (cx, cy) = centre;
+  let Point { x: cx, y: cy } = centre.into();
   let k = 0.552_284_8 * radius;
   Path(vec![
-    Seg::Move(P::new(cx + radius, cy)),
-    Seg::Cubic(
-      P::new(cx + radius, cy + k),
-      P::new(cx + k, cy + radius),
-      P::new(cx, cy + radius),
+    Segment::Move(PathPoint::new(cx + radius, cy)),
+    Segment::Cubic(
+      PathPoint::new(cx + radius, cy + k),
+      PathPoint::new(cx + k, cy + radius),
+      PathPoint::new(cx, cy + radius),
     ),
-    Seg::Cubic(
-      P::new(cx - k, cy + radius),
-      P::new(cx - radius, cy + k),
-      P::new(cx - radius, cy),
+    Segment::Cubic(
+      PathPoint::new(cx - k, cy + radius),
+      PathPoint::new(cx - radius, cy + k),
+      PathPoint::new(cx - radius, cy),
     ),
-    Seg::Cubic(
-      P::new(cx - radius, cy - k),
-      P::new(cx - k, cy - radius),
-      P::new(cx, cy - radius),
+    Segment::Cubic(
+      PathPoint::new(cx - radius, cy - k),
+      PathPoint::new(cx - k, cy - radius),
+      PathPoint::new(cx, cy - radius),
     ),
-    Seg::Cubic(
-      P::new(cx + k, cy - radius),
-      P::new(cx + radius, cy - k),
-      P::new(cx + radius, cy),
+    Segment::Cubic(
+      PathPoint::new(cx + k, cy - radius),
+      PathPoint::new(cx + radius, cy - k),
+      PathPoint::new(cx + radius, cy),
     ),
-    Seg::Close,
+    Segment::Close,
   ])
 }
 
 /// A straight line as a path.
 pub fn line_path(
-  from: (f32, f32),
-  to: (f32, f32),
+  from: impl Into<Point>,
+  to: impl Into<Point>,
 ) -> Path {
+  let from: Point = from.into();
+  let to: Point = to.into();
   Path(vec![
-    Seg::Move(P::new(from.0, from.1)),
-    Seg::Line(P::new(to.0, to.1)),
+    Segment::Move(PathPoint::new(from.x, from.y)),
+    Segment::Line(PathPoint::new(to.x, to.y)),
   ])
 }
 
@@ -130,6 +135,7 @@ pub fn stroke_of(width: f32) -> Stroke {
 /// Draw in points from the page's top-left corner, with y down. Text is
 /// shaped with the system's fonts, as on the screen, and kept as text.
 /// Colours come from the application, usually its theme.
+#[derive(Debug)]
 pub struct PageCanvas {
   size: (f32, f32),
   commands: Vec<Command>,
@@ -141,17 +147,17 @@ pub struct PageCanvas {
 
 impl PageCanvas {
   /// A blank page of `size` points.
-  pub fn new(size: (f32, f32)) -> PageCanvas {
+  pub fn new(size: Size) -> PageCanvas {
     PageCanvas::with_measure(size, PageMeasure::default())
   }
 
   /// A blank page whose text is shaped with `measure`'s fonts.
   pub fn with_measure(
-    size: (f32, f32),
+    size: Size,
     measure: PageMeasure,
   ) -> PageCanvas {
     PageCanvas {
-      size,
+      size: size.into(),
       commands: Vec::new(),
       measure,
       transform: Affine::IDENTITY,
@@ -160,8 +166,8 @@ impl PageCanvas {
   }
 
   /// The page's width and height in points.
-  pub fn size(&self) -> (f32, f32) {
-    self.size
+  pub fn size(&self) -> Size {
+    self.size.into()
   }
 
   /// The measure text is shaped with, for laying text out to draw.
@@ -281,11 +287,13 @@ impl PageCanvas {
   /// A straight line `width` points wide.
   pub fn line(
     &mut self,
-    from: (f32, f32),
-    to: (f32, f32),
+    from: impl Into<Point>,
+    to: impl Into<Point>,
     width: f32,
     color: Color,
   ) {
+    let from: Point = from.into();
+    let to: Point = to.into();
     self.stroke(line_path(from, to), width, color);
   }
 
@@ -324,10 +332,11 @@ impl PageCanvas {
   pub fn text(
     &mut self,
     text: &str,
-    at: (f32, f32),
+    at: impl Into<Point>,
     style: TextStyle,
     color: Color,
   ) -> f32 {
+    let at: Point = at.into();
     let fonts = self.measure.fonts_for(style);
     self.shaped(&fonts, text, style.size, at, color)
   }
@@ -337,7 +346,7 @@ impl PageCanvas {
     &self,
     text: &str,
     style: TextStyle,
-  ) -> (f32, f32) {
+  ) -> Size {
     dovetail_layout::Measure::text(&self.measure, text, style)
   }
 
@@ -348,9 +357,10 @@ impl PageCanvas {
     fonts: &Fonts,
     text: &str,
     size: f32,
-    at: (f32, f32),
+    at: impl Into<Point>,
     color: Color,
   ) -> f32 {
+    let at: Point = at.into();
     let line = fonts.shape(text, size);
     let (slant, embolden) = (fonts.slant(), fonts.embolden());
     // One run for each stretch of glyphs from one font.
@@ -456,21 +466,17 @@ impl PageCanvas {
     fit: Fit,
     opacity: f32,
   ) {
-    let natural = (bitmap.width() as f32, bitmap.height() as f32);
-    let ([x, y, w, h], part) = dovetail_core::fit_rect(
-      fit,
-      natural,
-      [rect.x, rect.y, rect.width, rect.height],
-    );
+    let natural = Size::new(bitmap.width() as f32, bitmap.height() as f32);
+    let (Rect { x, y, width: w, height: h }, part) = fit.place(natural, rect);
     let image = PrintImage::from_bitmap(bitmap);
-    if part == [0.0, 0.0, 1.0, 1.0] {
+    if part == Rect::new(0.0, 0.0, 1.0, 1.0) {
       self.image_with_opacity(&image, Rect::new(x, y, w, h), opacity);
     } else {
       // Only part of the image shows: the whole is drawn, larger, and
       // clipped to the box.
-      let (pw, ph) = (part[2].max(1e-6), part[3].max(1e-6));
+      let (pw, ph) = (part.width.max(1e-6), part.height.max(1e-6));
       let whole =
-        Rect::new(x - part[0] / pw * w, y - part[1] / ph * h, w / pw, h / ph);
+        Rect::new(x - part.x / pw * w, y - part.y / ph * h, w / pw, h / ph);
       self.save();
       self.clip_rect(Rect::new(x, y, w, h));
       self.image_with_opacity(&image, whole, opacity);
@@ -501,11 +507,14 @@ impl PageCanvas {
       for polygon in &outline.polygons {
         let mut points = polygon.iter();
         if let Some(first) = points.next() {
-          segs.push(Seg::Move(P::new(first.x + rect.x, first.y + rect.y)));
-          segs.extend(
-            points.map(|p| Seg::Line(P::new(p.x + rect.x, p.y + rect.y))),
-          );
-          segs.push(Seg::Close);
+          segs.push(Segment::Move(PathPoint::new(
+            first.x + rect.x,
+            first.y + rect.y,
+          )));
+          segs.extend(points.map(|p| {
+            Segment::Line(PathPoint::new(p.x + rect.x, p.y + rect.y))
+          }));
+          segs.push(Segment::Close);
         }
       }
       self.fill_with(Path(segs), outline.rule, c);
@@ -545,7 +554,7 @@ impl PageCanvas {
       (rect.x, rect.y + rect.height),
       (rect.x + rect.width, rect.y + rect.height),
     ]
-    .map(|(x, y)| self.transform.apply(P::new(x, y)));
+    .map(|(x, y)| self.transform.apply(PathPoint::new(x, y)));
     let x0 = corners
       .iter()
       .map(|p| p.x)
@@ -578,6 +587,9 @@ impl PageCanvas {
     while !self.saved.is_empty() {
       self.restore();
     }
-    Page { size: self.size, commands: self.commands }
+    Page {
+      size: self.size.into(),
+      commands: self.commands,
+    }
   }
 }

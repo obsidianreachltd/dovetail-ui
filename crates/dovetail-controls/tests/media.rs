@@ -9,7 +9,7 @@ extern crate dovetail_core as dovetail;
 use std::path::Path;
 use std::time::Duration;
 
-use dovetail::{Picture, Role, Size, View, use_state};
+use dovetail::{Length, Picture, Role, View, use_state};
 use dovetail_controls::{
   Button, Column, Icon, IconButton, Image, ImageState, Text,
 };
@@ -40,7 +40,7 @@ fn Pictures(#[prop(into)] path: String) -> View {
           ImageState::Loading => "loading".to_string(),
         }),
       }
-      Image { source: path.as_str(), label: "", width: Size::Fixed(32.0), height: Size::Fixed(24.0) }
+      Image { source: path.as_str(), label: "", width: Length::Fixed(32.0), height: Length::Fixed(24.0) }
       Icon { icon: icons::save() }
       Icon { icon: icons::save(), size: 24.0, label: "Saved" }
       Button { text: "Open", icon: Some(icons::open()) }
@@ -51,10 +51,10 @@ fn Pictures(#[prop(into)] path: String) -> View {
 }
 
 fn open(path: &str) -> TestUi {
-  TestUi::with(
+  TestUi::with_options(
     ui! { Pictures { path: path } },
     Options {
-      size: (400.0, 600.0),
+      size: (400.0, 600.0).into(),
       ..Options::default()
     },
   )
@@ -176,11 +176,8 @@ thread_local! {
 /// Three frames of one colour each, 40 ms apart, played `plays` times.
 fn three_colours(plays: Option<u32>) -> Arc<[u8]> {
   let frame = |c: [u8; 3]| GifFrame {
-    image: Rgba {
-      width: 4,
-      height: 4,
-      pixels: [c[0], c[1], c[2], 255].repeat(16),
-    },
+    image: Rgba::new(4, 4, [c[0], c[1], c[2], 255].repeat(16))
+      .expect("four bytes for each pixel"),
     left: 0,
     top: 0,
     delay: Duration::from_millis(40),
@@ -209,10 +206,10 @@ fn Shared(bytes: Arc<[u8]>) -> View {
 
 /// The shared images, decoded, at their first frame.
 fn open_shared(bytes: Arc<[u8]>) -> TestUi {
-  let mut ui = TestUi::with(
+  let mut ui = TestUi::with_options(
     ui! { Shared { bytes: bytes } },
     Options {
-      size: (400.0, 600.0),
+      size: (400.0, 600.0).into(),
       ..Options::default()
     },
   );
@@ -226,7 +223,8 @@ fn colour(ui: &TestUi) -> Option<[u8; 3]> {
   let (picture, _) = pictures(ui)
     .into_iter()
     .find(|(p, _)| p.label.as_deref() == Some("One"))?;
-  let p = picture.source::<Bitmap>()?.to_rgba().pixels;
+  let rgba = picture.source::<Bitmap>()?.to_rgba();
+  let p = rgba.pixels();
   Some([p[0], p[1], p[2]])
 }
 
@@ -320,7 +318,7 @@ fn Preview(bytes: Arc<[u8]>) -> View {
 #[test]
 fn an_image_that_must_play_plays_with_less_motion() {
   use dovetail::{SystemSettings, set_system_settings};
-  let mut w = TestUi::with(
+  let mut w = TestUi::with_options(
     ui! { Preview { bytes: three_colours(None) } },
     Options {
       settings: SystemSettings {
@@ -358,10 +356,10 @@ fn Removable(bytes: Arc<[u8]>) -> View {
 /// stepped on when the timer ends.
 #[test]
 fn an_animation_removed_while_it_plays_stops_quietly() {
-  let mut w = TestUi::with(
+  let mut w = TestUi::with_options(
     ui! { Removable { bytes: three_colours(None) } },
     Options {
-      size: (400.0, 600.0),
+      size: (400.0, 600.0).into(),
       ..Options::default()
     },
   );

@@ -1,3 +1,4 @@
+use dovetail_core::{Point, Size, WheelSource};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt;
@@ -5,9 +6,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "testing")]
+use dovetail_core::{Element, PointerKind};
 use dovetail_core::{
-  Element, ImeEvent, KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton,
-  PointerKind, View, WindowLimits, WindowPlace, WindowState,
+  ImeEvent, KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton, View,
+  WindowLimits, WindowPlace, WindowState,
 };
 use dovetail_layout::{LayoutBox, Rect};
 use dovetail_render::{
@@ -38,20 +41,69 @@ use dovetail_session::{Session, Settings, WHEEL_STEP};
 
 use crate::access::Access;
 use crate::dev::DevState;
-use crate::geometry::{LogicalSize, WindowInfo};
+use crate::geometry::WindowInfo;
 
 /// Why the event loop or a window could not be created.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
   /// The platform event loop could not start or stopped with an error.
-  EventLoop(winit::error::EventLoopError),
+  EventLoop(SystemError),
   /// The operating system refused to create a window.
-  Window(winit::error::OsError),
+  Window(SystemError),
   /// The GPU could not be set up.
   Gpu(GpuError),
-  /// A pumped event loop ended, with this code, or did not do the work
-  /// asked of it (-1).
+  /// A pumped event loop ended, with this code.
   Ended(i32),
+  /// A pumped event loop went round many times without doing the work
+  /// asked of it.
+  Stalled,
+}
+
+/// An error the system gave. Its text says what went wrong, and
+/// [`source`](std::error::Error::source) gives the system's own error.
+pub struct SystemError(Box<dyn std::error::Error + Send + Sync>);
+
+impl SystemError {
+  fn new(e: impl std::error::Error + Send + Sync + 'static) -> SystemError {
+    SystemError(Box::new(e))
+  }
+}
+
+impl fmt::Debug for SystemError {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    fmt::Debug::fmt(&self.0, f)
+  }
+}
+
+impl fmt::Display for SystemError {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    fmt::Display::fmt(&self.0, f)
+  }
+}
+
+impl std::error::Error for SystemError {
+  fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    Some(self.0.as_ref())
+  }
+}
+
+impl From<winit::error::EventLoopError> for Error {
+  fn from(e: winit::error::EventLoopError) -> Self {
+    Error::EventLoop(SystemError::new(e))
+  }
+}
+
+impl From<winit::error::OsError> for Error {
+  fn from(e: winit::error::OsError) -> Self {
+    Error::Window(SystemError::new(e))
+  }
 }
 
 impl fmt::Display for Error {
@@ -64,11 +116,23 @@ impl fmt::Display for Error {
       Error::Window(e) => write!(f, "could not create a window: {e}"),
       Error::Gpu(e) => write!(f, "{e}"),
       Error::Ended(code) => write!(f, "the event loop ended ({code})"),
+      Error::Stalled => {
+        f.write_str("the event loop went round without doing the work")
+      },
     }
   }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+  fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+    match self {
+      Error::EventLoop(e) => Some(e),
+      Error::Window(e) => Some(e),
+      Error::Gpu(e) => Some(e),
+      Error::Ended(_) | Error::Stalled => None,
+    }
+  }
+}
 
 impl From<GpuError> for Error {
   fn from(e: GpuError) -> Self {
@@ -86,10 +150,10 @@ pub struct WindowOptions {
   /// The title shown in the title bar.
   pub title: String,
   /// The starting size of the drawing area.
-  pub size: LogicalSize,
+  pub size: Size,
   /// Where the window's top-left corner starts on the screen, frame
   /// included, in logical pixels. Without it the system chooses.
-  pub position: Option<(f32, f32)>,
+  pub position: Option<Point>,
   /// The sizes it keeps to, and whether the user can resize it (M19).
   pub limits: WindowLimits,
   /// The state it opens in (M19).
@@ -106,7 +170,7 @@ impl WindowOptions {
   pub fn new(title: impl Into<String>) -> Self {
     Self {
       title: title.into(),
-      size: LogicalSize::new(800.0, 600.0),
+      size: Size::new(800.0, 600.0),
       position: None,
       limits: WindowLimits::default(),
       state: WindowState::Normal,
@@ -115,15 +179,19 @@ impl WindowOptions {
     }
   }
 
-  /// Makes it belong to `owner`, and, with `modal`, block its owner's
-  /// input until it closes.
+  /// Makes it belong to `owner`, which keeps it in front.
   pub fn with_owner(
     mut self,
     owner: WindowId,
-    modal: bool,
   ) -> Self {
     self.owner = Some(owner);
-    self.modal = modal;
+    self
+  }
+
+  /// Makes it block its owner's input until it closes. It needs an owner,
+  /// from [`WindowOptions::with_owner`].
+  pub fn modal(mut self) -> Self {
+    self.modal = true;
     self
   }
 
@@ -148,18 +216,18 @@ impl WindowOptions {
   /// Sets where the window's top-left corner starts on the screen.
   pub fn with_position(
     mut self,
-    position: (f32, f32),
+    position: impl Into<Point>,
   ) -> Self {
-    self.position = Some(position);
+    self.position = Some(position.into());
     self
   }
 
   /// Sets the starting size.
   pub fn with_size(
     mut self,
-    size: LogicalSize,
+    size: impl Into<Size>,
   ) -> Self {
-    self.size = size;
+    self.size = size.into();
     self
   }
 }
@@ -279,8 +347,22 @@ pub struct Context<'a> {
   shell: &'a mut Shell,
 }
 
+impl std::fmt::Debug for Context<'_> {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Context").finish_non_exhaustive()
+  }
+}
+
 impl Context<'_> {
   /// Opens a new window and draws it as soon as possible.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::Window`] when the system will not make the window, and
+  /// [`Error::Gpu`] when the GPU cannot draw into it.
   pub fn open_window(
     &mut self,
     options: WindowOptions,
@@ -297,6 +379,11 @@ impl Context<'_> {
   /// # Panics
   ///
   /// If `root` is not a component view.
+  ///
+  /// # Errors
+  ///
+  /// [`Error::Window`] when the system will not make the window, and
+  /// [`Error::Gpu`] when the GPU cannot draw into it.
   pub fn open_ui_window(
     &mut self,
     options: WindowOptions,
@@ -329,6 +416,7 @@ impl Context<'_> {
       .map(|e| multi::place_of(&e.window))
   }
 
+  #[cfg(feature = "testing")]
   /// Where a window's drawing area starts on the screen, in logical
   /// pixels, when the system says. For self-tests that drag between
   /// windows.
@@ -345,6 +433,7 @@ impl Context<'_> {
     ))
   }
 
+  #[cfg(feature = "testing")]
   /// The element with keyboard focus in a UI window. For self-tests.
   pub fn focused_element(
     &self,
@@ -354,6 +443,7 @@ impl Context<'_> {
     ui.session.focused_element()
   }
 
+  #[cfg(feature = "testing")]
   /// The scrollbars a UI window shows now, each with whether it is wide,
   /// as under the pointer (M15). For tests and self-tests.
   pub fn scrollbars(
@@ -429,8 +519,9 @@ impl Context<'_> {
   pub fn set_window_position(
     &self,
     window: WindowId,
-    (x, y): (f32, f32),
+    at: impl Into<Point>,
   ) {
+    let Point { x, y } = at.into();
     let Some(entry) = self.shell.windows.get(&window.0) else {
       return;
     };
@@ -473,7 +564,7 @@ impl Context<'_> {
       .iter()
       .filter_map(|(w, e)| Some((WindowId(*w), e.hosted.as_ref()?.id)))
       .collect();
-    list.sort_by_key(|(_, h)| h.0);
+    list.sort_by_key(|(_, h)| h.number());
     list
   }
 
@@ -524,8 +615,11 @@ impl Shell {
     }
     // The system's settings, read with its appearance (M18).
     let settings = Settings::from(dovetail_core::system_settings());
-    let mut session =
-      Session::new(title, root, context, settings, Box::new(font_measure()));
+    let mut session = Session::new(
+      root,
+      Box::new(font_measure()),
+      dovetail_session::SessionOptions { title, context, settings },
+    );
     session.set_active(entry.window.has_focus());
     entry.ui = Some(UiWindow {
       session,
@@ -618,13 +712,13 @@ impl Context<'_> {
       .map_or(&[], |ui| ui.session.layout().boxes())
   }
 
-  /// A UI window's pixels as last painted (M17): its width and height in
-  /// physical pixels, and sRGB red, green, blue and alpha bytes for each
-  /// pixel, row by row. Slow: for tests and self-tests.
+  #[cfg(feature = "testing")]
+  /// A UI window's pixels as last painted (M17), in physical pixels.
+  /// Slow: for tests and self-tests.
   pub fn ui_pixels(
     &self,
     window: WindowId,
-  ) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+  ) -> Option<dovetail_image::Rgba> {
     let gpu = self.shell.gpu.as_ref()?;
     let painter = self.shell.painter.as_ref()?;
     let canvas = self
@@ -635,13 +729,10 @@ impl Context<'_> {
       .as_ref()?
       .canvas
       .as_ref()?;
-    Some((
-      canvas.width(),
-      canvas.height(),
-      painter.read_pixels(gpu, canvas),
-    ))
+    Some(painter.read_pixels(gpu, canvas))
   }
 
+  #[cfg(feature = "testing")]
   /// Sends a key press to a UI window, as the keyboard would: Tab moves
   /// focus, and other keys go to the focused element and its parents.
   /// Returns whether the window used it. For tests and self-tests.
@@ -670,6 +761,7 @@ impl Context<'_> {
     used
   }
 
+  #[cfg(feature = "testing")]
   /// Presses and releases the pointer at (`x`, `y`) in logical pixels in a
   /// UI window, as a click would. For tests and self-tests.
   pub fn click(
@@ -691,6 +783,7 @@ impl Context<'_> {
       .pointer_released(window.0, none, PointerButton::Primary);
   }
 
+  #[cfg(feature = "testing")]
   /// Turns the mouse wheel over (`x`, `y`) in logical pixels in a UI
   /// window, scrolling by (`dx`, `dy`) logical pixels; positive shows more
   /// of what is right and below. True when something scrolled. For tests
@@ -698,9 +791,10 @@ impl Context<'_> {
   pub fn wheel(
     &mut self,
     window: WindowId,
-    (x, y): (f32, f32),
+    at: impl Into<Point>,
     (dx, dy): (f32, f32),
   ) -> bool {
+    let Point { x, y } = at.into();
     if self.refused(window, false) {
       return false;
     }
@@ -710,7 +804,7 @@ impl Context<'_> {
     let scrolled = entry.ui.as_mut().is_some_and(|ui| {
       ui.session.set_cursor((x, y));
       ui.session
-        .wheel(dx, dy, false, Modifiers::default())
+        .wheel(dx, dy, WheelSource::Smooth, Modifiers::default())
     });
     if scrolled {
       entry.window.request_redraw();
@@ -718,23 +812,25 @@ impl Context<'_> {
     scrolled
   }
 
+  #[cfg(feature = "testing")]
   /// Turns a stepped mouse wheel `steps` notches over (`x`, `y`) in a UI
   /// window: positive is towards the user, which scrolls down or zooms
   /// out. True when something used it. For tests and self-tests.
   pub fn wheel_steps(
     &mut self,
     window: WindowId,
-    (x, y): (f32, f32),
+    at: impl Into<Point>,
     steps: f32,
     modifiers: Modifiers,
   ) -> bool {
+    let Point { x, y } = at.into();
     let Some(entry) = self.shell.windows.get_mut(&window.0) else {
       return false;
     };
     let used = entry.ui.as_mut().is_some_and(|ui| {
       ui.session.set_cursor((x, y));
       ui.session
-        .wheel(0.0, steps * WHEEL_STEP, true, modifiers)
+        .wheel(0.0, steps * WHEEL_STEP, WheelSource::Notches, modifiers)
     });
     if used {
       entry.window.request_redraw();
@@ -742,6 +838,7 @@ impl Context<'_> {
     used
   }
 
+  #[cfg(feature = "testing")]
   /// Sends input method text to the focused element of a UI window, as an
   /// input method would. True when an element took it. For tests and
   /// self-tests.
@@ -766,6 +863,7 @@ impl Context<'_> {
     used
   }
 
+  #[cfg(feature = "testing")]
   /// While a UI window's caret blinks, whether it is in its on half;
   /// `None` when it does not blink (no caret, the window is in the
   /// background, or the user turned blinking off). For self-tests.
@@ -781,6 +879,7 @@ impl Context<'_> {
       .and_then(|ui| ui.session.caret_blink())
   }
 
+  #[cfg(feature = "testing")]
   /// True when a UI window has its input method turned on, because the
   /// focused element takes text. For tests and self-tests.
   pub fn ime_allowed(
@@ -795,6 +894,7 @@ impl Context<'_> {
       .is_some_and(|ui| ui.ime_allowed)
   }
 
+  #[cfg(feature = "testing")]
   /// Sends the pointer to a UI window, as the mouse would: `Down` presses
   /// at (`x`, `y`) in logical pixels, `Move` moves there with the button
   /// held, and `Up` lets go there. For tests and self-tests.
@@ -815,16 +915,18 @@ impl Context<'_> {
     );
   }
 
+  #[cfg(feature = "testing")]
   /// As [`Context::pointer`], with any mouse button. For tests and
   /// self-tests.
   pub fn pointer_button(
     &mut self,
     window: WindowId,
     kind: PointerKind,
-    (x, y): (f32, f32),
+    at: impl Into<Point>,
     modifiers: Modifiers,
     button: PointerButton,
   ) {
+    let Point { x, y } = at.into();
     if self
       .shell
       .windows
@@ -864,6 +966,7 @@ impl Context<'_> {
     }
   }
 
+  #[cfg(feature = "testing")]
   /// Takes the pointer out of a UI window, as when the mouse leaves it.
   /// For tests and self-tests.
   pub fn pointer_leave(
@@ -938,12 +1041,10 @@ impl Context<'_> {
   pub fn set_window_size(
     &self,
     window: WindowId,
-    size: LogicalSize,
+    size: impl Into<Size>,
   ) {
     if let Some(entry) = self.shell.windows.get(&window.0) {
-      let size = entry
-        .limits
-        .clamp((size.width as f32, size.height as f32));
+      let size = entry.limits.clamp(size.into());
       let _ = entry.window.request_inner_size(logical(size));
     }
   }
@@ -1029,9 +1130,10 @@ impl Context<'_> {
     self.shell.gpu.as_ref().map(Gpu::adapter_info)
   }
 
-  /// How many times the GPU device has been replaced after a loss.
-  pub fn gpu_generation(&self) -> u64 {
-    self.shell.gpu.as_ref().map_or(0, Gpu::generation)
+  /// Which GPU device is in use: it changes each time the device is
+  /// replaced after a loss. `None` before a window has been opened.
+  pub fn gpu_generation(&self) -> Option<dovetail_render::GpuGeneration> {
+    self.shell.gpu.as_ref().map(Gpu::generation)
   }
 
   /// Stops the application.
@@ -1248,8 +1350,7 @@ impl Shell {
           .dev
           .restore(name, &dovetail_core::monitors(), options.limits)
     {
-      options.size =
-        LogicalSize::new(f64::from(place.size.0), f64::from(place.size.1));
+      options.size = place.size;
       options.position = place.position;
       options.state = state;
     }
@@ -1297,7 +1398,7 @@ impl Shell {
     // A position in logical pixels is at the scale of the monitor it is
     // on, as windows report theirs (M19).
     let mut asked_position = None;
-    if let Some((x, y)) = options.position {
+    if let Some(Point { x, y }) = options.position {
       let monitors = manage::read_monitors(event_loop);
       attributes = match monitors
         .iter()
@@ -1331,8 +1432,8 @@ impl Shell {
       {
         let size = owner.outer_size();
         let scale = owner.scale_factor();
-        let w = f64::from(options.size.width as f32) * scale;
-        let h = (f64::from(options.size.height as f32) + 30.0) * scale;
+        let w = f64::from(options.size.width) * scale;
+        let h = (f64::from(options.size.height) + 30.0) * scale;
         attributes =
           attributes.with_position(winit::dpi::PhysicalPosition::new(
             at.x + ((f64::from(size.width) - w) / 2.0) as i32,
@@ -1343,7 +1444,7 @@ impl Shell {
     let window = Arc::new(
       event_loop
         .create_window(attributes)
-        .map_err(Error::Window)?,
+        .map_err(Error::from)?,
     );
     if options.state == WindowState::Minimised {
       window.set_minimized(true);
@@ -1398,8 +1499,8 @@ impl Shell {
             manage::NormalPlace {
               position: asked_position,
               size: winit::dpi::LogicalSize::new(
-                options.size.width,
-                options.size.height,
+                f64::from(options.size.width),
+                f64::from(options.size.height),
               )
               .to_physical(window_scale),
             }
@@ -1548,7 +1649,7 @@ impl Shell {
         let gpu = gpu.replacing(lost_generation);
         eprintln!(
           "dovetail: GPU device recreated (generation {})",
-          gpu.generation()
+          gpu.generation().replacements()
         );
         self.gpu = Some(gpu);
       },
@@ -1593,7 +1694,7 @@ fn owned_attributes(
 }
 
 /// A size in logical pixels, as winit takes it.
-fn logical((w, h): (f32, f32)) -> winit::dpi::LogicalSize<f64> {
+fn logical(Size { width: w, height: h }: Size) -> winit::dpi::LogicalSize<f64> {
   winit::dpi::LogicalSize::new(f64::from(w), f64::from(h))
 }
 
@@ -1810,8 +1911,8 @@ impl<A: Application> Runner<A> {
       return;
     };
     let logical = info.logical_size();
-    let shown = (!info.size.is_empty())
-      .then_some((logical.width as f32, logical.height as f32));
+    let shown =
+      (!info.size.is_empty()).then_some((logical.width, logical.height));
     let update = ui.session.update(shown);
     if shown.is_none() {
       return;
@@ -2066,7 +2167,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
       match self.shell.frame_at {
         Some(at) if at > now => frame_at = Some(at),
         _ => {
-          dovetail_core::start_frame();
+          dovetail_core::host::start_frame();
           self.shell.frame_at = Some(now + self.shell.frame_gap());
         },
       }
@@ -2084,7 +2185,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
       .filter_map(|ui| ui.session.next_deadline())
       .chain(self.shell.wake_at.get())
       // Timers from Task::after, such as a tooltip's wait (D0027).
-      .chain(dovetail_core::next_timer())
+      .chain(dovetail_core::host::next_timer())
       .chain(frame_at)
       // States asked for that the system has not shown yet (M19).
       .chain(self.shell.ask_wanted_states())
@@ -2115,8 +2216,8 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
     }
     // Timers that are due fire, as a tooltip's wait ends (D0027). What
     // they change draws the windows again.
-    if dovetail_core::next_timer().is_some_and(|at| at <= now) {
-      dovetail_core::run_task_messages();
+    if dovetail_core::host::next_timer().is_some_and(|at| at <= now) {
+      dovetail_core::host::run_task_messages();
     }
     if self
       .shell
@@ -2273,16 +2374,20 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
         {
           // winit's deltas move the content: positive shows what is left
           // and above, so they are turned round.
-          let (dx, dy, steps) = match delta {
+          let (dx, dy, source) = match delta {
             winit::event::MouseScrollDelta::LineDelta(x, y) => {
-              (-x * WHEEL_STEP, -y * WHEEL_STEP, true)
+              (-x * WHEEL_STEP, -y * WHEEL_STEP, WheelSource::Notches)
             },
             winit::event::MouseScrollDelta::PixelDelta(p) => {
               let scale = entry.window.scale_factor();
-              (-(p.x / scale) as f32, -(p.y / scale) as f32, false)
+              (
+                -(p.x / scale) as f32,
+                -(p.y / scale) as f32,
+                WheelSource::Smooth,
+              )
             },
           };
-          if ui.session.wheel(dx, dy, steps, modifiers) {
+          if ui.session.wheel(dx, dy, source, modifiers) {
             entry.window.request_redraw();
           }
         }
@@ -2400,10 +2505,15 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
 }
 
 /// Runs an application until its last window closes.
+///
+/// # Errors
+///
+/// [`Error::EventLoop`] when the event loop cannot start, or stops with an
+/// error.
 pub fn run(app: impl Application) -> Result<(), Error> {
   let event_loop = EventLoop::<UserEvent>::with_user_event()
     .build()
-    .map_err(Error::EventLoop)?;
+    .map_err(Error::from)?;
   let (shell, _tasks) = start(&event_loop, false);
   let mut runner = Runner {
     app,
@@ -2413,7 +2523,7 @@ pub fn run(app: impl Application) -> Result<(), Error> {
   };
   let result = event_loop
     .run_app(&mut runner)
-    .map_err(Error::EventLoop);
+    .map_err(Error::from);
   finish(&mut runner);
   result
 }
@@ -2427,34 +2537,37 @@ fn start(
 ) -> (Shell, lifecycle::TaskWaker) {
   let state_changed = Rc::new(Cell::new(false));
   let flag = Rc::clone(&state_changed);
-  dovetail_core::set_on_change(Some(Box::new(move || flag.set(true))));
+  dovetail_core::host::set_on_change(Some(std::rc::Rc::new(move || {
+    flag.set(true)
+  })));
   let dialog_owner = Rc::new(Cell::new(0));
   // The application's id names it to the system (M27).
   if let Some(identity) = dovetail_core::identity() {
     crate::platform::use_identity(&identity);
   }
   // Calendars mark today in the user's time zone (M25).
-  dovetail_core::set_date_source(Some(Rc::new(crate::platform::local_date)));
+  dovetail_core::host::set_date_source(Some(Rc::new(
+    crate::platform::local_date,
+  )));
   // Links open in the user's browser (M26), except in tests.
-  dovetail_core::set_url_opener(
-    (!pumped)
-      .then(|| Rc::new(crate::platform::open_url) as dovetail_core::UrlOpener),
-  );
+  dovetail_core::host::set_url_opener((!pumped).then(|| {
+    Rc::new(crate::platform::open_url) as dovetail_core::host::UrlOpener
+  }));
   if pumped {
-    dovetail_core::set_clipboard(None);
-    dovetail_core::set_native_menus(None);
-    dovetail_core::set_file_dialogs(None);
+    dovetail_core::host::set_clipboard(None);
+    dovetail_core::host::set_native_menus(None);
+    dovetail_core::host::set_file_dialogs(None);
     dovetail_print::set_printer(None);
   } else {
     // Controls copy and paste through the system clipboard while it runs.
-    dovetail_core::set_clipboard(crate::platform::clipboard());
+    dovetail_core::host::set_clipboard(crate::platform::clipboard());
     // Menu bars use the system's own where it has one (macOS).
-    dovetail_core::set_native_menus(crate::platform::native_menus());
+    dovetail_core::host::set_native_menus(crate::platform::native_menus());
     // Open and Save As use the system's dialogs, owned by the window in
     // front.
-    dovetail_core::set_file_dialogs(crate::platform::file_dialogs(Rc::clone(
-      &dialog_owner,
-    )));
+    dovetail_core::host::set_file_dialogs(crate::platform::file_dialogs(
+      Rc::clone(&dialog_owner),
+    ));
     // Print and Page Setup use the system's dialogs, owned the same way
     // (M24).
     dovetail_print::set_printer(crate::platform::printer(Rc::clone(
@@ -2463,9 +2576,9 @@ fn start(
   }
   // Components open windows, such as floating panels, through the host.
   let host = Rc::new(multi::HostQueue::default());
-  dovetail_core::set_window_host(Some(Rc::new(multi::DesktopHost(Rc::clone(
-    &host,
-  )))));
+  dovetail_core::host::set_window_host(Some(Rc::new(multi::DesktopHost(
+    Rc::clone(&host),
+  ))));
   // Han characters are drawn the way the system's language draws them,
   // unless DOVETAIL_LANG chose a language already.
   if std::env::var_os("DOVETAIL_LANG").is_none()
@@ -2502,16 +2615,16 @@ fn start(
   // Notifications, the tray icon and the taskbar reach the system, except
   // in tests, which read what was asked for from the memory shell (M23).
   if pumped {
-    dovetail_core::set_system_shell(None);
+    dovetail_core::host::set_system_shell(None);
   } else {
     let system = Rc::new(crate::shell::DesktopShell::new());
-    dovetail_core::set_system_shell(Some(
-      Rc::clone(&system) as Rc<dyn dovetail_core::SystemShell>
+    dovetail_core::host::set_system_shell(Some(
+      Rc::clone(&system) as Rc<dyn dovetail_core::host::SystemShell>
     ));
     shell.system_shell = Some(system);
   }
   let proxy = event_loop.create_proxy();
-  dovetail_core::set_shell_waker(Some(Box::new(move || {
+  dovetail_core::host::set_shell_waker(Some(std::sync::Arc::new(move || {
     let _ = proxy.send_event(UserEvent::Shell);
   })));
   // Themes follow the system's light or dark mode, accent colour and
@@ -2519,8 +2632,8 @@ fn start(
   lifecycle::refresh_appearance();
   // Files opened and saved go on the system's recent list (M21), except
   // in tests.
-  dovetail_core::set_system_recent((!pumped).then(|| {
-    Rc::new(crate::platform::add_to_recent) as dovetail_core::SystemRecent
+  dovetail_core::host::set_system_recent((!pumped).then(|| {
+    Rc::new(crate::platform::add_to_recent) as dovetail_core::host::SystemRecent
   }));
   // Files from other copies and from the system wake the loop (M21). On
   // macOS the files the application was opened with come before the
@@ -2539,17 +2652,17 @@ fn start(
 
 /// Takes the hooks away again, and closes the windows before the GPU.
 fn finish<A: Application>(runner: &mut Runner<A>) {
-  dovetail_core::set_on_change(None);
-  dovetail_core::set_clipboard(None);
-  dovetail_core::set_native_menus(None);
-  dovetail_core::set_date_source(None);
-  dovetail_core::set_url_opener(None);
-  dovetail_core::set_window_host(None);
+  dovetail_core::host::set_on_change(None);
+  dovetail_core::host::set_clipboard(None);
+  dovetail_core::host::set_native_menus(None);
+  dovetail_core::host::set_date_source(None);
+  dovetail_core::host::set_url_opener(None);
+  dovetail_core::host::set_window_host(None);
   crate::files::set_waker(None);
-  dovetail_core::set_system_recent(None);
+  dovetail_core::host::set_system_recent(None);
   // The tray icon goes, and toasts' clicks are no longer taken (M23).
-  dovetail_core::set_shell_waker(None);
-  dovetail_core::set_system_shell(None);
+  dovetail_core::host::set_shell_waker(None);
+  dovetail_core::host::set_system_shell(None);
   runner.shell.system_shell = None;
   // Component trees, canvases and surfaces must go before the GPU.
   runner.shell.root = None;
@@ -2610,10 +2723,8 @@ fn key_event(
         .collect::<String>()
     })
     .filter(|t| !t.is_empty() && !shortcut);
-  KeyEvent {
-    key,
-    modifiers,
-    text,
-    repeat: event.repeat,
-  }
+  let mut key = KeyEvent::new(key, modifiers);
+  key.text = text;
+  key.repeat = event.repeat;
+  key
 }

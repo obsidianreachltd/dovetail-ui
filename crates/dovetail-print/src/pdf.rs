@@ -9,8 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use dovetail_core::Color;
-use dovetail_image::path::{Cap, Join, Path, Seg, Stroke};
+use dovetail_core::{Color, Size};
+
+use crate::error::PdfError;
+use dovetail_image::path::{Cap, Join, Path, Segment, Stroke};
 use dovetail_image::raster::FillRule;
 
 use crate::page::{Command, GlyphRun, Page, PrintDocument, PrintImage};
@@ -34,14 +36,35 @@ pub fn write_pdf(doc: &PrintDocument) -> Vec<u8> {
   write_pdf_with(doc, PdfOptions::default(), &mut |_| true).unwrap_or_default()
 }
 
+/// Writes `doc` as a PDF to `out`, as [`write_pdf_with`] does.
+///
+/// # Errors
+///
+/// [`PdfError::Cancelled`] when `progress` returns false, and
+/// [`PdfError::Io`] when `out` cannot be written. `out` may then hold part
+/// of the PDF.
+pub fn write_pdf_to(
+  doc: &PrintDocument,
+  out: &mut dyn std::io::Write,
+  options: PdfOptions,
+  progress: &mut dyn FnMut(usize) -> bool,
+) -> Result<(), PdfError> {
+  let bytes = write_pdf_with(doc, options, progress)?;
+  out.write_all(&bytes)?;
+  Ok(())
+}
+
 /// Writes `doc` as a PDF with `options`. `progress` is told how many pages
-/// are written, and stops the writing, giving `None`, when it returns
-/// false.
+/// are written, and stops the writing when it returns false.
+///
+/// # Errors
+///
+/// [`PdfError::Cancelled`] when `progress` returns false.
 pub fn write_pdf_with(
   doc: &PrintDocument,
   options: PdfOptions,
   progress: &mut dyn FnMut(usize) -> bool,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, PdfError> {
   let mut w = Writer {
     objects: Vec::new(),
     compress: options.compress,
@@ -131,7 +154,7 @@ pub fn write_pdf_with(
       }
       resources += ">> ";
     }
-    let (pw, ph) = page.size;
+    let Size { width: pw, height: ph } = page.size;
     let mut annots = String::new();
     for (r, url) in links {
       let link = w.add(format!(
@@ -157,7 +180,7 @@ pub fn write_pdf_with(
       num(ph)
     )));
     if !progress(p + 1) {
-      return None;
+      return Err(PdfError::Cancelled);
     }
   }
   let kids: String = page_ids
@@ -188,7 +211,7 @@ pub fn write_pdf_with(
   }
   info += " >>";
   let info = w.add(info);
-  Some(w.finish(root, info))
+  Ok(w.finish(root, info))
 }
 
 /// One font's use in the document.
@@ -349,16 +372,16 @@ fn path_ops(path: &Path) -> String {
   let mut start = at;
   for seg in &path.0 {
     let _ = match *seg {
-      Seg::Move(p) => {
+      Segment::Move(p) => {
         at = (p.x, p.y);
         start = at;
         writeln!(s, "{} {} m", num(p.x), num(p.y))
       },
-      Seg::Line(p) => {
+      Segment::Line(p) => {
         at = (p.x, p.y);
         writeln!(s, "{} {} l", num(p.x), num(p.y))
       },
-      Seg::Quad(c, p) => {
+      Segment::Quad(c, p) => {
         // A quadratic curve as a cubic one.
         let a = (
           at.0 + (c.x - at.0) * 2.0 / 3.0,
@@ -377,7 +400,7 @@ fn path_ops(path: &Path) -> String {
           num(p.y)
         )
       },
-      Seg::Cubic(a, b, p) => {
+      Segment::Cubic(a, b, p) => {
         at = (p.x, p.y);
         writeln!(
           s,
@@ -390,7 +413,7 @@ fn path_ops(path: &Path) -> String {
           num(p.y)
         )
       },
-      Seg::Close => {
+      Segment::Close => {
         at = start;
         writeln!(s, "h")
       },
@@ -569,7 +592,7 @@ fn write_image(
       jpeg.to_vec(),
     );
   }
-  let pixels = &image.rgba().pixels;
+  let pixels = &image.rgba().pixels();
   let (pixels, _) = pixels.as_chunks::<4>();
   let rgb: Vec<u8> = pixels
     .iter()
@@ -635,7 +658,7 @@ fn text_ops(
   let mut pen: Option<f32> = None;
   let mut line_y = f32::NAN;
   for g in &run.glyphs {
-    let y = run.origin.1 - g.y;
+    let y = run.origin.y - g.y;
     if pen.is_none() || y != line_y {
       if !tj.is_empty() {
         let _ = writeln!(s, "[{tj}] TJ");
@@ -647,7 +670,7 @@ fn text_ops(
         s,
         "1 0 {} -1 {} {} Tm",
         num(run.slant),
-        num(run.origin.0 + g.x),
+        num(run.origin.x + g.x),
         num(y)
       );
       pen = Some(g.x);
@@ -681,7 +704,7 @@ fn page_content(
   links: &mut Vec<(dovetail_layout::Rect, String)>,
 ) -> String {
   // The page's y goes down from the top, as Dovetail's does.
-  let mut s = format!("1 0 0 -1 0 {} cm\n", num(page.size.1));
+  let mut s = format!("1 0 0 -1 0 {} cm\n", num(page.size.height));
   for c in &page.commands {
     match c {
       Command::Save => s += "q\n",

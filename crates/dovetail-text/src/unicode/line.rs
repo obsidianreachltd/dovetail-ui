@@ -10,10 +10,13 @@ use super::line_tables::{
   PICTOGRAPHIC_UNASSIGNED, SA_MARKS,
 };
 
+/// The short name the rules and the generated tables use.
+pub(crate) use LineBreakClass as Lb;
+
 /// A Line_Break class (UAX #14, table 1).
 #[allow(missing_docs)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Lb {
+pub enum LineBreakClass {
   Bk,
   Cr,
   Lf,

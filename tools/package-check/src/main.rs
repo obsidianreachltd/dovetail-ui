@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
 
-use dovetail_package::{Identity, identity, tools};
+use dovetail_package::{Identity, has_tool, run_hdiutil, run_tool};
 
 struct Checks {
   failed: usize,
@@ -81,7 +81,7 @@ fn self_test(
   if let Some(h) = home {
     c.env("HOME", h);
   }
-  let r = tools::run(&mut c);
+  let r = run_tool(&mut c);
   let passes = r
     .as_ref()
     .map_or(0, |o| o.matches("PASS").count());
@@ -92,7 +92,8 @@ fn self_test(
   if let Err(e) = r {
     println!(
       "{}",
-      e.lines()
+      e.to_string()
+        .lines()
         .rev()
         .take(8)
         .collect::<Vec<_>>()
@@ -236,7 +237,7 @@ fn windows(
   handover: Option<&Handover>,
 ) -> Result<(), String> {
   use dovetail_desktop::install::user_string;
-  use dovetail_package::windows::Installed;
+  use dovetail_package::installer::Installed;
   let setup =
     newest(out, " setup.exe").ok_or("no installer in the package folder")?;
   let app = Installed::of(id);
@@ -244,12 +245,12 @@ fn windows(
   let exe = folder.join(&app.program);
   let shortcut = app.shortcut().ok_or("no APPDATA")?;
   let t = Instant::now();
-  let ran = tools::run(Command::new(&setup).arg("--quiet"));
+  let ran = run_tool(Command::new(&setup).arg("--quiet"));
   checks.check(
     &format!("the installer ran quietly ({:.1?})", t.elapsed()),
     ran.is_ok(),
   );
-  ran?;
+  ran.map_err(|e| e.to_string())?;
   checks.check(
     "the program and the uninstaller are installed",
     exe.is_file() && folder.join("uninstall.exe").is_file(),
@@ -296,7 +297,7 @@ fn windows(
     );
   }
   let read = |script: &str| {
-    tools::run(Command::new("powershell").args([
+    run_tool(Command::new("powershell").args([
       "-NoProfile",
       "-Command",
       script,
@@ -351,7 +352,7 @@ fn windows(
     }
   }
   let t = Instant::now();
-  let ran = tools::run(
+  let ran = run_tool(
     Command::new(folder.join("uninstall.exe")).args(["--uninstall", "--quiet"]),
   );
   checks.check("the uninstaller ran quietly", ran.is_ok());
@@ -403,7 +404,7 @@ fn macos(
   let mount =
     std::env::temp_dir().join(format!("package-check-{}", std::process::id()));
   std::fs::create_dir_all(&mount).map_err(|e| e.to_string())?;
-  let attached = tools::hdiutil(&[
+  let attached = run_hdiutil(&[
     "attach".as_ref(),
     "-nobrowse".as_ref(),
     "-readonly".as_ref(),
@@ -412,7 +413,7 @@ fn macos(
     dmg.as_os_str(),
   ]);
   checks.check("the disk image opens", attached.is_ok());
-  attached?;
+  attached.map_err(|e| e.to_string())?;
   let app = mount.join(format!("{}.app", id.name));
   checks.check(
     "it holds the bundle and a link to Applications",
@@ -420,7 +421,7 @@ fn macos(
   );
   checks.check(
     "the signature is sound",
-    tools::run(
+    run_tool(
       Command::new("codesign")
         .args(["--verify", "--strict"])
         .arg(&app),
@@ -430,7 +431,7 @@ fn macos(
   let plist = app.join("Contents/Info.plist");
   checks.check(
     "Info.plist is well formed",
-    tools::run(Command::new("plutil").arg("-lint").arg(&plist)).is_ok(),
+    run_tool(Command::new("plutil").arg("-lint").arg(&plist)).is_ok(),
   );
   checks.check(
     "Info.plist names the id and the file types",
@@ -443,7 +444,7 @@ fn macos(
     }),
   );
   let program = app.join("Contents/MacOS").join(&id.program);
-  let info = tools::run(Command::new("lipo").arg("-info").arg(&program))
+  let info = run_tool(Command::new("lipo").arg("-info").arg(&program))
     .unwrap_or_default();
   println!("      {}", info.trim());
   checks.check("the program is there", program.is_file());
@@ -462,7 +463,7 @@ fn macos(
       .arg(&h.file);
     h.check(checks, "open", c);
   }
-  let detached = tools::hdiutil(&["detach".as_ref(), mount.as_os_str()]);
+  let detached = run_hdiutil(&["detach".as_ref(), mount.as_os_str()]);
   checks.check("the disk image closes", detached.is_ok());
   Ok(())
 }
@@ -481,7 +482,7 @@ fn linux(
   let (unpacked, home) = (work.join("unpacked"), work.join("home"));
   std::fs::create_dir_all(&unpacked).map_err(|e| e.to_string())?;
   std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
-  let ran = tools::run(
+  let ran = run_tool(
     Command::new("tar")
       .arg("xzf")
       .arg(&tgz)
@@ -489,7 +490,7 @@ fn linux(
       .arg(&unpacked),
   );
   checks.check("the archive unpacks", ran.is_ok());
-  ran?;
+  ran.map_err(|e| e.to_string())?;
   let folder = std::fs::read_dir(&unpacked)
     .map_err(|e| e.to_string())?
     .flatten()
@@ -502,7 +503,7 @@ fn linux(
     c.arg(folder.join(script))
       .env("HOME", &home)
       .env_remove("XDG_DATA_HOME");
-    tools::run(&mut c)
+    run_tool(&mut c)
   };
   checks.check("install.sh runs", in_home("install.sh").is_ok());
   let program = data.join(&id.id).join(&id.program);
@@ -527,10 +528,10 @@ fn linux(
       .join(format!("icons/hicolor/256x256/apps/{}.png", id.id))
       .is_file(),
   );
-  if tools::has("desktop-file-validate") {
+  if has_tool("desktop-file-validate") {
     checks.check(
       "desktop-file-validate finds no problems",
-      tools::run(Command::new("desktop-file-validate").arg(&desktop))
+      run_tool(Command::new("desktop-file-validate").arg(&desktop))
         .is_ok_and(|o| o.trim().is_empty()),
     );
   }
@@ -569,7 +570,7 @@ fn main() -> ExitCode {
   let project =
     PathBuf::from(arg(&args, "--project").unwrap_or_else(|| ".".into()));
   let run_self_test = !args.iter().any(|a| a == "--no-self-test");
-  let id = match identity::read(&project, None) {
+  let id = match Identity::read(&project, None) {
     Ok(id) => id,
     Err(e) => {
       eprintln!("package-check: {e}");

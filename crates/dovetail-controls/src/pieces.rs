@@ -2,12 +2,13 @@
 //! separator and a link.
 
 use dovetail::{
-  Align, Border, Callback, Children, Color, Edges, Element, ElementKind,
-  FocusTarget, KeyCode, KeyHandler, NamedKey, Role, Size, Style, View,
+  Align, Axis, Border, Callback, Children, Color, Edges, Element, ElementKind,
+  FocusTarget, KeyCode, KeyHandler, Length, NamedKey, Role, Style, View,
   current_component, use_animated,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
+use dovetail_theme::{MenuLook, TabLook};
 
 /// A bar along the bottom of a window that shows what is going on, such
 /// as the state of a document or the place of the pointer. Put it last in
@@ -15,10 +16,10 @@ use dovetail_theme::theme;
 #[component]
 pub fn StatusBar(children: Children) -> View {
   let t = theme();
-  let (bar, _, _) = t.menu_look();
+  let MenuLook { bar, .. } = t.menu_look();
   Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       padding: Edges::xy(t.spacing.of(3.0), t.spacing.of(1.0)),
       gap: t.spacing.of(4.0),
       align: Align::Center,
@@ -35,21 +36,22 @@ pub fn StatusBar(children: Children) -> View {
 }
 
 /// A thin line between groups of things: across, or up and down with
-/// `vertical` (as between toolbar buttons).
+/// `axis: Axis::Vertical` (as between toolbar buttons).
 #[component]
-pub fn Separator(#[prop(default)] vertical: bool) -> View {
+pub fn Separator(#[prop(default)] axis: Axis) -> View {
+  let vertical = axis == Axis::Vertical;
   let line = theme().colors.outline_variant;
   Element::new(ElementKind::Box)
     .style(Style {
       width: if vertical {
-        Size::Fixed(1.0)
+        Length::Fixed(1.0)
       } else {
-        Size::Fill
+        Length::Fill
       },
       height: if vertical {
-        Size::Fill
+        Length::Fill
       } else {
-        Size::Fixed(1.0)
+        Length::Fixed(1.0)
       },
       min_height: if vertical { 16.0 } else { 0.0 },
       background: line,
@@ -74,7 +76,7 @@ pub fn Link(
       text_color: Some(if enabled {
         t.colors.primary
       } else {
-        t.disabled_look().1
+        t.disabled_look().text
       }),
       font_weight: Some(dovetail::FontWeight::MEDIUM),
       ..Style::default()
@@ -89,7 +91,7 @@ pub fn Link(
 }
 
 /// A section with a title that opens and closes. Clicking the title, or
-/// Enter or Space while it has focus, calls `on_toggle` with the new
+/// Enter or Space while it has focus, calls `on_change` with the new
 /// state; the component that owns it updates `open`. What is inside shows
 /// only while it is open.
 ///
@@ -100,7 +102,7 @@ pub fn Link(
 pub fn Collapsible(
   #[prop(into)] title: String,
   open: bool,
-  #[prop(default = Callback::new(|_: bool| {}))] on_toggle: Callback<bool>,
+  #[prop(default = Callback::new(|_: bool| {}))] on_change: Callback<bool>,
   children: Children,
 ) -> View {
   let t = theme();
@@ -117,11 +119,11 @@ pub fn Collapsible(
     .label(title.clone())
     .expanded(open)
     .focusable(true)
-    .on_press(Callback::new(move |()| on_toggle.call(!open)))
+    .on_press(Callback::new(move |()| on_change.call(!open)))
     .children([
       Element::new(ElementKind::Box)
         .style(Style {
-          width: Size::Fixed(12.0),
+          width: Length::Fixed(12.0),
           text_color: Some(t.colors.on_surface_variant),
           ..Style::default()
         })
@@ -146,7 +148,7 @@ pub fn Collapsible(
       Element::new(ElementKind::Column)
         .style(Style {
           opacity: shown,
-          offset: (0.0, (shown - 1.0) * t.spacing.of(2.0)),
+          offset: (0.0, (shown - 1.0) * t.spacing.of(2.0)).into(),
           padding: Edges {
             left: t.spacing.of(4.5),
             top: t.spacing.of(1.0),
@@ -184,7 +186,7 @@ pub fn Tabs(
   children: Children,
 ) -> View {
   let t = theme();
-  let (bar, _, line) = t.tab_look();
+  let TabLook { bar, line, .. } = t.tab_look();
   let count = tabs.len();
   let owner = current_component();
   let target =
@@ -254,7 +256,7 @@ pub fn Tabs(
   });
   let list: View = Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       gap: 2.0,
       padding: Edges::all(3.0),
       background: bar,
@@ -267,7 +269,7 @@ pub fn Tabs(
     .into();
   let panel: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       padding: Edges::all(t.spacing.of(3.0)),
       gap: t.spacing.of(2.0),
       ..Style::default()
@@ -279,7 +281,7 @@ pub fn Tabs(
   Element::new(ElementKind::Column)
     .style(Style {
       gap: t.spacing.of(1.0),
-      width: Size::Fill,
+      width: Length::Fill,
       ..Style::default()
     })
     .children([list, panel])

@@ -57,11 +57,11 @@ fn a_window_opens_when_shown_and_closes_when_it_goes() {
   let windows = ui.windows();
   assert_eq!(windows.len(), 1, "the settings window is open");
   assert_eq!(windows[0].title, "Settings");
-  assert_eq!(windows[0].place.size, (300.0, 200.0));
-  assert_eq!(windows[0].limits.min_size, Some((200.0, 100.0)));
+  assert_eq!(windows[0].place.size, (300.0, 200.0).into());
+  assert_eq!(windows[0].limits.min_size, Some(Size::new(200.0, 100.0)));
   // Its content is in its own window, not the main one.
   assert!(!ui.has(text("Window count: 0")));
-  ui.switch_to(ui.window("Settings"));
+  ui.switch_to(ui.window_titled("Settings"));
   ui.find(text("Window count: 0"));
   ui.switch_to_main();
 
@@ -76,7 +76,7 @@ fn a_window_opens_when_shown_and_closes_when_it_goes() {
 #[test]
 fn a_window_shares_state_with_the_component_that_declares_it() {
   let mut ui = TestUi::new(ui! { App {} });
-  ui.switch_to(ui.window("Settings"));
+  ui.switch_to(ui.window_titled("Settings"));
   ui.click(role(Role::Button).label("Add"));
   ui.find(text("Window count: 1"));
   ui.switch_to_main();
@@ -86,19 +86,23 @@ fn a_window_shares_state_with_the_component_that_declares_it() {
 #[test]
 fn a_window_title_follows_its_property() {
   let mut ui = TestUi::new(ui! { App {} });
-  let w = ui.window("Settings");
+  let w = ui.window_titled("Settings");
   TITLE.get().unwrap().set("Preferences".into());
   ui.update();
-  assert_eq!(ui.window("Preferences"), w, "the same window, renamed");
+  assert_eq!(
+    ui.window_titled("Preferences"),
+    w,
+    "the same window, renamed"
+  );
 }
 
 #[test]
 fn closing_a_window_asks_its_component() {
   CLOSES.set(0);
   let mut ui = TestUi::new(ui! { App {} });
-  let w = ui.window("Settings");
+  let w = ui.window_titled("Settings");
   ui.switch_to(w);
-  ui.close_window(w);
+  ui.close(w);
   assert_eq!(CLOSES.get(), 1);
   assert!(ui.windows().is_empty(), "the component let it go");
   assert_eq!(ui.front_window(), None, "the main window is in front again");
@@ -121,9 +125,9 @@ fn Plain() -> View {
 fn a_window_without_on_close_closes_itself() {
   let mut ui = TestUi::new(ui! { Column { Stubborn {} Plain {} } });
   assert_eq!(ui.windows().len(), 2);
-  let stays = ui.window("Stays");
-  ui.close_window(stays);
-  ui.close_window(ui.window("Goes"));
+  let stays = ui.window_titled("Stays");
+  ui.close(stays);
+  ui.close(ui.window_titled("Goes"));
   let left: Vec<String> = ui
     .windows()
     .into_iter()
@@ -151,13 +155,13 @@ fn Stateful() -> View {
 #[test]
 fn a_window_state_follows_its_property_and_the_user() {
   let mut ui = TestUi::new(ui! { Stateful {} });
-  let w = ui.window("Stateful");
+  let w = ui.window_titled("Stateful");
   let state = STATE.get().unwrap();
   state.set(WindowState::Maximised);
   ui.update();
   assert_eq!(ui.windows()[0].state, WindowState::Maximised);
 
-  ui.set_window_state(w, WindowState::FullScreen);
+  ui.set_state(w, WindowState::FullScreen);
   assert_eq!(
     state.get(),
     WindowState::FullScreen,
@@ -184,19 +188,19 @@ fn moving_a_window_tells_its_component_and_keeps_its_limits() {
     }
   }
   let mut ui = TestUi::new(ui! { Placed {} });
-  let w = ui.window("Placed");
-  ui.move_window(
+  let w = ui.window_titled("Placed");
+  ui.set_place(
     w,
     WindowPlace {
-      position: Some((50.0, 60.0)),
-      size: (900.0, 900.0),
+      position: Some((50.0, 60.0).into()),
+      size: (900.0, 900.0).into(),
     },
   );
   assert_eq!(
     PLACE.get(),
     Some(WindowPlace {
-      position: Some((50.0, 60.0)),
-      size: (400.0, 300.0)
+      position: Some((50.0, 60.0).into()),
+      size: (400.0, 300.0).into()
     })
   );
 }
@@ -219,17 +223,20 @@ fn Reader() -> View {
 #[test]
 fn a_window_sees_what_its_component_is_given() {
   let mut ui = TestUi::new(ui! { Provider {} });
-  ui.switch_to(ui.window("Themed"));
+  ui.switch_to(ui.window_titled("Themed"));
   ui.find(text("Accent: teal"));
 }
 
 #[test]
 fn a_window_in_a_plain_tree_opens_nothing() {
-  assert!(dovetail::window_host().is_none(), "no TestUi is running");
+  assert!(
+    dovetail::host::window_host().is_none(),
+    "no TestUi is running"
+  );
   let mut tree = Tree::new();
   tree.mount(ui! { Plain {} });
   tree.update();
-  assert!(dovetail::window_host().is_none());
+  assert!(dovetail::host::window_host().is_none());
 }
 
 thread_local! {
@@ -263,7 +270,7 @@ fn WithModal() -> View {
 fn a_modal_window_blocks_its_owner_until_it_closes() {
   let mut ui = TestUi::new(ui! { WithModal {} });
   ui.click(role(Role::Button).label("Settings"));
-  let modal = ui.window("Settings");
+  let modal = ui.window_titled("Settings");
   assert_eq!(ui.front_window(), Some(modal), "it comes to the front");
   assert_eq!(ui.blocked_by(None), Some(modal));
 

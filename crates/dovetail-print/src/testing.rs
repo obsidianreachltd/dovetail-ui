@@ -27,6 +27,16 @@ struct TestState {
 #[derive(Clone, Default)]
 pub struct TestPrinter(Rc<RefCell<TestState>>);
 
+impl std::fmt::Debug for TestPrinter {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("TestPrinter")
+      .finish_non_exhaustive()
+  }
+}
+
 impl TestPrinter {
   /// A test printer, installed for this thread.
   pub fn install() -> TestPrinter {
@@ -405,6 +415,7 @@ pub struct PdfFont {
 /// It reads PDFs with a plain cross-reference table only, and fails on
 /// anything it does not understand: it is not for reading PDFs in
 /// applications.
+#[derive(Debug)]
 pub struct PdfReader {
   objects: BTreeMap<u32, PdfValue>,
   trailer: BTreeMap<String, PdfValue>,

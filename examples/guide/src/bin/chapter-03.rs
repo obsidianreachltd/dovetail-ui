@@ -10,7 +10,7 @@ use dovetail::prelude::*;
 // guide: imports
 use dovetail::controls::Select;
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Role, Size, Style};
+use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
 // guide: end
 
 /// A plant in the garden.
@@ -39,7 +39,7 @@ const MODES: [(&str, ThemeMode); 3] = [
 
 // guide: panel
 /// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Size, children: Vec<View>) -> View {
+fn panel(title: &str, width: Length, children: Vec<View>) -> View {
     let t = theme();
     let heading = ui! {
         Text { value: title, size: Some(t.text.title.size) }
@@ -47,7 +47,7 @@ fn panel(title: &str, width: Size, children: Vec<View>) -> View {
     Element::new(ElementKind::Column)
         .style(Style {
             width,
-            height: Size::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(2.0),
             background: t.colors.surface_container_low,
@@ -71,7 +71,7 @@ fn PlantRow(#[prop(into)] name: String, chosen: bool, on_choose: Callback<()>) -
     };
     Element::new(ElementKind::Row)
         .style(Style {
-            width: Size::Fill,
+            width: Length::Fill,
             padding: Edges::xy(t.spacing.of(2.0), t.spacing.of(1.0)),
             background,
             radius: t.shapes.small,
@@ -114,7 +114,7 @@ fn Planner(mode: Signal<usize>) -> View {
     });
     let list = panel(
         "Plants",
-        Size::Fixed(260.0),
+        Length::Fixed(260.0),
         vec![
             ui! {
                 Row {
@@ -163,13 +163,13 @@ fn Planner(mode: Signal<usize>) -> View {
     // guide: layout
     let body: View = Element::new(ElementKind::Row)
         .style(Style {
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(4.0),
             ..Style::default()
         })
-        .children([list, panel("Details", Size::Fill, details)])
+        .children([list, panel("Details", Length::Fill, details)])
         .into();
     // guide: end
 
@@ -212,7 +212,7 @@ fn toolbar(menu: View) -> View {
     let t = theme();
     Element::new(ElementKind::Row)
         .style(Style {
-            width: Size::Fill,
+            width: Length::Fill,
             padding: Edges::xy(t.spacing.of(4.0), t.spacing.of(2.0)),
             gap: t.spacing.of(2.0),
             ..Style::default()

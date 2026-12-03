@@ -19,14 +19,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dovetail::commands::{CommandScope, Commands, Menu, MenuBar};
-use dovetail::documents::{
-  Document, DocumentFrame, DocumentKind, RecentFiles, recent_files_menu,
-};
+use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles};
 use dovetail::prelude::*;
 use dovetail::theme::theme;
 use dovetail::{
   Align, Border, DropHandler, DropKind, DroppedFiles, Edges, Element,
-  ElementKind, Role, Signal, Size, Style,
+  ElementKind, Length, Role, Signal, Style,
 };
 
 /// The name the running copy is found by, and the settings folder's.
@@ -123,8 +121,8 @@ fn page(
   Element::new(ElementKind::Column)
     .style(Style {
       grow: 1.0,
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       padding: Edges::all(12.0),
       align: Align::Stretch,
       background,
@@ -167,9 +165,7 @@ fn Viewer() -> View {
     Menu::new("File")
       .command("file.open")
       .separator()
-      .list(recent_files_menu(recent, move |path| {
-        doc.file().open_file(path)
-      }))
+      .list(recent.menu(move |path| doc.file().open_file(path)))
       .separator()
       .command("file.save"),
   ];
@@ -183,8 +179,8 @@ fn Viewer() -> View {
   };
   let body: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       gap: 8.0,
       padding: Edges::all(8.0),
       align: Align::Stretch,
@@ -218,12 +214,12 @@ fn main() -> ExitCode {
     .unwrap_or(APP)
     .to_owned();
   // A copy already running gets the files, and this one ends.
-  if !dovetail::single_instance(Some(&name)) {
+  if dovetail::single_instance(Some(&name)) == dovetail::Instance::HandedOver {
     println!("files: the running copy opens them");
     return ExitCode::SUCCESS;
   }
   // The files it was started with open as it starts.
-  dovetail::open_files(args.files);
+  dovetail::queue_open_files(args.files);
   match dovetail::run("Files", ui! { Viewer {} }) {
     Ok(()) => ExitCode::SUCCESS,
     Err(e) => {

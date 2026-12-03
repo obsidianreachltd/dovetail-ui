@@ -81,11 +81,11 @@ pub fn show(
   look: &Look,
 ) -> (String, RichText) {
   let mut spans = Vec::new();
-  let mut paragraphs = Vec::with_capacity(doc.paragraphs.len());
+  let mut paragraphs = Vec::with_capacity(doc.paragraphs().len());
   let mut at = 0;
   // The number of the item at each depth of the numbered list going on.
   let mut numbers: Vec<u32> = Vec::new();
-  for (i, p) in doc.paragraphs.iter().enumerate() {
+  for (i, p) in doc.paragraphs().iter().enumerate() {
     let block = p.format.block;
     let marker: Option<Rc<str>> = match block {
       Block::Bullet(d) => {
@@ -105,7 +105,7 @@ pub fn show(
       },
     };
     let next_is_list = doc
-      .paragraphs
+      .paragraphs()
       .get(i + 1)
       .is_some_and(|n| n.format.block.depth().is_some());
     let in_list = block.depth().is_some();
@@ -141,6 +141,13 @@ pub fn show(
     at += 1;
   }
   (doc.text(), RichText { spans, paragraphs })
+}
+
+impl From<&ThemeData> for Look {
+  /// As [`Look::from_theme`].
+  fn from(t: &ThemeData) -> Look {
+    Look::from_theme(t)
+  }
 }
 
 #[cfg(test)]

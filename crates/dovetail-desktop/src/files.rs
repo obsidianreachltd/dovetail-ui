@@ -10,7 +10,7 @@
 //! - [`single_instance`] makes this copy the first for its name, or hands
 //!   its command line to the first and says this copy should end.
 //! - Files from other copies, and from macOS's open-file events, are
-//!   queued here and given to `dovetail_core::open_files` on the UI
+//!   queued here and given to `dovetail_core::queue_open_files` on the UI
 //!   thread.
 
 use std::ffi::{OsStr, OsString};
@@ -58,6 +58,8 @@ pub enum SystemDrop {
 
 /// How a drag out of the application ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// Only Windows drags files out yet; the prototype does on every system.
+#[cfg_attr(not(any(windows, feature = "prototypes")), allow(dead_code))]
 pub enum DragOutEnd {
   /// Another program took a copy.
   Taken,
@@ -506,25 +508,37 @@ fn copy_name(name: Option<&str>) -> String {
     .unwrap_or_else(|| "dovetail-app".into())
 }
 
+/// Which copy of the application this is, from [`single_instance`].
+#[must_use = "a copy that handed its files over should end"]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Instance {
+  /// The first copy for its name, or one running on its own. It runs.
+  First,
+  /// A later copy, whose folder and command line went to the first. It
+  /// should end.
+  HandedOver,
+}
+
 /// Keeps one running copy of the application (M21, D0032). Call it at the
 /// start of `main`, before the event loop runs.
 ///
-/// - The first copy for `name` gets `true`, and runs. Its own command
-///   line is its to read, with `dovetail::args()`.
+/// - The first copy for `name` gets [`Instance::First`], and runs. Its own
+///   command line is its to read, with `dovetail::args()`.
 /// - A later copy hands its folder and command line to the first, and
-///   gets `false`: it should end. The first gets the files through
-///   `dovetail::on_open_files`, and brings its front window forward.
+///   gets [`Instance::HandedOver`]: it should end. The first gets the
+///   files through `dovetail::on_open_files`, and brings its front window
+///   forward.
 ///
 /// `name` is the application's id from its identity (M27) when `None`.
 /// A later copy whose first does not answer within a few seconds, or
-/// that cannot reach it at all, gets `true` and runs as a copy of its
-/// own, so a stuck copy never stops the application starting.
-pub fn single_instance(name: Option<&str>) -> bool {
+/// that cannot reach it at all, gets [`Instance::First`] and runs as a
+/// copy of its own, so a stuck copy never stops the application starting.
+pub fn single_instance(name: Option<&str>) -> Instance {
   let name = copy_name(name);
   let folder = std::env::current_dir().unwrap_or_default();
   let args: Vec<OsString> = std::env::args_os().skip(1).collect();
   match start(&name, &encode(&folder, &args)) {
-    Ok(Start::Sent) => false,
+    Ok(Start::Sent) => Instance::HandedOver,
     Ok(Start::First(listener)) => {
       let spawned = std::thread::Builder::new()
         .name("dovetail-copies".into())
@@ -539,11 +553,11 @@ pub fn single_instance(name: Option<&str>) -> bool {
       if let Err(e) = spawned {
         eprintln!("dovetail: cannot listen for other copies: {e}");
       }
-      true
+      Instance::First
     },
     Err(e) => {
       eprintln!("dovetail: running as a copy of its own: {e}");
-      true
+      Instance::First
     },
   }
 }

@@ -5,6 +5,7 @@
 //! and its label. What it draws is a value only the renderer opens, such as
 //! a decoded image or an icon's outlines from `dovetail-image`.
 
+use crate::geometry::{Rect, Size};
 use std::any::Any;
 use std::rc::Rc;
 
@@ -61,7 +62,7 @@ pub struct Picture {
   /// What kind it is, and its natural size or shape.
   pub kind: PictureKind,
   /// Its size in logical pixels, instead of its natural size.
-  pub size: Option<(f32, f32)>,
+  pub size: Option<Size>,
   /// How it fills a box of another size.
   pub fit: Fit,
   /// An icon's colour. Without one it has the colour of the text around it.
@@ -112,7 +113,7 @@ impl Picture {
     font_size: f32,
   ) -> (f32, f32) {
     if let Some(size) = self.size {
-      return size;
+      return size.into();
     }
     match self.kind {
       PictureKind::Image { width, height } => (width, height),
@@ -129,7 +130,7 @@ impl Picture {
     width: f32,
     height: f32,
   ) -> Picture {
-    self.size = Some((width, height));
+    self.size = Some((width, height).into());
     self
   }
 
@@ -220,58 +221,45 @@ impl From<Picture> for crate::View {
   }
 }
 
-/// Where a picture of `natural` size is drawn in `box_` (x, y, width,
-/// height) as `fit` says, and which part of it: the rectangle drawn into,
-/// and the part of the picture, from 0 to 1 across and down.
-pub fn fit_rect(
-  fit: Fit,
-  natural: (f32, f32),
-  box_: [f32; 4],
-) -> ([f32; 4], [f32; 4]) {
-  let [x, y, w, h] = box_;
-  let (nw, nh) = (natural.0.max(1e-6), natural.1.max(1e-6));
-  let whole = [0.0, 0.0, 1.0, 1.0];
-  match fit {
-    Fit::Stretch => (box_, whole),
-    Fit::Contain => {
-      let s = (w / nw).min(h / nh);
-      let (dw, dh) = (nw * s, nh * s);
-      (
-        [
-          x + (w - dw) / 2.0,
-          y + (h - dh) / 2.0,
-          dw,
-          dh,
-        ],
-        whole,
-      )
-    },
-    Fit::Cover | Fit::None => {
-      let s = if fit == Fit::Cover {
-        (w / nw).max(h / nh)
-      } else {
-        1.0
-      };
-      let (dw, dh) = (nw * s, nh * s);
-      // The part of the picture that is inside the box.
-      let (cw, ch) = ((w / dw).min(1.0), (h / dh).min(1.0));
-      let source = [
-        (1.0 - cw) / 2.0,
-        (1.0 - ch) / 2.0,
-        cw,
-        ch,
-      ];
-      let (sw, sh) = (dw.min(w), dh.min(h));
-      (
-        [
-          x + (w - sw) / 2.0,
-          y + (h - sh) / 2.0,
-          sw,
-          sh,
-        ],
-        source,
-      )
-    },
+impl Fit {
+  /// Where a picture of `natural` size is drawn in `into` as this says,
+  /// and which part of it: the rectangle drawn into, and the part of the
+  /// picture, from 0 to 1 across and down.
+  pub fn place(
+    self,
+    natural: Size,
+    into: Rect,
+  ) -> (Rect, Rect) {
+    let Rect { x, y, width: w, height: h } = into;
+    let (nw, nh) = (natural.width.max(1e-6), natural.height.max(1e-6));
+    let whole = Rect::new(0.0, 0.0, 1.0, 1.0);
+    match self {
+      Fit::Stretch => (into, whole),
+      Fit::Contain => {
+        let s = (w / nw).min(h / nh);
+        let (dw, dh) = (nw * s, nh * s);
+        (
+          Rect::new(x + (w - dw) / 2.0, y + (h - dh) / 2.0, dw, dh),
+          whole,
+        )
+      },
+      Fit::Cover | Fit::None => {
+        let s = if self == Fit::Cover {
+          (w / nw).max(h / nh)
+        } else {
+          1.0
+        };
+        let (dw, dh) = (nw * s, nh * s);
+        // The part of the picture that is inside the box.
+        let (cw, ch) = ((w / dw).min(1.0), (h / dh).min(1.0));
+        let source = Rect::new((1.0 - cw) / 2.0, (1.0 - ch) / 2.0, cw, ch);
+        let (sw, sh) = (dw.min(w), dh.min(h));
+        (
+          Rect::new(x + (w - sw) / 2.0, y + (h - sh) / 2.0, sw, sh),
+          source,
+        )
+      },
+    }
   }
 }
 
@@ -296,17 +284,17 @@ mod tests {
 
   #[test]
   fn fitting_a_wide_picture_in_a_square() {
-    let b = [0.0, 0.0, 100.0, 100.0];
-    let (rect, part) = fit_rect(Fit::Contain, (200.0, 100.0), b);
-    assert_eq!(rect, [0.0, 25.0, 100.0, 50.0]);
-    assert_eq!(part, [0.0, 0.0, 1.0, 1.0]);
-    let (rect, part) = fit_rect(Fit::Cover, (200.0, 100.0), b);
+    let b = Rect::new(0.0, 0.0, 100.0, 100.0);
+    let (rect, part) = Fit::Contain.place(Size::new(200.0, 100.0), b);
+    assert_eq!(rect, Rect::new(0.0, 25.0, 100.0, 50.0));
+    assert_eq!(part, Rect::new(0.0, 0.0, 1.0, 1.0));
+    let (rect, part) = Fit::Cover.place(Size::new(200.0, 100.0), b);
     assert_eq!(rect, b);
-    assert_eq!(part, [0.25, 0.0, 0.5, 1.0]);
-    let (rect, part) = fit_rect(Fit::None, (50.0, 200.0), b);
-    assert_eq!(rect, [25.0, 0.0, 50.0, 100.0]);
-    assert_eq!(part, [0.0, 0.25, 1.0, 0.5]);
-    assert_eq!(fit_rect(Fit::Stretch, (1.0, 5.0), b).0, b);
+    assert_eq!(part, Rect::new(0.25, 0.0, 0.5, 1.0));
+    let (rect, part) = Fit::None.place(Size::new(50.0, 200.0), b);
+    assert_eq!(rect, Rect::new(25.0, 0.0, 50.0, 100.0));
+    assert_eq!(part, Rect::new(0.0, 0.25, 1.0, 0.5));
+    assert_eq!(Fit::Stretch.place(Size::new(1.0, 5.0), b).0, b);
   }
 
   #[test]

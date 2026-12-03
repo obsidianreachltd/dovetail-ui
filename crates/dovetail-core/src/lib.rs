@@ -21,6 +21,7 @@
 pub mod __private;
 mod animate;
 mod appearance;
+mod check;
 mod clipboard;
 mod clock;
 mod date;
@@ -30,6 +31,7 @@ mod element;
 mod files;
 mod focus;
 mod frame;
+mod geometry;
 mod identity;
 mod input;
 mod menu;
@@ -50,57 +52,50 @@ pub use animate::{Animate, Curve, Transition, use_animated};
 pub use appearance::{
   SystemAppearance, set_system_appearance, system_appearance,
 };
+pub use check::CheckState;
 pub use clipboard::{
-  ClipFormat, Clipboard, MemoryClipboard, UrlOpener, clipboard_format,
-  clipboard_text, open_url, set_clipboard, set_clipboard_formats,
-  set_clipboard_text, set_url_opener,
+  ClipFormat, ClipboardError, clipboard_format, clipboard_text, open_url,
+  set_clipboard_formats, set_clipboard_text,
 };
-pub use clock::{Clock, TestClock, now, set_clock};
+pub use clock::now;
 pub use date::{
-  Date, DateSource, MAX_YEAR, MIN_YEAR, MONTH_NAMES, Time, Weekday,
-  days_in_month, is_leap_year, set_date_source, set_today, today,
+  Date, MAX_YEAR, MIN_YEAR, MONTH_NAMES, Meridiem, ParseDateError, Time,
+  Weekday, days_in_month, is_leap_year, today,
 };
 pub use dialogs::{
-  FileDialog, FileDialogKind, FileDialogs, FileFilter, file_dialogs,
-  set_file_dialogs, show_file_dialog,
+  FileDialog, FileDialogKind, FileFilter, NoDialog, show_file_dialog,
 };
 pub use drag::{
-  DragData, DragEnd, DropEvent, DropHandler, DropKind, StartedDrag, start_drag,
-  take_started_drag,
+  DragData, DragEnd, DropEvent, DropHandler, DropKind, start_drag,
 };
 pub use element::{
-  Align, Border, CanvasSource, Color, Edges, Element, ElementKind, FontWeight,
-  ItemPlace, Justify, Layer, Role, ScrollRequest, Size, SortOrder, Style,
-  TextCursor, ValueRange, Viewport, WindowStyle,
+  Align, Border, Color, Edges, Element, ElementKind, FontWeight, ItemPlace,
+  Justify, Layer, Length, Role, ScrollRequest, SortOrder, Style, TextCursor,
+  ValueRange, Viewport, WindowStyle,
 };
 pub use files::{
-  Args, DroppedFiles, FILES_OVER, SystemRecent, add_to_system_recent, args,
-  clear_open_files_handler, deliver_open_files, on_open_files, open_files,
-  set_system_recent, settings_dir,
+  Args, DroppedFiles, FILES_OVER, KeepFileError, add_to_system_recent, args,
+  on_open_files, queue_open_files, settings_dir,
 };
-pub use focus::{FocusTarget, focus_done, pending_focus};
-pub use frame::{frame_requested, request_frame, start_frame};
+pub use focus::FocusTarget;
+pub use frame::{frame_requested, request_frame};
+pub use geometry::{Axis, Point, Rect, Size};
 pub use identity::{Identity, identity, set_identity};
 pub use input::{
   AccessAction, ImeEvent, KeyCode, KeyEvent, KeyHandler, Modifiers, NamedKey,
   PointerButton, PointerEvent, PointerHandler, PointerKind, WheelEvent,
+  WheelSource,
 };
-pub use menu::{
-  MenuIcon, MenuItemSpec, MenuKey, MenuModel, MenuSpec, NativeMenus,
-  native_menus, set_native_menus,
-};
-pub use picture::{Fit, ICON_SCALE, Picture, PictureKind, fit_rect};
-pub use reactive::{
-  ComponentId, RuntimeStats, Signal, StateError, create_signal, runtime_stats,
-  set_on_change,
-};
+pub use menu::{MenuIcon, MenuItemSpec, MenuKey, MenuModel, MenuSpec};
+pub use picture::{Fit, ICON_SCALE, Picture, PictureKind};
+pub use reactive::{ComponentId, Signal, StateError, create_signal};
 pub use rich::{
   FontFamily, ParagraphStyle, RichText, SpanStyle, TextAlign, TextSpan,
 };
 pub use saved::{SavedReadError, SavedWindows};
 pub use screen::{
-  FRAME_ROOM, Monitor, SavedMonitor, SavedWindow, ScreenRect, fit, monitor_at,
-  monitors, set_monitors,
+  FRAME_ROOM, Monitor, SavedMonitor, SavedWindow, ScreenRect, monitor_at,
+  monitors,
 };
 pub use settings::{
   MAX_TEXT_SCALE, MIN_TEXT_SCALE, SystemSettings, caret_blink,
@@ -108,25 +103,60 @@ pub use settings::{
   set_system_settings, system_settings, text_scale,
 };
 pub use shell::{
-  IconPixels, MemoryShell, Notification, NotificationHandle, NotificationSpec,
-  ShellEvent, ShellWaker, SystemIcon, SystemShell, TaskbarProgress,
-  TaskbarState, Tray, TraySpec, deliver_shell_events, memory_shell,
-  notifications_waiting, notify, queue_shell_event, set_attention, set_badge,
-  set_shell_waker, set_system_shell, set_taskbar_progress, set_tray,
-  shell_events_waiting, system_shell, taskbar, tray_shown,
+  IconPixels, Notification, NotificationHandle, NotifyError, ShellEvent,
+  SystemIcon, TaskbarProgress, TaskbarState, Tray, TraySpec, notify,
+  set_attention, set_badge, set_taskbar_progress, set_tray, taskbar,
+  tray_shown,
 };
-pub use task::{
-  Progress, Task, TaskContext, TaskEnd, next_timer, run_task_messages,
-  set_task_waker, spawn_task, tasks_running, timers_waiting,
-};
+pub use task::{Cancelled, Progress, Task, TaskContext, TaskEnd, spawn_task};
 pub use toplevel::{Window, WindowProps};
 pub use tree::{
   BuildContext, Invalidation, Tree, Update, context_from, current_component,
   provide_context, use_context, use_state,
 };
-pub use view::{Callback, Children, Component, ComponentView, Key, View};
+pub use view::{Callback, Children, Component, ComponentView, View, ViewKey};
 pub use window::{
-  AppWindow, CloseGuard, HostWindow, WindowHost, WindowLimits, WindowPlace,
-  WindowRequest, WindowState, app_windows, bring_to_front, set_app_windows,
-  set_window_host, take_close_requests, window_host,
+  AppWindow, CloseGuard, HostWindow, WindowLimits, WindowPlace, WindowState,
+  app_windows, bring_to_front,
 };
+
+/// What a host needs: the desktop crate, the session, and test hosts.
+///
+/// An application does not call these. A host installs its windows,
+/// clipboard, shell, menus and dialogs through them, and drives the
+/// frame, tasks and queued events. Test fakes, such as [`MemoryShell`](host::MemoryShell)
+/// and [`TestClock`](host::TestClock), are here too. The traits gain methods more
+/// often than the rest of the crate; a method added later has a default.
+pub mod host {
+  pub use crate::clipboard::{
+    Clipboard, MemoryClipboard, UrlOpener, set_clipboard, set_url_opener,
+  };
+  pub use crate::clock::{Clock, TestClock, set_clock};
+  pub use crate::date::{DateSource, set_date_source, set_today};
+  pub use crate::dialogs::{FileDialogs, file_dialogs, set_file_dialogs};
+  pub use crate::drag::{StartedDrag, take_started_drag};
+  pub use crate::element::CanvasSource;
+  pub use crate::files::{
+    SystemRecent, clear_open_files_handler, deliver_open_files,
+    set_system_recent,
+  };
+  pub use crate::focus::{focus_done, pending_focus};
+  pub use crate::frame::start_frame;
+  pub use crate::menu::{NativeMenus, native_menus, set_native_menus};
+  pub use crate::reactive::{RuntimeStats, runtime_stats, set_on_change};
+  pub use crate::screen::set_monitors;
+  pub use crate::shell::{
+    MemoryShell, NotificationSpec, ShellWaker, SystemShell,
+    deliver_shell_events, memory_shell, notifications_waiting,
+    queue_shell_event, set_shell_waker, set_system_shell, shell_events_waiting,
+    system_shell,
+  };
+  pub use crate::task::{
+    next_timer, run_task_messages, set_task_waker, tasks_running,
+    timers_waiting,
+  };
+  pub use crate::window::{
+    WindowHost, WindowRequest, set_app_windows, set_window_host,
+    take_close_requests, window_host,
+  };
+}

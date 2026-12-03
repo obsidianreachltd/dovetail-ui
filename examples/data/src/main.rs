@@ -23,13 +23,13 @@ use std::rc::Rc;
 
 use dovetail::commands::{CommandScope, Commands, History};
 use dovetail::data::{
-  Column as TableColumn, DataList, DataTable, DataTree, Expansion, Property,
-  PropertyGrid, PropertySection, RowHeight, RowState, RowsDropped, Selection,
-  SelectionMode, Sort,
+  DataList, DataTable, DataTree, Expansion, Property, PropertyGrid,
+  PropertySection, RowHeight, RowState, RowsDropped, Selection, SelectionMode,
+  Sort, TableColumn,
 };
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, theme};
-use dovetail::{Edges, Element, ElementKind, Role, Size, SortOrder, Style};
+use dovetail::{Edges, Element, ElementKind, Length, Role, SortOrder, Style};
 
 /// How many parts the table has, and log entries the list has.
 pub(crate) const PARTS: usize = 100_000;
@@ -79,11 +79,11 @@ pub(crate) fn log_entry(i: usize) -> String {
 pub(crate) fn shape_key(
   layer: u64,
   shape: u64,
-) -> Key {
-  Key::from(SHAPE_KEYS + layer * SHAPES + shape)
+) -> ViewKey {
+  ViewKey::from(SHAPE_KEYS + layer * SHAPES + shape)
 }
 
-pub(crate) fn node_name(key: &Key) -> String {
+pub(crate) fn node_name(key: &ViewKey) -> String {
   match key.number() {
     Some(n) if n >= SHAPE_KEYS => {
       let n = n - SHAPE_KEYS;
@@ -188,8 +188,8 @@ fn panel(
   let t = theme();
   Element::new(ElementKind::Column)
     .style(Style {
-      width: width.map_or(Size::Fit, Size::Fixed),
-      height: Size::Fill,
+      width: width.map_or(Length::Fit, Length::Fixed),
+      height: Length::Fill,
       grow: if width.is_none() { 1.0 } else { 0.0 },
       gap: t.spacing.of(2.0),
       padding: Edges::all(t.spacing.of(3.0)),
@@ -217,17 +217,17 @@ fn Layers(state: State) -> View {
       ui! { Heading { text: "Layers" } },
       ui! {
         DataTree {
-          nodes: |node: Option<&Key>| match node.and_then(Key::number) {
-            None => (0..LAYERS).map(Key::from).collect(),
+          nodes: |node: Option<&ViewKey>| match node.and_then(ViewKey::number) {
+            None => (0..LAYERS).map(ViewKey::from).collect(),
             Some(layer) => (0..SHAPES).map(|i| shape_key(layer, i)).collect(),
           },
-          has_children: |k: &Key| k.number().is_some_and(|n| n < SHAPE_KEYS),
-          row: |k: &Key, _: &RowState| View::text(node_name(k)),
-          text: |k: &Key| node_name(k),
+          has_children: |k: &ViewKey| k.number().is_some_and(|n| n < SHAPE_KEYS),
+          row: |k: &ViewKey, _: &RowState| View::text(node_name(k)),
+          text: |k: &ViewKey| node_name(k),
           selection: s.layers,
           expansion: Some(s.open),
           label: "Layers",
-          height: Size::Fit,
+          height: Length::Fit,
         }
       },
     ],
@@ -275,7 +275,7 @@ fn Parts(state: State) -> View {
               _ => if p.locked { "Yes".into() } else { String::new() },
             })
           },
-          key: move |row: usize| Key::from(u64::from(order_for_keys[row])),
+          key: move |row: usize| ViewKey::from(u64::from(order_for_keys[row])),
           text: move |row: usize| names(row).name,
           selection: s.parts,
           sort: s.sort.get(),
@@ -283,7 +283,7 @@ fn Parts(state: State) -> View {
           on_resize: move |(c, w): (usize, f32)| s.widths.update(|v| v[c] = w),
           label: "Parts",
           draggable: true,
-          height: Size::Fit,
+          height: Length::Fit,
         }
       },
     ],
@@ -372,7 +372,7 @@ fn Side(state: State) -> View {
       ui! { Heading { text: "Picked" } },
       Element::new(ElementKind::Column)
         .style(Style {
-          height: Size::Fixed(120.0),
+          height: Length::Fixed(120.0),
           align: dovetail::Align::Stretch,
           border: dovetail::Border {
             width: 1.0,
@@ -385,7 +385,7 @@ fn Side(state: State) -> View {
           DataList {
             count: picked_count,
             row: move |i: usize, _: &RowState| View::text(s.part(picked_names[i]).name),
-            key: move |i: usize| Key::from(u64::from(picked_keys[i])),
+            key: move |i: usize| ViewKey::from(u64::from(picked_keys[i])),
             selection: s.picked_rows,
             label: "Picked",
             draggable: true,
@@ -402,7 +402,7 @@ fn Side(state: State) -> View {
           selection: s.log,
           row_height: RowHeight::Measured { estimate: 26.0 },
           label: "Log",
-          height: Size::Fit,
+          height: Length::Fit,
         }
       },
     ],
@@ -418,7 +418,7 @@ fn drop_parts(
   let ids: Vec<u32> = d
     .keys
     .iter()
-    .filter_map(Key::number)
+    .filter_map(ViewKey::number)
     .map(|n| n as u32)
     .collect();
   s.picked.update(|list| {
@@ -479,7 +479,7 @@ pub(crate) fn App() -> View {
     .style(Style {
       gap: 12.0,
       grow: 1.0,
-      width: Size::Fill,
+      width: Length::Fill,
       align: dovetail::Align::Stretch,
       ..Style::default()
     })
@@ -491,8 +491,8 @@ pub(crate) fn App() -> View {
     .into();
   let window: View = Element::new(ElementKind::Column)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       gap: 12.0,
       padding: Edges::all(16.0),
       ..Style::default()

@@ -3,16 +3,18 @@
 //! application asked for, and clicks are queued as the system would send
 //! them.
 
+use dovetail_core::host::{
+  NotificationSpec, SystemShell, memory_shell, queue_shell_event,
+};
 use dovetail_core::{
-  MenuItemSpec, NotificationSpec, ShellEvent, SystemShell, TaskbarState,
-  TraySpec, memory_shell, queue_shell_event,
+  MenuItemSpec, NotificationHandle, ShellEvent, TaskbarState, TraySpec,
 };
 
 use crate::TestUi;
 
 /// The notifications shown and not withdrawn, oldest first, each with its
 /// id.
-pub(crate) fn notifications() -> Vec<(u64, NotificationSpec)> {
+pub(crate) fn notifications() -> Vec<(NotificationHandle, NotificationSpec)> {
   memory_shell().map_or_else(Vec::new, |m| m.notifications())
 }
 
@@ -106,7 +108,7 @@ impl TestUi {
     button: Option<&str>,
   ) {
     queue_notification_click(title, button);
-    dovetail_core::deliver_shell_events(|| {});
+    dovetail_core::host::deliver_shell_events(|| {});
     self.update();
   }
 
@@ -123,7 +125,7 @@ impl TestUi {
   #[track_caller]
   pub fn click_tray(&mut self) {
     queue_tray_click();
-    dovetail_core::deliver_shell_events(|| {});
+    dovetail_core::host::deliver_shell_events(|| {});
     self.update();
   }
 
@@ -138,7 +140,7 @@ impl TestUi {
     label: &str,
   ) {
     queue_tray_choice(label);
-    dovetail_core::deliver_shell_events(|| {});
+    dovetail_core::host::deliver_shell_events(|| {});
     self.update();
   }
 

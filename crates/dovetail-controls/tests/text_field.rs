@@ -204,17 +204,12 @@ impl Window {
       .element(&key)
       .and_then(|e| e.on_pointer.clone())
       .expect("pointer handler");
-    handler.handle(&PointerEvent {
-      kind,
-      button: dovetail::PointerButton::Primary,
-      x: x - rect.x,
-      y: y - rect.y,
-      window_x: x,
-      window_y: y,
-      text_at: self.layout.text_at(&key, x, y, &self.measure),
-      modifiers: Modifiers { shift, ..Modifiers::default() },
-      clicks,
-    });
+    let mut event = PointerEvent::new(kind, x - rect.x, y - rect.y);
+    (event.window_x, event.window_y) = (x, y);
+    event.text_at = self.layout.text_at(&key, x, y, &self.measure);
+    event.modifiers = Modifiers { shift, ..Modifiers::default() };
+    event.clicks = clicks;
+    handler.handle(&event);
     self.refresh();
   }
 
@@ -373,7 +368,7 @@ fn the_caret_shows_only_with_focus_and_the_selection_has_a_rectangle() {
 fn copy_cut_and_paste_use_the_clipboard() {
   // No system clipboard is installed in tests, so this is the clipboard
   // inside the application.
-  dovetail::set_clipboard(None);
+  dovetail::host::set_clipboard(None);
   let mut w = Window::open("one two", false);
   w.focus();
   let shift = Modifiers { shift: true, ..Modifiers::default() };
@@ -400,8 +395,8 @@ fn copy_cut_and_paste_use_the_clipboard() {
 
 #[test]
 fn pasted_line_breaks_become_spaces_on_one_line() {
-  dovetail::set_clipboard(None);
-  dovetail::set_clipboard_text("a\r\nb");
+  dovetail::host::set_clipboard(None);
+  dovetail::set_clipboard_text("a\r\nb").unwrap();
   let mut w = Window::open("", false);
   w.focus();
   w.ctrl('v', false);

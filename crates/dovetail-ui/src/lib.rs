@@ -54,16 +54,21 @@ pub mod prelude {
     Button, Column, Row, Stack, Text, TextField, Toggle,
   };
   pub use dovetail_core::{
-    BuildContext, Callback, Children, Color, Component, ComponentId, Curve,
-    Key, Signal, Transition, Tree, View, Window, use_animated, use_state,
+    BuildContext, Callback, CheckState, Children, Color, Component,
+    ComponentId, Curve, Point, Rect, Signal, Size, Transition, Tree, View,
+    ViewKey, Window, use_animated, use_state,
   };
   pub use dovetail_macros::{component, ui};
 }
 
-pub use desktop::{ExitPolicy, run_windows, single_instance};
+pub use desktop::{ExitPolicy, Instance, run_windows, single_instance};
 
 /// Opens one window titled `title` that shows `root`, and runs until it is
 /// closed. `root` must be a component view, such as `ui! { App {} }`.
+///
+/// # Errors
+///
+/// [`desktop::Error`] when the event loop cannot start, or stops with an error.
 pub fn run(
   title: impl Into<String>,
   root: View,

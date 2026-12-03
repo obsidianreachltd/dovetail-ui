@@ -22,7 +22,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use dovetail_core::{ShellEvent, TaskbarProgress, TaskbarState};
+use dovetail_core::{
+  NotificationHandle, ShellEvent, TaskbarProgress, TaskbarState,
+};
 
 use crate::dbus::{Connection, Kind, Message, Sender, Value};
 
@@ -267,7 +269,7 @@ fn menu_event(
     .ok()
     .and_then(|i| menu.get(i));
   if let Some(MenuLine::Item { id, enabled: true, .. }) = line {
-    dovetail_core::queue_shell_event(ShellEvent::TrayChosen(id.clone()));
+    dovetail_core::host::queue_shell_event(ShellEvent::TrayChosen(id.clone()));
   }
 }
 
@@ -307,7 +309,7 @@ fn answer(
       // A desktop that does not show dbusmenu asks for a menu at
       // ContextMenu; until Dovetail draws one there, it opens the
       // application as a click does.
-      dovetail_core::queue_shell_event(ShellEvent::TrayClicked);
+      dovetail_core::host::queue_shell_event(ShellEvent::TrayClicked);
       Message::reply(m, Vec::new())
     },
     (ITEM_PATH, _, Some("Scroll")) => Message::reply(m, Vec::new()),
@@ -426,16 +428,20 @@ fn notification_signal(
         let button = key
           .strip_prefix('b')
           .and_then(|n| n.parse::<usize>().ok());
-        dovetail_core::queue_shell_event(ShellEvent::NotificationClicked {
-          id,
-          button,
-        });
+        dovetail_core::host::queue_shell_event(
+          ShellEvent::NotificationClicked {
+            id: NotificationHandle::from_number(id),
+            button,
+          },
+        );
       }
     },
     Some("NotificationClosed") => {
       let ours = lock(shared).shown.remove(&server);
       if let Some(id) = ours {
-        dovetail_core::queue_shell_event(ShellEvent::NotificationClosed(id));
+        dovetail_core::host::queue_shell_event(ShellEvent::NotificationClosed(
+          NotificationHandle::from_number(id),
+        ));
       }
     },
     _ => {},

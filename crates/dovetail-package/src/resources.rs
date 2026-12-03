@@ -3,6 +3,8 @@
 //! `dovetail_desktop::install::update_resources`, which works with the
 //! MSVC and GNU toolchains alike.
 
+use dovetail_desktop::install::Resource;
+
 use crate::icons;
 use crate::identity::Identity;
 
@@ -132,20 +134,29 @@ pub fn manifest(identity: &Identity) -> String {
   )
 }
 
+/// A resource in the program's language.
+fn resource(
+  kind: u16,
+  name: u16,
+  data: Vec<u8>,
+) -> Resource {
+  Resource { kind, name, language: LANGUAGE, data }
+}
+
 /// The program's resources: each its type, its name, its language and its
 /// data. The icon's images, their group, the version details and the
 /// manifest.
 pub fn resources(
   identity: &Identity,
   picture: &icons::Picture,
-) -> Vec<(u16, u16, u16, Vec<u8>)> {
+) -> Vec<Resource> {
   let mut out = Vec::new();
   let images = icons::ico_images(picture);
   let mut group = vec![0, 0, 1, 0];
   group.extend_from_slice(&(images.len() as u16).to_le_bytes());
   for (i, (size, data)) in images.iter().enumerate() {
     let id = i as u16 + 1;
-    out.push((RT_ICON, id, LANGUAGE, data.clone()));
+    out.push(resource(RT_ICON, id, data.clone()));
     let side = if *size >= 256 { 0 } else { *size as u8 };
     group.extend_from_slice(&[side, side, 0, 0]);
     group.extend_from_slice(&1u16.to_le_bytes());
@@ -153,9 +164,9 @@ pub fn resources(
     group.extend_from_slice(&(data.len() as u32).to_le_bytes());
     group.extend_from_slice(&id.to_le_bytes());
   }
-  out.push((RT_GROUP_ICON, 1, LANGUAGE, group));
-  out.push((RT_VERSION, 1, LANGUAGE, version_info(identity)));
-  out.push((RT_MANIFEST, 1, LANGUAGE, manifest(identity).into_bytes()));
+  out.push(resource(RT_GROUP_ICON, 1, group));
+  out.push(resource(RT_VERSION, 1, version_info(identity)));
+  out.push(resource(RT_MANIFEST, 1, manifest(identity).into_bytes()));
   out
 }
 
@@ -205,7 +216,7 @@ mod tests {
   fn every_resource_is_given_and_the_icons_are_grouped() {
     let picture = icons::load(None).unwrap();
     let r = resources(&identity(), &picture);
-    let kinds: Vec<u16> = r.iter().map(|x| x.0).collect();
+    let kinds: Vec<u16> = r.iter().map(|x| x.kind).collect();
     assert_eq!(
       kinds.iter().filter(|k| **k == RT_ICON).count(),
       icons::ICO_SIZES.len()
@@ -217,9 +228,9 @@ mod tests {
     );
     let manifest = String::from_utf8(
       r.iter()
-        .find(|x| x.0 == RT_MANIFEST)
+        .find(|x| x.kind == RT_MANIFEST)
         .unwrap()
-        .3
+        .data
         .clone(),
     )
     .unwrap();

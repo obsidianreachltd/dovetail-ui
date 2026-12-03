@@ -5,7 +5,7 @@
 //! Their sums are kept in a Fenwick tree, so finding a row by its offset
 //! takes a few steps even with 100,000 rows.
 
-use dovetail::Key;
+use dovetail::ViewKey;
 
 /// How tall the rows of a view are.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -31,7 +31,7 @@ pub struct Heights {
   fixed: Option<f32>,
   estimate: f32,
   /// Each row's height so far, and the key it was measured for.
-  each: Vec<(f32, Option<Key>)>,
+  each: Vec<(f32, Option<ViewKey>)>,
   /// A Fenwick tree over `each`'s heights.
   sums: Vec<f64>,
 }
@@ -122,7 +122,7 @@ impl Heights {
   pub fn is_measured(
     &self,
     index: usize,
-    key: &Key,
+    key: &ViewKey,
   ) -> bool {
     self.fixed.is_some()
       || self
@@ -136,7 +136,7 @@ impl Heights {
   pub fn set(
     &mut self,
     index: usize,
-    key: Key,
+    key: ViewKey,
     height: f32,
   ) -> bool {
     if self.fixed.is_some() || index >= self.count {
@@ -250,12 +250,15 @@ mod tests {
   fn measured_rows_move_the_rows_after_them() {
     let mut h = Heights::new(1000, None, 10.0);
     assert_eq!(h.total(), 10_000.0);
-    assert!(!h.is_measured(3, &Key::from(3u64)));
-    assert!(h.set(3, Key::from(3u64), 40.0));
-    assert!(!h.set(3, Key::from(3u64), 40.2), "a tiny change is ignored");
-    assert!(h.is_measured(3, &Key::from(3u64)));
+    assert!(!h.is_measured(3, &ViewKey::from(3u64)));
+    assert!(h.set(3, ViewKey::from(3u64), 40.0));
     assert!(
-      !h.is_measured(3, &Key::from(4u64)),
+      !h.set(3, ViewKey::from(3u64), 40.2),
+      "a tiny change is ignored"
+    );
+    assert!(h.is_measured(3, &ViewKey::from(3u64)));
+    assert!(
+      !h.is_measured(3, &ViewKey::from(4u64)),
       "measured for another row"
     );
     assert_eq!(h.top(3), 30.0);
@@ -273,7 +276,7 @@ mod tests {
   #[test]
   fn resizing_keeps_measured_rows() {
     let mut h = Heights::new(10, None, 10.0);
-    h.set(2, Key::from(2u64), 30.0);
+    h.set(2, ViewKey::from(2u64), 30.0);
     h.resize(20);
     assert_eq!(h.height(2), 30.0);
     assert_eq!(h.total(), 220.0);

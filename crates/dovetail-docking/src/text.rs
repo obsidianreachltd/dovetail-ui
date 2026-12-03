@@ -24,23 +24,25 @@
 
 use std::fmt::{self, Write};
 
-use dovetail::WindowPlace;
+use dovetail::{Point, WindowPlace};
 
-use crate::model::{Axis, DockLayout, Floating, Node, Tabs};
+use crate::model::{
+  Axis, DockLayout, Floating, FloatingId, Node, Split, TabStack,
+};
 
 /// The first line of the format.
 const HEADER: &str = "dovetail-dock 1";
 
 /// Why a saved layout could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadError {
+pub struct LayoutReadError {
   /// The line, counting from 1.
   pub line: usize,
   /// What was wrong.
   pub message: String,
 }
 
-impl fmt::Display for ReadError {
+impl fmt::Display for LayoutReadError {
   fn fmt(
     &self,
     f: &mut fmt::Formatter<'_>,
@@ -49,10 +51,96 @@ impl fmt::Display for ReadError {
   }
 }
 
-impl std::error::Error for ReadError {}
+impl std::error::Error for LayoutReadError {}
+
+/// Names a panel in the dock and in the saved layout. It is checked when
+/// it is made: not empty, not `-`, with no spaces, and not starting with
+/// `home=`, so the saved form can be read back.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PanelId(String);
+
+impl PanelId {
+  /// `id` as a panel's id.
+  ///
+  /// # Errors
+  ///
+  /// [`PanelIdError`] when `id` cannot be one.
+  pub fn new(id: impl Into<String>) -> Result<PanelId, PanelIdError> {
+    let id = id.into();
+    if valid_panel_id(&id) {
+      Ok(PanelId(id))
+    } else {
+      Err(PanelIdError(id))
+    }
+  }
+
+  /// The id as text.
+  pub fn as_str(&self) -> &str {
+    &self.0
+  }
+}
+
+impl fmt::Display for PanelId {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    f.write_str(&self.0)
+  }
+}
+
+impl AsRef<str> for PanelId {
+  fn as_ref(&self) -> &str {
+    &self.0
+  }
+}
+
+impl std::borrow::Borrow<str> for PanelId {
+  fn borrow(&self) -> &str {
+    &self.0
+  }
+}
+
+impl PartialEq<str> for PanelId {
+  fn eq(
+    &self,
+    other: &str,
+  ) -> bool {
+    self.0 == other
+  }
+}
+
+impl PartialEq<&str> for PanelId {
+  fn eq(
+    &self,
+    other: &&str,
+  ) -> bool {
+    self.0 == *other
+  }
+}
+
+/// Text that cannot be a panel's id (see [`PanelId`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PanelIdError(String);
+
+impl fmt::Display for PanelIdError {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    write!(
+      f,
+      "{:?} cannot be a panel's id: it must not be empty or \"-\", have \
+       spaces, or start with \"home=\"",
+      self.0
+    )
+  }
+}
+
+impl std::error::Error for PanelIdError {}
 
 /// True when `id` can be a panel's id in the saved form.
-pub fn valid_panel_id(id: &str) -> bool {
+pub(crate) fn valid_panel_id(id: &str) -> bool {
   !id.is_empty()
     && id != "-"
     && !id.contains(char::is_whitespace)
@@ -72,10 +160,10 @@ impl DockLayout {
     }
     for f in &self.floating {
       let (x, y) = match f.place.and_then(|p| p.position) {
-        Some((x, y)) => (number(x), number(y)),
+        Some(Point { x, y }) => (number(x), number(y)),
         None => ("-".to_string(), "-".to_string()),
       };
-      let (w, h) = f.place.map_or((360.0, 300.0), |p| p.size);
+      let (w, h) = f.place.map_or((360.0, 300.0), |p| p.size.into());
       let _ = writeln!(
         out,
         "float {x} {y} {} {} home={} {} {}",
@@ -90,7 +178,12 @@ impl DockLayout {
   }
 
   /// Reads a layout saved with [`DockLayout::to_text`].
-  pub fn from_text(text: &str) -> Result<DockLayout, ReadError> {
+  ///
+  /// # Errors
+  ///
+  /// [`LayoutReadError`], with the line, when the text is empty, is not a docking
+  /// layout of this version, or has a line that cannot be read.
+  pub fn from_text(text: &str) -> Result<DockLayout, LayoutReadError> {
     let lines: Vec<(usize, usize, &str)> = text
       .lines()
       .enumerate()
@@ -100,7 +193,7 @@ impl DockLayout {
         (n + 1, indent, l.trim())
       })
       .collect();
-    let error = |line: usize, message: &str| ReadError {
+    let error = |line: usize, message: &str| LayoutReadError {
       line,
       message: message.to_string(),
     };
@@ -148,7 +241,7 @@ impl DockLayout {
         };
         let position = match (words[0], words[1]) {
           ("-", "-") => None,
-          (x, y) => Some((num(x)?, num(y)?)),
+          (x, y) => Some(Point::new(num(x)?, num(y)?)),
         };
         let size = (num(words[2])?.max(80.0), num(words[3])?.max(60.0));
         let home = match words[4].strip_prefix("home=") {
@@ -158,9 +251,9 @@ impl DockLayout {
         };
         let tabs = tabs(line, &words[5..])?;
         layout.floating.push(Floating {
-          id: layout.floating.len() as u64 + 1,
+          id: FloatingId(layout.floating.len() as u64 + 1),
           tabs,
-          place: Some(WindowPlace { position, size }),
+          place: Some(WindowPlace { position, size: size.into() }),
           home,
         });
       } else {
@@ -203,10 +296,10 @@ fn write_node(
     Node::Tabs(t) => {
       let _ = writeln!(out, "tabs {} {}", t.active, t.panels.join(" "));
     },
-    Node::Split { axis, parts } => {
+    Node::Split(Split { axis, parts }) => {
       let axis = match axis {
-        Axis::Row => "row",
-        Axis::Column => "column",
+        Axis::Horizontal => "row",
+        Axis::Vertical => "column",
       };
       let _ = writeln!(out, "split {axis}");
       for (share, part) in parts {
@@ -220,8 +313,9 @@ fn write_node(
 fn tabs(
   line: usize,
   words: &[&str],
-) -> Result<Tabs, ReadError> {
-  let error = |message: &str| ReadError { line, message: message.to_string() };
+) -> Result<TabStack, LayoutReadError> {
+  let error =
+    |message: &str| LayoutReadError { line, message: message.to_string() };
   let Some((active, panels)) = words.split_first() else {
     return Err(error("tabs need a number and at least one panel"));
   };
@@ -234,7 +328,7 @@ fn tabs(
   if let Some(bad) = panels.iter().find(|p| !valid_panel_id(p)) {
     return Err(error(&format!("{bad:?} cannot be a panel id")));
   }
-  Ok(Tabs {
+  Ok(TabStack {
     panels: panels.iter().map(|p| p.to_string()).collect(),
     active: active.min(panels.len() - 1),
   })
@@ -253,8 +347,8 @@ impl Reader<'_> {
     line: usize,
     depth: usize,
     body: &str,
-  ) -> Result<Node, ReadError> {
-    let error = |line: usize, message: &str| ReadError {
+  ) -> Result<Node, LayoutReadError> {
+    let error = |line: usize, message: &str| LayoutReadError {
       line,
       message: message.to_string(),
     };
@@ -266,8 +360,8 @@ impl Reader<'_> {
       Some((&"tabs", rest)) => Ok(Node::Tabs(tabs(line, rest)?)),
       Some((&"split", rest)) => {
         let axis = match rest {
-          ["row"] => Axis::Row,
-          ["column"] => Axis::Column,
+          ["row"] => Axis::Horizontal,
+          ["column"] => Axis::Vertical,
           _ => return Err(error(line, "a split is a row or a column")),
         };
         let mut parts = Vec::new();
@@ -297,10 +391,29 @@ impl Reader<'_> {
         for part in &mut parts {
           part.0 /= total;
         }
-        Ok(Node::Split { axis, parts })
+        Ok(Node::Split(Split { axis, parts }))
       },
       _ => Err(error(line, "expected tabs or split")),
     }
+  }
+}
+
+impl fmt::Display for DockLayout {
+  /// As [`DockLayout::to_text`].
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    f.write_str(&self.to_text())
+  }
+}
+
+impl std::str::FromStr for DockLayout {
+  type Err = LayoutReadError;
+
+  /// As [`DockLayout::from_text`].
+  fn from_str(text: &str) -> Result<DockLayout, LayoutReadError> {
+    DockLayout::from_text(text)
   }
 }
 
@@ -311,16 +424,16 @@ mod tests {
 
   fn sample() -> DockLayout {
     let mut l = DockLayout::new(Node::split(
-      Axis::Row,
+      Axis::Horizontal,
       vec![
-        (0.25, Node::Tabs(Tabs::of(&["files", "layers"]))),
+        (0.25, Node::Tabs(TabStack::of(&["files", "layers"]))),
         (
           0.75,
           Node::split(
-            Axis::Column,
+            Axis::Vertical,
             vec![
-              (0.7, Node::Tabs(Tabs::one("board"))),
-              (0.3, Node::Tabs(Tabs::one("console"))),
+              (0.7, Node::Tabs(TabStack::one("board"))),
+              (0.3, Node::Tabs(TabStack::one("console"))),
             ],
           ),
         ),
@@ -329,8 +442,8 @@ mod tests {
     l.move_panel(
       "layers",
       Place::Float(Some(WindowPlace {
-        position: Some((120.0, 80.5)),
-        size: (320.0, 400.0),
+        position: Some((120.0, 80.5).into()),
+        size: (320.0, 400.0).into(),
       })),
     );
     l
@@ -355,7 +468,7 @@ mod tests {
 
   #[test]
   fn every_panel_floating_reads_back() {
-    let mut l = DockLayout::new(Node::Tabs(Tabs::one("a")));
+    let mut l = DockLayout::new(Node::Tabs(TabStack::one("a")));
     l.move_panel("a", Place::Float(None));
     assert!(l.root.is_none());
     let text = l.to_text();
@@ -409,13 +522,13 @@ mod tests {
     let text =
       "dovetail-dock 1\nroot split column\n  1 tabs 7 a b\n  3 tabs 0 c\n";
     let l = DockLayout::from_text(text).expect("reads");
-    let Some(Node::Split { parts, .. }) = &l.root else {
+    let Some(Node::Split(Split { parts, .. })) = &l.root else {
       panic!("a split");
     };
     assert_eq!(parts[0].0, 0.25);
     assert_eq!(
       parts[0].1,
-      Node::Tabs(Tabs {
+      Node::Tabs(TabStack {
         panels: vec!["a".into(), "b".into()],
         active: 1
       })

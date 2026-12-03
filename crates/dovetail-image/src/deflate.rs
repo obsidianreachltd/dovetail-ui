@@ -205,18 +205,59 @@ pub fn compress(data: &[u8]) -> Vec<u8> {
   out
 }
 
+/// Why zlib data could not be inflated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum InflateError {
+  /// The data ends too soon.
+  Truncated,
+  /// The data is not zlib data, breaks its rules, or its check does not
+  /// match.
+  Invalid(&'static str),
+  /// The data would inflate to more than the limit.
+  TooLarge,
+}
+
+impl std::fmt::Display for InflateError {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    match self {
+      InflateError::Truncated => {
+        f.write_str("the compressed data ends too soon")
+      },
+      InflateError::Invalid(what) => {
+        write!(f, "broken compressed data: {what}")
+      },
+      InflateError::TooLarge => {
+        f.write_str("the compressed data inflates past the limit")
+      },
+    }
+  }
+}
+
+impl std::error::Error for InflateError {}
+
 /// Inflates zlib data, making at most `limit` bytes, so broken data cannot
 /// ask for gigabytes.
 ///
 /// # Errors
 ///
-/// When the data is not zlib data, is cut short, or its check does not
-/// match.
+/// [`InflateError`] when the data is not zlib data, is cut short, makes
+/// more than `limit` bytes, or its check does not match.
 pub fn decompress(
   data: &[u8],
   limit: usize,
-) -> Result<Vec<u8>, Error> {
-  crate::inflate::zlib(data, limit)
+) -> Result<Vec<u8>, InflateError> {
+  crate::inflate::zlib(data, limit).map_err(|e| match e {
+    Error::Truncated => InflateError::Truncated,
+    Error::TooLarge => InflateError::TooLarge,
+    Error::Invalid(what) | Error::Unsupported(what) => {
+      InflateError::Invalid(what)
+    },
+    _ => InflateError::Invalid("the data"),
+  })
 }
 
 #[cfg(test)]

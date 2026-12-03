@@ -15,9 +15,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
+
+use crate::geometry::Point;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use crate::files::KeepFileError;
 use crate::screen::{SavedMonitor, SavedWindow, ScreenRect};
 use crate::window::WindowState;
 
@@ -49,6 +52,8 @@ struct Inner {
   windows: BTreeMap<String, SavedWindow>,
   /// The file kept up to date, and the text last written to it.
   file: Option<(PathBuf, String)>,
+  /// Why the file could not be written the last time.
+  write_error: Option<std::sync::Arc<std::io::Error>>,
 }
 
 /// The saved places and states of an application's windows, each under a
@@ -93,25 +98,33 @@ impl SavedWindows {
   ///
   /// # Errors
   ///
-  /// When the file is there but its text cannot be read.
+  /// [`KeepFileError::Io`] when the file is there but cannot be read, and
+  /// [`KeepFileError::Format`] when its text is wrong. A file that is
+  /// missing is not an error.
   pub fn keep_in_file(
     &self,
     path: impl Into<PathBuf>,
-  ) -> Result<(), SavedReadError> {
+  ) -> Result<(), KeepFileError<SavedReadError>> {
     let path = path.into();
-    let mut result = Ok(());
     let mut written = String::new();
-    if let Ok(text) = std::fs::read_to_string(&path) {
-      match Self::read(&text) {
-        Ok(windows) => {
-          written = text;
-          self.0.borrow_mut().windows = windows;
-        },
-        Err(e) => result = Err(e),
-      }
-    }
+    let result = crate::files::read_kept(&path).and_then(|text| {
+      let Some(text) = text else {
+        return Ok(());
+      };
+      let windows = Self::read(&text).map_err(KeepFileError::Format)?;
+      written = text;
+      self.0.borrow_mut().windows = windows;
+      Ok(())
+    });
     self.0.borrow_mut().file = Some((path, written));
     result
+  }
+
+  /// Why the file kept with [`keep_in_file`](Self::keep_in_file) could not
+  /// be written the last time it was, if it could not. It is tried again
+  /// when a window next changes.
+  pub fn write_error(&self) -> Option<std::sync::Arc<std::io::Error>> {
+    self.0.borrow().write_error.clone()
   }
 
   /// The window saved as `name`.
@@ -176,18 +189,19 @@ impl SavedWindows {
   fn write(&self) {
     let text = self.to_text();
     let mut inner = self.0.borrow_mut();
-    if let Some((path, written)) = &mut inner.file
+    let Inner { file, write_error, .. } = &mut *inner;
+    if let Some((path, written)) = file
       && *written != text
     {
       if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
       }
       match std::fs::write(&*path, &text) {
-        Ok(()) => *written = text,
-        Err(e) => eprintln!(
-          "dovetail: could not save the windows to {}: {e}",
-          path.display()
-        ),
+        Ok(()) => {
+          *written = text;
+          *write_error = None;
+        },
+        Err(e) => *write_error = Some(std::sync::Arc::new(e)),
       }
     }
   }
@@ -199,13 +213,13 @@ impl SavedWindows {
       out.push_str("window ");
       out.push_str(&quote(name));
       match w.position {
-        Some((x, y)) => out.push_str(&format!(" at {x} {y}")),
+        Some(Point { x, y }) => out.push_str(&format!(" at {x} {y}")),
         None => out.push_str(" at -"),
       }
       out.push_str(&format!(
         " size {} {} scale {} state {}",
-        w.size.0,
-        w.size.1,
+        w.size.width,
+        w.size.height,
         w.scale,
         state_word(w.state)
       ));
@@ -336,7 +350,7 @@ fn read_window(words: &[String]) -> Result<(String, SavedWindow), String> {
   let name = next("the name")?.to_string();
   let mut window = SavedWindow {
     position: None,
-    size: (0.0, 0.0),
+    size: (0.0, 0.0).into(),
     scale: 1.0,
     state: WindowState::Normal,
     monitor: None,
@@ -348,7 +362,7 @@ fn read_window(words: &[String]) -> Result<(String, SavedWindow), String> {
         let x = next("the position")?;
         if x != "-" {
           let y = number(next("the position")?)?;
-          window.position = Some((number(x)?, y));
+          window.position = Some((number(x)?, y).into());
         }
       },
       "size" => {
@@ -357,7 +371,7 @@ fn read_window(words: &[String]) -> Result<(String, SavedWindow), String> {
         if w <= 0.0 || h <= 0.0 {
           return Err("a size is more than nothing".into());
         }
-        window.size = (w, h);
+        window.size = (w, h).into();
         sized = true;
       },
       "scale" => {
@@ -404,8 +418,8 @@ mod tests {
     saved.set(
       "main",
       SavedWindow {
-        position: Some((120.0, 80.5)),
-        size: (1024.0, 700.0),
+        position: Some((120.0, 80.5).into()),
+        size: (1024.0, 700.0).into(),
         scale: 1.5,
         state: WindowState::Maximised,
         monitor: Some(SavedMonitor {
@@ -418,7 +432,7 @@ mod tests {
       "settings",
       SavedWindow {
         position: None,
-        size: (480.0, 360.0),
+        size: (480.0, 360.0).into(),
         scale: 1.0,
         state: WindowState::Normal,
         monitor: None,
@@ -493,7 +507,10 @@ mod tests {
 
     std::fs::write(&path, "rubbish").unwrap();
     let broken = SavedWindows::new();
-    assert!(broken.keep_in_file(&path).is_err());
+    assert!(matches!(
+      broken.keep_in_file(&path),
+      Err(KeepFileError::Format(_))
+    ));
     assert_eq!(broken.names(), Vec::<String>::new());
     assert_eq!(
       std::fs::read_to_string(&path).unwrap(),

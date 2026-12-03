@@ -358,16 +358,39 @@ pub struct GifFrame {
   pub interlaced: bool,
 }
 
+/// A frame that has more colours than a GIF frame can hold, 255 and
+/// transparent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooManyColours {
+  /// The frame's place in the list, from 0.
+  pub frame: usize,
+}
+
+impl std::fmt::Display for TooManyColours {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    write!(f, "frame {} has more than 255 colours", self.frame)
+  }
+}
+
+impl std::error::Error for TooManyColours {}
+
 /// Writes a GIF file of `width` × `height` with `frames`, played `plays`
 /// times (`None` for ever). Each frame has a palette of its own, of up to
 /// 255 colours and transparent; its codes are stored without compression.
-/// For tests and tools. `None` when a frame has more than 255 colours.
+/// For tests and tools.
+///
+/// # Errors
+///
+/// [`TooManyColours`] when a frame has more than 255 colours.
 pub fn encode(
   width: u16,
   height: u16,
   frames: &[GifFrame],
   plays: Option<u32>,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, TooManyColours> {
   let mut out = b"GIF89a".to_vec();
   out.extend(width.to_le_bytes());
   out.extend(height.to_le_bytes());
@@ -380,7 +403,7 @@ pub fn encode(
     out.extend(repeats.to_le_bytes());
     out.push(0);
   }
-  for f in frames {
+  for (number, f) in frames.iter().enumerate() {
     let (w, h) = (f.image.width as usize, f.image.height as usize);
     // The palette, with 255 for transparent.
     let mut palette: Vec<[u8; 3]> = Vec::new();
@@ -395,7 +418,7 @@ pub fn encode(
         Some(i) => i,
         None => {
           if palette.len() == 255 {
-            return None;
+            return Err(TooManyColours { frame: number });
           }
           palette.push(c);
           palette.len() - 1
@@ -462,7 +485,7 @@ pub fn encode(
     out.push(0);
   }
   out.push(0x3b);
-  Some(out)
+  Ok(out)
 }
 
 #[cfg(test)]

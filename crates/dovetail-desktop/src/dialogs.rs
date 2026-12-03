@@ -130,12 +130,12 @@ pub(crate) fn find_program() -> Option<Program> {
 /// Shows file dialogs by running `zenity` or `kdialog`.
 pub(crate) struct ProgramDialogs(pub(crate) Program);
 
-impl dovetail_core::FileDialogs for ProgramDialogs {
+impl dovetail_core::host::FileDialogs for ProgramDialogs {
   fn show(
     &self,
     dialog: FileDialog,
     done: dovetail_core::Callback<Option<PathBuf>>,
-  ) -> bool {
+  ) -> Result<(), dovetail_core::NoDialog> {
     let program = self.0;
     let args = arguments(program, &dialog);
     let extension = dialog.default_extension().map(str::to_owned);
@@ -144,21 +144,22 @@ impl dovetail_core::FileDialogs for ProgramDialogs {
       move |_| {
         let output = std::process::Command::new(program.name())
           .args(&args)
-          .output()
-          .ok()?;
+          .output()?;
         // A cancelled dialog exits with 1 and prints nothing.
-        let path = chosen(&String::from_utf8_lossy(&output.stdout))?;
-        Some(with_extension(path, save, extension.as_deref()))
+        let path = chosen(&String::from_utf8_lossy(&output.stdout));
+        Ok::<_, std::io::Error>(
+          path.map(|p| with_extension(p, save, extension.as_deref())),
+        )
       },
       None,
       dovetail_core::Callback::new(move |end| {
         done.call(match end {
-          dovetail_core::TaskEnd::Done(path) => Some(path),
+          dovetail_core::TaskEnd::Done(path) => path,
           _ => None,
         })
       }),
     );
-    true
+    Ok(())
   }
 }
 

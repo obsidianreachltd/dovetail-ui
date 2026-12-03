@@ -39,7 +39,7 @@ fn App() -> View {
     .children([
       ui! {
         Toggle {
-          on: large.get(),
+          value: large.get(),
           on_change: move |on| large.set(on),
           label: "10,000 shapes",
         }

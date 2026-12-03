@@ -24,7 +24,7 @@ use dovetail_desktop::{
   Application, Context, Frame, KeyCode, KeyEvent, NamedKey, WindowId,
   WindowOptions, run,
 };
-use dovetail_render::Color;
+use dovetail_render::{Color, GpuGeneration};
 
 const COLOURS: [Color; 4] = [
   Color::hex(0x1e66f5),
@@ -118,7 +118,8 @@ impl Application for Example {
       info.scale_factor,
       logical.width,
       logical.height,
-      cx.gpu_generation(),
+      cx.gpu_generation()
+        .map_or(0, GpuGeneration::replacements),
     );
   }
 

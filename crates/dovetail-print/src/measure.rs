@@ -4,12 +4,15 @@
 //! at any resolution (D0034): a page laid out once is right for the
 //! preview, the PDF and the printer.
 
-use dovetail_layout::{FontFamily, FontWeight, Measure, TextStyle};
+use dovetail_core::Size;
+use dovetail_layout::{
+  FontFamily, FontWeight, LineMetrics, Measure, TextStyle,
+};
 use dovetail_text::{Family, Fonts};
 
 /// Measures text for pages, as `dovetail-render`'s measure does for the
 /// screen: the system's fonts, chosen by weight, italic and family.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct PageMeasure {
   fonts: Fonts,
 }
@@ -51,23 +54,26 @@ impl Measure for PageMeasure {
   fn metrics(
     &self,
     font: TextStyle,
-  ) -> (f32, f32) {
+  ) -> LineMetrics {
     let m = self.fonts_for(font).line_metrics(font.size);
-    (m.ascent, m.line_height())
+    LineMetrics {
+      baseline: m.ascent,
+      height: m.line_height(),
+    }
   }
 
   fn text(
     &self,
     text: &str,
     font: TextStyle,
-  ) -> (f32, f32) {
+  ) -> Size {
     let fonts = self.fonts_for(font);
     let line_height = fonts.line_metrics(font.size).line_height();
     let widest = text
       .split('\n')
       .map(|l| fonts.shape(l, font.size).width)
       .fold(0.0, f32::max);
-    (widest, line_height * text.split('\n').count() as f32)
+    Size::new(widest, line_height * text.split('\n').count() as f32)
   }
 
   fn caret_x(

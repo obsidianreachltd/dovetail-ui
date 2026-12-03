@@ -9,7 +9,7 @@
 //! [`Task::after`] is a timer on the UI thread, with no thread of its own
 //! (D0027). It is due at a time on the UI thread's clock ([`now`]), and
 //! [`run_task_messages`] fires the timers that are due. The desktop wakes at
-//! [`next_timer`]; a test moves a [`TestClock`](crate::TestClock) instead.
+//! [`next_timer`]; a test moves a [`TestClock`](crate::host::TestClock) instead.
 //!
 //! [`now`]: crate::now
 
@@ -34,14 +34,32 @@ pub struct Progress {
 
 /// How a task ended.
 #[derive(Debug, PartialEq)]
-pub enum TaskEnd<T> {
+pub enum TaskEnd<T, E> {
   /// The work finished and gave this.
   Done(T),
-  /// The work stopped early because it was cancelled.
+  /// The work failed, and gave this error.
+  Failed(E),
+  /// The task was cancelled, and its work stopped with an error.
   Cancelled,
-  /// The work panicked, with this message.
-  Failed(String),
+  /// The work panicked, with this message, or its thread could not start.
+  Panicked(String),
 }
+
+/// The error work gives when it stops because its task was cancelled,
+/// from [`TaskContext::check`] and [`TaskContext::sleep`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Cancelled;
+
+impl std::fmt::Display for Cancelled {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.write_str("the task was cancelled")
+  }
+}
+
+impl std::error::Error for Cancelled {}
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
@@ -93,6 +111,17 @@ impl Shared {
 #[derive(Clone)]
 pub struct TaskContext(Arc<Shared>);
 
+impl std::fmt::Debug for TaskContext {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("TaskContext")
+      .field("cancelled", &self.is_cancelled())
+      .finish_non_exhaustive()
+  }
+}
+
 impl TaskContext {
   /// Reports progress: the part done, from 0 to 1, and what the task is
   /// doing. Only the latest report reaches the UI thread, so this can be
@@ -126,28 +155,44 @@ impl TaskContext {
   }
 
   /// True once the task has been cancelled. Work should check it often,
-  /// and return `None` soon after.
+  /// and return an error soon after.
   pub fn is_cancelled(&self) -> bool {
     self.0.cancelled.load(Ordering::Relaxed)
   }
 
-  /// Waits for `time`, or less if the task is cancelled meanwhile. True
-  /// when the whole time passed.
+  /// Whether the work should go on: `?` on it stops work whose error
+  /// comes from [`Cancelled`].
+  ///
+  /// # Errors
+  ///
+  /// [`Cancelled`] once the task has been cancelled.
+  pub fn check(&self) -> Result<(), Cancelled> {
+    if self.is_cancelled() {
+      Err(Cancelled)
+    } else {
+      Ok(())
+    }
+  }
+
+  /// Waits for `time`, or less if the task is cancelled meanwhile.
+  ///
+  /// # Errors
+  ///
+  /// [`Cancelled`] when the task was cancelled before the whole time
+  /// passed.
   pub fn sleep(
     &self,
     time: Duration,
-  ) -> bool {
+  ) -> Result<(), Cancelled> {
     let step = Duration::from_millis(10);
     let mut left = time;
     while !left.is_zero() {
-      if self.is_cancelled() {
-        return false;
-      }
+      self.check()?;
       let now = left.min(step);
       std::thread::sleep(now);
       left -= now;
     }
-    !self.is_cancelled()
+    self.check()
   }
 }
 
@@ -219,28 +264,37 @@ impl Task {
 }
 
 /// Runs `work` on a thread of its own. `on_progress` is told what the work
-/// reports, and `on_end` how it ended: what it gave, or that it returned
-/// `None` (cancelled), or that it panicked. Both are called on this
-/// thread, by [`run_task_messages`].
-pub fn spawn_task<T: Send + 'static>(
-  work: impl FnOnce(&TaskContext) -> Option<T> + Send + 'static,
+/// reports, and `on_end` how it ended: what it gave, its error, that it
+/// was cancelled, or that it panicked. Both are called on this thread, by
+/// [`run_task_messages`].
+///
+/// Work that is cancelled should return an error soon after; the task
+/// then ends as [`TaskEnd::Cancelled`]. [`TaskContext::check`] gives one.
+pub fn spawn_task<T: Send + 'static, E: Send + 'static>(
+  work: impl FnOnce(&TaskContext) -> Result<T, E> + Send + 'static,
   on_progress: Option<Callback<Progress>>,
-  on_end: Callback<TaskEnd<T>>,
+  on_end: Callback<TaskEnd<T, E>>,
 ) -> Task {
   let id = NEXT.get();
   NEXT.set(id + 1);
   let shared = Arc::new(Shared::default());
+  let seen = Arc::clone(&shared);
   let entry = Entry {
     shared: Arc::clone(&shared),
     on_progress,
     on_end: Box::new(move |outcome: Outcome| {
+      let cancelled = seen.cancelled.load(Ordering::Relaxed);
       let end = match outcome {
-        Ok(Some(value)) => match value.downcast::<T>() {
-          Ok(value) => TaskEnd::Done(*value),
-          Err(_) => TaskEnd::Failed("the result had the wrong type".into()),
+        Ok(Some(value)) => match value.downcast::<Result<T, E>>() {
+          Ok(value) => match *value {
+            Ok(value) => TaskEnd::Done(value),
+            Err(_) if cancelled => TaskEnd::Cancelled,
+            Err(e) => TaskEnd::Failed(e),
+          },
+          Err(_) => TaskEnd::Panicked("the result had the wrong type".into()),
         },
         Ok(None) => TaskEnd::Cancelled,
-        Err(message) => TaskEnd::Failed(message),
+        Err(message) => TaskEnd::Panicked(message),
       };
       on_end.call(end);
     }),
@@ -254,7 +308,7 @@ pub fn spawn_task<T: Send + 'static>(
       let result =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&cx)));
       let outcome = match result {
-        Ok(value) => Ok(value.map(|v| Box::new(v) as Box<dyn Any + Send>)),
+        Ok(value) => Ok(Some(Box::new(value) as Box<dyn Any + Send>)),
         Err(panic) => Err(panic_message(&*panic)),
       };
       cx.0.inbox().end = Some(outcome);
@@ -412,7 +466,7 @@ mod tests {
           cx.progress(i as f32 / 4.0, format!("step {i}"));
           std::thread::sleep(Duration::from_millis(20));
         }
-        Some(42)
+        Ok::<_, Cancelled>(42)
       },
       Some(Callback::new(move |p: Progress| s.borrow_mut().push(p))),
       Callback::new(move |end| *e.borrow_mut() = Some(end)),
@@ -435,11 +489,11 @@ mod tests {
     let ended = Rc::new(RefCell::new(None));
     let e = Rc::clone(&ended);
     let task = spawn_task(
-      |cx| {
-        while !cx.is_cancelled() {
+      |cx| -> Result<(), Cancelled> {
+        loop {
+          cx.check()?;
           std::thread::sleep(Duration::from_millis(2));
         }
-        None::<()>
       },
       None,
       Callback::new(move |end| *e.borrow_mut() = Some(end)),
@@ -453,19 +507,32 @@ mod tests {
   }
 
   #[test]
-  fn a_panic_ends_the_task_as_failed() {
+  fn a_panic_ends_the_task_as_panicked() {
     let ended = Rc::new(RefCell::new(None));
     let e = Rc::clone(&ended);
     let task = spawn_task(
-      |_| -> Option<()> { panic!("broken on purpose") },
+      |_| -> Result<(), Cancelled> { panic!("broken on purpose") },
       None,
       Callback::new(move |end| *e.borrow_mut() = Some(end)),
     );
     wait_for(task);
     assert_eq!(
       *ended.borrow(),
-      Some(TaskEnd::Failed("broken on purpose".into()))
+      Some(TaskEnd::Panicked("broken on purpose".into()))
     );
+  }
+
+  #[test]
+  fn an_error_ends_the_task_as_failed() {
+    let ended = Rc::new(RefCell::new(None));
+    let e = Rc::clone(&ended);
+    let task = spawn_task(
+      |_| Err::<(), _>("no such file"),
+      None,
+      Callback::new(move |end| *e.borrow_mut() = Some(end)),
+    );
+    wait_for(task);
+    assert_eq!(*ended.borrow(), Some(TaskEnd::Failed("no such file")));
   }
 
   #[test]
@@ -489,7 +556,7 @@ mod tests {
 
   #[test]
   fn a_test_clock_fires_timers_in_order_at_their_time() {
-    let clock = crate::TestClock::install();
+    let clock = crate::host::TestClock::install();
     let start = crate::now();
     let seen = Rc::new(RefCell::new(Vec::new()));
     let timer = |ms: u64, name: &'static str| {
@@ -529,12 +596,12 @@ mod tests {
     );
     assert_eq!(crate::now() - start, Duration::from_millis(500));
     assert_eq!(next_timer(), None);
-    crate::set_clock(None);
+    crate::host::set_clock(None);
   }
 
   #[test]
   fn a_timer_that_sets_another_fires_both_in_one_advance() {
-    let clock = crate::TestClock::install();
+    let clock = crate::host::TestClock::install();
     let count = Rc::new(std::cell::Cell::new(0));
     fn again(count: Rc<std::cell::Cell<u32>>) {
       let c = Rc::clone(&count);
@@ -552,6 +619,6 @@ mod tests {
     // Five frames 40 ms apart, as an animation sets its next frame.
     assert_eq!(clock.advance(Duration::from_secs(1)), 5);
     assert_eq!(count.get(), 5);
-    crate::set_clock(None);
+    crate::host::set_clock(None);
   }
 }

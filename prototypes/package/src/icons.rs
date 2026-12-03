@@ -106,7 +106,7 @@ mod tests {
     // The first image's PNG starts where its entry says.
     let at = u32::from_le_bytes(i[18..22].try_into().unwrap()) as usize;
     let rgba = dovetail_image::decode_rgba(&i[at..]).unwrap();
-    assert_eq!((rgba.width, rgba.height), (16, 16));
+    assert_eq!((rgba.width(), rgba.height()), (16, 16));
     let n = icns(&square());
     assert_eq!(&n[..4], b"icns");
     assert_eq!(

@@ -3,6 +3,7 @@
 //! An element is plain data. `dovetail-layout` lays it out and
 //! `dovetail-render` paints it, so this crate needs neither.
 
+use crate::geometry::{Point, Size};
 use std::any::Any;
 use std::rc::Rc;
 
@@ -114,7 +115,7 @@ impl Edges {
 
 /// How big an element wants to be along one axis.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Size {
+pub enum Length {
   /// Just big enough for its content. The default.
   #[default]
   Fit,
@@ -122,6 +123,13 @@ pub enum Size {
   Fixed(f32),
   /// All the space its parent offers on this axis.
   Fill,
+}
+
+impl From<f32> for Length {
+  /// A fixed length of this many logical pixels.
+  fn from(pixels: f32) -> Self {
+    Length::Fixed(pixels)
+  }
 }
 
 /// Where children go across the axis of a row or column, or in a stack.
@@ -190,9 +198,9 @@ pub struct Style {
   /// Where children go along the main axis.
   pub justify: Justify,
   /// How wide the element wants to be.
-  pub width: Size,
+  pub width: Length,
   /// How tall the element wants to be.
-  pub height: Size,
+  pub height: Length,
   /// The smallest width allowed.
   pub min_width: f32,
   /// The smallest height allowed.
@@ -241,7 +249,7 @@ pub struct Style {
   /// puts it, in logical pixels, right and down, without moving anything
   /// else, as a CSS translate does (M18). Clicks, the focus ring and
   /// assistive tools follow it. The parent's clip still applies.
-  pub offset: (f32, f32),
+  pub offset: Point,
   /// How solid the element and everything in it are, from 0 (clear) to 1
   /// (solid, the default) (M18). It multiplies with the parents'.
   ///
@@ -282,8 +290,8 @@ impl Default for Style {
       gap: 0.0,
       align: Align::Start,
       justify: Justify::Start,
-      width: Size::Fit,
-      height: Size::Fit,
+      width: Length::Fit,
+      height: Length::Fit,
       min_width: 0.0,
       min_height: 0.0,
       max_width: f32::INFINITY,
@@ -303,7 +311,7 @@ impl Default for Style {
       italic: None,
       font_family: None,
       wrap: None,
-      offset: (0.0, 0.0),
+      offset: (0.0, 0.0).into(),
       opacity: 1.0,
     }
   }
@@ -521,6 +529,7 @@ pub struct TextCursor {
 
 /// A box that layout places and painting draws.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Element {
   /// How the children are arranged.
   pub kind: ElementKind,
@@ -568,7 +577,7 @@ pub struct Element {
   pub on_drop: Option<DropHandler>,
   /// Told the element's size in logical pixels after layout, when it
   /// changes (M10).
-  pub on_size: Option<Callback<(f32, f32)>>,
+  pub on_size: Option<Callback<Size>>,
   /// Lets code move focus here with [`FocusTarget::focus`] (M10).
   pub focus_target: Option<FocusTarget>,
   /// The part done, from 0 to 1, for a [`Role::ProgressBar`] (M11).
@@ -607,7 +616,7 @@ pub struct Element {
   /// Asked to open a context menu at a point in the window, in logical
   /// pixels (M15): after a right-click on the element or inside it, or the
   /// Menu key or Shift+F10 while focus is inside it.
-  pub on_context_menu: Option<Callback<(f32, f32)>>,
+  pub on_context_menu: Option<Callback<Point>>,
   /// Told where a scrolling element is scrolled to, and how much of its
   /// content can be seen, after layout, when either changes (M16).
   pub on_scroll: Option<Callback<Viewport>>,
@@ -947,7 +956,7 @@ impl Element {
   /// Sets what is told the element's size when it changes.
   pub fn on_size(
     mut self,
-    on_size: Callback<(f32, f32)>,
+    on_size: Callback<Size>,
   ) -> Self {
     self.on_size = Some(on_size);
     self
@@ -1046,13 +1055,16 @@ impl Element {
   }
 
   /// Sets a value in a range, as a slider or number field has. The value
-  /// is kept inside the range.
+  /// is kept inside the range. A range whose `min` is above its `max`, or
+  /// that is not a number, does not panic: the value is then kept no
+  /// larger than `max` and no smaller than `min`, in that order.
   pub fn value_in(
     mut self,
     value: f32,
     range: ValueRange,
   ) -> Self {
-    self.value = Some(value.clamp(range.min, range.max));
+    // Not `f32::clamp`, which panics on a backwards or NaN range.
+    self.value = Some(value.min(range.max).max(range.min));
     self.range = Some(range);
     self
   }
@@ -1069,7 +1081,7 @@ impl Element {
   /// Sets what opens a context menu for the element.
   pub fn on_context_menu(
     mut self,
-    on_context_menu: Callback<(f32, f32)>,
+    on_context_menu: Callback<Point>,
   ) -> Self {
     self.on_context_menu = Some(on_context_menu);
     self

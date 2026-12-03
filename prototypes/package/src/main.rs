@@ -244,10 +244,15 @@ fn package_all() -> Result<(), String> {
     match run(&mut c) {
       Ok(_) => {
         let probe = root.join("target/package-prototype/gnu-after/release/prototype-package-probe.exe");
-        dovetail_desktop::prototype_package::update_resources(
-          &probe,
-          &res::resources(&id, &icon),
-        )?;
+        let list: Vec<dovetail_desktop::install::Resource> =
+          res::resources(&id, &icon)
+            .into_iter()
+            .map(|(kind, name, language, data)| {
+              dovetail_desktop::install::Resource { kind, name, language, data }
+            })
+            .collect();
+        dovetail_desktop::prototype_package::update_resources(&probe, &list)
+          .map_err(|e| e.to_string())?;
         let ran = run(&mut Command::new(&probe))
           .map(|o| o.trim().to_owned())
           .unwrap_or_else(|e| e);

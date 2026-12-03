@@ -17,7 +17,8 @@ mod lines;
 mod scroll;
 mod text;
 
-pub use dovetail_core::{FontFamily, FontWeight, Picture};
+use dovetail_core::Size;
+pub use dovetail_core::{FontFamily, FontWeight, Picture, Rect};
 pub use lines::{
   Marker, Piece, PieceLook, TextLine, TextLines, lay_out, paragraphs,
 };
@@ -26,7 +27,7 @@ pub use text::{CursorGeometry, LineMove, cursor_geometry, first_text};
 
 use dovetail_core::{
   Align, Callback, Color, ComponentId, Element, ElementKind, Justify, Layer,
-  RichText, Size, Style, Tree, View,
+  Length, RichText, Style, Tree, View,
 };
 
 /// The default size of text with no `font_size` in any parent.
@@ -58,6 +59,16 @@ impl From<f32> for TextStyle {
   }
 }
 
+/// Where a line of text has its baseline, and how tall it is, as
+/// [`Measure::metrics`] gives them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LineMetrics {
+  /// From the top of the line to its baseline.
+  pub baseline: f32,
+  /// The line's height.
+  pub height: f32,
+}
+
 /// Measures text for layout.
 pub trait Measure {
   /// The width and height of `text` in `font`. Each `\n` starts a new
@@ -66,24 +77,23 @@ pub trait Measure {
     &self,
     text: &str,
     font: TextStyle,
-  ) -> (f32, f32);
+  ) -> Size;
 
   /// The height of one line at `font`.
   fn line_height(
     &self,
     font: TextStyle,
   ) -> f32 {
-    self.text("", font).1
+    self.text("", font).height
   }
 
-  /// From the top of a line at `font` to its baseline, and the line's
-  /// height (M26).
+  /// Where a line at `font` has its baseline, and how tall it is (M26).
   fn metrics(
     &self,
     font: TextStyle,
-  ) -> (f32, f32) {
+  ) -> LineMetrics {
     let height = self.line_height(font);
-    (height * 0.8, height)
+    LineMetrics { baseline: height * 0.8, height }
   }
 
   /// How far from the start of `line` (one line, with no line break) a
@@ -94,7 +104,7 @@ pub trait Measure {
     font: TextStyle,
     at: usize,
   ) -> f32 {
-    self.text(&line[..at], font).0
+    self.text(&line[..at], font).width
   }
 
   /// The pieces of `line` that bytes `from..to` cover, as left and right
@@ -130,7 +140,7 @@ pub trait Measure {
     width: f32,
   ) -> f32 {
     if self.is_rtl(line, font) {
-      (width - self.text(line, font).0).max(0.0)
+      (width - self.text(line, font).width).max(0.0)
     } else {
       0.0
     }
@@ -197,16 +207,19 @@ impl Measure for FixedPitch {
   fn metrics(
     &self,
     font: TextStyle,
-  ) -> (f32, f32) {
+  ) -> LineMetrics {
     // The built-in font's baseline is 0.8 em down (D0012).
-    (0.8 * font.size, self.line * font.size)
+    LineMetrics {
+      baseline: 0.8 * font.size,
+      height: self.line * font.size,
+    }
   }
 
   fn text(
     &self,
     text: &str,
     font: TextStyle,
-  ) -> (f32, f32) {
+  ) -> Size {
     let font_size = font.size;
     // One line per `\n`; the widest line sets the width.
     let widest = text
@@ -215,82 +228,10 @@ impl Measure for FixedPitch {
       .max()
       .unwrap_or(0) as f32;
     let lines = text.split('\n').count() as f32;
-    (
+    Size::new(
       widest * self.advance * font_size,
       lines * self.line * font_size,
     )
-  }
-}
-
-/// A rectangle in logical pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Rect {
-  /// Left edge.
-  pub x: f32,
-  /// Top edge.
-  pub y: f32,
-  /// Width.
-  pub width: f32,
-  /// Height.
-  pub height: f32,
-}
-
-impl Rect {
-  /// A rectangle from its left, top, width and height.
-  pub const fn new(
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-  ) -> Self {
-    Self { x, y, width, height }
-  }
-
-  /// True when the point is inside.
-  pub fn contains(
-    &self,
-    x: f32,
-    y: f32,
-  ) -> bool {
-    x >= self.x
-      && y >= self.y
-      && x < self.x + self.width
-      && y < self.y + self.height
-  }
-
-  /// The overlap of two rectangles, which may be empty.
-  pub fn intersect(
-    &self,
-    other: &Rect,
-  ) -> Rect {
-    let x = self.x.max(other.x);
-    let y = self.y.max(other.y);
-    let right = (self.x + self.width).min(other.x + other.width);
-    let bottom = (self.y + self.height).min(other.y + other.height);
-    Rect::new(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
-  }
-
-  /// The smallest rectangle around both.
-  pub fn union(
-    &self,
-    other: &Rect,
-  ) -> Rect {
-    if self.is_empty() {
-      return *other;
-    }
-    if other.is_empty() {
-      return *self;
-    }
-    let x = self.x.min(other.x);
-    let y = self.y.min(other.y);
-    let right = (self.x + self.width).max(other.x + other.width);
-    let bottom = (self.y + self.height).max(other.y + other.height);
-    Rect::new(x, y, right - x, bottom - y)
-  }
-
-  /// True when it has no area.
-  pub fn is_empty(&self) -> bool {
-    self.width <= 0.0 || self.height <= 0.0
   }
 }
 
@@ -442,7 +383,7 @@ struct Node {
 }
 
 /// The box tree and its cached layout.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Layout {
   boxes: Vec<LayoutBox>,
   /// Each box's parent, as an index into `boxes`.
@@ -1016,9 +957,9 @@ fn hash_layout_style(
   s.justify.hash(h);
   for size in [s.width, s.height] {
     match size {
-      Size::Fit => 0u8.hash(h),
-      Size::Fill => 1u8.hash(h),
-      Size::Fixed(v) => {
+      Length::Fit => 0u8.hash(h),
+      Length::Fill => 1u8.hash(h),
+      Length::Fixed(v) => {
         2u8.hash(h);
         v.to_bits().hash(h);
       },
@@ -1147,7 +1088,7 @@ impl Solver<'_> {
           .then(|| offer.force_width.unwrap_or(offer.width))
           .filter(|w| w.is_finite());
         let laid = lines::lay_out(
-          text,
+          Rc::clone(text),
           style,
           rich.as_deref(),
           wrap_width,
@@ -1210,11 +1151,11 @@ impl Solver<'_> {
 
     // The box's own size where it is already known.
     let own =
-      |size: Size, force: Option<f32>, available: f32, min: f32, max: f32| {
+      |size: Length, force: Option<f32>, available: f32, min: f32, max: f32| {
         force
           .or(match size {
-            Size::Fixed(v) => Some(v),
-            Size::Fill if available.is_finite() => Some(available),
+            Length::Fixed(v) => Some(v),
+            Length::Fill if available.is_finite() => Some(available),
             _ => None,
           })
           .map(|v| v.clamp(min, max.max(min)))
@@ -1503,8 +1444,8 @@ fn place(
   // An offset moves the box and everything in it (M18).
   let (x, y, opacity) = match &node.content {
     Content::Element(e) => (
-      x + e.style.offset.0,
-      y + e.style.offset.1,
+      x + e.style.offset.x,
+      y + e.style.offset.y,
       opacity * e.style.opacity.clamp(0.0, 1.0),
     ),
     _ => (x, y, opacity),
@@ -1518,7 +1459,7 @@ fn place(
   let (sx, sy) = match &node.content {
     Content::Element(e) if e.style.scroll => scrolled
       .get(&node.key)
-      .map_or((0.0, 0.0), |s| s.offset),
+      .map_or((0.0, 0.0), |s| s.offset.into()),
     _ => (0.0, 0.0),
   };
   order[index] = boxes.len();

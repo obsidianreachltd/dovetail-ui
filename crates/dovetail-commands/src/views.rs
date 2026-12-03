@@ -1,15 +1,17 @@
 //! Where commands appear: shortcut scopes, toolbar buttons, the menu bar
 //! and command search.
 
+use dovetail::host::native_menus;
 use dovetail::{
-  Align, Border, Callback, Children, Color, Edges, Element, ElementKind,
-  KeyCode, KeyHandler, Layer, MenuItemSpec, MenuModel, MenuSpec, NamedKey,
-  Role, Signal, Size, Style, View, native_menus, use_state,
+  Align, Axis, Border, Callback, CheckState, Children, Color, Edges, Element,
+  ElementKind, KeyCode, KeyHandler, Layer, Length, MenuItemSpec, MenuModel,
+  MenuSpec, NamedKey, Role, Signal, Size, Style, View, use_state,
 };
 use dovetail_controls::{
   Button, ButtonGroup, Choose, GroupButton, IconButton, TextField, ToggleButton,
 };
 use dovetail_macros::{component, ui};
+use dovetail_theme::DisabledLook;
 use dovetail_theme::theme;
 use std::rc::Rc;
 
@@ -18,16 +20,16 @@ use crate::commands::{CommandInfo, Commands};
 /// Text for things that cannot be used now.
 /// Colours from the nearest theme (M14), named for what they are here.
 fn greyed() -> Color {
-  let (_, text) = theme().disabled_look();
+  let DisabledLook { text, .. } = theme().disabled_look();
   text
 }
 /// A highlighted menu item.
 fn highlight_colour() -> Color {
-  theme().menu_look().2
+  theme().menu_look().highlight
 }
 /// The menu bar, and separators.
 pub(crate) fn bar_colour() -> Color {
-  theme().menu_look().0
+  theme().menu_look().bar
 }
 /// Menu text.
 fn ink() -> Color {
@@ -39,7 +41,7 @@ fn quiet() -> Color {
 }
 /// An open menu or command search.
 pub(crate) fn menu_background() -> Color {
-  theme().menu_look().1
+  theme().menu_look().background
 }
 /// Menu borders.
 pub(crate) fn edge() -> Color {
@@ -58,8 +60,8 @@ pub fn CommandScope(
 ) -> View {
   Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fill,
-      height: Size::Fill,
+      width: Length::Fill,
+      height: Length::Fill,
       ..Style::default()
     })
     .on_key(KeyHandler::new(move |event| commands.handle_key(event)))
@@ -83,16 +85,15 @@ pub fn CommandButton(
   let Some(info) = commands.info(&id) else {
     return View::Empty;
   };
-  if let Some(on) = info.on {
+  if let Some(state) = info.state {
     let only_icon = icon_only && info.icon.is_some();
     return ui! {
       ToggleButton {
-        on: on,
+        value: state,
         text: if only_icon { String::new() } else { info.name.clone() },
         icon: info.icon,
         label: info.name,
         enabled: info.enabled,
-        mixed: info.mixed,
         on_change: move |_| {
           commands.run(&id);
         },
@@ -133,7 +134,7 @@ pub fn CommandGroup(
   commands: Commands,
   ids: Vec<String>,
   #[prop(default)] icon_only: bool,
-  #[prop(default)] vertical: bool,
+  #[prop(default)] axis: Axis,
   #[prop(into, default = "")] label: String,
 ) -> View {
   let infos: Vec<CommandInfo> = ids
@@ -147,10 +148,10 @@ pub fn CommandGroup(
   let group = infos.first().and_then(|i| i.group.clone());
   let choose = if group.is_some() && infos.iter().all(|i| i.group == group) {
     Choose::One
-  } else if !infos.is_empty() && infos.iter().all(|i| i.on.is_some()) {
+  } else if !infos.is_empty() && infos.iter().all(|i| i.state.is_some()) {
     Choose::Many
   } else {
-    Choose::None
+    Choose::Plain
   };
   let buttons: Vec<GroupButton> = infos
     .iter()
@@ -162,21 +163,22 @@ pub fn CommandGroup(
           ..GroupButton::text(i.name.clone())
         },
       };
-      b.enabled(i.enabled).mixed(i.mixed)
+      b.enabled(i.enabled)
+        .mixed(i.state == Some(CheckState::Mixed))
     })
     .collect();
   let chosen: Vec<usize> = infos
     .iter()
     .enumerate()
-    .filter(|(_, i)| i.on == Some(true))
+    .filter(|(_, i)| i.state == Some(CheckState::On))
     .map(|(n, _)| n)
     .collect();
   ui! {
     ButtonGroup {
       buttons: buttons,
-      chosen: chosen,
+      selected: chosen,
       choose: choose,
-      vertical: vertical,
+      axis: axis,
       label: label,
       on_press: move |n: usize| {
         if let Some(id) = ids.get(n) {
@@ -226,7 +228,7 @@ pub fn Toolbar(
     if i < shown {
       bar.push(
         Element::new(ElementKind::Box)
-          .on_size(Callback::new(move |(w, _): (f32, f32)| {
+          .on_size(Callback::new(move |Size { width: w, .. }: Size| {
             if widths.map(|v| v.get(i).copied()) != Some(w) {
               widths.update(|v| {
                 if v.len() <= i {
@@ -308,7 +310,7 @@ pub fn Toolbar(
         }))
         .focusable(true)
         .on_press(Callback::new(move |()| open.set(!open.get())))
-        .on_size(Callback::new(move |(w, _): (f32, f32)| {
+        .on_size(Callback::new(move |Size { width: w, .. }: Size| {
           if more_width.get() != w {
             more_width.set(w);
           }
@@ -319,13 +321,13 @@ pub fn Toolbar(
   }
   Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       clip: !open.get(),
       ..style
     })
     .role(Role::Toolbar)
     .label("Toolbar")
-    .on_size(Callback::new(move |(w, _): (f32, f32)| {
+    .on_size(Callback::new(move |Size { width: w, .. }: Size| {
       let inner = w - 16.0;
       if room.get() != inner {
         room.set(inner);
@@ -620,7 +622,7 @@ pub(crate) fn model(
                 enabled: c.enabled,
                 key: c.shortcut.map(|s| s.menu_key()),
                 icon: c.icon.as_ref().map(menu_icon),
-                checked: c.on,
+                checked: c.state.map(CheckState::is_on),
               })
             },
           })
@@ -648,7 +650,7 @@ pub(crate) fn menu_icon(icon: &dovetail_image::Icon) -> dovetail::MenuIcon {
   } else {
     icon
       .render_rgba(side, side, [0.0, 0.0, 0.0, 1.0])
-      .pixels
+      .pixels()
       .as_chunks::<4>()
       .0
       .iter()
@@ -793,7 +795,7 @@ pub fn MenuBar(
   }
   Element::new(ElementKind::Row)
     .style(Style {
-      width: Size::Fill,
+      width: Length::Fill,
       gap: 2.0,
       padding: Edges::xy(4.0, 2.0),
       background: bar_colour(),
@@ -825,7 +827,7 @@ fn drop_down(
     .map(|(i, item)| match item {
       MenuItem::Separator => Element::new(ElementKind::Box)
         .style(Style {
-          height: Size::Fixed(1.0),
+          height: Length::Fixed(1.0),
           background: bar_colour(),
           ..Style::default()
         })
@@ -892,17 +894,17 @@ fn mark(
   if !marks {
     return View::Empty;
   }
-  let icon = match (info.on, &info.group) {
-    (Some(true), Some(_)) => Some(dovetail_image::icons::dot()),
-    (Some(true), None) => Some(dovetail_image::icons::check()),
+  let icon = match (info.state, &info.group) {
+    (Some(CheckState::On), Some(_)) => Some(dovetail_image::icons::dot()),
+    (Some(CheckState::On), None) => Some(dovetail_image::icons::check()),
     // On for part of the selection (M26).
-    (Some(false), None) if info.mixed => Some(dovetail_image::icons::minus()),
+    (Some(CheckState::Mixed), None) => Some(dovetail_image::icons::minus()),
     _ => None,
   };
   Element::new(ElementKind::Box)
     .style(Style {
-      width: Size::Fixed(16.0),
-      height: Size::Fixed(16.0),
+      width: Length::Fixed(16.0),
+      height: Length::Fixed(16.0),
       ..Style::default()
     })
     .children(icon.map(|i| View::from(i.picture().size(16.0))))
@@ -912,7 +914,7 @@ fn mark(
 /// The role of a menu item for a command: a check box or radio item for
 /// one that is on or off (M25).
 pub(crate) fn item_role(info: &CommandInfo) -> Role {
-  match (info.on, &info.group) {
+  match (info.state, &info.group) {
     (Some(_), Some(_)) => Role::MenuItemRadio,
     (Some(_), None) => Role::MenuItemCheckBox,
     _ => Role::MenuItem,
@@ -979,13 +981,13 @@ pub(crate) fn menu_row(
             text_color: Some(if info.enabled { quiet() } else { greyed() }),
             ..Style::default()
           })
-          .children([View::text(s.label())])
+          .children([View::text(s.to_string())])
           .into(),
         None => View::Empty,
       },
     ]);
-  if let Some(on) = info.on {
-    row = row.toggled(on).mixed(info.mixed && !on);
+  if let Some(state) = info.state {
+    row = row.toggled(state.is_on()).mixed(state.is_mixed());
   }
   if info.enabled {
     row = row.on_press(Callback::new(move |()| {
@@ -1081,7 +1083,7 @@ pub fn CommandSearch(commands: Commands) -> View {
   }
   let results = found(commands, &query.get());
   let at = chosen.get().min(results.len().saturating_sub(1));
-  let marks = results.iter().any(|c| c.on.is_some());
+  let marks = results.iter().any(|c| c.state.is_some());
   let rows: Vec<View> = results
     .iter()
     .enumerate()
@@ -1094,8 +1096,8 @@ pub fn CommandSearch(commands: Commands) -> View {
       let state = |e: &mut Element| {
         e.toggled = None;
         e.description = c
-          .on
-          .map(|on| if on { "On" } else { "Off" }.to_owned());
+          .state
+          .map(|s| if s.is_on() { "On" } else { "Off" }.to_owned());
       };
       // Choosing closes the search first.
       match row {
@@ -1183,7 +1185,7 @@ pub fn CommandSearch(commands: Commands) -> View {
     .style(Style {
       layer: Some(Layer::TopCentre(60.0)),
       modal: true,
-      width: Size::Fixed(420.0),
+      width: Length::Fixed(420.0),
       padding: Edges::all(8.0),
       gap: 6.0,
       align: Align::Stretch,

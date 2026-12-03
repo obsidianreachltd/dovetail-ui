@@ -25,8 +25,11 @@ const S_OK: HResult = 0;
 const E_NOINTERFACE: HResult = 0x8000_4002_u32 as i32;
 const DRAGDROP_S_DROP: HResult = 0x0004_0100;
 const DRAGDROP_S_CANCEL: HResult = 0x0004_0101;
+#[cfg(feature = "prototypes")]
 const DRAGDROP_S_USEDEFAULTCURSORS: HResult = 0x0004_0102;
+#[cfg(feature = "prototypes")]
 const MK_LBUTTON: u32 = 1;
+#[cfg(feature = "prototypes")]
 const MK_RBUTTON: u32 = 2;
 const DROPEFFECT_NONE: u32 = 0;
 const DROPEFFECT_COPY: u32 = 1;
@@ -66,6 +69,7 @@ const IID_IDROPTARGET: Guid = Guid {
   data3: 0,
   data4: [0xC0, 0, 0, 0, 0, 0, 0, 0x46],
 };
+#[cfg(feature = "prototypes")]
 /// `IDropSource`'s id, `00000121-0000-0000-C000-000000000046`.
 const IID_IDROPSOURCE: Guid = Guid {
   data1: 0x121,
@@ -116,6 +120,7 @@ unsafe extern "system" {
   ) -> HResult;
   fn RevokeDragDrop(window: Handle) -> HResult;
   fn ReleaseStgMedium(medium: *mut StgMedium);
+  #[cfg(feature = "prototypes")]
   fn DoDragDrop(
     data: *mut c_void,
     source: *mut c_void,
@@ -163,15 +168,19 @@ unsafe extern "system" {
     window: Handle,
     point: *mut Point,
   ) -> i32;
+  #[cfg(feature = "prototypes")]
   fn ClientToScreen(
     window: Handle,
     point: *mut Point,
   ) -> i32;
+  #[cfg(feature = "prototypes")]
   fn SetCursorPos(
     x: i32,
     y: i32,
   ) -> i32;
+  #[cfg(feature = "prototypes")]
   fn GetForegroundWindow() -> Handle;
+  #[cfg(feature = "prototypes")]
   fn SendInput(
     count: u32,
     inputs: *const Input,
@@ -179,6 +188,7 @@ unsafe extern "system" {
   ) -> u32;
 }
 
+#[cfg(feature = "prototypes")]
 /// `INPUT` holding a `MOUSEINPUT`, the largest member of its union. The
 /// union holds a pointer-sized field, so on 64-bit systems it starts 8
 /// bytes in; as a struct field of its own here, it lines up the same way.
@@ -188,6 +198,7 @@ struct Input {
   mouse: MouseInput,
 }
 
+#[cfg(feature = "prototypes")]
 /// `MOUSEINPUT`.
 #[repr(C)]
 struct MouseInput {
@@ -199,8 +210,11 @@ struct MouseInput {
   extra: usize,
 }
 
+#[cfg(feature = "prototypes")]
 const INPUT_MOUSE: u32 = 0;
+#[cfg(feature = "prototypes")]
 const MOUSEEVENTF_LEFTDOWN: u32 = 0x0002;
+#[cfg(feature = "prototypes")]
 const MOUSEEVENTF_LEFTUP: u32 = 0x0004;
 
 #[link(name = "kernel32")]
@@ -538,6 +552,7 @@ pub(crate) fn register_drop_target(
 // ---------------------------------------------------------------------------
 // Dragging out.
 
+#[cfg(feature = "prototypes")]
 /// `IDropSource`'s methods, in order, after `IUnknown`'s.
 #[repr(C)]
 struct SourceMethods {
@@ -553,6 +568,7 @@ struct SourceMethods {
   give_feedback: unsafe extern "system" fn(*mut Source, u32) -> HResult,
 }
 
+#[cfg(feature = "prototypes")]
 /// Our drop source. It holds nothing, so counting references is not
 /// needed: one lives on the stack for each drag.
 #[repr(C)]
@@ -560,6 +576,7 @@ struct Source {
   methods: *const SourceMethods,
 }
 
+#[cfg(feature = "prototypes")]
 static SOURCE_METHODS: SourceMethods = SourceMethods {
   query_interface: source_query_interface,
   add_ref: source_count,
@@ -568,6 +585,7 @@ static SOURCE_METHODS: SourceMethods = SourceMethods {
   give_feedback: source_give_feedback,
 };
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn source_query_interface(
   this: *mut Source,
   id: *const Guid,
@@ -586,10 +604,12 @@ unsafe extern "system" fn source_query_interface(
   }
 }
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn source_count(_: *mut Source) -> u32 {
   1
 }
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn source_query_continue_drag(
   _: *mut Source,
   escape: i32,
@@ -604,6 +624,7 @@ unsafe extern "system" fn source_query_continue_drag(
   }
 }
 
+#[cfg(feature = "prototypes")]
 unsafe extern "system" fn source_give_feedback(
   _: *mut Source,
   _: u32,
@@ -617,6 +638,7 @@ pub(crate) enum DragLoop {
   /// The shell's `SHDoDragDrop`, with its own drop source and the files'
   /// picture under the pointer.
   Shell,
+  #[cfg(feature = "prototypes")]
   /// OLE's `DoDragDrop`, with our drop source and no picture.
   Ole,
 }
@@ -695,6 +717,7 @@ pub(crate) fn drag_out(
         DROPEFFECT_COPY,
         &mut effect,
       ),
+      #[cfg(feature = "prototypes")]
       DragLoop::Ole => {
         let mut source = Source { methods: &SOURCE_METHODS };
         DoDragDrop(
@@ -732,6 +755,7 @@ pub(crate) fn pointer_in(window: isize) -> Option<(f64, f64)> {
   Some(to_client(window as Handle, point))
 }
 
+#[cfg(feature = "prototypes")]
 /// Moves the pointer to `point` in `window`'s client area, in pixels.
 /// Only for automatic checks, which check first that the window is in
 /// front.
@@ -746,6 +770,7 @@ pub(crate) fn move_pointer(
   }
 }
 
+#[cfg(feature = "prototypes")]
 /// Presses or lets go of the primary button where the pointer is, as real
 /// input. Only for automatic checks, which check first that their window
 /// is in front.
@@ -769,6 +794,7 @@ pub(crate) fn press_primary(down: bool) -> bool {
   unsafe { SendInput(1, &input, size_of::<Input>() as i32) == 1 }
 }
 
+#[cfg(feature = "prototypes")]
 /// Whether `window`, an `HWND`, is the one in front.
 pub(crate) fn is_in_front(window: isize) -> bool {
   // SAFETY: GetForegroundWindow takes nothing.

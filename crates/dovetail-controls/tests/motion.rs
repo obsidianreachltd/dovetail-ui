@@ -30,12 +30,12 @@ fn Controls() -> View {
   ON.set(Some(on));
   ui! {
     Column {
-      Toggle { on: on.get(), on_change: move |v| on.set(v), label: "Lights" }
-      CheckBox { checked: on.get(), on_change: move |v| on.set(v), label: "Tick" }
+      Toggle { value: on.get(), on_change: move |v| on.set(v), label: "Lights" }
+      CheckBox { value: on.get(), on_change: move |v| on.set(v), label: "Tick" }
       Collapsible {
         title: "More",
         open: on.get(),
-        on_toggle: move |v| on.set(v),
+        on_change: move |v| on.set(v),
         Text { value: "Inside" }
       }
     }
@@ -43,10 +43,10 @@ fn Controls() -> View {
 }
 
 fn open(less_motion: bool) -> TestUi {
-  TestUi::with(
+  TestUi::with_options(
     ui! { Controls {} },
     Options {
-      size: (400.0, 300.0),
+      size: (400.0, 300.0).into(),
       settings: SystemSettings {
         reduce_motion: less_motion,
         ..SystemSettings::default()

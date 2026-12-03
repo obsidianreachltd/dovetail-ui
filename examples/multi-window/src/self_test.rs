@@ -33,9 +33,10 @@ fn button(label: &str) -> dovetail_testing::Find {
 
 /// Within two pixels in each direction, which frames and rounding allow.
 fn near(
-  a: (f32, f32),
-  b: (f32, f32),
+  a: impl Into<(f32, f32)>,
+  b: impl Into<(f32, f32)>,
 ) -> bool {
+  let (a, b) = (a.into(), b.into());
   (a.0 - b.0).abs() <= 2.0 && (a.1 - b.1).abs() <= 2.0
 }
 
@@ -65,7 +66,7 @@ fn place(
 ) -> dovetail::WindowPlace {
   t.set_size(w, size);
   t.wait_until("the size asked for", move |t| near(t.place(w).size, size));
-  t.move_to(w, position);
+  t.set_position(w, position);
   let positioned = t.place(w).position.is_some();
   if positioned {
     t.wait_until("the position asked for", move |t| {
@@ -79,16 +80,14 @@ fn place(
 
 fn full_screen_key() -> KeyEvent {
   if cfg!(target_os = "macos") {
-    KeyEvent {
-      key: KeyCode::Character("f".into()),
-      modifiers: Modifiers {
+    KeyEvent::new(
+      KeyCode::Character("f".into()),
+      Modifiers {
         meta: true,
         control: true,
         ..Modifiers::default()
       },
-      text: None,
-      repeat: false,
-    }
+    )
   } else {
     KeyEvent::named(NamedKey::F11)
   }

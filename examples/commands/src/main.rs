@@ -149,7 +149,7 @@ fn Editor() -> View {
           CommandButton { commands: commands, id: "list.clear" }
           CommandButton { commands: commands, id: "edit.undo" }
           CommandButton { commands: commands, id: "edit.redo" }
-          Toggle { on: locked.get(), on_change: move |on| locked.set(on), label: "Locked" }
+          Toggle { value: locked.get(), on_change: move |on| locked.set(on), label: "Locked" }
         }
         { padded(ui! {
           Column {

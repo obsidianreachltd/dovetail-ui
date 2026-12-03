@@ -16,9 +16,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use dovetail::desktop::{
-  Application, Context, Frame, LogicalSize, WindowId, WindowOptions,
-};
+use dovetail::desktop::{Application, Context, Frame, WindowId, WindowOptions};
 use dovetail::image::Icon;
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
@@ -182,7 +180,8 @@ impl Pixels {
     cx: &Context<'_>,
     main: WindowId,
   ) -> Result<Pixels, String> {
-    let (width, _, data) = cx.ui_pixels(main).ok_or("no pixels")?;
+    let shot = cx.ui_pixels(main).ok_or("no pixels")?;
+    let (width, data) = (shot.width(), shot.colours().to_vec());
     let scale = cx
       .window_info(main)
       .ok_or("no window")?
@@ -326,11 +325,11 @@ fn frame_shown(
     .ok_or("not an image")?
     .to_rgba();
   // The band's colour, at a corner, away from the ball.
-  let i = (4 * frame.width as usize + 4) * 4;
+  let i = (4 * frame.width() as usize + 4) * 4;
   let want = [
-    frame.pixels[i],
-    frame.pixels[i + 1],
-    frame.pixels[i + 2],
+    frame.pixels()[i],
+    frame.pixels()[i + 1],
+    frame.pixels()[i + 2],
   ];
   let got = pixels.at(r.x + 4.5, r.y + 4.5);
   if !near(got, want.map(f32::from), 4.0) {
@@ -359,13 +358,13 @@ fn check_two_colours(
   for y in 0..h {
     for x in 0..w {
       let i = ((y * w + x) * 4) as usize;
-      if want.pixels[i + 3] < 255 {
+      if want.pixels()[i + 3] < 255 {
         continue;
       }
       let c = [
-        want.pixels[i],
-        want.pixels[i + 1],
-        want.pixels[i + 2],
+        want.pixels()[i],
+        want.pixels()[i + 1],
+        want.pixels()[i + 2],
       ];
       let Some(&got) = pixels
         .data
@@ -672,7 +671,7 @@ impl Application for Test {
     cx: &mut Context<'_>,
   ) {
     let options = WindowOptions::new("Images self-test")
-      .with_size(LogicalSize::new(1180.0, 820.0));
+      .with_size(dovetail::Size::new(1180.0, 820.0));
     match cx.open_ui_window(options, ui! { crate::App {} }) {
       Ok(id) => self.main = Some(id),
       Err(e) => {

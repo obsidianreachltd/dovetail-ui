@@ -13,18 +13,16 @@ use dovetail::commands::{
     CommandButton, CommandScope, CommandSearch, Commands, Menu, MenuBar, Toolbar,
 };
 use dovetail::controls::{Camera, CheckBox, NumberField, Select};
-use dovetail::data::{Column as TableColumn, DataTable, RowState, Selection, SelectionMode, Sort};
-use dovetail::docking::{Axis, Dock, DockArea, DockLayout, Node, PanelInfo, Tabs};
-use dovetail::documents::{
-    Document, DocumentFrame, DocumentKind, RecentFiles, Recovery, recent_files_menu,
-};
+use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
+use dovetail::docking::{Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack};
+use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Recovery};
 use dovetail::prelude::*;
 use dovetail::render::wgpu::util::DeviceExt;
-use dovetail::render::{CanvasFrame, CanvasPainter, wgpu};
+use dovetail::render::{CanvasFrame, CanvasPainter, GpuGeneration, wgpu};
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
 use dovetail::{
-    Edges, Element, ElementKind, KeyCode, KeyHandler, NamedKey, PointerHandler, PointerKind, Role,
-    SavedWindows, Size, SortOrder, Style, WheelEvent,
+    Edges, Element, ElementKind, KeyCode, KeyHandler, Length, NamedKey, PointerHandler,
+    PointerKind, Role, SavedWindows, SortOrder, Style, WheelEvent,
 };
 
 /// The kinds of plant, in the order the menu shows them.
@@ -210,7 +208,7 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
                     _ => format!("{} cm", plant.spacing),
                 })
             },
-            key: move |row: usize| Key::from(keys[row].id),
+            key: move |row: usize| ViewKey::from(keys[row].id),
             text: move |row: usize| names[row].name.clone(),
             selection: selection,
             sort: sort.get(),
@@ -264,7 +262,7 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
                 },
             }
             CheckBox {
-                checked: plant.perennial,
+                value: plant.perennial,
                 label: "Comes back each year",
                 on_change: move |on| edit("Change perennial", None, &|p| p.perennial = on),
             }
@@ -325,7 +323,7 @@ impl Parts {
             garden.next_id += 1;
         });
         let at = self.doc.read(|garden| garden.plants.len() - 1);
-        self.selection.select_only(at, Key::from(id));
+        self.selection.select_only(at, ViewKey::from(id));
     }
 }
 
@@ -442,8 +440,8 @@ fn padded(view: View) -> View {
     let t = theme();
     Element::new(ElementKind::Column)
         .style(Style {
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             padding: Edges::all(t.spacing.of(4.0)),
             ..Style::default()
         })
@@ -534,7 +532,7 @@ struct PlanPainter {
 struct Pipeline {
     /// The GPU device's generation and the texture's format it was made
     /// for. When either changes, it is made again.
-    made_for: (u64, wgpu::TextureFormat),
+    made_for: (GpuGeneration, wgpu::TextureFormat),
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
 }
@@ -564,7 +562,7 @@ impl CanvasPainter for PlanPainter {
             });
         let [_, _, w, h] = frame.viewport;
         let c = self.camera;
-        let view = [c.origin.0, c.origin.1, c.zoom, frame.scale, w, h, 0.0, 0.0];
+        let view = [c.origin.x, c.origin.y, c.zoom, frame.scale, w, h, 0.0, 0.0];
         let uniform = frame
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -672,13 +670,13 @@ fn Plan(parts: Parts) -> View {
     let t = theme();
     let doc = parts.doc;
     let pipeline = use_state(|| Rc::new(RefCell::new(None::<Pipeline>))).get();
-    let size = use_state(|| (0.0f32, 0.0f32));
+    let size = use_state(Size::default);
     // None while the whole bed is shown; the wheel sets a camera of its own.
     let zoomed = use_state(|| None::<Camera>);
     // The plant being dragged, the drag's number and where it started.
     let drag = use_state(|| None::<(u64, u64, (f32, f32))>);
     let drags = use_state(|| 0u64);
-    let fitted = Camera::fit((0.0, 0.0, BED.0, BED.1), size.get(), MARGIN);
+    let fitted = Camera::fit(Rect::new(0.0, 0.0, BED.0, BED.1), size.get(), MARGIN);
     let camera = zoomed.get().unwrap_or(fitted);
     let chosen = parts.chosen();
     // How far the ring round the chosen plant has grown, from 0 to 1. With
@@ -720,7 +718,7 @@ fn Plan(parts: Parts) -> View {
                 let hit = doc.read(|g| plant_at(g, at));
                 match hit {
                     Some((index, id)) => {
-                        parts.selection.select_only(index, Key::from(id));
+                        parts.selection.select_only(index, ViewKey::from(id));
                         drags.update(|n| *n += 1);
                         drag.set(Some((id, drags.get(), (e.x, e.y))));
                     }
@@ -737,7 +735,7 @@ fn Plan(parts: Parts) -> View {
                 }
                 // Every move in one drag joins one step, so Undo puts the
                 // plant back where the drag started.
-                let (x, y) = (at.0.clamp(0.0, BED.0), at.1.clamp(0.0, BED.1));
+                let (x, y) = (at.x.clamp(0.0, BED.0), at.y.clamp(0.0, BED.1));
                 doc.edit_joined("Move plant", &format!("move {number}"), |g| {
                     if let Some(p) = g.plants.iter_mut().find(|p| p.id == id) {
                         (p.x, p.y) = (x.round(), y.round());
@@ -766,7 +764,10 @@ fn Plan(parts: Parts) -> View {
             // + and - zoom about the middle, and 0 shows the whole bed.
             KeyCode::Character(c) if c == "+" || c == "=" || c == "-" => {
                 let factor = if c == "-" { 0.8 } else { 1.25 };
-                let (w, h) = size.get();
+                let Size {
+                    width: w,
+                    height: h,
+                } = size.get();
                 zoomed.set(Some(camera.zoom_at((w / 2.0, h / 2.0), factor)));
                 return true;
             }
@@ -805,8 +806,8 @@ fn Plan(parts: Parts) -> View {
     };
     Element::new(ElementKind::Box)
         .style(Style {
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             clip: true,
             ..Style::default()
         })
@@ -820,7 +821,7 @@ fn Plan(parts: Parts) -> View {
         .on_key(keys)
         .on_pointer(pointer)
         .on_wheel(wheel)
-        .on_size(Callback::new(move |wh: (f32, f32)| {
+        .on_size(Callback::new(move |wh: Size| {
             if size.get() != wh {
                 size.set(wh);
             }
@@ -830,10 +831,10 @@ fn Plan(parts: Parts) -> View {
 }
 /// The index and id of the plant at `at`, in centimetres: the last drawn,
 /// which is on top.
-fn plant_at(garden: &Garden, at: (f32, f32)) -> Option<(usize, u64)> {
+fn plant_at(garden: &Garden, at: Point) -> Option<(usize, u64)> {
     let (index, plant) = garden.plants.iter().enumerate().rev().find(|(_, p)| {
         let radius = (p.spacing / 2.0).max(5.0);
-        (p.x - at.0).hypot(p.y - at.1) <= radius
+        (p.x - at.x).hypot(p.y - at.y) <= radius
     })?;
     Some((index, plant.id))
 }
@@ -882,11 +883,11 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
                 PanelInfo::new("details", "Details"),
             ],
             DockLayout::new(Node::split(
-                Axis::Row,
+                Axis::Horizontal,
                 vec![
-                    (0.32, Node::Tabs(Tabs::one("plants"))),
-                    (0.43, Node::Tabs(Tabs::one("plan"))),
-                    (0.25, Node::Tabs(Tabs::one("details"))),
+                    (0.32, Node::Tabs(TabStack::one("plants"))),
+                    (0.43, Node::Tabs(TabStack::one("plan"))),
+                    (0.25, Node::Tabs(TabStack::one("details"))),
                 ],
             )),
             move |id| match id {
@@ -917,9 +918,7 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
         Menu::new("File")
             .command("file.new")
             .command("file.open")
-            .list(recent_files_menu(recent, move |path| {
-                doc.file().open_file(path)
-            }))
+            .list(recent.menu(move |path| doc.file().open_file(path)))
             .separator()
             .command("file.save")
             .command("file.save_as")
@@ -945,8 +944,8 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     let area: View = Element::new(ElementKind::Box)
         .style(Style {
             grow: 1.0,
-            width: Size::Fill,
-            height: Size::Fill,
+            width: Length::Fill,
+            height: Length::Fill,
             ..Style::default()
         })
         .children([ui! { DockArea { dock: dock } }])
@@ -1010,11 +1009,11 @@ fn main() {
     // guide: end
     // One Garden Planner at a time: a garden opened while it runs opens in
     // the running copy, and this one ends.
-    if !dovetail::single_instance(None) {
+    if dovetail::single_instance(None) == dovetail::Instance::HandedOver {
         return;
     }
     // Gardens it was started with, as the file manager starts it.
-    dovetail::open_files(dovetail::args().files);
+    dovetail::queue_open_files(dovetail::args().files);
     let settings = dovetail::desktop::settings_dir("garden-planner");
     if let Err(error) = dovetail::run("Garden Planner", ui! { App { settings: settings } }) {
         eprintln!("{error}");
@@ -1043,11 +1042,11 @@ mod self_test {
     fn on_plan(t: &mut TestWindows, w: TestWindow, at: (f32, f32)) -> (f32, f32) {
         let r = t.find(w, role(Role::Canvas)).rect();
         let camera = Camera::fit(
-            (0.0, 0.0, super::BED.0, super::BED.1),
+            Rect::new(0.0, 0.0, super::BED.0, super::BED.1),
             (r.width, r.height),
             super::MARGIN,
         );
-        let (x, y) = camera.to_screen(at);
+        let Point { x, y } = camera.to_screen(at);
         (r.x + x, r.y + y)
     }
 
@@ -1165,10 +1164,10 @@ mod tests {
     /// is read or saved.
     fn planner() -> TestUi {
         let options = Options {
-            size: (1100.0, 600.0),
+            size: (1100.0, 600.0).into(),
             ..Options::default()
         };
-        TestUi::with(ui! { App {} }, options)
+        TestUi::with_options(ui! { App {} }, options)
     }
 
     /// Adds a plant as a user would: types its name and presses the button.
@@ -1204,10 +1203,7 @@ mod tests {
             shift: true,
             ..Modifiers::default()
         };
-        ui.press(KeyEvent {
-            modifiers: shift,
-            ..KeyEvent::named(NamedKey::ArrowDown)
-        });
+        ui.press(KeyEvent::named(NamedKey::ArrowDown).with_modifiers(shift));
         let plan = ui.find(role(Role::Canvas));
         assert_eq!(
             plan.label(),

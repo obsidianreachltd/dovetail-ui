@@ -105,7 +105,7 @@ impl Window {
       .element(&key)
       .and_then(|e| e.on_context_menu.clone())
       .expect("a handler");
-    on_menu.call((x, y));
+    on_menu.call((x, y).into());
     self.refresh();
   }
 
@@ -152,7 +152,7 @@ fn items_show_shortcuts_and_greyed_out_items_cannot_be_chosen() {
     .info("edit.copy")
     .and_then(|i| i.shortcut)
     .expect("a shortcut")
-    .label();
+    .to_string();
   assert!(w.has_text(&copy_keys), "the shortcut {copy_keys} shows");
   let (_, paste) = w.find(Role::MenuItem, "Paste").expect("paste");
   assert!(paste.disabled && paste.on_press.is_none());

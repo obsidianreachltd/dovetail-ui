@@ -97,11 +97,9 @@ impl Context<'_> {
     }
     let settings = Settings::from(dovetail_core::system_settings());
     let mut session = Session::new(
-      "",
       root,
-      None,
-      settings,
       Box::new(dovetail_render::font_measure()),
+      dovetail_session::SessionOptions { settings, ..Default::default() },
     );
     session.update(Some(ROOT_SIZE));
     self.shell.root = Some(session);

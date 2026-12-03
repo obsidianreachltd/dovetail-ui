@@ -5,12 +5,13 @@
 //! shown in the window, and see the values the components around the
 //! `Window` provide, such as the theme.
 
+use crate::geometry::{Point, Size};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use crate::reactive::{Signal, create_signal};
 use crate::saved::SavedWindows;
-use crate::screen::{Monitor, SavedMonitor, SavedWindow, fit, monitors};
+use crate::screen::{Monitor, SavedMonitor, SavedWindow, monitors};
 use crate::tree::{BuildContext, current_component, use_state};
 use crate::view::{Callback, Children, Component, View};
 use crate::window::{
@@ -23,11 +24,12 @@ use crate::window::{
 /// ```
 /// use dovetail_core::{View, Window, WindowProps};
 ///
-/// let props = WindowProps::__builder()
-///   .title("Settings")
-///   .size((480.0, 360.0))
-///   .children(vec![View::text("Hello")]);
-/// let window = View::component::<Window>(WindowProps::__build(props));
+/// let window = View::component::<Window>(WindowProps {
+///   title: "Settings".into(),
+///   size: (480.0, 360.0).into(),
+///   children: vec![View::text("Hello")],
+///   ..WindowProps::default()
+/// });
 /// ```
 ///
 /// With `ui!`: `Window { title: "Settings", size: (480.0, 360.0), Text { value: "Hello" } }`.
@@ -47,18 +49,19 @@ use crate::window::{
 ///   closes.
 /// - Where no window host is installed, as in a plain [`Tree`](crate::Tree),
 ///   it shows nothing and opens nothing.
+#[derive(Debug)]
 pub struct Window;
 
 /// The properties of [`Window`].
-#[derive(Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WindowProps {
   /// The title.
   pub title: String,
   /// The drawing area's size when it opens, in logical pixels.
-  pub size: (f32, f32),
+  pub size: Size,
   /// Where its top-left corner opens, frame included. Without it the
   /// system chooses.
-  pub position: Option<(f32, f32)>,
+  pub position: Option<Point>,
   /// Its size limits, and whether it can be resized.
   pub limits: WindowLimits,
   /// The state it is kept in. Without it, the state it opens in is normal
@@ -84,7 +87,7 @@ impl Default for WindowProps {
   fn default() -> Self {
     Self {
       title: String::new(),
-      size: (800.0, 600.0),
+      size: (800.0, 600.0).into(),
       position: None,
       limits: WindowLimits::default(),
       state: None,
@@ -123,7 +126,7 @@ impl WindowProps {
     mut self,
     value: (f32, f32),
   ) -> Self {
-    self.size = value;
+    self.size = value.into();
     self
   }
 
@@ -131,7 +134,7 @@ impl WindowProps {
     mut self,
     value: (f32, f32),
   ) -> Self {
-    self.position = Some(value);
+    self.position = Some(value.into());
     self
   }
 
@@ -139,7 +142,7 @@ impl WindowProps {
     mut self,
     value: (f32, f32),
   ) -> Self {
-    self.limits.min_size = Some(value);
+    self.limits.min_size = Some(value.into());
     self
   }
 
@@ -147,7 +150,7 @@ impl WindowProps {
     mut self,
     value: (f32, f32),
   ) -> Self {
-    self.limits.max_size = Some(value);
+    self.limits.max_size = Some(value.into());
     self
   }
 
@@ -263,10 +266,10 @@ struct Open {
 /// scale. Without a position, the primary monitor.
 fn monitor_of(
   monitors: &[Monitor],
-  position: Option<(f32, f32)>,
+  position: Option<Point>,
 ) -> Option<&Monitor> {
   match position {
-    Some((x, y)) => monitors
+    Some(Point { x, y }) => monitors
       .iter()
       .find(|m| m.bounds.contains((x * m.scale, y * m.scale))),
     None => monitors.iter().find(|m| m.primary),
@@ -369,7 +372,7 @@ fn opened(
   let restored = saving
     .as_ref()
     .and_then(|(saved, name)| saved.get(name))
-    .map(|w| fit(&w, &monitors(), props.limits));
+    .map(|w| w.fit(&monitors(), props.limits));
   let place = restored.as_ref().map_or(
     WindowPlace {
       position: props.position,

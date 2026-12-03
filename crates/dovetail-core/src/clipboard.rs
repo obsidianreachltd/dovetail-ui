@@ -8,7 +8,31 @@
 //! [`clipboard_format`] and [`set_clipboard_formats`].
 
 use std::cell::RefCell;
+use std::fmt;
 use std::rc::Rc;
+
+/// The clipboard could not be written: the system refused, or another
+/// application held it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ClipboardError(());
+
+impl ClipboardError {
+  /// The error, for a [`Clipboard`] to return.
+  pub fn new() -> ClipboardError {
+    ClipboardError(())
+  }
+}
+
+impl fmt::Display for ClipboardError {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    f.write_str("the clipboard could not be written")
+  }
+}
+
+impl std::error::Error for ClipboardError {}
 
 /// A form text can take on the clipboard (M26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -27,11 +51,15 @@ pub trait Clipboard {
   /// be read.
   fn text(&self) -> Option<String>;
 
-  /// Puts `text` on the clipboard. True when it worked.
+  /// Puts `text` on the clipboard.
+  ///
+  /// # Errors
+  ///
+  /// [`ClipboardError`] when the clipboard could not be written.
   fn set_text(
     &self,
     text: &str,
-  ) -> bool;
+  ) -> Result<(), ClipboardError>;
 
   /// What is on the clipboard in `format`, if anything (M26). Without an
   /// implementation of its own, a clipboard has only plain text.
@@ -47,15 +75,20 @@ pub trait Clipboard {
 
   /// Puts the same content on the clipboard in several formats at once,
   /// replacing what was there (M26). Without an implementation of its own,
-  /// a clipboard takes only the plain text. True when it worked.
+  /// a clipboard takes only the plain text.
+  ///
+  /// # Errors
+  ///
+  /// [`ClipboardError`] when the clipboard could not be written, or
+  /// `items` has no plain text and the clipboard takes nothing else.
   fn set_formats(
     &self,
     items: &[(ClipFormat, String)],
-  ) -> bool {
-    items
-      .iter()
-      .find(|(f, _)| *f == ClipFormat::Text)
-      .is_some_and(|(_, t)| self.set_text(t))
+  ) -> Result<(), ClipboardError> {
+    match items.iter().find(|(f, _)| *f == ClipFormat::Text) {
+      Some((_, t)) => self.set_text(t),
+      None => Err(ClipboardError::new()),
+    }
   }
 }
 
@@ -73,7 +106,7 @@ impl Clipboard for MemoryClipboard {
   fn set_text(
     &self,
     text: &str,
-  ) -> bool {
+  ) -> Result<(), ClipboardError> {
     self.set_formats(&[(ClipFormat::Text, text.to_owned())])
   }
 
@@ -92,9 +125,9 @@ impl Clipboard for MemoryClipboard {
   fn set_formats(
     &self,
     items: &[(ClipFormat, String)],
-  ) -> bool {
+  ) -> Result<(), ClipboardError> {
     *self.items.borrow_mut() = items.to_vec();
-    true
+    Ok(())
   }
 }
 
@@ -120,8 +153,12 @@ pub fn clipboard_text() -> Option<String> {
     .map(|t| t.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
-/// Puts `text` on the clipboard. True when it worked.
-pub fn set_clipboard_text(text: &str) -> bool {
+/// Puts `text` on the clipboard.
+///
+/// # Errors
+///
+/// [`ClipboardError`] when the clipboard could not be written.
+pub fn set_clipboard_text(text: &str) -> Result<(), ClipboardError> {
   let clipboard = CLIPBOARD.with_borrow(Rc::clone);
   clipboard.set_text(text)
 }
@@ -137,8 +174,14 @@ pub fn clipboard_format(format: ClipFormat) -> Option<String> {
 }
 
 /// Puts the same content on the clipboard in several formats at once
-/// (M26): plain text should always be one of them. True when it worked.
-pub fn set_clipboard_formats(items: &[(ClipFormat, String)]) -> bool {
+/// (M26): plain text should always be one of them.
+///
+/// # Errors
+///
+/// [`ClipboardError`] when the clipboard could not be written.
+pub fn set_clipboard_formats(
+  items: &[(ClipFormat, String)]
+) -> Result<(), ClipboardError> {
   let clipboard = CLIPBOARD.with_borrow(Rc::clone);
   clipboard.set_formats(items)
 }
@@ -179,7 +222,7 @@ mod tests {
   fn the_memory_clipboard_is_used_until_another_is_set() {
     set_clipboard(None);
     assert_eq!(clipboard_text(), None);
-    assert!(set_clipboard_text("a\r\nb"));
+    assert_eq!(set_clipboard_text("a\r\nb"), Ok(()));
     assert_eq!(clipboard_text().as_deref(), Some("a\nb"));
 
     struct Fixed;
@@ -190,13 +233,13 @@ mod tests {
       fn set_text(
         &self,
         _: &str,
-      ) -> bool {
-        false
+      ) -> Result<(), ClipboardError> {
+        Err(ClipboardError::new())
       }
     }
     set_clipboard(Some(Rc::new(Fixed)));
     assert_eq!(clipboard_text().as_deref(), Some("fixed"));
-    assert!(!set_clipboard_text("x"));
+    assert_eq!(set_clipboard_text("x"), Err(ClipboardError::new()));
     assert_eq!(clipboard_format(ClipFormat::Html), None, "text alone");
     set_clipboard(None);
   }
@@ -204,16 +247,19 @@ mod tests {
   #[test]
   fn formats_go_on_together_and_replace_what_was_there() {
     set_clipboard(None);
-    assert!(set_clipboard_formats(&[
-      (ClipFormat::Text, "hi".into()),
-      (ClipFormat::Html, "<b>hi</b>".into()),
-    ]));
+    assert!(
+      set_clipboard_formats(&[
+        (ClipFormat::Text, "hi".into()),
+        (ClipFormat::Html, "<b>hi</b>".into()),
+      ])
+      .is_ok()
+    );
     assert_eq!(
       clipboard_format(ClipFormat::Html).as_deref(),
       Some("<b>hi</b>")
     );
     assert_eq!(clipboard_text().as_deref(), Some("hi"));
-    set_clipboard_text("plain");
+    set_clipboard_text("plain").unwrap();
     assert_eq!(clipboard_format(ClipFormat::Html), None);
   }
 

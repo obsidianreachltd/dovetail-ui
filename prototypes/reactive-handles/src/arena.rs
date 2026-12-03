@@ -76,6 +76,18 @@ pub struct Signal<T> {
   _type: PhantomData<fn() -> T>,
 }
 
+impl<T> std::fmt::Debug for Signal<T> {
+  fn fmt(
+    &self,
+    f: &mut std::fmt::Formatter<'_>,
+  ) -> std::fmt::Result {
+    f.debug_struct("Signal")
+      .field("index", &self.index)
+      .field("generation", &self.generation)
+      .finish()
+  }
+}
+
 impl<T> Clone for Signal<T> {
   fn clone(&self) -> Self {
     *self
@@ -169,6 +181,10 @@ pub fn use_state<T: 'static>(init: impl FnOnce() -> T) -> Signal<T> {
 
 impl<T: 'static> Signal<T> {
   /// Reads the value. While a scope builds, the read subscribes it.
+  ///
+  /// # Errors
+  ///
+  /// [`Disposed`] when the scope that owned the value has been disposed.
   pub fn try_with<R>(
     self,
     read: impl FnOnce(&T) -> R,
@@ -222,6 +238,10 @@ impl<T: 'static> Signal<T> {
   }
 
   /// Changes the value and marks every scope that read it.
+  ///
+  /// # Errors
+  ///
+  /// [`Disposed`] when the scope that owned the value has been disposed.
   pub fn try_update(
     self,
     change: impl FnOnce(&mut T),

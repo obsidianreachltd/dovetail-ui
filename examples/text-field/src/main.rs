@@ -205,7 +205,7 @@ impl Application for SelfTest {
       }
       self.step += 1;
       if let Some(saved) = self.saved.take() {
-        dovetail::set_clipboard_text(&saved);
+        let _ = dovetail::set_clipboard_text(&saved);
       }
       PASSED.store(true, Ordering::Relaxed);
       println!(

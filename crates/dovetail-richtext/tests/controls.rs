@@ -14,9 +14,9 @@ use dovetail_controls::{Button, Column};
 use dovetail_macros::{component, ui};
 use dovetail_richtext::{
   Block, FormattingToolbar, RichDocument, RichEditor, RichTextEditor,
-  RichTextView, define_format_commands, from_markdown, to_markdown,
+  RichTextView, define_format_commands,
 };
-use dovetail_testing::{Options, TestUi, command, role};
+use dovetail_testing::{Options, TestUi, role};
 
 thread_local! {
   static EDITOR: RefCell<Option<(RichEditor, Commands)>> = const { RefCell::new(None) };
@@ -50,10 +50,10 @@ fn Writer() -> View {
 }
 
 fn writer() -> TestUi {
-  let mut ui = TestUi::with(
+  let mut ui = TestUi::with_options(
     ui! { Writer {} },
     Options {
-      size: (900.0, 600.0),
+      size: (900.0, 600.0).into(),
       ..Options::default()
     },
   );
@@ -62,8 +62,8 @@ fn writer() -> TestUi {
 }
 
 fn shortcut_shift(c: char) -> KeyEvent {
-  let mut e =
-    KeyEvent::character(c).with(Modifiers { shift: true, ..command() });
+  let mut e = KeyEvent::character(c)
+    .with(Modifiers { shift: true, ..Modifiers::COMMAND });
   e.text = None;
   e
 }
@@ -80,7 +80,7 @@ fn typing_with_shortcuts_makes_styles_that_undo() {
   ui.type_text("italic");
   let d = editor().document();
   assert_eq!(d.text(), "Plain bold and italic");
-  let styled: Vec<(String, bool, bool)> = d.paragraphs[0]
+  let styled: Vec<(String, bool, bool)> = d.paragraphs()[0]
     .runs
     .iter()
     .map(|r| (r.text.clone(), r.style.bold, r.style.italic))
@@ -116,14 +116,14 @@ fn typing_with_shortcuts_makes_styles_that_undo() {
   // A click on Bold makes it all bold, and Undo takes it back.
   ui.click(role(Role::Button).label("Bold"));
   assert!(
-    editor().document().paragraphs[0].runs[0]
+    editor().document().paragraphs()[0].runs[0]
       .style
       .bold
   );
   ui.focus(role(Role::MultilineTextInput));
   ui.shortcut('z');
   assert!(
-    !editor().document().paragraphs[0].runs[0]
+    !editor().document().paragraphs()[0].runs[0]
       .style
       .bold
   );
@@ -137,7 +137,7 @@ fn headings_and_lists_from_the_toolbar_and_keys() {
   ui.update();
   ui.click(role(Role::RadioButton).label("Heading 1"));
   assert_eq!(
-    editor().document().paragraphs[0].format.block,
+    editor().document().paragraphs()[0].format.block,
     Block::Heading(1)
   );
   // Select the two lines below and make them a numbered list.
@@ -146,7 +146,7 @@ fn headings_and_lists_from_the_toolbar_and_keys() {
   ui.click(role(Role::Button).label("Numbered list"));
   let blocks: Vec<Block> = editor()
     .document()
-    .paragraphs
+    .paragraphs()
     .iter()
     .map(|p| p.format.block)
     .collect();
@@ -163,7 +163,7 @@ fn headings_and_lists_from_the_toolbar_and_keys() {
   ui.focus(role(Role::MultilineTextInput));
   ui.key(NamedKey::Tab);
   assert_eq!(
-    editor().document().paragraphs[2].format.block,
+    editor().document().paragraphs()[2].format.block,
     Block::Numbered(1)
   );
   ui.press(
@@ -171,16 +171,16 @@ fn headings_and_lists_from_the_toolbar_and_keys() {
       .with(Modifiers { shift: true, ..Modifiers::default() }),
   );
   assert_eq!(
-    editor().document().paragraphs[2].format.block,
+    editor().document().paragraphs()[2].format.block,
     Block::Numbered(0)
   );
   // Enter twice ends the list.
   ui.key(NamedKey::Enter);
   ui.key(NamedKey::Enter);
   let d = editor().document();
-  assert_eq!(d.paragraphs.len(), 4);
-  assert_eq!(d.paragraphs[3].format.block, Block::Body);
-  assert_eq!(to_markdown(&d), "# Title\n\n1. first\n2. second\n\n\n");
+  assert_eq!(d.paragraphs().len(), 4);
+  assert_eq!(d.paragraphs()[3].format.block, Block::Body);
+  assert_eq!(d.to_markdown(), "# Title\n\n1. first\n2. second\n\n\n");
 }
 
 #[test]
@@ -212,19 +212,19 @@ fn copy_and_paste_keep_styles_and_plain_paste_drops_them() {
   ui.shortcut('a');
   ui.shortcut('c');
   ui.key(NamedKey::End);
-  ui.press(KeyEvent::named(NamedKey::End).with(command()));
+  ui.press(KeyEvent::named(NamedKey::End).with(Modifiers::COMMAND));
   ui.key(NamedKey::Enter);
   ui.shortcut('v');
   let d = editor().document();
   assert_eq!(d.text(), "a bold\na bold");
-  assert!(d.paragraphs[1].runs[1].style.bold);
+  assert!(d.paragraphs()[1].runs[1].style.bold);
   // A plain paste takes the style where it goes: at the start, plain.
-  ui.press(KeyEvent::named(NamedKey::Home).with(command()));
+  ui.press(KeyEvent::named(NamedKey::Home).with(Modifiers::COMMAND));
   ui.press(shortcut_shift('v'));
   let d = editor().document();
-  assert_eq!(d.paragraphs[0].text(), "a bolda bold");
-  assert!(!d.paragraphs[0].runs[0].style.bold);
-  assert_eq!(d.paragraphs[0].runs[0].text, "a bolda ");
+  assert_eq!(d.paragraphs()[0].text(), "a bolda bold");
+  assert!(!d.paragraphs()[0].runs[0].style.bold);
+  assert_eq!(d.paragraphs()[0].runs[0].text, "a bolda ");
 }
 
 #[test]
@@ -237,7 +237,7 @@ fn links_are_made_from_the_toolbar_and_followed_with_the_modifier() {
   ui.focus(role(Role::TextInput).label("Link address"));
   ui.type_text("https://example.com\n");
   assert_eq!(
-    editor().document().paragraphs[0].runs[1]
+    editor().document().paragraphs()[0].runs[1]
       .style
       .link
       .as_deref(),
@@ -246,13 +246,13 @@ fn links_are_made_from_the_toolbar_and_followed_with_the_modifier() {
   // Mod+Enter in the link follows it, to the application's handler.
   editor().set_selection(10, 10);
   ui.focus(role(Role::MultilineTextInput));
-  ui.press(KeyEvent::named(NamedKey::Enter).with(command()));
+  ui.press(KeyEvent::named(NamedKey::Enter).with(Modifiers::COMMAND));
   assert_eq!(LINKS.with_borrow(Clone::clone), ["https://example.com"]);
 }
 
 #[component]
 fn Notes() -> View {
-  let doc = from_markdown(
+  let doc = RichDocument::from_markdown(
     "# Release notes\n\nVersion **2** is out. See [the site](https://example.com) and [the docs](https://example.com/docs).\n\n- faster\n- smaller\n",
   );
   ui! {
@@ -270,10 +270,10 @@ fn Notes() -> View {
 #[test]
 fn a_view_wraps_and_its_links_are_reached_with_tab_and_followed() {
   LINKS.with_borrow_mut(Vec::clear);
-  let mut ui = TestUi::with(
+  let mut ui = TestUi::with_options(
     ui! { Notes {} },
     Options {
-      size: (260.0, 600.0),
+      size: (260.0, 600.0).into(),
       ..Options::default()
     },
   );

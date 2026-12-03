@@ -107,6 +107,13 @@ pub(crate) fn varies_by_language(c: char) -> bool {
   )
 }
 
+impl From<&str> for Language {
+  /// As [`Language::from_tag`].
+  fn from(tag: &str) -> Language {
+    Language::from_tag(tag)
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;

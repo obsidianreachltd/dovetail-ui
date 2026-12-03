@@ -6,7 +6,31 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Runs `c`, giving its output, or what went wrong.
-pub fn run(c: &mut Command) -> Result<String, String> {
+///
+/// # Errors
+///
+/// [`PackageErrorKind::Tool`](crate::PackageErrorKind::Tool), with the
+/// command and its output, when it cannot start or does not succeed.
+pub fn run(c: &mut Command) -> Result<String, crate::PackageError> {
+  run_text(c).map_err(crate::PackageError::tool)
+}
+
+/// Runs `hdiutil` with `args`, trying again a few times when it answers
+/// that it is busy, as it sometimes does just after a disk image is made
+/// or closed, notably on CI's Macs.
+///
+/// # Errors
+///
+/// As [`run`], when it fails for a reason other than being busy, or is
+/// still busy after six tries.
+pub fn hdiutil(
+  args: &[&std::ffi::OsStr]
+) -> Result<String, crate::PackageError> {
+  hdiutil_text(args).map_err(crate::PackageError::tool)
+}
+
+/// [`run`], with the message as text.
+pub(crate) fn run_text(c: &mut Command) -> Result<String, String> {
   let out = c.output().map_err(|e| format!("{c:?}: {e}"))?;
   if out.status.success() {
     Ok(
@@ -22,10 +46,10 @@ pub fn run(c: &mut Command) -> Result<String, String> {
   }
 }
 
-/// Runs `hdiutil` with `args`, trying again a few times when it answers
-/// that it is busy, as it sometimes does just after a disk image is made
-/// or closed, notably on CI's Macs.
-pub fn hdiutil(args: &[&std::ffi::OsStr]) -> Result<String, String> {
+/// [`hdiutil`], with the message as text.
+pub(crate) fn hdiutil_text(
+  args: &[&std::ffi::OsStr]
+) -> Result<String, String> {
   const BUSY: [&str; 2] = [
     "Resource temporarily unavailable",
     "Resource busy",
@@ -33,7 +57,7 @@ pub fn hdiutil(args: &[&std::ffi::OsStr]) -> Result<String, String> {
   let mut wait = std::time::Duration::from_millis(500);
   let mut tries = 1;
   loop {
-    let result = run(Command::new("hdiutil").args(args));
+    let result = run_text(Command::new("hdiutil").args(args));
     match result {
       Err(e) if tries < 6 && BUSY.iter().any(|b| e.contains(b)) => {
         // real time: the system frees the image in its own time.
@@ -55,7 +79,11 @@ pub fn has(tool: &str) -> bool {
 }
 
 /// Makes `path` a program others can run, on Unix.
-pub fn executable(path: &Path) -> Result<(), String> {
+///
+/// # Errors
+///
+/// A message naming the file when its permissions cannot be changed.
+pub(crate) fn executable(path: &Path) -> Result<(), String> {
   #[cfg(unix)]
   {
     use std::os::unix::fs::PermissionsExt;
@@ -72,7 +100,12 @@ pub fn executable(path: &Path) -> Result<(), String> {
 /// `DOVETAIL_NOTARY_PROFILE` names a keychain profile of `notarytool`.
 /// With `sign` false it is neither signed nor notarised.
 /// Gives what was done, step by step.
-pub fn finish_mac(
+///
+/// # Errors
+///
+/// A message saying which step failed: signing, checking the signature, making
+/// the disk image or notarising it.
+pub(crate) fn finish_mac(
   staging: &Path,
   app: &Path,
   dmg: &Path,
@@ -94,12 +127,12 @@ pub fn finish_mac(
         sign.args(["--sign", "-"]);
       },
     }
-    run(sign.arg(app))?;
+    run_text(sign.arg(app))?;
     done.push(match &identity {
       Some(_) => "signed with the developer's identity".to_owned(),
       None => "signed ad hoc (DOVETAIL_SIGN_IDENTITY is not set)".to_owned(),
     });
-    run(
+    run_text(
       Command::new("codesign")
         .args(["--verify", "--strict", "--verbose=2"])
         .arg(app),
@@ -117,7 +150,7 @@ pub fn finish_mac(
       .map_err(|e| e.to_string())?;
   }
   let _ = std::fs::remove_file(dmg);
-  hdiutil(&[
+  hdiutil_text(&[
     "create".as_ref(),
     "-volname".as_ref(),
     volume.as_ref(),
@@ -134,11 +167,11 @@ pub fn finish_mac(
   done.push(format!("{}: {} KB", dmg.display(), size / 1024));
   match (std::env::var("DOVETAIL_NOTARY_PROFILE"), &identity) {
     (Ok(profile), Some(_)) => {
-      run(Command::new("xcrun")
+      run_text(Command::new("xcrun")
         .args(["notarytool", "submit"])
         .arg(dmg)
         .args(["--keychain-profile", &profile, "--wait"]))?;
-      run(Command::new("xcrun").args(["stapler", "staple"]).arg(dmg))?;
+      run_text(Command::new("xcrun").args(["stapler", "staple"]).arg(dmg))?;
       done.push("notarised and stapled".into());
     },
     _ => done.push(
@@ -150,7 +183,11 @@ pub fn finish_mac(
 
 /// An AppDir for `appimagetool`, from the archive's files: the program,
 /// the `.desktop` file, the icon, the MIME types and `AppRun`.
-pub fn app_dir(
+///
+/// # Errors
+///
+/// A message naming the file when one cannot be written.
+pub(crate) fn app_dir(
   dir: &Path,
   id: &str,
   program: &str,
@@ -176,91 +213,4 @@ pub fn app_dir(
   )?;
   executable(&dir.join("AppRun"))?;
   executable(&dir.join("usr/bin").join(program))
-}
-
-/// Installs the unpacked archive in `unpacked` into a temporary home with
-/// its script, checks what it put there, and takes it away again with the
-/// other script. Gives what was found.
-pub fn check_linux_install(
-  unpacked: &Path,
-  home: &Path,
-  id: &str,
-  program: &str,
-) -> Result<Vec<String>, String> {
-  let _ = std::fs::remove_dir_all(home);
-  std::fs::create_dir_all(home).map_err(|e| e.to_string())?;
-  let data = home.join(".local/share");
-  let in_home = |c: &mut Command| {
-    c.env("HOME", home).env_remove("XDG_DATA_HOME");
-  };
-  let mut install = Command::new("sh");
-  install.arg(unpacked.join("install.sh"));
-  in_home(&mut install);
-  let said = run(&mut install)?;
-  let mut found = vec![said.lines().last().unwrap_or("").to_owned()];
-  for path in [
-    data.join(id).join(program),
-    data.join(format!("applications/{id}.desktop")),
-    data.join(format!("mime/packages/{id}.xml")),
-    data.join(format!("icons/hicolor/256x256/apps/{id}.png")),
-    home.join(".local/bin").join(program),
-  ] {
-    found.push(format!(
-      "{}: {}",
-      path.strip_prefix(home).unwrap_or(&path).display(),
-      if path.exists() { "there" } else { "MISSING" }
-    ));
-  }
-  if has("desktop-file-validate") {
-    let desktop = data.join(format!("applications/{id}.desktop"));
-    found.push(
-      match run(Command::new("desktop-file-validate").arg(&desktop)) {
-        Ok(o) if o.trim().is_empty() => {
-          "desktop-file-validate: no problems".into()
-        },
-        Ok(o) => format!("desktop-file-validate: {}", o.trim()),
-        Err(e) => format!(
-          "desktop-file-validate: {}",
-          e.lines().skip(1).collect::<Vec<_>>().join(" ")
-        ),
-      },
-    );
-  } else {
-    found.push("desktop-file-validate is not installed".into());
-  }
-  if has("xdg-mime") {
-    let mut q = Command::new("xdg-mime");
-    q.args([
-      "query",
-      "default",
-      "application/x-dovetail-board",
-    ]);
-    in_home(&mut q);
-    found.push(format!(
-      "xdg-mime's default for boards: {}",
-      run(&mut q)
-        .map(|o| o.trim().to_owned())
-        .unwrap_or_else(|_| "none".into())
-    ));
-  }
-  let mut uninstall = Command::new("sh");
-  uninstall.arg(unpacked.join("uninstall.sh"));
-  in_home(&mut uninstall);
-  run(&mut uninstall)?;
-  let left: Vec<String> = [
-    data.join(id),
-    data.join(format!("applications/{id}.desktop")),
-    data.join(format!("mime/packages/{id}.xml")),
-    home.join(".local/bin").join(program),
-  ]
-  .iter()
-  .filter(|p| p.exists() || p.is_symlink())
-  .map(|p| p.display().to_string())
-  .collect();
-  found.push(if left.is_empty() {
-    "uninstall.sh took everything away".into()
-  } else {
-    format!("uninstall.sh LEFT {left:?}")
-  });
-  Ok(found)
 }
