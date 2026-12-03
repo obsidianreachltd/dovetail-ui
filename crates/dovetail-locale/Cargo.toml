@@ -1,0 +1,23 @@
+[package]
+name = "dovetail-locale"
+description = "Localisation for Dovetail UI: locale data from the Unicode CLDR, plural rules, messages and formats."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+dovetail-core.workspace = true
+dovetail-macros.workspace = true
+
+[dev-dependencies]
+dovetail-testing.workspace = true
+
+[lints]
+workspace = true

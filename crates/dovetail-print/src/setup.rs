@@ -3,6 +3,7 @@
 
 use dovetail_core::Size;
 use dovetail_layout::Rect;
+use dovetail_locale::{NumberFormat, format_locale, tr, uses_inches};
 
 /// Points in an inch.
 pub const POINTS_PER_INCH: f32 = 72.0;
@@ -60,7 +61,11 @@ impl Paper {
     }
   }
 
-  /// Its name, such as "A4".
+  /// Its name, such as "A4". A custom size is measured in millimetres,
+  /// or in inches where the locale of the component that is building
+  /// measures paper in them (M22), and written in its way. Standard names
+  /// stay as they are in every language, as the systems' print dialogs
+  /// show them: see `messages/en.ftl`.
   pub fn name(self) -> String {
     match self {
       Paper::A3 => "A3".into(),
@@ -70,11 +75,16 @@ impl Paper {
       Paper::Legal => "Legal".into(),
       Paper::Tabloid => "Tabloid".into(),
       Paper::Custom { width, height } => {
-        format!(
-          "{:.0} × {:.0} mm",
-          width * 25.4 / 72.0,
-          height * 25.4 / 72.0
-        )
+        let locale = format_locale();
+        let numbers = NumberFormat::new(locale);
+        let (w, h) = (f64::from(width), f64::from(height));
+        if uses_inches(locale) {
+          let inches = |p: f64| numbers.decimal(p / 72.0, 2);
+          tr!("paper-custom-in", width = inches(w), height = inches(h))
+        } else {
+          let mm = |p: f64| numbers.fixed(p * 25.4 / 72.0, 0);
+          tr!("paper-custom-mm", width = mm(w), height = mm(h))
+        }
       },
     }
   }
@@ -217,6 +227,24 @@ impl std::fmt::Display for Paper {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn custom_sizes_are_measured_as_the_locale_measures_paper() {
+    let paper = Paper::Custom { width: 300.0, height: 450.0 };
+    let name = |tag: &str| {
+      let locale = dovetail_core::Locale::parse(tag).unwrap();
+      dovetail_core::set_system_settings(dovetail_core::SystemSettings {
+        format_locale: locale,
+        ..dovetail_core::SystemSettings::default()
+      });
+      paper.name()
+    };
+    assert_eq!(name("en-US"), "4.17 × 6.25 in");
+    assert_eq!(name("en-CA"), "4.17 × 6.25 in");
+    assert_eq!(name("en-GB"), "106 × 159 mm");
+    assert_eq!(name("de"), "106 × 159 mm");
+    assert_eq!(name("fa-IR"), "۱۰۶ × ۱۵۹ mm");
+  }
 
   #[test]
   fn sizes_turn_and_are_found_again() {

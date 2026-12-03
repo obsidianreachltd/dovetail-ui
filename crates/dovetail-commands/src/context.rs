@@ -6,6 +6,7 @@ use dovetail::{
   KeyHandler, Layer, Length, NamedKey, Point, Role, Signal, Style, View,
   use_state,
 };
+use dovetail_locale::tr;
 use dovetail_macros::component;
 use dovetail_theme::theme;
 
@@ -40,7 +41,7 @@ fn choosable(
 pub fn ContextMenu(
   commands: Commands,
   items: Vec<MenuItem>,
-  #[prop(into, default = "Context menu")] label: String,
+  #[prop(into, default = tr!("context-menu"))] label: String,
   children: Children,
 ) -> View {
   let open = use_state(|| None::<(f32, f32)>);

@@ -58,6 +58,8 @@ macro_rules! function_prop {
   };
 }
 
+dovetail_locale::messages!(complete);
+
 mod body;
 mod grid;
 mod heights;

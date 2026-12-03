@@ -57,11 +57,60 @@ pub(crate) fn language() -> Option<String> {
   }
   #[cfg(not(any(windows, target_os = "macos")))]
   {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-      .into_iter()
-      .filter_map(|name| std::env::var(name).ok())
-      .find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+    linux_locale(&["LC_ALL", "LC_MESSAGES", "LANG"])
   }
+}
+
+/// The first of the environment variables `names` that names a locale,
+/// as Linux sets them. `C` and `POSIX` name none.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn linux_locale(names: &[&str]) -> Option<String> {
+  names
+    .iter()
+    .filter_map(|name| std::env::var(name).ok())
+    .find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+}
+
+/// The locale whose formats the user chose for numbers and dates: from
+/// Windows' or macOS's region settings, and elsewhere from `LC_ALL`,
+/// `LC_TIME`, `LC_NUMERIC` or `LANG` (M22).
+pub(crate) fn format_language() -> Option<String> {
+  #[cfg(windows)]
+  {
+    windows::format_language()
+  }
+  #[cfg(target_os = "macos")]
+  {
+    macos::format_language()
+  }
+  #[cfg(not(any(windows, target_os = "macos")))]
+  {
+    linux_locale(&[
+      "LC_ALL",
+      "LC_TIME",
+      "LC_NUMERIC",
+      "LANG",
+    ])
+  }
+}
+
+/// The user's locales, for messages and for formats (M22). A system that
+/// names none, or names one that is not a tag, gives English; formats
+/// follow the language when the system has none of their own.
+///
+/// `DOVETAIL_LOCALE`, such as `DOVETAIL_LOCALE=ar-EG`, takes the place of
+/// both, so a developer can try an application in another language
+/// without changing the system's.
+pub(crate) fn locales() -> (dovetail_core::Locale, dovetail_core::Locale) {
+  let parse = |tag: Option<String>| {
+    tag.and_then(|t| dovetail_core::Locale::parse(&t).ok())
+  };
+  if let Some(chosen) = parse(std::env::var("DOVETAIL_LOCALE").ok()) {
+    return (chosen, chosen);
+  }
+  let language = parse(language()).unwrap_or_default();
+  let formats = parse(format_language()).unwrap_or(language);
+  (language, formats)
 }
 
 /// Opens a web address in the user's browser (M26, D0031): with
@@ -199,20 +248,16 @@ pub(crate) fn appearance() -> dovetail_core::SystemAppearance {
 /// Less motion, the text scale, the caret blink, double-clicks and the
 /// scroll bar style (M18, D0028): from `SystemParametersInfo`, the
 /// registry and user32 on Windows, AppKit on macOS, and GNOME's settings
-/// through `gsettings` elsewhere.
+/// through `gsettings` elsewhere; and the user's locales (M22).
 pub(crate) fn settings() -> dovetail_core::SystemSettings {
   #[cfg(windows)]
-  {
-    windows::settings()
-  }
+  let settings = windows::settings();
   #[cfg(target_os = "macos")]
-  {
-    macos::settings()
-  }
+  let settings = macos::settings();
   #[cfg(not(any(windows, target_os = "macos")))]
-  {
-    crate::system_settings::from_gsettings()
-  }
+  let settings = crate::system_settings::from_gsettings();
+  let (locale, format_locale) = locales();
+  dovetail_core::SystemSettings { locale, format_locale, ..settings }
 }
 
 /// The system clipboard, or `None` when this system has none Dovetail can
@@ -412,10 +457,13 @@ mod tests {
     let tag = super::language();
     println!("language: {tag:?}");
     println!("settings: {:?}", super::settings());
+    println!("locales: {:?}", super::locales());
     #[cfg(windows)]
     {
       let tag = tag.expect("Windows has a display language");
       assert!(tag.len() >= 2 && tag.is_ascii(), "{tag}");
+      let formats = super::format_language().expect("Windows has formats");
+      dovetail_core::Locale::parse(&formats).expect("a locale's tag");
     }
   }
 

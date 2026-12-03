@@ -12,6 +12,7 @@ use dovetail_commands::History;
 use dovetail_controls::{
   CheckBox, Collapsible, NumberField, Select, TextField,
 };
+use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 
@@ -217,7 +218,7 @@ fn record(
   }
   let (redo, undo) = (property.set.clone(), property.set.clone());
   history.apply(
-    format!("Change {}", property.name),
+    tr!("change-property", name = &property.name),
     move || redo(new.clone()),
     move || undo(old.clone()),
   );
@@ -238,7 +239,7 @@ pub fn PropertyGrid(
   history: History,
   #[prop(default = 120.0)] name_width: f32,
   #[prop(default = 200.0)] value_width: f32,
-  #[prop(into, default = "Properties")] label: String,
+  #[prop(into, default = tr!("properties"))] label: String,
 ) -> View {
   let t = theme();
   // Sections closed by the user, by title.

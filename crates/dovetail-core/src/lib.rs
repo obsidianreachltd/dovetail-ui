@@ -34,6 +34,7 @@ mod frame;
 mod geometry;
 mod identity;
 mod input;
+mod locale;
 mod menu;
 mod picture;
 mod reactive;
@@ -59,8 +60,8 @@ pub use clipboard::{
 };
 pub use clock::now;
 pub use date::{
-  Date, MAX_YEAR, MIN_YEAR, MONTH_NAMES, Meridiem, ParseDateError, Time,
-  Weekday, days_in_month, is_leap_year, today,
+  Date, MAX_YEAR, MIN_YEAR, Meridiem, ParseDateError, Time, Weekday,
+  days_in_month, is_leap_year, today,
 };
 pub use dialogs::{
   FileDialog, FileDialogKind, FileFilter, NoDialog, show_file_dialog,
@@ -74,8 +75,8 @@ pub use element::{
   ValueRange, Viewport, WindowStyle,
 };
 pub use files::{
-  Args, DroppedFiles, FILES_OVER, KeepFileError, add_to_system_recent, args,
-  on_open_files, queue_open_files, settings_dir,
+  Args, DroppedFiles, KeepFileError, add_to_system_recent, args, on_open_files,
+  queue_open_files, settings_dir,
 };
 pub use focus::FocusTarget;
 pub use frame::{frame_requested, request_frame};
@@ -86,6 +87,7 @@ pub use input::{
   PointerButton, PointerEvent, PointerHandler, PointerKind, WheelEvent,
   WheelSource,
 };
+pub use locale::{LayoutDirection, Locale, LocaleError};
 pub use menu::{MenuIcon, MenuItemSpec, MenuKey, MenuModel, MenuSpec};
 pub use picture::{Fit, ICON_SCALE, Picture, PictureKind};
 pub use reactive::{ComponentId, Signal, StateError, create_signal};
@@ -100,7 +102,8 @@ pub use screen::{
 pub use settings::{
   MAX_TEXT_SCALE, MIN_TEXT_SCALE, SystemSettings, caret_blink,
   double_click_distance, double_click_time, overlay_scrollbars, reduce_motion,
-  set_system_settings, system_settings, text_scale,
+  set_system_settings, system_format_locale, system_locale, system_settings,
+  text_scale,
 };
 pub use shell::{
   IconPixels, Notification, NotificationHandle, NotifyError, ShellEvent,
@@ -155,6 +158,7 @@ pub mod host {
     next_timer, run_task_messages, set_task_waker, tasks_running,
     timers_waiting,
   };
+  pub use crate::tree::provided_by;
   pub use crate::window::{
     WindowHost, WindowRequest, set_app_windows, set_window_host,
     take_close_requests, window_host,

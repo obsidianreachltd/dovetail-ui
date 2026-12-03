@@ -66,7 +66,8 @@ fn a_new_project_builds_in_debug_and_release_with_no_changes() {
     );
   }
 
-  // The project's own test passes (M20).
+  // The project's own tests pass: its click test (M20), and the one
+  // `messages!()` makes for its message files (M22).
   let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
   let tested = Command::new(cargo)
     .current_dir(&project)
@@ -76,7 +77,10 @@ fn a_new_project_builds_in_debug_and_release_with_no_changes() {
     .expect("run cargo test");
   let out = String::from_utf8_lossy(&tested.stdout);
   assert!(
-    tested.status.success() && out.contains("test result: ok. 1 passed"),
+    tested.status.success()
+      && out.contains("test result: ok. 2 passed")
+      && out.contains("clicking_the_button_counts ... ok")
+      && out.contains("messages_are_read_and_match_english ... ok"),
     "the new project's test:
 {out}
 {}",

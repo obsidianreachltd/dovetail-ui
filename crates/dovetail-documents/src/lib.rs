@@ -25,6 +25,8 @@
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;
 
+dovetail_locale::messages!(complete);
+
 mod document;
 mod error;
 mod recent;

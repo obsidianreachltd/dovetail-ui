@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use dovetail::{Signal, create_signal};
 use dovetail_commands::{MenuAction, MenuItem, MenuList};
+use dovetail_locale::tr;
 
 /// The first line of the saved list, with its version.
 const HEADER: &str = "dovetail-recent 1";
@@ -197,7 +198,7 @@ fn recent_files_menu(
     let files = recent.files();
     if files.is_empty() {
       return vec![MenuItem::Action(
-        MenuAction::new("No recent files", |()| {}).enabled(false),
+        MenuAction::new(tr!("recent-none"), |()| {}).enabled(false),
       )];
     }
     let mut items: Vec<MenuItem> = files
@@ -214,15 +215,17 @@ fn recent_files_menu(
           .map(|p| p.display().to_string())
           .unwrap_or_default();
         let exists = path.exists();
-        let text = if exists {
-          format!("{} {name}", i + 1)
+        let number = i + 1;
+        let (text, label) = if exists {
+          (
+            tr!("recent-file", number = number, name = &name),
+            tr!("recent-file.label", name = &name, folder = &folder),
+          )
         } else {
-          format!("{} {name} (missing)", i + 1)
-        };
-        let label = if exists {
-          format!("{name}, in {folder}")
-        } else {
-          format!("{name}, in {folder}, missing")
+          (
+            tr!("recent-missing", number = number, name = &name),
+            tr!("recent-missing.label", name = &name, folder = &folder),
+          )
         };
         let on_open = std::rc::Rc::clone(&on_open);
         MenuItem::Action(
@@ -234,7 +237,7 @@ fn recent_files_menu(
       .collect();
     items.push(MenuItem::Separator);
     items.push(MenuItem::Action(MenuAction::new(
-      "Clear Recent",
+      tr!("recent-clear"),
       move |()| {
         recent.clear();
       },

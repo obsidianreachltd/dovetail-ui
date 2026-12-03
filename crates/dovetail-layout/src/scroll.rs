@@ -8,6 +8,13 @@
 //! Scrollbars (M15, D0021) float over the inside edge of each scrolling
 //! element whose content is larger than it is: [`Layout::scrollbars`] says
 //! where, and windows draw and drag them.
+//!
+//! Right to left (M22), content starts at the right and reaches out to
+//! the left, and the vertical bar is on the left. Layout keeps such an
+//! element's offset as how far it is scrolled from its start, so it
+//! starts at the right. [`Layout::scroll_by`], [`Layout::scroll_to`],
+//! [`Layout::scroll_extent`] and the bars measure from the left, as the
+//! pointer does, so dragging and the wheel work as in any other window.
 
 use dovetail_core::{Axis, Point};
 use std::collections::HashMap;
@@ -24,7 +31,8 @@ use crate::{
 /// What layout remembers about one scrolling element.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ScrollState {
-  /// How far the children are moved left and up.
+  /// How far the children are moved left and up: right and up in a
+  /// right-to-left element, which scrolls from its right.
   pub offset: Point,
   /// The largest offset the content allows.
   pub max: Point,
@@ -33,6 +41,28 @@ pub(crate) struct ScrollState {
   follow: Option<(TextCursor, u64)>,
   /// The serial of the last scroll request carried out (M16).
   applied: Option<u64>,
+  /// The element is right to left (M22).
+  pub mirrored: bool,
+}
+
+impl ScrollState {
+  /// The offset across measured from the left, as the pointer and the
+  /// bars measure it.
+  fn left_offset(&self) -> f32 {
+    if self.mirrored {
+      self.max.x - self.offset.x
+    } else {
+      self.offset.x
+    }
+  }
+
+  /// The offset across for `x` measured from the left.
+  fn across(
+    &self,
+    x: f32,
+  ) -> f32 {
+    if self.mirrored { self.max.x - x } else { x }
+  }
 }
 
 /// The box inside an element's border and padding, where its content is.
@@ -91,12 +121,18 @@ pub(crate) fn settle(
     let old = states.get(&key).cloned().unwrap_or_default();
     let Point { x: ox, y: oy } = old.offset;
     let c = content_box(&boxes[i]);
+    // Children were moved by `sign * ox` across: right, right to left.
+    let mirrored = boxes[i].direction.is_right_to_left();
+    let sign = if mirrored { 1.0 } else { -1.0 };
 
-    // How far the content reaches, as if not scrolled.
-    let (mut right, mut bottom) = (c.x + c.width, c.y + c.height);
+    // How far the content reaches, as if not scrolled: to the right, or
+    // to the left when right to left.
+    let (mut left, mut right, mut bottom) =
+      (c.x, c.x + c.width, c.y + c.height);
     for &child in &boxes[i].children {
       let r = boxes[child].rect;
-      right = right.max(r.x + r.width + ox);
+      left = left.min(r.x - sign * ox);
+      right = right.max(r.x + r.width - sign * ox);
       bottom = bottom.max(r.y + r.height + oy);
     }
     // The caret, as if not scrolled, while it is shown.
@@ -110,16 +146,19 @@ pub(crate) fn settle(
       text.hash(&mut h);
       follow = Some((cursor, h.finish()));
       if let Some(r) = cursor_geometry(&boxes[t], &cursor, measure).caret {
-        let r = Rect::new(r.x + ox, r.y + oy, r.width, r.height);
+        let r = Rect::new(r.x - sign * ox, r.y + oy, r.width, r.height);
+        left = left.min(r.x);
         right = right.max(r.x + r.width);
         bottom = bottom.max(r.y + r.height);
         caret = Some(r);
       }
     }
-    let max = (
-      (right - (c.x + c.width)).max(0.0),
-      (bottom - (c.y + c.height)).max(0.0),
-    );
+    let across = if mirrored {
+      c.x - left
+    } else {
+      right - (c.x + c.width)
+    };
+    let max = (across.max(0.0), (bottom - (c.y + c.height)).max(0.0));
     // A new request from the element moves it (M16).
     let (mut x, mut y) = (ox, oy);
     let mut applied = old.applied;
@@ -134,10 +173,13 @@ pub(crate) fn settle(
     if let Some(r) = caret
       && follow != old.follow
     {
-      if r.x - x < c.x {
-        x = r.x - c.x;
-      } else if r.x + r.width - x > c.x + c.width {
-        x = r.x + r.width - (c.x + c.width);
+      // How far the children move across, and the least that shows the
+      // caret.
+      let moved = sign * x;
+      if r.x + moved < c.x {
+        x = sign * (c.x - r.x);
+      } else if r.x + r.width + moved > c.x + c.width {
+        x = sign * (c.x + c.width - r.x - r.width);
       }
       if r.y - y < c.y {
         y = r.y - c.y;
@@ -149,7 +191,7 @@ pub(crate) fn settle(
     }
     if (x, y) != (ox, oy) {
       for child in boxes[i].children.clone() {
-        shift(boxes, child, ox - x, oy - y);
+        shift(boxes, child, sign * (x - ox), oy - y);
       }
     }
     next.insert(
@@ -159,6 +201,7 @@ pub(crate) fn settle(
         max: max.into(),
         follow,
         applied,
+        mirrored,
       },
     );
   }
@@ -267,9 +310,15 @@ impl Layout {
         };
         (start, length)
       };
+      // The vertical bar is at the end: on the left, right to left.
+      let end = if state.mirrored {
+        inner.x
+      } else {
+        inner.x + inner.width - SCROLLBAR_WIDTH
+      };
       if state.max.y > 0.5 && inner.height > 0.0 {
         let track = Rect::new(
-          inner.x + inner.width - SCROLLBAR_WIDTH,
+          end,
           inner.y,
           SCROLLBAR_WIDTH,
           (inner.height - corner).max(0.0),
@@ -287,14 +336,19 @@ impl Layout {
         });
       }
       if state.max.x > 0.5 && inner.width > 0.0 {
+        // It stops short of the vertical bar, on whichever side it is.
         let track = Rect::new(
-          inner.x,
+          if state.mirrored {
+            inner.x + corner
+          } else {
+            inner.x
+          },
           inner.y + inner.height - SCROLLBAR_WIDTH,
           (inner.width - corner).max(0.0),
           SCROLLBAR_WIDTH,
         );
         let (start, length) =
-          thumb(track.width, view.width, state.max.x, state.offset.x);
+          thumb(track.width, view.width, state.max.x, state.left_offset());
         bars.push(Scrollbar {
           key: b.key.clone(),
           axis: Axis::Horizontal,
@@ -327,8 +381,9 @@ impl Layout {
   }
 
   /// Scrolls the element `key` to `x` across and `y` down, leaving an axis
-  /// that is `None` as it is (M15). Returns true when it moved; it shows
-  /// after the next [`Layout::update`].
+  /// that is `None` as it is (M15). `x` is measured from the left, as
+  /// [`Layout::scroll_extent`] gives it, even right to left. Returns true
+  /// when it moved; it shows after the next [`Layout::update`].
   pub fn scroll_to(
     &mut self,
     key: &BoxKey,
@@ -340,7 +395,8 @@ impl Layout {
     };
     let Point { x: ox, y: oy } = state.offset;
     let moved = (
-      x.unwrap_or(ox).clamp(0.0, state.max.x),
+      x.map_or(ox, |x| state.across(x))
+        .clamp(0.0, state.max.x),
       y.unwrap_or(oy).clamp(0.0, state.max.y),
     );
     if moved == (ox, oy) {
@@ -377,6 +433,8 @@ impl Layout {
         continue;
       };
       let Point { x: ox, y: oy } = state.offset;
+      // Right to left, showing more of the right is going back.
+      let dx = if state.mirrored { -dx } else { dx };
       let moved = Point::new(
         (ox + dx).clamp(0.0, state.max.x),
         (oy + dy).clamp(0.0, state.max.y),
@@ -391,15 +449,20 @@ impl Layout {
 
   /// How far the scrolling element `key` is scrolled, and the largest
   /// offset its content allows, or `None` when it does not scroll (M15).
+  /// Across is measured from the left, even right to left.
   pub fn scroll_extent(
     &self,
     key: &BoxKey,
   ) -> Option<(Point, Point)> {
-    self.scroll.get(key).map(|s| (s.offset, s.max))
+    self
+      .scroll
+      .get(key)
+      .map(|s| (Point::new(s.left_offset(), s.offset.y), s.max))
   }
 
   /// Where the element `key` is scrolled to, and the size of its box
-  /// inside its border and padding: what can be seen (M16).
+  /// inside its border and padding: what can be seen (M16). Across is
+  /// measured from the element's start: its right, right to left.
   pub fn viewport(
     &self,
     key: &BoxKey,

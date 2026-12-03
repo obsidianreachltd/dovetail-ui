@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M30 |
-| Status | In progress |
+| Status | Done |
 | Overview | [M30 overview](../overviews/M30-api-review.md) |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-03 |
 
 ## Goal
 
@@ -196,7 +196,7 @@ Bring the public API of every framework crate in line with the [Rust API Guideli
 14. [x] **Writing it down:** `crates.md` for the `host` module and the `testing` feature, the glossary, `AGENTS.md` if a rule holds across milestones, and the report.
     - Done on 2026-12-02: `crates.md` has the `host` module, the `testing` and `prototypes` features and D0036; the glossary has `Axis`, `Length`, `Point`, `Rect` and `Size`; and the [report](../reports/M30-api-review.md) is written. `AGENTS.md` needed nothing: the checklist is in CONTRIBUTING.md.
     - **Follow-ups:**
-      - Run CI on Windows, Linux and macOS, then mark the fifth criterion met and M30 done.
+      - CI passed on Windows, Linux and macOS on 2026-12-03, for commit `3a2f045`. M30 is done.
 
 ## Prototypes and open decisions
 

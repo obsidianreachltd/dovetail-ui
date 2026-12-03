@@ -1,6 +1,7 @@
 //! The rich text editor's state (M26): a document, a selection, and the
 //! style the next typing takes, with every change made through `History`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use dovetail::{
@@ -8,6 +9,7 @@ use dovetail::{
   create_signal, set_clipboard_formats,
 };
 use dovetail_commands::History;
+use dovetail_locale::Locale;
 use dovetail_text::{
   Direction, Extend, Step, next_grapheme, previous_grapheme,
 };
@@ -54,6 +56,71 @@ impl StyleToggle {
   }
 }
 
+/// The kinds of undo step the editor makes, each named by a message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Undo {
+  Replace,
+  Typing,
+  EndList,
+  NewParagraph,
+  Delete,
+  Format,
+  Align,
+  Indent,
+  Link,
+  Colour,
+  ClearFormatting,
+  Cut,
+  Paste,
+}
+
+impl Undo {
+  /// Every kind, for the test that each has a message.
+  #[cfg(test)]
+  const ALL: [Undo; 13] = [
+    Undo::Replace,
+    Undo::Typing,
+    Undo::EndList,
+    Undo::NewParagraph,
+    Undo::Delete,
+    Undo::Format,
+    Undo::Align,
+    Undo::Indent,
+    Undo::Link,
+    Undo::Colour,
+    Undo::ClearFormatting,
+    Undo::Cut,
+    Undo::Paste,
+  ];
+
+  /// The message that names the step.
+  fn key(self) -> &'static str {
+    match self {
+      Undo::Replace => "undo-replace",
+      Undo::Typing => "undo-typing",
+      Undo::EndList => "undo-end-list",
+      Undo::NewParagraph => "undo-new-paragraph",
+      Undo::Delete => "undo-delete",
+      Undo::Format => "undo-format",
+      Undo::Align => "undo-align",
+      Undo::Indent => "undo-indent",
+      Undo::Link => "undo-link",
+      Undo::Colour => "undo-colour",
+      Undo::ClearFormatting => "undo-clear-formatting",
+      Undo::Cut => "undo-cut",
+      Undo::Paste => "undo-paste",
+    }
+  }
+
+  /// The step's name in `locale`.
+  fn name(
+    self,
+    locale: Locale,
+  ) -> String {
+    crate::MESSAGES.format(locale, self.key(), &[])
+  }
+}
+
 /// Text an input method is composing, at the caret.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Composing {
@@ -75,6 +142,11 @@ pub struct EditorState {
   history: History,
   /// Names the editor's text box, so focus can go back to it.
   id: u64,
+  /// The locale undo steps are named in: the one the editor's controls
+  /// were last built in. Edits are made in event handlers, where there is
+  /// no component to read it from. A cell, so setting it while a control
+  /// builds does not build the control again.
+  locale: Rc<Cell<Locale>>,
 }
 
 impl std::fmt::Debug for EditorState {
@@ -120,7 +192,17 @@ impl RichEditor {
           std::sync::atomic::AtomicU64::new(1);
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
       },
+      locale: Rc::new(Cell::new(dovetail_locale::locale())),
     }))
+  }
+
+  /// Names later undo steps in `locale`: the editor's controls call it as
+  /// they build.
+  pub(crate) fn name_steps_in(
+    self,
+    locale: Locale,
+  ) {
+    self.0.map(|s| s.locale.set(locale));
   }
 
   /// Where focus goes to reach the editor's text: a toolbar sends it back
@@ -171,7 +253,7 @@ impl RichEditor {
     self,
     doc: RichDocument,
   ) {
-    self.edit("Replace", None, |d, a, c| {
+    self.edit(Undo::Replace, None, |d, a, c| {
       *d = doc;
       *a = 0;
       *c = 0;
@@ -250,10 +332,11 @@ impl RichEditor {
   /// with the same key, as typing does.
   fn edit(
     self,
-    name: &str,
+    step: Undo,
     join: Option<&str>,
     change: impl FnOnce(&mut RichDocument, &mut usize, &mut usize),
   ) {
+    let name = step.name(self.0.map(|s| s.locale.get()));
     let before = self.snapshot();
     let typing = self.0.map(|s| s.typing.clone());
     self.0.update(|s| {
@@ -308,7 +391,7 @@ impl RichEditor {
     } else {
       Some("typing")
     };
-    self.edit("Typing", join, |d, a, c| {
+    self.edit(Undo::Typing, join, |d, a, c| {
       let (start, end) = ((*a).min(*c), (*a).max(*c));
       d.delete(start..end);
       let at = d.insert(start, text, &style);
@@ -327,13 +410,13 @@ impl RichEditor {
       (p, para.is_empty(), para.format.block, o == para.len())
     });
     if empty && block.depth().is_some() && self.selected().is_empty() {
-      self.edit("End list", None, |d, _, _| {
+      self.edit(Undo::EndList, None, |d, _, _| {
         d.paragraphs_mut()[p].format.block = Block::Body;
       });
       return;
     }
     let style = self.typing_style();
-    self.edit("New paragraph", None, |d, a, c| {
+    self.edit(Undo::NewParagraph, None, |d, a, c| {
       let (start, end) = ((*a).min(*c), (*a).max(*c));
       d.delete(start..end);
       let at = d.insert(start, "\n", &style);
@@ -356,7 +439,7 @@ impl RichEditor {
   ) {
     let word = step == Step::Word;
     if !self.selected().is_empty() {
-      self.delete_selection("Delete");
+      self.delete_selection(Undo::Delete);
       return;
     }
     let (caret, list_start) = self.0.map(|s| {
@@ -372,7 +455,7 @@ impl RichEditor {
       )
     });
     if list_start {
-      self.edit("End list", None, |d, _, c| {
+      self.edit(Undo::EndList, None, |d, _, c| {
         let (p, _) = d.locate(*c);
         d.paragraphs_mut()[p].format.block = Block::Body;
       });
@@ -387,7 +470,7 @@ impl RichEditor {
     } else {
       previous_grapheme(&text, caret)
     };
-    self.edit("Delete", Some("deleting"), |d, a, c| {
+    self.edit(Undo::Delete, Some("deleting"), |d, a, c| {
       d.delete(from..caret);
       *a = from;
       *c = from;
@@ -402,7 +485,7 @@ impl RichEditor {
   ) {
     let word = step == Step::Word;
     if !self.selected().is_empty() {
-      self.delete_selection("Delete");
+      self.delete_selection(Undo::Delete);
       return;
     }
     let text = self.with_document(RichDocument::text);
@@ -415,7 +498,7 @@ impl RichEditor {
     } else {
       next_grapheme(&text, caret)
     };
-    self.edit("Delete", Some("deleting"), |d, a, c| {
+    self.edit(Undo::Delete, Some("deleting"), |d, a, c| {
       d.delete(caret..to);
       *a = caret;
       *c = caret;
@@ -424,10 +507,10 @@ impl RichEditor {
 
   fn delete_selection(
     self,
-    name: &str,
+    step: Undo,
   ) {
     let range = self.selected();
-    self.edit(name, None, |d, a, c| {
+    self.edit(step, None, |d, a, c| {
       d.delete(range.clone());
       *a = range.start;
       *c = range.start;
@@ -481,7 +564,7 @@ impl RichEditor {
     }
     let on = self.with_document(|d| d.state(range.clone(), |s| toggle.get(s)))
       != CheckState::On;
-    self.edit("Format", None, |d, _, _| {
+    self.edit(Undo::Format, None, |d, _, _| {
       d.restyle(range.clone(), |s| toggle.set(s, on));
     });
   }
@@ -516,7 +599,7 @@ impl RichEditor {
         .all(|p| p.format.block == block)
     });
     let block = if all { Block::Body } else { block };
-    self.edit("Format", None, |d, _, _| {
+    self.edit(Undo::Format, None, |d, _, _| {
       d.reformat(range.clone(), |f| f.block = block);
     });
   }
@@ -527,7 +610,7 @@ impl RichEditor {
     align: TextAlign,
   ) {
     let range = self.selected();
-    self.edit("Align", None, |d, _, _| {
+    self.edit(Undo::Align, None, |d, _, _| {
       d.reformat(range.clone(), |f| f.align = align);
     });
   }
@@ -549,7 +632,7 @@ impl RichEditor {
     if !in_list {
       return false;
     }
-    self.edit("Indent", None, |d, _, _| {
+    self.edit(Undo::Indent, None, |d, _, _| {
       d.reformat(range.clone(), |f| {
         f.block = match (f.block, out) {
           (Block::Bullet(0) | Block::Numbered(0), true) => Block::Body,
@@ -619,7 +702,7 @@ impl RichEditor {
       }
     }
     let url: Option<Rc<str>> = url.map(Rc::from);
-    self.edit("Link", None, |d, _, _| {
+    self.edit(Undo::Link, None, |d, _, _| {
       d.restyle(range.clone(), |s| s.link = url.clone());
     });
   }
@@ -636,7 +719,7 @@ impl RichEditor {
       self.0.update(|s| s.typing = Some(style));
       return;
     }
-    self.edit("Colour", None, |d, _, _| {
+    self.edit(Undo::Colour, None, |d, _, _| {
       d.restyle(range.clone(), |s| s.color = color);
     });
   }
@@ -645,7 +728,7 @@ impl RichEditor {
   /// text.
   pub fn clear_formatting(self) {
     let range = self.selected();
-    self.edit("Clear formatting", None, |d, _, _| {
+    self.edit(Undo::ClearFormatting, None, |d, _, _| {
       d.restyle(range.clone(), |s| *s = RunStyle::default());
       d.reformat(range.clone(), |f| *f = Default::default());
     });
@@ -671,7 +754,7 @@ impl RichEditor {
   /// Copies the selection and deletes it.
   pub fn cut(self) -> bool {
     if self.copy() {
-      self.delete_selection("Cut");
+      self.delete_selection(Undo::Cut);
       true
     } else {
       false
@@ -692,7 +775,7 @@ impl RichEditor {
       });
     match piece {
       Some(piece) => {
-        self.edit("Paste", None, |d, a, c| {
+        self.edit(Undo::Paste, None, |d, a, c| {
           let (start, end) = ((*a).min(*c), (*a).max(*c));
           d.delete(start..end);
           let at = d.insert_document(start, &piece, false);
@@ -710,7 +793,7 @@ impl RichEditor {
     match clipboard_format(ClipFormat::Text) {
       Some(text) if !text.is_empty() => {
         let style = self.typing_style();
-        self.edit("Paste", None, |d, a, c| {
+        self.edit(Undo::Paste, None, |d, a, c| {
           let (start, end) = ((*a).min(*c), (*a).max(*c));
           d.delete(start..end);
           let at = d.insert(start, &text, &style);
@@ -731,7 +814,7 @@ impl RichEditor {
   ) {
     let starting = composing.is_some() && self.composing().is_none();
     if starting && !self.selected().is_empty() {
-      self.delete_selection("Typing");
+      self.delete_selection(Undo::Typing);
     }
     self
       .0
@@ -797,6 +880,17 @@ fn is_stop(c: char) -> bool {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn every_undo_step_has_a_message() {
+    let german = Locale::parse("de").unwrap();
+    for step in Undo::ALL {
+      assert_ne!(step.name(Locale::ENGLISH), step.key(), "{step:?}");
+      assert_ne!(step.name(german), step.key(), "{step:?}");
+    }
+    assert_eq!(Undo::Typing.name(Locale::ENGLISH), "Typing");
+    assert_eq!(Undo::Typing.name(german), "Eingabe");
+  }
 
   fn editor(text: &str) -> (dovetail::Tree, RichEditor) {
     crate::tests_support::owned({

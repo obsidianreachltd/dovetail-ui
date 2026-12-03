@@ -11,6 +11,7 @@ use dovetail::{
   current_component, use_state,
 };
 use dovetail_controls::Tooltip;
+use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 
@@ -76,7 +77,7 @@ pub fn ToolPalette(
   commands: Commands,
   tools: Vec<Vec<String>>,
   #[prop(default)] columns: Option<usize>,
-  #[prop(into, default = "Tools")] label: String,
+  #[prop(into, default = tr!("tools"))] label: String,
 ) -> View {
   let t = theme();
   let look = t.group_look();
@@ -106,15 +107,15 @@ pub fn ToolPalette(
           continue;
         }
         let slot = slot.clone();
-        commands.define(
-          format!("palette.next.{}", slot[0]),
-          format!("Next tool in group {}", s + 1),
-          Some(&format!("Shift+{c}")),
-          move || {
+        let id = format!("palette.next.{}", slot[0]);
+        // Named in the locale where it is shown.
+        let name = move || tr!("command-next-tool", group = s + 1);
+        commands
+          .define(&id, name(), Some(&format!("Shift+{c}")), move || {
             let i = shown(commands, &slot, 0);
             commands.run(&slot[(i + 1) % slot.len()]);
-          },
-        );
+          })
+          .named_by(&id, name);
       }
     });
   }
@@ -290,14 +291,25 @@ pub fn ToolPalette(
     } else {
       button = button.disabled(true);
     }
-    let tip = match (letter(&info), slot.first().and_then(|f| commands.info(f)))
+    // The tool's name, and the key that chooses it: its own letter, or
+    // Shift with the group's first letter.
+    let key = match (letter(&info), slot.first().and_then(|f| commands.info(f)))
     {
-      (Some(c), _) => format!("{} ({})", info.name, c.to_ascii_uppercase()),
-      (None, Some(first)) if grouped => match letter(&first) {
-        Some(c) => format!("{} (Shift+{})", info.name, c.to_ascii_uppercase()),
-        None => info.name.clone(),
+      (Some(c), _) => Some(Shortcut::key_alone(c, false)),
+      (None, Some(first)) if grouped => {
+        letter(&first).map(|c| Shortcut::key_alone(c, true))
       },
-      _ => info.name.clone(),
+      _ => None,
+    };
+    let tip = match key {
+      Some(key) => {
+        tr!(
+          "tool-tooltip",
+          name = info.name.clone(),
+          key = key.to_string()
+        )
+      },
+      None => info.name.clone(),
     };
     let button: View = button.into();
     if open.get() == Some(s) {
@@ -311,7 +323,10 @@ pub fn ToolPalette(
 
   let keys = {
     let tools = tools.clone();
+    // Left and Right swap right to left (M22).
+    let direction = dovetail_locale::layout_direction();
     KeyHandler::new(move |event| {
+      let event = &dovetail_locale::mirror_key(event, direction);
       if slots == 0 || open.get().is_some() {
         return false;
       }
@@ -500,7 +515,7 @@ fn group_layer(
       ..Style::default()
     })
     .role(Role::Menu)
-    .label("Tools in this group")
+    .label(tr!("tools-in-group"))
     .focusable(true)
     .autofocus(true)
     .on_key(keys)

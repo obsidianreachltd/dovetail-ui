@@ -69,6 +69,9 @@ pub struct Picture {
   pub color: Option<Color>,
   /// Its name for assistive tools. Without one it is decoration.
   pub label: Option<Rc<str>>,
+  /// It points a way, as an arrow or Undo does, so it is drawn flipped
+  /// in a right-to-left layout (M22).
+  pub mirrors: bool,
 }
 
 impl Picture {
@@ -88,6 +91,7 @@ impl Picture {
       fit: Fit::default(),
       color: None,
       label: None,
+      mirrors: false,
     }
   }
 
@@ -179,6 +183,16 @@ impl Picture {
     self
   }
 
+  /// Drawn flipped in a right-to-left layout, as a picture that points a
+  /// way is (M22).
+  pub fn mirrors(
+    mut self,
+    mirrors: bool,
+  ) -> Picture {
+    self.mirrors = mirrors;
+    self
+  }
+
   /// Decoration, which assistive tools skip. The default.
   pub fn decorative(mut self) -> Picture {
     self.label = None;
@@ -197,6 +211,7 @@ impl PartialEq for Picture {
       && self.fit == other.fit
       && self.color == other.color
       && self.label == other.label
+      && self.mirrors == other.mirrors
   }
 }
 
@@ -211,6 +226,7 @@ impl std::fmt::Debug for Picture {
       .field("size", &self.size)
       .field("fit", &self.fit)
       .field("label", &self.label)
+      .field("mirrors", &self.mirrors)
       .finish()
   }
 }

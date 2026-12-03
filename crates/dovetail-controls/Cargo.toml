@@ -15,6 +15,7 @@ categories.workspace = true
 [dependencies]
 dovetail-core.workspace = true
 dovetail-image.workspace = true
+dovetail-locale.workspace = true
 dovetail-macros.workspace = true
 dovetail-theme.workspace = true
 dovetail-text.workspace = true

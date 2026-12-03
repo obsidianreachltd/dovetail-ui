@@ -102,6 +102,7 @@ Rules for the repository:
 - **Macro tests:** compile-fail tests that pin the wording of error messages ([M03](../milestones/overviews/M03-declarative-macro.md)).
 - **Layout and painting tests:** compare the layout tree, and rendered images where useful.
 - **User interface tests:** `dovetail-testing` runs components with no window, finds elements by role and label, sends input through the window, and moves a test clock. It also compares pictures and drives real windows. See [testing](testing.md) (M20).
+- **Tests in other languages:** `TestUi` runs in English unless a test chooses a locale, and each package that shows words has a test in German or Arabic. Mirroring is tested in Arabic. See [localisation](localisation.md#testing) (M22).
 - **Platform checks:** a short manual checklist on each operating system for IME, accessibility and DPI, written in each milestone plan.
 - **Performance:** fixed test scenes with set sizes, for example 1,000 elements in M04 and 10,000 canvas shapes in M09. Frame time and update time are recorded in completion reports.
 

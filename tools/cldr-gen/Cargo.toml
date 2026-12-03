@@ -1,0 +1,12 @@
+[package]
+name = "cldr-gen"
+description = "Generates Dovetail's locale tables from the Unicode CLDR (D0037)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true

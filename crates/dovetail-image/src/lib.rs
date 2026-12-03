@@ -262,13 +262,15 @@ impl Bitmap {
 
 impl Icon {
   /// The icon as a picture to show, as tall as the text around it makes it
-  /// and in its colour, as decoration.
+  /// and in its colour, as decoration. One that [points](Icon::points) is
+  /// drawn flipped right to left (M22).
   pub fn picture(&self) -> Picture {
     Picture::new(
       self.clone(),
       self.id(),
       PictureKind::Icon { aspect: self.aspect() },
     )
+    .mirrors(self.points())
   }
 }
 

@@ -10,6 +10,8 @@ use dovetail_core::{
   create_signal, show_file_dialog, spawn_task,
 };
 
+use dovetail_locale::tr;
+
 use crate::error::PrintError;
 use crate::host::{PrintJob, PrintOutcome, printer};
 use crate::page::PrintDocument;
@@ -39,14 +41,22 @@ pub enum PrintQuestion {
   PageSetup(PageSetup),
 }
 
+/// What a task of printing's does.
+#[derive(Clone, Copy, Debug)]
+enum Busy {
+  Saving,
+  Printing,
+}
+
 /// What printing keeps.
 struct PrintState {
   title: String,
   setup: PageSetup,
   pages: Rc<dyn Pages>,
   question: Option<PrintQuestion>,
-  /// A task saving or printing, with what it is called.
-  task: Option<(Task, String)>,
+  /// A task saving or printing, with what it does and how many pages it
+  /// writes.
+  task: Option<(Task, Busy, usize)>,
   progress: Option<Progress>,
   outcome: Option<PrintOutcome>,
   /// Counts changes to the pages, so the preview draws them again.
@@ -195,18 +205,34 @@ impl Printing {
   }
 
   /// What the task saving or printing is called, and how far it has got,
-  /// while one runs.
+  /// while one runs, in the locale of the component that is building.
   pub fn busy(self) -> Option<(String, Option<Progress>)> {
-    self.0.map(|s| {
+    let (what, total, progress) = self.0.map(|s| {
       s.task
         .as_ref()
-        .map(|(_, what)| (what.clone(), s.progress.clone()))
-    })
+        .map(|&(_, what, total)| (what, total, s.progress.clone()))
+    })?;
+    let what = match what {
+      Busy::Saving => tr!("busy-saving"),
+      Busy::Printing => tr!("busy-printing"),
+    };
+    // The task's thread cannot know the locale, so it gives only how far
+    // it has got, and the page is written here, from the share done.
+    let progress = progress.map(|mut p| {
+      if let Some(fraction) = p.fraction {
+        let total = total.max(1);
+        let page =
+          ((fraction / 0.9 * total as f32).round() as usize).min(total);
+        p.message = tr!("busy-page", page = page, count = total);
+      }
+      p
+    });
+    Some((what, progress))
   }
 
   /// Stops the task saving or printing, if one runs.
   pub fn cancel(self) {
-    if let Some((task, _)) = self.0.map(|s| s.task.clone()) {
+    if let Some((task, ..)) = self.0.map(|s| s.task) {
       task.cancel();
     }
   }
@@ -274,9 +300,11 @@ impl Printing {
   /// Asks where to save a PDF, then saves it as a task.
   pub fn save_pdf(self) {
     let name = format!("{}.pdf", self.title());
-    let dialog = FileDialog::save("Save as PDF")
+    // Usually called from a command, outside a build: the messages are
+    // in the system's language.
+    let dialog = FileDialog::save(tr!("save-pdf-title"))
       .name(name)
-      .filter(FileFilter::new("PDF documents", &["pdf"]));
+      .filter(FileFilter::new(tr!("pdf-documents"), &["pdf"]));
     let shown = show_file_dialog(
       dialog,
       Callback::new(move |path: Option<PathBuf>| {
@@ -299,7 +327,7 @@ impl Printing {
   ) -> Task {
     let doc = self.document();
     let path = path.to_owned();
-    self.run("Saving as PDF", doc, move |bytes, _| {
+    self.run(Busy::Saving, doc, move |bytes, _| {
       std::fs::write(&path, bytes).map_err(|e| PrintError::Save {
         path: path.clone(),
         source: std::sync::Arc::new(e),
@@ -311,7 +339,7 @@ impl Printing {
   /// there.
   fn run(
     self,
-    what: &str,
+    what: Busy,
     doc: PrintDocument,
     then: impl FnOnce(&[u8], &PrintDocument) -> Result<(), PrintError>
     + Send
@@ -322,10 +350,8 @@ impl Printing {
       move |cx| {
         let total = doc.pages.len().max(1);
         let bytes = write_pdf_with(&doc, PdfOptions::default(), &mut |done| {
-          cx.progress(
-            done as f32 / total as f32 * 0.9,
-            format!("Page {done} of {total}"),
-          );
+          // `busy` writes the message in the locale.
+          cx.progress(done as f32 / total as f32 * 0.9, String::new());
           !cx.is_cancelled()
         })
         // A cancelled task ends as cancelled, whatever its error.
@@ -346,9 +372,8 @@ impl Printing {
         });
       }),
     );
-    let what = what.to_owned();
     self.0.update(|s| {
-      s.task = Some((task, what));
+      s.task = Some((task, what, pages));
       s.progress = None;
     });
     task
@@ -366,24 +391,33 @@ impl Printing {
     let title = self.title();
     let pages = self.pages();
     let doc = render(&*pages, &setup, &title);
-    self.run("Printing", doc, move |bytes, doc| {
+    self.run(Busy::Printing, doc, move |bytes, doc| {
       lp(bytes, &printer, copies, &doc.title)
     })
   }
 
-  /// Adds Print (Mod+P), Page Setup and Save as PDF to `commands`.
+  /// Adds Print (Mod+P), Page Setup and Save as PDF to `commands`, named
+  /// in the locale of the component that is building.
   pub fn add_commands(
     self,
     commands: Commands,
   ) -> Commands {
     commands
-      .define("file.print", "Print...", Some("Mod+P"), move || {
-        self.print()
-      })
-      .define("file.page_setup", "Page Setup...", None, move || {
-        self.page_setup();
-      })
-      .define("file.save_pdf", "Save as PDF...", None, move || {
+      .define(
+        "file.print",
+        tr!("command-print"),
+        Some("Mod+P"),
+        move || self.print(),
+      )
+      .define(
+        "file.page_setup",
+        tr!("command-page-setup"),
+        None,
+        move || {
+          self.page_setup();
+        },
+      )
+      .define("file.save_pdf", tr!("command-save-pdf"), None, move || {
         self.save_pdf();
       })
   }

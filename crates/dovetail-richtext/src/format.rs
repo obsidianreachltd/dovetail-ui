@@ -7,6 +7,7 @@ use dovetail::{
 use dovetail_commands::{CommandButton, CommandGroup, Commands, Toolbar};
 use dovetail_controls::{Button, ColourButton, TextField};
 use dovetail_image::icons;
+use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::DialogLook;
 use dovetail_theme::theme;
@@ -14,44 +15,73 @@ use dovetail_theme::theme;
 use crate::editor::{RichEditor, StyleToggle};
 use crate::model::Block;
 
-/// The styles that are on or off, their commands, names, shortcuts and
-/// icons.
-const TOGGLES: [(&str, &str, Option<&str>, StyleToggle); 4] = [
-  ("format.bold", "Bold", Some("Mod+B"), StyleToggle::Bold),
-  (
-    "format.italic",
-    "Italic",
-    Some("Mod+I"),
-    StyleToggle::Italic,
-  ),
-  (
-    "format.underline",
-    "Underline",
-    Some("Mod+U"),
-    StyleToggle::Underline,
-  ),
-  (
-    "format.strikethrough",
-    "Strikethrough",
-    None,
-    StyleToggle::Strikethrough,
-  ),
+/// The styles that are on or off, their commands, shortcuts and icons.
+const TOGGLES: [(&str, Option<&str>, StyleToggle); 4] = [
+  ("format.bold", Some("Mod+B"), StyleToggle::Bold),
+  ("format.italic", Some("Mod+I"), StyleToggle::Italic),
+  ("format.underline", Some("Mod+U"), StyleToggle::Underline),
+  ("format.strikethrough", None, StyleToggle::Strikethrough),
 ];
 
 /// The paragraph styles, as choices of one group.
-const BLOCKS: [(&str, &str, Block); 4] = [
-  ("format.body", "Body text", Block::Body),
-  ("format.heading1", "Heading 1", Block::Heading(1)),
-  ("format.heading2", "Heading 2", Block::Heading(2)),
-  ("format.heading3", "Heading 3", Block::Heading(3)),
+const BLOCKS: [(&str, Block); 4] = [
+  ("format.body", Block::Body),
+  ("format.heading1", Block::Heading(1)),
+  ("format.heading2", Block::Heading(2)),
+  ("format.heading3", Block::Heading(3)),
 ];
 
 /// The alignments, as choices of one group.
-const ALIGNS: [(&str, &str, TextAlign); 3] = [
-  ("format.align_left", "Align left", TextAlign::Start),
-  ("format.align_centre", "Centre", TextAlign::Centre),
-  ("format.align_right", "Align right", TextAlign::Right),
+const ALIGNS: [(&str, TextAlign); 3] = [
+  ("format.align_left", TextAlign::Start),
+  ("format.align_centre", TextAlign::Centre),
+  ("format.align_right", TextAlign::Right),
 ];
+
+/// The commands [`define_format_commands`] makes.
+const COMMANDS: [&str; 16] = [
+  "format.bold",
+  "format.italic",
+  "format.underline",
+  "format.strikethrough",
+  "format.body",
+  "format.heading1",
+  "format.heading2",
+  "format.heading3",
+  "format.bullets",
+  "format.numbers",
+  "format.align_left",
+  "format.align_centre",
+  "format.align_right",
+  "format.indent",
+  "format.outdent",
+  "format.clear",
+];
+
+/// The name of the formatting command `id`, in the locale of the
+/// component that is building: the one showing the command.
+fn command_name(id: &str) -> String {
+  match id {
+    "format.bold" => tr!("bold"),
+    "format.italic" => tr!("italic"),
+    "format.underline" => tr!("underline"),
+    "format.strikethrough" => tr!("strikethrough"),
+    "format.body" => tr!("body-text"),
+    "format.heading1" => tr!("heading-1"),
+    "format.heading2" => tr!("heading-2"),
+    "format.heading3" => tr!("heading-3"),
+    "format.bullets" => tr!("bulleted-list"),
+    "format.numbers" => tr!("numbered-list"),
+    "format.align_left" => tr!("align-left"),
+    "format.align_centre" => tr!("align-centre"),
+    "format.align_right" => tr!("align-right"),
+    "format.indent" => tr!("indent-item"),
+    "format.outdent" => tr!("outdent-item"),
+    "format.clear" => tr!("clear-formatting"),
+    "format.link" => tr!("link"),
+    _ => id.to_owned(),
+  }
+}
 
 fn toggle_icon(t: StyleToggle) -> dovetail_image::Icon {
   match t {
@@ -67,13 +97,16 @@ fn toggle_icon(t: StyleToggle) -> dovetail_image::Icon {
 /// selection; body text and headings, as one group; lists with bullets
 /// and numbers; alignment, as one group; indenting list items; and
 /// clearing formatting. Every one sends focus back to the editor.
+///
+/// Each is named in the locale of the component that shows it, so its
+/// name follows the locale when that changes.
 pub fn define_format_commands(
   commands: Commands,
   editor: RichEditor,
 ) -> Commands {
   let back = move || editor.focus_target().focus();
   let mut c = commands;
-  for (id, name, key, toggle) in TOGGLES {
+  for (id, key, toggle) in TOGGLES {
     let get = move |s: &crate::model::Styles| match toggle {
       StyleToggle::Bold => s.bold,
       StyleToggle::Italic => s.italic,
@@ -81,7 +114,7 @@ pub fn define_format_commands(
       StyleToggle::Strikethrough => s.strikethrough,
     };
     c = c
-      .define_toggle(id, name, key, move |_| {
+      .define_toggle(id, command_name(id), key, move |_| {
         editor.toggle(toggle);
         back();
       })
@@ -89,9 +122,9 @@ pub fn define_format_commands(
       .mixed_when(id, move || get(&editor.styles()) == CheckState::Mixed)
       .with_icon(id, toggle_icon(toggle));
   }
-  for (id, name, block) in BLOCKS {
+  for (id, block) in BLOCKS {
     c = c
-      .define_choice(id, "format.block", name, None, move || {
+      .define_choice(id, "format.block", command_name(id), None, move || {
         if editor.styles().block != Some(block) {
           editor.toggle_block(block);
         }
@@ -99,22 +132,12 @@ pub fn define_format_commands(
       })
       .on_when(id, move || editor.styles().block == Some(block));
   }
-  for (id, name, numbered, icon) in [
-    (
-      "format.bullets",
-      "Bulleted list",
-      false,
-      icons::list_bullet(),
-    ),
-    (
-      "format.numbers",
-      "Numbered list",
-      true,
-      icons::list_number(),
-    ),
+  for (id, numbered, icon) in [
+    ("format.bullets", false, icons::list_bullet()),
+    ("format.numbers", true, icons::list_number()),
   ] {
     c = c
-      .define_toggle(id, name, None, move |_| {
+      .define_toggle(id, command_name(id), None, move |_| {
         let depth = editor
           .styles()
           .block
@@ -135,13 +158,13 @@ pub fn define_format_commands(
       })
       .with_icon(id, icon);
   }
-  for ((id, name, align), icon) in ALIGNS.into_iter().zip([
+  for ((id, align), icon) in ALIGNS.into_iter().zip([
     icons::align_left(),
     icons::align_centre(),
     icons::align_right(),
   ]) {
     c = c
-      .define_choice(id, "format.align", name, None, move || {
+      .define_choice(id, "format.align", command_name(id), None, move || {
         editor.set_align(align);
         back();
       })
@@ -158,18 +181,39 @@ pub fn define_format_commands(
       })
       .with_icon(id, icon);
   }
-  c.define("format.indent", "Indent list item", None, move || {
-    editor.indent(false);
-    back();
-  })
-  .define("format.outdent", "Outdent list item", None, move || {
-    editor.indent(true);
-    back();
-  })
-  .define("format.clear", "Clear formatting", None, move || {
-    editor.clear_formatting();
-    back();
-  })
+  c = c
+    .define(
+      "format.indent",
+      command_name("format.indent"),
+      None,
+      move || {
+        editor.indent(false);
+        back();
+      },
+    )
+    .define(
+      "format.outdent",
+      command_name("format.outdent"),
+      None,
+      move || {
+        editor.indent(true);
+        back();
+      },
+    )
+    .define(
+      "format.clear",
+      command_name("format.clear"),
+      None,
+      move || {
+        editor.clear_formatting();
+        back();
+      },
+    );
+  // Named when shown, in the locale of the component showing them.
+  for id in COMMANDS {
+    c = c.named_by(id, move || command_name(id));
+  }
+  c
 }
 
 /// A formatting toolbar for `editor` (M26), from the commands
@@ -188,16 +232,22 @@ pub fn FormattingToolbar(
   // The link command opens the box for the address.
   use_state(move || {
     commands
-      .define("format.link", "Link", Some("Mod+K"), move || {
-        link_text.set(
-          editor
-            .link_at()
-            .map(|(url, _)| url.to_string())
-            .unwrap_or_default(),
-        );
-        link_open.set(true);
-      })
-      .with_icon("format.link", icons::link());
+      .define(
+        "format.link",
+        command_name("format.link"),
+        Some("Mod+K"),
+        move || {
+          link_text.set(
+            editor
+              .link_at()
+              .map(|(url, _)| url.to_string())
+              .unwrap_or_default(),
+          );
+          link_open.set(true);
+        },
+      )
+      .with_icon("format.link", icons::link())
+      .named_by("format.link", || command_name("format.link"));
   });
   let ids = |list: &[&str]| {
     list
@@ -239,7 +289,7 @@ pub fn FormattingToolbar(
           ..Style::default()
         })
         .role(Role::Group)
-        .label("Link")
+        .label(tr!("link"))
         .on_press(Callback::new(|()| {}))
         .on_key(KeyHandler::new(move |e| {
           if e.is(NamedKey::Enter) {
@@ -257,14 +307,14 @@ pub fn FormattingToolbar(
           ui! {
             TextField {
               value: link_text.get(),
-              label: "Link address",
+              label: tr!("link-address"),
               width: 260.0,
               autofocus: true,
               on_change: move |v| link_text.set(v),
             }
           },
-          ui! { Button { text: "Apply", on_click: move |_| apply(Some(link_text.get())) } },
-          ui! { Button { text: "Remove", on_click: move |_| apply(None) } },
+          ui! { Button { text: tr!("apply-link"), on_click: move |_| apply(Some(link_text.get())) } },
+          ui! { Button { text: tr!("remove-link"), on_click: move |_| apply(None) } },
         ])
         .into(),
     );
@@ -279,28 +329,28 @@ pub fn FormattingToolbar(
         commands: commands,
         ids: ids(&["format.bold", "format.italic", "format.underline", "format.strikethrough"]),
         icon_only: true,
-        label: "Text style",
+        label: tr!("text-style"),
       }
       CommandGroup {
         commands: commands,
         ids: ids(&["format.body", "format.heading1", "format.heading2", "format.heading3"]),
-        label: "Paragraph style",
+        label: tr!("paragraph-style"),
       }
       CommandGroup {
         commands: commands,
         ids: ids(&["format.bullets", "format.numbers"]),
         icon_only: true,
-        label: "Lists",
+        label: tr!("lists"),
       }
       CommandGroup {
         commands: commands,
         ids: ids(&["format.align_left", "format.align_centre", "format.align_right"]),
         icon_only: true,
-        label: "Alignment",
+        label: tr!("alignment"),
       }
       ColourButton {
         value: colour,
-        label: "Text colour",
+        label: tr!("text-colour"),
         alpha: false,
         swatches: vec![t.colors.on_surface, t.colors.primary, t.colors.error],
         on_change: move |c| editor.set_color(Some(c)),

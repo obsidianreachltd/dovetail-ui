@@ -319,7 +319,7 @@ fn files_from_another_program_reach_the_target_that_takes_them() {
   // they leave.
   assert_eq!(
     ui.find(label("Text files")).description(),
-    Some(dovetail_session::FILES_OVER)
+    Some(dovetail_session::files_over().as_str())
   );
   ui.files_left();
   assert_eq!(ui.find(label("Text files")).description(), None);

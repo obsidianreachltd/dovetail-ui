@@ -1,15 +1,15 @@
 //! Checks that every code sample in the guide, `docs/guide`, is a copy of
 //! code that builds (M28).
 //!
-//! In a chapter, a Rust or TOML code block follows a comment naming its
-//! source, relative to `examples/guide`:
+//! In a chapter, a Rust, TOML or Fluent code block follows a comment
+//! naming its source, relative to `examples/guide`:
 //!
 //! ```text
 //! <!-- sample: src/bin/chapter-05.rs#commands -->
 //! ```
 //!
 //! In the source, the region is marked with `// guide: commands` and
-//! `// guide: end` (`# guide: ...` in TOML). Without `#name`, the sample
+//! `// guide: end` (`# guide: ...` in TOML and Fluent). Without `#name`, the sample
 //! is the whole file. A region may stop and start again, to leave out lines
 //! the sample does not need, such as the guide's own self-tests. Marker
 //! lines inside a region are left out, and the region is moved left as far
@@ -93,7 +93,7 @@ fn sample(base: &Path, source: &str) -> Result<String, String> {
 }
 
 /// The languages whose blocks must have a source.
-const CHECKED: [&str; 2] = ["rust", "toml"];
+const CHECKED: [&str; 3] = ["rust", "toml", "ftl"];
 
 /// Checks one chapter, and gives its text with every sample from its
 /// source.

@@ -4,6 +4,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use dovetail_locale::tr;
+
 /// What a document's kind says is wrong with bytes it cannot read.
 pub type FormatError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -46,6 +48,18 @@ impl DocumentError {
         Some(path)
       },
       DocumentError::Format { path, .. } => path.as_deref(),
+    }
+  }
+
+  /// What went wrong, in the user's language, for a dialog: one sentence
+  /// for each kind of error. The error's own text, which is English for
+  /// developers, goes below it.
+  pub(crate) fn summary(&self) -> String {
+    match self {
+      DocumentError::Save { .. } => tr!("error-save"),
+      DocumentError::Open { .. } => tr!("error-open"),
+      DocumentError::Format { path: Some(_), .. } => tr!("error-read"),
+      DocumentError::Format { path: None, .. } => tr!("error-recover"),
     }
   }
 

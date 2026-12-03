@@ -1,4 +1,5 @@
-//! Procedural macros for Dovetail UI: `#[component]` and `ui!`.
+//! Procedural macros for Dovetail UI: `#[component]` and `ui!`, and the
+//! build-time half of `dovetail_locale`'s `messages!` and `tr!`.
 //!
 //! The macros generate code that calls `dovetail-core` through the path
 //! `::dovetail`, which the `dovetail-ui` facade provides. A crate that uses
@@ -8,6 +9,7 @@
 //! See docs/architecture/syntax.md for the grammar and the expansion.
 
 mod component;
+mod messages;
 mod ui;
 
 use proc_macro::TokenStream;
@@ -57,6 +59,26 @@ pub fn component(
 #[proc_macro]
 pub fn ui(input: TokenStream) -> TokenStream {
   ui::expand(input.into())
+    .unwrap_or_else(syn::Error::into_compile_error)
+    .into()
+}
+
+/// The package's message files, `messages/<tag>.ftl`, as a list of tags
+/// and texts. `dovetail_locale::messages!` uses it; call that instead.
+#[doc(hidden)]
+#[proc_macro]
+pub fn embed_messages(input: TokenStream) -> TokenStream {
+  messages::embed(input.into())
+    .unwrap_or_else(syn::Error::into_compile_error)
+    .into()
+}
+
+/// Checks that `messages/en.ftl` has a message and that its placeholders
+/// are the names given. `dovetail_locale::tr!` uses it; call that instead.
+#[doc(hidden)]
+#[proc_macro]
+pub fn check_message(input: TokenStream) -> TokenStream {
+  messages::check(input.into())
     .unwrap_or_else(syn::Error::into_compile_error)
     .into()
 }

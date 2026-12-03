@@ -13,6 +13,7 @@ This folder holds all project documents. To build an application with Dovetail, 
 | [architecture/crates.md](architecture/crates.md) | The packages and how they depend on each other |
 | [architecture/syntax.md](architecture/syntax.md) | The declarative `ui!` syntax and its open questions |
 | [architecture/testing.md](architecture/testing.md) | How to test a user interface with `dovetail-testing`: headless, pictures and real windows |
+| [architecture/localisation.md](architecture/localisation.md) | Messages, numbers and dates in the user's language, and mirroring for right-to-left languages |
 | [architecture/reactive-handles-prototype.md](architecture/reactive-handles-prototype.md) | M02 prototype report comparing two designs for reactive state handles |
 | [architecture/window-tests-prototype.md](architecture/window-tests-prototype.md) | M20 prototype report: real-window tests run from `cargo test` |
 | [architecture/window-modal-prototype.md](architecture/window-modal-prototype.md) | M19 prototype report: modal windows and monitor changes |

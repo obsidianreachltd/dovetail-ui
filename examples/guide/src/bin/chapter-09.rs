@@ -1,11 +1,15 @@
 //! Garden Planner at the end of chapter 9, "Accessibility and
 //! localisation": the plan can be used from the keyboard, says which plant
 //! is chosen and where, and its ring eases in unless less motion is set.
-//! Plant names may be in any script, in either direction.
+//! Plant names may be in any script, in either direction, and the
+//! planner's own words come from the message files in `messages`.
 //!
 //! - `cargo run -p example-guide --bin chapter-09` opens it.
+//! - `DOVETAIL_LOCALE=de cargo run -p example-guide --bin chapter-09` opens
+//!   it in German, and `DOVETAIL_LOCALE=ar` in Arabic, right to left.
 //! - `cargo run -p example-guide --bin chapter-09 -- --self-test` moves a
-//!   plant with the keyboard and names one in Arabic, in a real window.
+//!   plant with the keyboard, names one in Arabic, and opens the planner in
+//!   German, in real windows.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -18,6 +22,7 @@ use dovetail::controls::{Camera, CheckBox, NumberField, Select};
 use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
 use dovetail::docking::{Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack};
 use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Recovery};
+use dovetail::locale::{Locale, Localised, NumberFormat, tr};
 use dovetail::prelude::*;
 use dovetail::render::wgpu::util::DeviceExt;
 use dovetail::render::{CanvasFrame, CanvasPainter, GpuGeneration, wgpu};
@@ -27,8 +32,21 @@ use dovetail::{
     PointerKind, Role, SavedWindows, SortOrder, Style, WheelEvent,
 };
 
-/// The kinds of plant, in the order the menu shows them.
-const KINDS: [&str; 4] = ["Vegetable", "Herb", "Fruit", "Flower"];
+// guide: messages
+// Garden Planner's words, from the files in `messages`.
+dovetail::locale::messages!();
+// guide: end
+
+/// How many kinds of plant there are.
+const KINDS: usize = 4;
+
+// guide: kinds
+/// The names of the kinds of plant, in the order the menu shows them, in
+/// the language of the component that is building.
+fn kinds() -> [String; KINDS] {
+    [tr!("vegetable"), tr!("herb"), tr!("fruit"), tr!("flower")]
+}
+// guide: end
 
 /// A plant in the garden.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,7 +55,7 @@ struct Plant {
     /// when the list is sorted.
     id: u64,
     name: String,
-    /// An index into `KINDS`.
+    /// An index into `kinds()`.
     kind: usize,
     /// How far apart to plant them, in centimetres.
     spacing: f32,
@@ -100,11 +118,11 @@ impl Garden {
         let version = match lines.next() {
             Some(HEADER) => 2,
             Some(HEADER_1) => 1,
-            _ => return Err("this is not a garden file".to_string()),
+            _ => return Err(tr!("not-a-garden")),
         };
         let mut garden = Garden::new();
         for (n, line) in lines.enumerate().filter(|(_, l)| !l.trim().is_empty()) {
-            let bad = || format!("line {} is not a plant", n + 2);
+            let bad = || tr!("not-a-plant", line = n + 2);
             let count = if version == 1 { 6 } else { 8 };
             let words: Vec<&str> = line.splitn(count, ' ').collect();
             let (id, kind, spacing, perennial, place, name) = match words[..] {
@@ -121,11 +139,7 @@ impl Garden {
             };
             let plant = Plant {
                 id: id.parse().map_err(|_| bad())?,
-                kind: kind
-                    .parse()
-                    .ok()
-                    .filter(|k| *k < KINDS.len())
-                    .ok_or_else(bad)?,
+                kind: kind.parse().ok().filter(|k| *k < KINDS).ok_or_else(bad)?,
                 spacing: spacing.parse().map_err(|_| bad())?,
                 perennial: perennial == "1",
                 name: name.to_string(),
@@ -142,39 +156,35 @@ impl Garden {
 /// The kind of document a garden is.
 fn kind() -> DocumentKind<Garden> {
     DocumentKind::new(
-        "Garden",
+        tr!("garden"),
         &["garden"],
         Garden::new,
         |garden: &Garden| garden.to_text().into_bytes(),
         |bytes| {
-            let text = std::str::from_utf8(bytes).map_err(|_| "the file is not text")?;
+            let text = std::str::from_utf8(bytes).map_err(|_| tr!("not-text"))?;
             Garden::from_text(text)
         },
     )
 }
 
-/// How many plants there are, in words.
+// guide: count
+/// How many plants there are, in words: "No plants yet", "1 plant" or
+/// "2 plants" in English.
 fn count_text(count: usize) -> String {
-    match count {
-        0 => "No plants yet".to_string(),
-        1 => "1 plant".to_string(),
-        n => format!("{n} plants"),
-    }
+    tr!("plant-count", count = count)
 }
+// guide: end
 
 /// The theme modes, in the order the menu shows them.
-const MODES: [(&str, ThemeMode); 3] = [
-    ("System", ThemeMode::System),
-    ("Light", ThemeMode::Light),
-    ("Dark", ThemeMode::Dark),
-];
+const MODES: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark];
 
 /// Sorts `plants` as the table's header asks.
 fn sort_plants(plants: &mut [Plant], sort: Sort) {
+    let kinds = kinds();
     plants.sort_by(|a, b| {
         let order = match sort.column {
             0 => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-            1 => KINDS[a.kind].cmp(KINDS[b.kind]),
+            1 => kinds[a.kind].cmp(&kinds[b.kind]),
             _ => a.spacing.total_cmp(&b.spacing),
         };
         match sort.order {
@@ -194,20 +204,28 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
     }
     let count = list.len();
     let (cells, keys, names) = (list.clone(), list.clone(), list);
+    let kinds = kinds();
+    // guide: spacing
+    // Numbers in the user's way: "12.5" in English, "12,5" in German.
+    let numbers = NumberFormat::current();
+    // guide: end
     ui! {
         DataTable {
             columns: vec![
-                TableColumn::new("Name", 120.0),
-                TableColumn::new("Kind", 90.0),
-                TableColumn::new("Spacing", 80.0).at_end(),
+                TableColumn::new(tr!("name"), 120.0),
+                TableColumn::new(tr!("kind"), 90.0),
+                TableColumn::new(tr!("spacing"), 80.0).at_end(),
             ],
             count: count,
             cell: move |row: usize, column: usize, _: &RowState| {
                 let plant = &cells[row];
                 View::text(match column {
                     0 => plant.name.clone(),
-                    1 => KINDS[plant.kind].to_string(),
-                    _ => format!("{} cm", plant.spacing),
+                    1 => kinds[plant.kind].clone(),
+                    // guide: spacing-cell
+                    // At most one figure after the decimal mark.
+                    _ => tr!("spacing-cm", spacing = numbers.decimal(plant.spacing.into(), 1)),
+                    // guide: end
                 })
             },
             key: move |row: usize| ViewKey::from(keys[row].id),
@@ -215,7 +233,7 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
             selection: selection,
             sort: sort.get(),
             on_sort: move |by: Sort| sort.set(Some(by)),
-            label: "Plants",
+            label: tr!("plants"),
         }
     }
 }
@@ -242,31 +260,31 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
             gap: 12.0,
             TextField {
                 value: plant.name,
-                label: "Name",
+                label: tr!("name"),
                 on_change: move |name: String| {
-                    edit("Rename", Some(format!("name {id}")), &|p| p.name.clone_from(&name))
+                    edit(&tr!("step-rename"), Some(format!("name {id}")), &|p| p.name.clone_from(&name))
                 },
             }
             Select {
-                options: KINDS.iter().map(|k| k.to_string()).collect(),
+                options: kinds().to_vec(),
                 selected: Some(plant.kind),
-                label: "Kind",
-                on_change: move |kind| edit("Change kind", None, &|p| p.kind = kind),
+                label: tr!("kind"),
+                on_change: move |kind| edit(&tr!("step-kind"), None, &|p| p.kind = kind),
             }
             NumberField {
                 value: plant.spacing,
                 min: 5.0,
                 max: 200.0,
                 step: 5.0,
-                label: "Spacing in centimetres",
+                label: tr!("spacing-label"),
                 on_change: move |spacing| {
-                    edit("Change spacing", Some(format!("spacing {id}")), &|p| p.spacing = spacing)
+                    edit(&tr!("step-spacing"), Some(format!("spacing {id}")), &|p| p.spacing = spacing)
                 },
             }
             CheckBox {
                 value: plant.perennial,
-                label: "Comes back each year",
-                on_change: move |on| edit("Change perennial", None, &|p| p.perennial = on),
+                label: tr!("perennial"),
+                on_change: move |on| edit(&tr!("step-perennial"), None, &|p| p.perennial = on),
             }
             Row {
                 NumberField {
@@ -275,8 +293,8 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
                     max: BED.0,
                     step: 10.0,
                     width: 100.0,
-                    label: "Across in centimetres",
-                    on_change: move |x| edit("Move plant", Some(format!("x {id}")), &|p| p.x = x),
+                    label: tr!("across"),
+                    on_change: move |x| edit(&tr!("step-move"), Some(format!("x {id}")), &|p| p.x = x),
                 }
                 NumberField {
                     value: plant.y,
@@ -284,8 +302,8 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
                     max: BED.1,
                     step: 10.0,
                     width: 100.0,
-                    label: "Down in centimetres",
-                    on_change: move |y| edit("Move plant", Some(format!("y {id}")), &|p| p.y = y),
+                    label: tr!("down"),
+                    on_change: move |y| edit(&tr!("step-move"), Some(format!("y {id}")), &|p| p.y = y),
                 }
             }
         }
@@ -335,28 +353,33 @@ fn define_commands(p: Parts) -> Commands {
     p.doc
         .file()
         .add_commands(p.commands)
-        .define("plant.add", "Add plant", Some("Mod+Shift+A"), move || {
-            let typed = p.name.get().trim().to_string();
-            let name = if typed.is_empty() {
-                "New plant".to_string()
-            } else {
-                typed
-            };
-            let plant = Plant {
-                id: 0,
-                name: name.clone(),
-                kind: 0,
-                spacing: 30.0,
-                perennial: false,
-                x: -1.0,
-                y: -1.0,
-            };
-            p.add(plant, &format!("Add {name}"));
-            p.name.set(String::new());
-        })
+        .define(
+            "plant.add",
+            tr!("add-plant"),
+            Some("Mod+Shift+A"),
+            move || {
+                let typed = p.name.get().trim().to_string();
+                let name = if typed.is_empty() {
+                    tr!("new-plant")
+                } else {
+                    typed
+                };
+                let plant = Plant {
+                    id: 0,
+                    name: name.clone(),
+                    kind: 0,
+                    spacing: 30.0,
+                    perennial: false,
+                    x: -1.0,
+                    y: -1.0,
+                };
+                p.add(plant, &tr!("step-add", name = &name));
+                p.name.set(String::new());
+            },
+        )
         .define(
             "plant.duplicate",
-            "Duplicate plant",
+            tr!("duplicate-plant"),
             Some("Mod+D"),
             move || {
                 let Some(id) = p.chosen() else { return };
@@ -366,7 +389,7 @@ fn define_commands(p: Parts) -> Commands {
                 else {
                     return;
                 };
-                let step = format!("Duplicate {}", plant.name);
+                let step = tr!("step-duplicate", name = &plant.name);
                 // The copy goes just beside the plant.
                 let plant = Plant {
                     x: (plant.x + 20.0).min(BED.0),
@@ -377,15 +400,20 @@ fn define_commands(p: Parts) -> Commands {
             },
         )
         .enabled_when("plant.duplicate", move || p.chosen().is_some())
-        .define("plant.remove", "Remove plant", Some("Delete"), move || {
-            let Some(id) = p.chosen() else { return };
-            p.doc.edit("Remove plant", |garden| {
-                garden.plants.retain(|x| x.id != id)
-            });
-            p.selection.clear();
-        })
+        .define(
+            "plant.remove",
+            tr!("remove-plant"),
+            Some("Delete"),
+            move || {
+                let Some(id) = p.chosen() else { return };
+                p.doc.edit(&tr!("step-remove"), |garden| {
+                    garden.plants.retain(|x| x.id != id)
+                });
+                p.selection.clear();
+            },
+        )
         .enabled_when("plant.remove", move || p.chosen().is_some())
-        .define("app.settings", "Settings...", Some("Mod+,"), move || {
+        .define("app.settings", tr!("settings"), Some("Mod+,"), move || {
             p.settings_open.set(true)
         })
 }
@@ -406,7 +434,7 @@ fn PlantsPanel(parts: Parts) -> View {
             Row {
                 TextField {
                     value: name.get(),
-                    label: "Plant name",
+                    label: tr!("plant-name"),
                     width: 200.0,
                     on_change: move |text| name.set(text),
                 }
@@ -430,7 +458,7 @@ fn DetailsPanel(parts: Parts) -> View {
         Some(plant) => ui! { PlantEditor { plant: plant, doc: doc } },
         None => ui! {
             Text {
-                value: "Choose a plant to see it here.",
+                value: tr!("choose-hint"),
                 color: Some(t.colors.on_surface_variant),
             }
         },
@@ -458,13 +486,13 @@ fn Settings(mode: Signal<usize>, on_done: Callback<()>) -> View {
         Column {
             gap: 12.0,
             Select {
-                options: MODES.iter().map(|(name, _)| name.to_string()).collect(),
+                options: vec![tr!("theme-system"), tr!("theme-light"), tr!("theme-dark")],
                 selected: Some(mode.get()),
-                label: "Theme",
+                label: tr!("theme"),
                 width: 160.0,
                 on_change: move |i| mode.set(i),
             }
-            Button { text: "Done", on_click: move |_| on_done.call(()) }
+            Button { text: tr!("done"), on_click: move |_| on_done.call(()) }
         }
     })
 }
@@ -742,7 +770,7 @@ fn Plan(parts: Parts) -> View {
                 // Every move in one drag joins one step, so Undo puts the
                 // plant back where the drag started.
                 let (x, y) = (at.x.clamp(0.0, BED.0), at.y.clamp(0.0, BED.1));
-                doc.edit_joined("Move plant", &format!("move {number}"), |g| {
+                doc.edit_joined(&tr!("step-move"), &format!("move {number}"), |g| {
                     if let Some(p) = g.plants.iter_mut().find(|p| p.id == id) {
                         (p.x, p.y) = (x.round(), y.round());
                     }
@@ -788,7 +816,7 @@ fn Plan(parts: Parts) -> View {
             return false;
         };
         // Presses in a row join one step, as typing in a field does.
-        doc.edit_joined("Move plant", &format!("keys {id}"), |g| {
+        doc.edit_joined(&tr!("step-move"), &format!("keys {id}"), |g| {
             if let Some(p) = g.plants.iter_mut().find(|p| p.id == id) {
                 p.x = (p.x + by.0).clamp(0.0, BED.0);
                 p.y = (p.y + by.1).clamp(0.0, BED.1);
@@ -804,14 +832,11 @@ fn Plan(parts: Parts) -> View {
     };
     // guide: label
     // The label says what is shown, and changes with it.
-    let count = count_text(doc.read(|g| g.plants.len())).to_lowercase();
+    let plan = tr!("plan", count = doc.read(|g| g.plants.len()));
     let chosen = chosen.and_then(|id| doc.read(|g| g.plants.iter().find(|p| p.id == id).cloned()));
     let label = match chosen {
-        Some(p) => format!(
-            "Plan of the garden: {count}. {} chosen, {} across and {} down",
-            p.name, p.x, p.y
-        ),
-        None => format!("Plan of the garden: {count}"),
+        Some(p) => tr!("plan-chosen", plan = plan, name = p.name, x = p.x, y = p.y),
+        None => plan,
     };
     // guide: end
     Element::new(ElementKind::Box)
@@ -824,10 +849,7 @@ fn Plan(parts: Parts) -> View {
         // guide: element
         .role(Role::Canvas)
         .label(label)
-        .description(
-            "Arrow keys move the chosen plant; Shift moves it less. \
-             Plus and minus zoom, 0 shows the whole bed, Escape chooses nothing.",
-        )
+        .description(tr!("plan-help"))
         .focusable(true)
         .on_key(keys)
         // guide: end
@@ -890,9 +912,9 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     let dock = use_state(|| {
         let dock = Dock::new(
             vec![
-                PanelInfo::new("plants", "Plants"),
-                PanelInfo::new("plan", "Plan"),
-                PanelInfo::new("details", "Details"),
+                PanelInfo::new("plants", tr!("plants")),
+                PanelInfo::new("plan", tr!("plan-panel")),
+                PanelInfo::new("details", tr!("details")),
             ],
             DockLayout::new(Node::split(
                 Axis::Horizontal,
@@ -927,7 +949,7 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     });
 
     let menus = vec![
-        Menu::new("File")
+        Menu::new(tr!("menu-file"))
             .command("file.new")
             .command("file.open")
             .list(recent.menu(move |path| doc.file().open_file(path)))
@@ -936,13 +958,13 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
             .command("file.save_as")
             .separator()
             .command("app.settings"),
-        Menu::new("Edit")
+        Menu::new(tr!("menu-edit"))
             .command("edit.undo")
             .command("edit.redo")
             .separator()
             .command("plant.duplicate")
             .command("plant.remove"),
-        Menu::new("Plant").command("plant.add"),
+        Menu::new(tr!("menu-plant")).command("plant.add"),
     ];
     let toolbar = ui! {
         Toolbar {
@@ -978,7 +1000,7 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
             }
             if settings_open.get() {
                 Window {
-                    title: "Settings",
+                    title: tr!("settings-title"),
                     name: "settings",
                     saved: saved.clone(),
                     size: (320.0, 160.0),
@@ -992,21 +1014,30 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     }
 }
 
+// guide: app
 /// The whole application: the planner, in the theme chosen in its
-/// settings. Recent files, unsaved work and the windows' places are kept
-/// in `settings`.
+/// settings, and in `locale`, or the system's language when it is `None`.
+/// Recent files, unsaved work and the windows' places are kept in
+/// `settings`.
 #[component]
-fn App(#[prop(default)] settings: Option<PathBuf>) -> View {
+fn App(
+    #[prop(default)] settings: Option<PathBuf>,
+    #[prop(default)] locale: Option<Locale>,
+) -> View {
     let mode = use_state(|| 0usize);
     ui! {
-        Theme {
-            data: ThemeData::light(),
-            dark: Some(ThemeData::dark()),
-            mode: MODES[mode.get()].1,
-            Planner { mode: mode, settings: settings }
+        Localised {
+            locale: locale,
+            Theme {
+                data: ThemeData::light(),
+                dark: Some(ThemeData::dark()),
+                mode: MODES[mode.get()],
+                Planner { mode: mode, settings: settings }
+            }
         }
     }
 }
+// guide: end
 
 fn main() {
     if std::env::args().any(|a| a == "--self-test") {
@@ -1032,6 +1063,7 @@ mod self_test {
     use dovetail::NamedKey;
     use dovetail::Role;
     use dovetail::controls::Camera;
+    use dovetail::locale::Locale;
     use dovetail::prelude::*;
     use dovetail_testing::windows::{TestWindow, TestWindows};
     use dovetail_testing::{role, text};
@@ -1116,6 +1148,21 @@ mod self_test {
             plan_label(t, w).contains("ريحان chosen")
         });
         println!("PASS  a plant can be named in a right-to-left script");
+
+        // The same planner in German, as a German user would see it.
+        let german = Locale::parse("de").ok();
+        let de = t.open(
+            "Garden Planner",
+            (1100.0, 600.0),
+            ui! { super::App { locale: german } },
+        );
+        t.find(de, text("Noch keine Pflanzen"));
+        t.click(de, role(Role::TextInput).label("Name der Pflanze"));
+        t.type_text(de, "Tomate");
+        t.click(de, role(Role::Button).label("Pflanze hinzufügen"));
+        t.find(de, text("1 Pflanze"));
+        println!("PASS  the planner's words come from its messages, in German");
+        t.close(de);
         t.close(w);
         let _ = std::fs::remove_dir_all(&dir);
     }

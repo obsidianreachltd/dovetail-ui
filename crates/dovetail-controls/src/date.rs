@@ -1,13 +1,13 @@
 //! Date and time pickers (M25, D0030): a calendar, a date field that opens
-//! one, and a time field. Dates are shown year-month-day and names are in
-//! English until M22.
+//! one, and a time field. They write dates and times in the locale's way
+//! (M22): its order, names, digits, clock and first day of the week.
 
 use dovetail::{
   Align, Border, Callback, Color, Date, Edges, Element, ElementKind,
-  FocusTarget, Justify, KeyCode, KeyEvent, KeyHandler, Layer, Length,
-  MONTH_NAMES, NamedKey, Role, Style, Time, View, Weekday, current_component,
-  today, use_state,
+  FocusTarget, Justify, KeyCode, KeyEvent, KeyHandler, Layer, Length, NamedKey,
+  Role, Style, Time, View, Weekday, current_component, today, use_state,
 };
+use dovetail_locale::{DateFormat, DateStyle, NumberFormat, tr};
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 use dovetail_theme::{DialogLook, DisabledLook, TextFieldLook};
@@ -36,16 +36,21 @@ fn allowed(
   first.is_none_or(|f| date >= f) && last.is_none_or(|l| date <= l)
 }
 
-/// A date's name in English, as assistive tools read a day:
-/// "Friday 27 November 2026".
+/// A date's name, as assistive tools read a day: its full form in the
+/// locale of the component that is building, such as "Friday, November
+/// 27, 2026" in English.
 pub fn date_name(date: Date) -> String {
-  format!(
-    "{} {} {} {}",
-    date.weekday().name(),
-    date.day(),
-    MONTH_NAMES[date.month() as usize - 1],
-    date.year()
-  )
+  DateFormat::current().date(date, DateStyle::Full)
+}
+
+/// How many days `date` is after the start of its week, when weeks start
+/// on `first_day`.
+fn into_week(
+  date: Date,
+  first_day: Weekday,
+) -> i64 {
+  let day = i64::from(date.weekday().days_from_monday());
+  (day - i64::from(first_day.days_from_monday())).rem_euclid(7)
 }
 
 /// The date a key moves the calendar's cursor to, or `None` for a key it
@@ -53,9 +58,10 @@ pub fn date_name(date: Date) -> String {
 fn date_after_key(
   at: Date,
   event: &KeyEvent,
+  first_day: Weekday,
 ) -> Option<Date> {
   let shift = event.modifiers.shift;
-  let from_monday = i64::from(at.weekday().days_from_monday());
+  let from_first = into_week(at, first_day);
   match &event.key {
     KeyCode::Named(NamedKey::ArrowLeft) => at.add_days(-1),
     KeyCode::Named(NamedKey::ArrowRight) => at.add_days(1),
@@ -67,14 +73,15 @@ fn date_after_key(
     KeyCode::Named(NamedKey::PageDown) => {
       at.add_months(if shift { 12 } else { 1 })
     },
-    KeyCode::Named(NamedKey::Home) => at.add_days(-from_monday),
-    KeyCode::Named(NamedKey::End) => at.add_days(6 - from_monday),
+    KeyCode::Named(NamedKey::Home) => at.add_days(-from_first),
+    KeyCode::Named(NamedKey::End) => at.add_days(6 - from_first),
     _ => None,
   }
 }
 
-/// A month of days to choose from, a week on each line from Monday, with
-/// today marked (M25).
+/// A month of days to choose from, a week on each line from the locale's
+/// first day, such as Sunday in the United States and Monday in Germany,
+/// with today marked (M25).
 ///
 /// Clicking a day, or Enter or Space on the day the keyboard is on, calls
 /// `on_change` with it; the component that owns the date updates `value`.
@@ -88,12 +95,15 @@ pub fn Calendar(
   #[prop(default = Callback::new(|_: Date| {}))] on_change: Callback<Date>,
   #[prop(default)] first: Option<Date>,
   #[prop(default)] last: Option<Date>,
-  #[prop(into, default = "Calendar")] label: String,
+  #[prop(into, default = tr!("calendar"))] label: String,
   #[prop(default)] autofocus: bool,
   #[prop(default = Callback::new(|_: ()| {}))] on_close: Callback<()>,
 ) -> View {
   let t = theme();
   let look = t.calendar_look();
+  let dates = DateFormat::current();
+  let numbers = NumberFormat::current();
+  let first_day = dates.first_day();
   let now = today();
   // The day the keyboard is on; the month shown is its month.
   let cursor = use_state(move || clamp(value.unwrap_or(now), first, last));
@@ -115,11 +125,7 @@ pub fn Calendar(
       ..Style::default()
     })
     .role(Role::Heading)
-    .children([View::text(format!(
-      "{} {}",
-      MONTH_NAMES[month.month() as usize - 1],
-      month.year()
-    ))])
+    .children([View::text(dates.month_year(month))])
     .into();
   let can_back = first.is_none_or(|f| month > f.first_of_month());
   let can_on = last.is_none_or(|l| month < l.first_of_month());
@@ -134,7 +140,7 @@ pub fn Calendar(
       ui! {
         IconButton {
           icon: dovetail_image::icons::chevron_left(),
-          label: "Previous month",
+          label: tr!("previous-month"),
           enabled: can_back,
           on_click: move |_| show_month(-1),
         }
@@ -143,7 +149,7 @@ pub fn Calendar(
       ui! {
         IconButton {
           icon: dovetail_image::icons::chevron_right(),
-          label: "Next month",
+          label: tr!("next-month"),
           enabled: can_on,
           on_click: move |_| show_month(1),
         }
@@ -170,15 +176,15 @@ pub fn Calendar(
       ..Style::default()
     })
     .children(
-      Weekday::ALL
-        .iter()
-        .map(|d| cell(View::text(d.short()), look.outside)),
+      (0..7)
+        .map(|i| Weekday::ALL[(first_day.days_from_monday() as usize + i) % 7])
+        .map(|d| cell(View::text(dates.weekday_short(d)), look.outside)),
     )
     .into();
 
-  // Six weeks from the Monday on or before the first of the month.
+  // Six weeks from the start of the week the month starts in.
   let start = month
-    .add_days(-i64::from(month.weekday().days_from_monday()))
+    .add_days(-into_week(month, first_day))
     .unwrap_or(month);
   let weeks: Vec<View> = (0..6)
     .map(|week| {
@@ -224,9 +230,11 @@ pub fn Calendar(
             .label(date_name(date))
             .selected(chosen)
             .current(is_cursor)
-            .children([View::text(date.day().to_string())]);
+            .children([View::text(
+              numbers.integer(i64::from(date.day())),
+            )]);
           if is_today {
-            day = day.description("Today");
+            day = day.description(tr!("today"));
           }
           if ok {
             let on_change = on_change.clone();
@@ -248,9 +256,13 @@ pub fn Calendar(
     })
     .collect();
 
+  // Left and Right swap right to left (M22), as the days run from the
+  // right.
+  let direction = dovetail_locale::layout_direction();
   let keys = {
     let on_change = on_change.clone();
     KeyHandler::new(move |event| {
+      let event = &dovetail_locale::mirror_key(event, direction);
       let at = cursor.get();
       match &event.key {
         KeyCode::Named(NamedKey::Enter | NamedKey::Space) => {
@@ -265,7 +277,7 @@ pub fn Calendar(
         },
         _ => {},
       }
-      match date_after_key(at, event) {
+      match date_after_key(at, event, first_day) {
         Some(next) => {
           cursor.set(clamp(next, first, last));
           true
@@ -312,8 +324,9 @@ fn refusal(text: &str) -> View {
     .into()
 }
 
-/// A field for a date, typed as year-month-day, with a button that opens a
-/// [`Calendar`] under it (M25).
+/// A field for a date, typed in numbers in the locale's order, such as
+/// `11/27/2026` in English or `27.11.2026` in German, or as `2026-11-27`,
+/// with a button that opens a [`Calendar`] under it (M25).
 ///
 /// A typed date is taken when Enter is pressed or focus leaves the field.
 /// One that is not a date, or is before `first` or after `last`, is
@@ -330,12 +343,25 @@ pub fn DateField(
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
+  let dates = DateFormat::current();
   let open = use_state(|| false);
   let draft = use_state(|| None::<String>);
   let refused = use_state(|| None::<String>);
-  let shown = draft
-    .get()
-    .unwrap_or_else(|| value.map(|d| d.to_string()).unwrap_or_default());
+  let written = value
+    .map(|d| dates.numeric_date(d))
+    .unwrap_or_default();
+  let shown = draft.get().unwrap_or_else(|| written.clone());
+  // The refusals, made now so they are in this component's locale.
+  let out_of_range = match (
+    first.map(|d| dates.numeric_date(d)),
+    last.map(|d| dates.numeric_date(d)),
+  ) {
+    (Some(f), Some(l)) => tr!("date-from-to", first = f, last = l),
+    (Some(f), None) => tr!("date-from", first = f),
+    (None, Some(l)) => tr!("date-up-to", last = l),
+    (None, None) => String::new(),
+  };
+  let not_a_date = tr!("date-example", example = dates.numeric_date(today()));
   let commit = {
     let on_change = on_change.clone();
     move || {
@@ -347,7 +373,7 @@ pub fn DateField(
         refused.set(None);
         return;
       }
-      match Date::parse(&text) {
+      match dates.parse_date(&text) {
         Some(d) if allowed(d, first, last) => {
           draft.set(None);
           refused.set(None);
@@ -355,13 +381,8 @@ pub fn DateField(
             on_change.call(d);
           }
         },
-        Some(_) => refused.set(Some(match (first, last) {
-          (Some(f), Some(l)) => format!("Choose a date from {f} to {l}."),
-          (Some(f), None) => format!("Choose a date from {f} on."),
-          (None, Some(l)) => format!("Choose a date up to {l}."),
-          (None, None) => String::new(),
-        })),
-        None => refused.set(Some("Type a date as year-month-day.".into())),
+        Some(_) => refused.set(Some(out_of_range.clone())),
+        None => refused.set(Some(not_a_date.clone())),
       }
     }
   };
@@ -381,7 +402,7 @@ pub fn DateField(
     ui! {
       IconButton {
         icon: dovetail_image::icons::calendar(),
-        label: "Choose a date",
+        label: tr!("choose-a-date"),
         enabled: enabled,
         on_click: move |_| open.set(!open.get()),
       }
@@ -415,7 +436,7 @@ pub fn DateField(
             value: value,
             first: first,
             last: last,
-            label: if label.is_empty() { "Calendar".to_owned() } else { label.clone() },
+            label: if label.is_empty() { tr!("calendar") } else { label.clone() },
             autofocus: true,
             on_change: move |d: Date| {
               open.set(false);
@@ -451,7 +472,7 @@ pub fn DateField(
     })
     .role(Role::DateInput)
     .label(label.clone())
-    .text_value(value.map(|d| d.to_string()).unwrap_or_default())
+    .text_value(written)
     .expanded(open.get())
     .disabled(!enabled)
     .on_key(keys)
@@ -483,17 +504,23 @@ enum Part {
   Half,
 }
 
-/// The parts a time field has.
+/// The parts a time field has, in order. The half of the day goes first
+/// where the locale writes it first, as Korean does.
 fn parts(
   seconds: bool,
   twelve_hour: bool,
+  half_first: bool,
 ) -> Vec<Part> {
   let mut p = vec![Part::Hour, Part::Minute];
   if seconds {
     p.push(Part::Second);
   }
   if twelve_hour {
-    p.push(Part::Half);
+    if half_first {
+      p.insert(0, Part::Half);
+    } else {
+      p.push(Part::Half);
+    }
   }
   p
 }
@@ -539,27 +566,49 @@ fn with_number(
   }
 }
 
+/// The text of a part of `time`, in `dates`' digits and names.
+fn part_text(
+  time: Time,
+  part: Part,
+  twelve_hour: bool,
+  dates: DateFormat,
+) -> String {
+  let numbers = NumberFormat::new(dates.locale());
+  let (h12, half) = time.hour12();
+  match part {
+    Part::Hour if twelve_hour => numbers.digits(&format!("{h12:02}")),
+    Part::Hour => numbers.digits(&format!("{:02}", time.hour())),
+    Part::Minute => numbers.digits(&format!("{:02}", time.minute())),
+    Part::Second => numbers.digits(&format!("{:02}", time.second())),
+    Part::Half => dates.meridiem(half).to_owned(),
+  }
+}
+
 /// The text of a time, as a time field reads it to assistive tools.
 fn time_text(
   time: Time,
-  seconds: bool,
+  list: &[Part],
   twelve_hour: bool,
+  dates: DateFormat,
 ) -> String {
-  let (h12, half) = time.hour12();
-  let hour = if twelve_hour { h12 } else { time.hour() };
-  let mut s = format!("{hour:02}:{:02}", time.minute());
-  if seconds {
-    s.push_str(&format!(":{:02}", time.second()));
-  }
-  if twelve_hour {
-    s.push(' ');
-    s.push_str(half.label());
+  let mut s = String::new();
+  for (i, &p) in list.iter().enumerate() {
+    if i > 0 {
+      s.push(if p == Part::Half || list[i - 1] == Part::Half {
+        ' '
+      } else {
+        ':'
+      });
+    }
+    s.push_str(&part_text(time, p, twelve_hour, dates));
   }
   s
 }
 
 /// A field for a time of day: hours, minutes and, with `seconds`, seconds,
-/// on the 24-hour clock or, with `twelve_hour`, the 12-hour one (M25).
+/// on the locale's clock (M25, M22). `twelve_hour` chooses the 12-hour
+/// clock, with `Some(true)`, or the 24-hour one, with `Some(false)`,
+/// whatever the locale uses.
 ///
 /// Left and Right move between the parts, and Up and Down change the one
 /// the keyboard is on, going round. Typing digits sets it; a number out of
@@ -572,18 +621,20 @@ pub fn TimeField(
   value: Time,
   #[prop(default = Callback::new(|_: Time| {}))] on_change: Callback<Time>,
   #[prop(default)] seconds: bool,
-  #[prop(default)] twelve_hour: bool,
+  #[prop(default)] twelve_hour: Option<bool>,
   #[prop(into, default = "")] label: String,
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
+  let dates = DateFormat::current();
+  let twelve_hour = twelve_hour.unwrap_or_else(|| dates.twelve_hour());
   let TextFieldLook {
     background,
     border,
     focused_border,
     radius,
   } = t.text_field_look();
-  let list = parts(seconds, twelve_hour);
+  let list = parts(seconds, twelve_hour, dates.meridiem_first());
   let part = use_state(|| 0usize);
   let typed = use_state(|| None::<u32>);
   let focused = use_state(|| false);
@@ -596,27 +647,16 @@ pub fn TimeField(
       }
     }
   };
-  let (h12, half) = value.hour12();
   let texts: Vec<(Part, String)> = list
     .iter()
-    .map(|&p| {
-      (
-        p,
-        match p {
-          Part::Hour if twelve_hour => format!("{h12:02}"),
-          Part::Hour => format!("{:02}", value.hour()),
-          Part::Minute => format!("{:02}", value.minute()),
-          Part::Second => format!("{:02}", value.second()),
-          Part::Half => half.label().to_owned(),
-        },
-      )
-    })
+    .map(|&p| (p, part_text(value, p, twelve_hour, dates)))
     .collect();
   let lit = t.colors.selection;
   let mut pieces: Vec<View> = Vec::new();
   for (i, (p, text)) in texts.into_iter().enumerate() {
     if i > 0 {
-      pieces.push(View::text(if p == Part::Half { " " } else { ":" }));
+      let spaced = p == Part::Half || list[i - 1] == Part::Half;
+      pieces.push(View::text(if spaced { " " } else { ":" }));
     }
     pieces.push(
       Element::new(ElementKind::Box)
@@ -711,7 +751,7 @@ pub fn TimeField(
     ui! {
       IconButton {
         icon: if up { dovetail_image::icons::chevron_up() } else { dovetail_image::icons::chevron_down() },
-        label: if up { "Later" } else { "Earlier" },
+        label: if up { tr!("later") } else { tr!("earlier") },
         enabled: enabled,
         on_click: move |_| {
           let p = list[part.get().min(list.len() - 1)];
@@ -745,7 +785,10 @@ pub fn TimeField(
     })
     .role(Role::TimeInput)
     .label(label.clone())
-    .text_value(time_text(value, seconds, twelve_hour))
+    // Times are written from the left in every language, so the hours
+    // stay on the left (M22).
+    .keep_left_to_right()
+    .text_value(time_text(value, &list, twelve_hour, dates))
     .children(pieces);
   let field: View = if enabled {
     field
@@ -789,6 +832,8 @@ mod tests {
   fn keys_move_the_calendar_by_days_weeks_and_months() {
     let at = d(2026, 1, 15); // A Thursday.
     let key = |k| KeyEvent::named(k);
+    let date_after_key =
+      |at, k: &KeyEvent| super::date_after_key(at, k, Weekday::Monday);
     assert_eq!(
       date_after_key(at, &key(NamedKey::ArrowLeft)),
       Some(d(2026, 1, 14))
@@ -813,7 +858,10 @@ mod tests {
       .with(Modifiers { shift: true, ..Modifiers::default() });
     assert_eq!(date_after_key(at, &year), Some(d(2027, 1, 15)));
     assert_eq!(date_after_key(at, &key(NamedKey::Tab)), None);
-    assert_eq!(date_name(at), "Thursday 15 January 2026");
+    assert_eq!(date_name(at), "Thursday, January 15, 2026");
+    // Weeks that start on Sunday.
+    let home = super::date_after_key(at, &key(NamedKey::Home), Weekday::Sunday);
+    assert_eq!(home, Some(d(2026, 1, 11)));
   }
 
   #[test]
@@ -826,7 +874,16 @@ mod tests {
     assert_eq!(with_number(t, Part::Hour, 24, false), None);
     assert_eq!(with_number(t, Part::Hour, 7, true), Time::new(19, 59, 0));
     assert_eq!(with_number(t, Part::Hour, 13, true), None);
-    assert_eq!(time_text(t, false, true), "11:59 PM");
-    assert_eq!(time_text(t, true, false), "23:59:00");
+    let en = DateFormat::new(dovetail::Locale::ENGLISH);
+    let twelve = parts(false, true, false);
+    assert_eq!(time_text(t, &twelve, true, en), "11:59 PM");
+    assert_eq!(
+      time_text(t, &parts(true, false, false), false, en),
+      "23:59:00"
+    );
+    let ko = DateFormat::new(dovetail::Locale::parse("ko").unwrap());
+    let first = parts(false, true, true);
+    assert_eq!(first[0], Part::Half);
+    assert_eq!(time_text(t, &first, true, ko), "오후 11:59");
   }
 }

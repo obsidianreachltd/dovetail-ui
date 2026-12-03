@@ -4,7 +4,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use dovetail::{KeyCode, KeyEvent, MenuKey, NamedKey};
+use dovetail::{KeyCode, KeyEvent, Locale, MenuKey, NamedKey};
 
 /// The key of a shortcut.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -122,6 +122,30 @@ fn name_of(key: NamedKey) -> &'static str {
     .map_or("?", |(_, name)| name)
 }
 
+/// The message with a named key's word in a shown shortcut, or `None` for
+/// a key whose name is the same in every language, such as F5.
+fn message_of(key: NamedKey) -> Option<&'static str> {
+  Some(match key {
+    NamedKey::Enter => "key-enter",
+    NamedKey::Escape => "key-esc",
+    NamedKey::Tab => "key-tab",
+    NamedKey::Space => "key-space",
+    NamedKey::Backspace => "key-backspace",
+    NamedKey::Delete => "key-delete",
+    NamedKey::Insert => "key-insert",
+    NamedKey::ArrowLeft => "key-left",
+    NamedKey::ArrowRight => "key-right",
+    NamedKey::ArrowUp => "key-up",
+    NamedKey::ArrowDown => "key-down",
+    NamedKey::Home => "key-home",
+    NamedKey::End => "key-end",
+    NamedKey::PageUp => "key-page-up",
+    NamedKey::PageDown => "key-page-down",
+    NamedKey::ContextMenu => "key-menu",
+    _ => return None,
+  })
+}
+
 impl FromStr for Shortcut {
   type Err = ShortcutError;
 
@@ -179,6 +203,20 @@ impl Shortcut {
     text.parse()
   }
 
+  /// A letter key alone, or with Shift.
+  pub(crate) fn key_alone(
+    c: char,
+    shift: bool,
+  ) -> Shortcut {
+    Shortcut {
+      key: ShortcutKey::Char(c),
+      primary: false,
+      shift,
+      alt: false,
+      other: false,
+    }
+  }
+
   /// True when `event` is a press of this shortcut. The other modifier
   /// (Ctrl on macOS, the Windows key elsewhere) must not be held.
   pub fn matches(
@@ -209,14 +247,26 @@ impl Shortcut {
     }
   }
 
-  /// The text shown for this shortcut, as `Display` writes it.
-  fn label(&self) -> String {
+  /// The text shown for this shortcut in `locale`, as `Display` writes it.
+  /// Windows and Linux name the keys in the locale's words, as their own
+  /// menus do, such as `Strg+Umschalt+Z` in German. macOS shows symbols for
+  /// the modifiers, and the keys' English names, in every language.
+  pub(crate) fn label_in(
+    &self,
+    locale: Locale,
+  ) -> String {
+    let word = |key: &str| crate::MESSAGES.format(locale, key, &[]);
+    let mac = cfg!(target_os = "macos");
     let key = match &self.key {
-      ShortcutKey::Char('+') => "Plus".to_owned(),
+      ShortcutKey::Char('+') if mac => "Plus".to_owned(),
+      ShortcutKey::Char('+') => word("key-plus"),
       ShortcutKey::Char(c) => c.to_uppercase().collect(),
-      ShortcutKey::Named(k) => name_of(*k).to_owned(),
+      ShortcutKey::Named(k) => match message_of(*k) {
+        Some(message) if !mac => word(message),
+        _ => name_of(*k).to_owned(),
+      },
     };
-    if cfg!(target_os = "macos") {
+    if mac {
       let mut s = String::new();
       if self.other {
         s.push('⌃');
@@ -234,18 +284,18 @@ impl Shortcut {
     } else {
       let mut parts = Vec::new();
       if self.primary {
-        parts.push("Ctrl");
+        parts.push(word("key-ctrl"));
       }
       if self.other {
-        parts.push("Win");
+        parts.push(word("key-win"));
       }
       if self.alt {
-        parts.push("Alt");
+        parts.push(word("key-alt"));
       }
       if self.shift {
-        parts.push("Shift");
+        parts.push(word("key-shift"));
       }
-      parts.push(&key);
+      parts.push(key);
       parts.join("+")
     }
   }
@@ -265,12 +315,14 @@ impl Shortcut {
   }
 }
 
+/// Writes the shortcut as the platform shows it, in the locale of the
+/// component that is building, or the system's outside a build.
 impl fmt::Display for Shortcut {
   fn fmt(
     &self,
     f: &mut fmt::Formatter<'_>,
   ) -> fmt::Result {
-    f.write_str(&self.label())
+    f.write_str(&self.label_in(dovetail_locale::locale()))
   }
 }
 
@@ -346,19 +398,55 @@ mod tests {
     assert!(!f5.matches(&KeyEvent::named(NamedKey::F6)));
   }
 
+  fn label(
+    text: &str,
+    locale: &str,
+  ) -> String {
+    Shortcut::parse(text)
+      .unwrap()
+      .label_in(Locale::parse(locale).unwrap())
+  }
+
   #[test]
   fn shortcuts_are_shown_the_platforms_way() {
-    let label = Shortcut::parse("Mod+Alt+Shift+K")
-      .unwrap()
-      .to_string();
+    let shown = label("Mod+Alt+Shift+K", "en");
     if cfg!(target_os = "macos") {
-      assert_eq!(label, "⌥⇧⌘K");
+      assert_eq!(shown, "⌥⇧⌘K");
     } else {
-      assert_eq!(label, "Ctrl+Alt+Shift+K");
+      assert_eq!(shown, "Ctrl+Alt+Shift+K");
     }
-    assert_eq!(Shortcut::parse("F2").unwrap().to_string(), "F2");
+    assert_eq!(label("F2", "en"), "F2");
     let key = Shortcut::parse("Mod+Shift+Z").unwrap().menu_key();
     assert_eq!(key.key, "z");
     assert!(key.primary && key.shift && !key.alt);
+  }
+
+  #[test]
+  fn key_names_are_the_systems_words_for_them() {
+    // English names every key as it is written, so each has a message.
+    for (key, name) in NAMES {
+      let shown = Shortcut {
+        key: ShortcutKey::Named(*key),
+        primary: false,
+        shift: false,
+        alt: false,
+        other: false,
+      }
+      .label_in(Locale::parse("en").unwrap());
+      assert_eq!(shown, *name);
+    }
+    assert!(label("Mod+Plus", "en").ends_with("Plus"));
+    if cfg!(target_os = "macos") {
+      // macOS shows the same symbols and names in every language.
+      assert_eq!(label("Mod+Shift+Delete", "de"), "⇧⌘Delete");
+    } else {
+      assert_eq!(label("Mod+Shift+Delete", "de"), "Strg+Umschalt+Entf");
+      assert_eq!(label("Alt+PageUp", "de"), "Alt+Bild auf");
+      assert_eq!(
+        label("Mod+Z", "ar"),
+        "Ctrl+Z",
+        "as Arabic Windows writes it"
+      );
+    }
   }
 }

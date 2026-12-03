@@ -58,6 +58,10 @@ unsafe extern "system" {
   fn GlobalUnlock(memory: Handle) -> i32;
   fn GlobalSize(memory: Handle) -> usize;
   fn GetUserDefaultUILanguage() -> u16;
+  fn GetUserDefaultLocaleName(
+    name: *mut u16,
+    length: i32,
+  ) -> i32;
   fn LCIDToLocaleName(
     locale: u32,
     name: *mut u16,
@@ -308,6 +312,20 @@ pub fn language() -> Option<String> {
     let id = GetUserDefaultUILanguage();
     LCIDToLocaleName(u32::from(id), name.as_mut_ptr(), name.len() as i32, 0)
   };
+  let len = usize::try_from(written).ok()?.checked_sub(1)?;
+  Some(String::from_utf16_lossy(name.get(..len)?))
+}
+
+/// The locale whose formats the user chose in Windows' region settings,
+/// as a tag such as `de-DE` (M22).
+pub fn format_language() -> Option<String> {
+  // LOCALE_NAME_MAX_LENGTH.
+  let mut name = [0u16; 85];
+  // SAFETY: GetUserDefaultLocaleName writes at most `name.len()` units,
+  // ending in a zero, and returns how many it wrote (with the zero), or 0
+  // on failure.
+  let written =
+    unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
   let len = usize::try_from(written).ok()?.checked_sub(1)?;
   Some(String::from_utf16_lossy(name.get(..len)?))
 }

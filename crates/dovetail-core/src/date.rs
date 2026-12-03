@@ -28,7 +28,8 @@ pub struct Date {
   day: u8,
 }
 
-/// A day of the week.
+/// A day of the week. `dovetail-locale`'s `DateFormat` gives its name in
+/// a locale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Weekday {
   /// Monday.
@@ -63,41 +64,7 @@ impl Weekday {
   pub fn days_from_monday(self) -> u32 {
     self as u32
   }
-
-  /// Its name in English (M22 brings other languages).
-  pub fn name(self) -> &'static str {
-    [
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-      "Sunday",
-    ][self as usize]
-  }
-
-  /// The first two letters of its name.
-  pub fn short(self) -> &'static str {
-    &self.name()[..2]
-  }
 }
-
-/// The names of the months in English, from January.
-pub const MONTH_NAMES: [&str; 12] = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 /// True in a leap year of the Gregorian calendar.
 pub const fn is_leap_year(year: i32) -> bool {
@@ -119,23 +86,14 @@ pub const fn days_in_month(
   }
 }
 
-/// Before or after noon, on the 12-hour clock.
+/// Before or after noon, on the 12-hour clock. `dovetail-locale`'s
+/// `DateFormat` gives its name in a locale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Meridiem {
   /// Before noon.
   Am,
   /// Noon and after.
   Pm,
-}
-
-impl Meridiem {
-  /// "AM" or "PM".
-  pub fn label(self) -> &'static str {
-    match self {
-      Meridiem::Am => "AM",
-      Meridiem::Pm => "PM",
-    }
-  }
 }
 
 impl Date {

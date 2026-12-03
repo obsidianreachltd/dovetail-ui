@@ -15,6 +15,7 @@ categories.workspace = true
 [dependencies]
 dovetail-core.workspace = true
 dovetail-layout.workspace = true
+dovetail-locale.workspace = true
 
 [lints]
 workspace = true

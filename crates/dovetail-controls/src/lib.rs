@@ -19,6 +19,8 @@ use dovetail_macros::component;
 use dovetail_theme::theme;
 use dovetail_theme::{ButtonLook, DisabledLook, ToggleLook};
 
+dovetail_locale::messages!(complete);
+
 mod canvas;
 mod choice;
 mod colour;

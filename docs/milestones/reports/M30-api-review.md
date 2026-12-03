@@ -3,15 +3,15 @@
 | Field | Value |
 |---|---|
 | ID | M30 |
-| Finished on | 2026-12-02 |
-| Commit or tag | Not yet committed |
+| Finished on | 2026-12-03 |
+| Commit or tag | `3a2f045` |
 | Plan | [M30 plan](../plans/M30-api-review.md) |
 
 ## Summary
 
 The public API of every framework crate now follows the Rust API Guidelines, before the crates are first published. What only hosts call left core's root, failures are error types, rules are kept by private fields, types that grow are `#[non_exhaustive]`, and one idea has one name.
 
-Five of the six criteria are met. The fifth needs CI on Linux and macOS: the tests, self-tests and guide samples passed on Windows, and clippy passed for the Linux and macOS targets.
+All six criteria are met. CI passed on Windows, Linux and macOS, and every example's self-test passed on Windows.
 
 ## What was delivered
 
@@ -39,7 +39,7 @@ Five of the six criteria are met. The fifth needs CI on Linux and macOS: the tes
 | 2 | No failure as `String` or `bool`; error enums are `#[non_exhaustive]` | Met | Step 3. `set_tray`, `open_url` and the printer's answers stay `bool`, as they say whether something shows, not why it failed. |
 | 3 | No public field holds a rule; events, `Element` and `AccessNode` are `#[non_exhaustive]` | Met | Steps 4, 5 and 9. |
 | 4 | Each breaking finding fixed, or left with its reason | Met | Steps 2 to 11 in the plan, each with "Left, with the reason". |
-| 5 | Examples, self-tests and guide samples pass on all three systems | Not met yet | Windows: `cargo test --workspace` (153 test groups), every example's and guide chapter's `--self-test`, the guide samples, and the new-project test. Linux and macOS: clippy for the desktop crate passes. CI on all three is still to run. |
+| 5 | Examples, self-tests and guide samples pass on all three systems | Met | CI passed on Windows, Linux and macOS for commit `3a2f045`. On Windows, every example's and guide chapter's `--self-test` and the new-project test passed too. |
 | 6 | CONTRIBUTING.md has the checklist | Met | Step 1. |
 
 ## Changes from the plan
@@ -65,6 +65,5 @@ Five of the six criteria are met. The fifth needs CI on Linux and macOS: the tes
 
 ## Follow-up
 
-- Run CI on Windows, Linux and macOS, then mark criterion 5 met and M30 done.
 - Making `text::Fonts` usable on other threads: a follow-up of [M06](../overviews/M06-text-and-input.md).
 - Documentation examples for every crate: [R01](../overviews/R01-first-release.md).

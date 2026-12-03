@@ -232,7 +232,10 @@ pub fn RadioGroup(
       }
     })
     .collect();
+  // Left and Right swap right to left (M22).
+  let direction = dovetail_locale::layout_direction();
   let keys = KeyHandler::new(move |event| {
+    let event = &dovetail_locale::mirror_key(event, direction);
     if !enabled || count == 0 {
       return false;
     }

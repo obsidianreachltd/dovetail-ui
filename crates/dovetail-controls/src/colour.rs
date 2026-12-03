@@ -9,6 +9,7 @@ use dovetail::{
   Role, Style, ValueRange, View, use_state,
 };
 use dovetail_image::{Bitmap, Rgba};
+use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::color::{Hsv, parse_hex, to_byte, to_hex};
 use dovetail_theme::theme;
@@ -197,6 +198,8 @@ fn track(
         .into(),
       ring(part * width, TRACK / 2.0, handle),
     ]);
+  // A colour bar runs from the left in every language (M22).
+  let e = e.keep_left_to_right();
   if enabled {
     e.focusable(true)
       .on_pointer(pointer)
@@ -281,7 +284,7 @@ pub fn ColourPicker(
   #[prop(default)] swatches: Vec<Color>,
   #[prop(default)] recent: Vec<Color>,
   #[prop(default = true)] alpha: bool,
-  #[prop(into, default = "Colour")] label: String,
+  #[prop(into, default = tr!("colour"))] label: String,
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
@@ -396,15 +399,15 @@ pub fn ColourPicker(
       ..Style::default()
     })
     .role(Role::Slider)
-    .label("Saturation and brightness")
+    .label(tr!("saturation-brightness"))
     .value_in(
       (now.s * 100.0).round(),
       ValueRange { min: 0.0, max: 100.0, step: 1.0 },
     )
-    .description(format!(
-      "Saturation {}%, brightness {}%",
-      (now.s * 100.0).round(),
-      (now.v * 100.0).round()
+    .description(tr!(
+      "saturation-brightness-value",
+      saturation = (now.s * 100.0).round(),
+      brightness = (now.v * 100.0).round(),
     ))
     .children([
       Element::new(ElementKind::Box)
@@ -425,6 +428,8 @@ pub fn ColourPicker(
         .into(),
       ring(now.s * AREA.0, (1.0 - now.v) * AREA.1, solid),
     ]);
+  // The colour area is not mirrored (M22).
+  area = area.keep_left_to_right();
   if enabled {
     area = area
       .focusable(true)
@@ -442,7 +447,7 @@ pub fn ColourPicker(
       now.h,
       359.0,
       1.0,
-      "Hue",
+      &tr!("hue"),
       Hsv { s: 1.0, v: 1.0, a: 1.0, ..now }.to_color(),
       enabled,
       Callback::new(move |h: f32| set(Hsv { h, ..now })),
@@ -456,7 +461,7 @@ pub fn ColourPicker(
         (now.a * 100.0).round(),
         100.0,
         1.0,
-        "Opacity",
+        &tr!("opacity"),
         now.to_color(),
         enabled,
         Callback::new(move |a: f32| set(Hsv { a: a / 100.0, ..now })),
@@ -548,6 +553,7 @@ pub fn ColourPicker(
     }
   };
   let hex_text = hex_draft.get().unwrap_or_else(|| to_hex(colour));
+  let hex_name = tr!("hex");
   let hex_field: View = Element::new(ElementKind::Column)
     .style(Style {
       gap: 2.0,
@@ -571,12 +577,12 @@ pub fn ColourPicker(
       }
     }))
     .children([
-      View::text("Hex"),
+      View::text(hex_name.clone()),
       ui! {
         TextField {
           value: hex_text,
           width: 100.0,
-          label: "Hex",
+          label: hex_name,
           on_change: move |text: String| {
             hex_draft.set(Some(text));
             hex_refused.set(false);
@@ -637,22 +643,22 @@ pub fn ColourPicker(
           ..Style::default()
         })
         .role(Role::Label)
-        .children([View::text("Type a colour as #rrggbb.")])
+        .children([View::text(tr!("hex-refused"))])
         .into(),
     );
   }
   parts.push(row(vec![
-    rgb_field("R", 0),
-    rgb_field("G", 1),
-    rgb_field("B", 2),
+    rgb_field(&tr!("red-short"), 0),
+    rgb_field(&tr!("green-short"), 1),
+    rgb_field(&tr!("blue-short"), 2),
   ]));
   parts.push(row(vec![
-    hsv_field("H", 0),
-    hsv_field("S", 1),
-    hsv_field("V", 2),
+    hsv_field(&tr!("hue-short"), 0),
+    hsv_field(&tr!("saturation-short"), 1),
+    hsv_field(&tr!("value-short"), 2),
   ]));
-  parts.push(swatch_row("Colours", &swatches));
-  parts.push(swatch_row("Recent colours", &recent));
+  parts.push(swatch_row(&tr!("colours"), &swatches));
+  parts.push(swatch_row(&tr!("recent-colours"), &recent));
   Element::new(ElementKind::Column)
     .style(Style {
       gap: t.spacing.of(2.0),
@@ -675,7 +681,7 @@ pub fn ColourButton(
   #[prop(default)] swatches: Vec<Color>,
   #[prop(default)] recent: Vec<Color>,
   #[prop(default = true)] alpha: bool,
-  #[prop(into, default = "Colour")] label: String,
+  #[prop(into, default = tr!("colour"))] label: String,
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();

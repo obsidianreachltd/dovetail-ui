@@ -13,6 +13,12 @@ crates/dovetail-text/tests/data/grapheme_break_test.txt).
 Copyright (c) 1991-2025 Unicode, Inc. Licensed under the Unicode License v3:
 https://www.unicode.org/license.txt
 
+This software includes data derived from the Unicode Common Locale Data
+Repository (CLDR), version 49.0.0 (crates/dovetail-locale/src/cldr/tables.rs
+and crates/dovetail-locale/tests/data/plural_samples.txt).
+Copyright (c) 2015-2024 Unicode, Inc. Licensed under the Unicode License v3:
+https://www.unicode.org/license.txt
+
 The test images in crates/dovetail-image/tests/pngsuite/ are from PngSuite.
 Copyright (c) Willem van Schaik, 1999. Permission to use, copy, and
 distribute these images for any purpose and without fee is granted

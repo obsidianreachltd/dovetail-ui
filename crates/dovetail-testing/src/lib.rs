@@ -55,6 +55,9 @@ pub mod windows;
 
 #[cfg(feature = "pictures")]
 pub use dovetail_image::Rgba;
+/// What assistive tools are told about a target while files are dragged
+/// over it, in the system's language, for tests that check it.
+pub use dovetail_session::files_over;
 pub use find::{Find, FindError, Found, label, role, text};
 pub use host::TestWindowInfo;
 #[cfg(feature = "pictures")]
@@ -78,7 +81,8 @@ pub struct Options {
   /// people see.
   pub measure: Box<dyn Measure>,
   /// The system's settings the test starts with: less motion, the text
-  /// scale, the caret blink, double-clicks and scroll bars (M18). A test
+  /// scale, the caret blink, double-clicks, scroll bars (M18) and the
+  /// locale (M22), English unless a test chooses one. A test
   /// changes them with [`dovetail_core::set_system_settings`], and the
   /// window follows at its next update, as a real one does.
   pub settings: SystemSettings,
@@ -95,6 +99,19 @@ impl std::fmt::Debug for Options {
       .field("title", &self.title)
       .field("settings", &self.settings)
       .finish_non_exhaustive()
+  }
+}
+
+impl Options {
+  /// The same options, with the system's language and formats both
+  /// `locale` (M22), so the window runs as it would for a user of it.
+  pub fn in_locale(
+    mut self,
+    locale: dovetail_core::Locale,
+  ) -> Self {
+    self.settings.locale = locale;
+    self.settings.format_locale = locale;
+    self
   }
 }
 

@@ -52,7 +52,8 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 - **The clipboard test** is `#[ignore]`d because it changes the real clipboard: `cargo test -p dovetail-desktop -- --ignored clipboard`.
 - **Accessibility checks on Windows**, through UI Automation, are in `tools/access-check/`.
 - **Packaging (M27):** in `examples/documents`, `cargo run -p dovetail-cli --bin dovetail -- build --package` makes the package for this system in `target/dovetail/package/`. Then `cargo run -p package-check -- --project examples/documents` installs it for you, checks it, runs the installed copy's self-test and uninstalls it. On Windows this writes to your registry and Start menu, and takes it all away again. The new-project test (`cargo test -p dovetail-cli --test new_project -- --ignored`) also packages a new project.
-- **The guide's samples:** every Rust and TOML sample in `docs/guide/` is copied from a marked region of `examples/guide`, and `cargo test -p example-guide --test samples` fails when one differs. After changing the code, run it with `GUIDE_SAMPLES=write` to copy the regions into the guide again, and read the changed text around them. Each chapter's program has its own self-test: `cargo run -p example-guide --bin chapter-NN -- --self-test`.
+- **Another language:** `DOVETAIL_LOCALE=ar cargo run -p example-languages` runs an application in Arabic, or any other locale, without changing the system's language. Tests run in English unless they choose a locale.
+- **The guide's samples:** every Rust, TOML and Fluent sample in `docs/guide/` is copied from a marked region of `examples/guide`, and `cargo test -p example-guide --test samples` fails when one differs. After changing the code, run it with `GUIDE_SAMPLES=write` to copy the regions into the guide again, and read the changed text around them. Each chapter's program has its own self-test: `cargo run -p example-guide --bin chapter-NN -- --self-test`.
 - **Macro error messages:** after a deliberate change, run `TRYBUILD=overwrite cargo test -p dovetail-macros --test compile_fail`, and review every `.stderr` difference.
 - **Platform code for other systems:** type-check it with `cargo clippy -p dovetail-desktop --target aarch64-apple-darwin -- -D warnings` and `--target x86_64-unknown-linux-gnu`. Add the targets first with `rustup target add`.
 - **Unicode tables:** download the UCD 17.0.0 files into `tools/ucd/data/17.0.0/`, then run `cargo run -p ucd-gen -- 17.0.0` ([D0014](docs/decisions/D0014-unicode-data.md)). The bidirectional conformance tests also read the whole UCD test files from there when they are present.
@@ -79,6 +80,16 @@ The framework follows the [Rust API Guidelines](https://rust-lang.github.io/api-
 - **Nothing new at `dovetail-core`'s root** unless applications use it. What only the desktop crate, the session and tests need goes in `dovetail_core::host`.
 - **One name for one idea.** Check the [glossary](docs/glossary.md) and the other crates before naming something, and use the same property names across controls: `value`, `selected` and `on_change`.
 - **Points, sizes and rectangles** use core's `Point`, `Length` and `Rect`, not tuples.
+
+### Text users see
+
+Every word a package shows is a message, so it can be translated ([localisation](docs/architecture/localisation.md)). A test fails when one is written in the code.
+
+- **Add new text to the package's `messages/en.ftl`,** with a comment saying where it is shown, and to `de.ftl` and `ar.ftl` too: Dovetail's packages use `messages!(complete)`. Mark a translation you are unsure of in the pull request, so a reader of the language checks it.
+- **Show it with `tr!`,** while the component builds. Text made outside a build, such as a command's name, uses `Commands::named_by` or the system's locale.
+- **One whole sentence in one message,** with placeholders for what changes, and counts as placeholders that choose a plural form. Never join pieces of text in code.
+- **Numbers and dates** go through `NumberFormat` and `DateFormat`, never `format!`.
+- **Check it right to left.** Something placed by `x` in code, or an icon that points a way, needs `keep_left_to_right`, `Icon::pointing`, or `mirror_key` for Left and Right. Run a test with `Options::in_locale` in Arabic, or the application with `DOVETAIL_LOCALE=ar`.
 
 ## Reporting a bug
 

@@ -64,6 +64,7 @@ In rough order, from the simplest:
 | [`example-files`](files/src/main.rs) | M21 | A text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files. |
 | [`example-guide`](guide/src/bin/) | M28 | Garden Planner, the [guide](../docs/guide/README.md)'s worked example: a program for each chapter, from an empty window to a packaged application. |
 | [`example-tray`](tray/src/main.rs) | M23 | A timer that runs from its tray icon, shows its progress on the taskbar or dock icon, and notifies when it ends. |
+| [`example-languages`](languages/src/main.rs) | M22 | A small seed shop in English, German and Arabic, with a menu to change language while it runs. |
 
 ### window
 
@@ -205,6 +206,12 @@ Some systems need more before they show it all (D0033):
 - **Windows:** toasts need a Start menu shortcut with the application's ID. The installer makes one, and so does `dovetail dev`. Without it, a click on a toast may do nothing. When toasts cannot be shown at all, the tray icon shows a balloon instead.
 - **macOS:** notifications need an application bundle. Without one they are only written to the log.
 - **Linux:** GNOME shows tray icons only with the AppIndicator extension. The progress and count show in docks that read them, such as Ubuntu's.
+
+### languages
+
+`cargo run -p example-languages`
+
+A small seed shop whose words are messages in [`messages/`](languages/messages/), with a placeholder and a plural. It opens in the system's language, and the Language menu changes it to English, German or Arabic while it runs. Numbers and dates are written as each language writes them. In Arabic the window is mirrored: the menu and the form run from the right. To open it in a language without changing the system's, set `DOVETAIL_LOCALE`, such as `DOVETAIL_LOCALE=ar`. The German and Arabic are drafts until readers of those languages check them.
 
 ### guide
 

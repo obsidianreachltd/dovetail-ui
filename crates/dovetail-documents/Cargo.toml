@@ -16,6 +16,7 @@ categories.workspace = true
 dovetail-commands.workspace = true
 dovetail-controls.workspace = true
 dovetail-core.workspace = true
+dovetail-locale.workspace = true
 dovetail-macros.workspace = true
 dovetail-theme.workspace = true
 

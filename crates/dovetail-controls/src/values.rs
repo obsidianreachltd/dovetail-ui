@@ -5,6 +5,7 @@ use dovetail::{
   KeyHandler, Length, NamedKey, PointerHandler, PointerKind, Role, Style,
   ValueRange, View, use_state,
 };
+use dovetail_locale::{NumberFormat, tr};
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 use dovetail_theme::{DisabledLook, SliderLook};
@@ -63,18 +64,24 @@ pub(crate) fn value_after_key(
   })
 }
 
-/// The value an assistive tool asked for.
+/// The value an assistive tool asked for. Text is read in the locale's
+/// way, or as Rust writes numbers.
 fn value_after_access(
   value: f32,
   range: ValueRange,
   action: &AccessAction,
+  numbers: NumberFormat,
 ) -> Option<f32> {
   match action {
     AccessAction::Increment => Some(stepped(value, range, 1.0)),
     AccessAction::Decrement => Some(stepped(value, range, -1.0)),
     AccessAction::SetNumber(n) => Some(snap(*n, range)),
     AccessAction::SetValue(text) => {
-      text.trim().parse().ok().map(|n| snap(n, range))
+      let n = numbers
+        .parse(text)
+        .ok()
+        .or_else(|| text.trim().parse().ok());
+      n.map(|n| snap(n as f32, range))
     },
     _ => None,
   }
@@ -92,12 +99,14 @@ fn change(
   true
 }
 
-/// `value` as text, with `decimals` digits after the point.
+/// `value` as text in the locale's way, with `decimals` digits after the
+/// decimal mark.
 fn format(
   value: f32,
   decimals: usize,
+  numbers: NumberFormat,
 ) -> String {
-  format!("{value:.decimals$}")
+  numbers.fixed(f64::from(value), decimals)
 }
 
 /// A field for a number from `min` to `max`. Typing a number in range
@@ -107,7 +116,10 @@ fn format(
 /// The arrow keys move the value by `step`, Page Up and Page Down by ten
 /// steps, and the buttons on the right by one. While the field has focus,
 /// the mouse wheel moves it too. `decimals` is how many digits it shows
-/// after the point.
+/// after the decimal mark.
+///
+/// It writes and reads numbers in the locale's way (M22): `1,234.5` in
+/// English is `1.234,5` in German.
 #[component]
 pub fn NumberField(
   value: f32,
@@ -121,22 +133,23 @@ pub fn NumberField(
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
+  let numbers = NumberFormat::current();
   let range = ValueRange { min, max, step };
   let field_height = crate::text_field::field_height(t.text.body.size);
-  let text = use_state(|| format(value, decimals));
+  let text = use_state(|| format(value, decimals, numbers));
   // The value last shown, so a new value from the owner replaces the text.
   let shown = use_state(|| value);
   let focused = use_state(|| false);
   if shown.get() != value {
     shown.set(value);
-    text.set(format(value, decimals));
+    text.set(format(value, decimals, numbers));
   }
 
   let typed = {
     let on_change = on_change.clone();
     Callback::new(move |s: String| {
       text.set(s.clone());
-      if let Ok(n) = s.trim().parse::<f32>()
+      if let Ok(n) = numbers.parse(&s).map(|n| n as f32)
         && (min..=max).contains(&n)
       {
         shown.set(n);
@@ -183,7 +196,7 @@ pub fn NumberField(
         ..Style::default()
       })
       .role(Role::Button)
-      .label(if up { "Increase" } else { "Decrease" })
+      .label(if up { tr!("increase") } else { tr!("decrease") })
       .children([if up {
         dovetail_image::icons::chevron_up()
       } else {
@@ -229,7 +242,7 @@ pub fn NumberField(
     })
   };
   let access = Callback::new(move |action: AccessAction| {
-    if let Some(new) = value_after_access(value, range, &action) {
+    if let Some(new) = value_after_access(value, range, &action, numbers) {
       change(&on_change, value, new);
     }
   });
@@ -246,7 +259,7 @@ pub fn NumberField(
       focused.set(f);
       if !f {
         // Leaving the field shows the value, not what was typed.
-        text.set(format(shown.get(), decimals));
+        text.set(format(shown.get(), decimals, numbers));
       }
     }))
     .children([field, buttons]);
@@ -312,11 +325,17 @@ pub fn Slider(
       ..Style::default()
     })
     .into();
+  // Right to left, the slider runs from its right, and Left and Right
+  // swap (M22).
+  let direction = dovetail_locale::layout_direction();
+  let rtl = direction.is_right_to_left();
   let pointer = {
     let on_change = on_change.clone();
     PointerHandler::new(move |event| {
       if matches!(event.kind, PointerKind::Down | PointerKind::Move) {
-        let part = ((event.x - THUMB / 2.0) / room.max(1.0)).clamp(0.0, 1.0);
+        // Right to left, the slider fills from its right (M22).
+        let from_start = if rtl { width - event.x } else { event.x };
+        let part = ((from_start - THUMB / 2.0) / room.max(1.0)).clamp(0.0, 1.0);
         change(&on_change, value, snap(min + part * span, range));
       }
     })
@@ -324,12 +343,14 @@ pub fn Slider(
   let keys = {
     let on_change = on_change.clone();
     KeyHandler::new(move |event| {
+      let event = &dovetail_locale::mirror_key(event, direction);
       value_after_key(value, range, &event.key)
         .is_some_and(|new| change(&on_change, value, new))
     })
   };
+  let numbers = NumberFormat::current();
   let access = Callback::new(move |action: AccessAction| {
-    if let Some(new) = value_after_access(value, range, &action) {
+    if let Some(new) = value_after_access(value, range, &action, numbers) {
       change(&on_change, value, new);
     }
   });

@@ -108,7 +108,7 @@ fn steps(
     |t| {
       t.find(w, role(Role::Group).label("Page"))
         .description()
-        .is_some_and(|d| d.contains(dovetail::FILES_OVER))
+        .is_some_and(|d| d.contains(&dovetail_testing::files_over()))
     },
   );
   t.files_left(w);

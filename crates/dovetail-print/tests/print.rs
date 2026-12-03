@@ -331,6 +331,34 @@ fn without_a_printer_printing_says_so_or_offers_its_own_dialog() {
   assert!(!ui.has(role(Role::Dialog).label("Page Setup")));
 }
 
+#[test]
+fn printing_speaks_the_locale_and_explains_its_errors() {
+  TestPrinter::uninstall();
+  let german = dovetail::Locale::parse("de-DE").unwrap();
+  let mut ui = TestUi::with_options(
+    ui! { App {} },
+    dovetail_testing::Options::default().in_locale(german),
+  );
+  let (printing, _) = MADE.with_borrow(Clone::clone).unwrap();
+  let count = printing.pages().count(&printing.setup());
+  assert!(ui.has(role(Role::Toolbar).label("Druckvorschau")));
+  assert!(ui.has(role(Role::Image).label(format!("Seite 1 von {count}"))));
+  ui.click(role(Role::Button).label("Nächste Seite"));
+  assert!(ui.has(role(Role::Image).label(format!("Seite 2 von {count}"))));
+
+  // An error shows a message for its kind in German, and its own English
+  // text below it.
+  printing.set_question(Some(dovetail_print::PrintQuestion::Failed(
+    dovetail_print::PrintError::System("The printer is out of paper.".into()),
+  )));
+  ui.update();
+  assert!(ui.has(role(Role::Dialog).label("Drucken nicht möglich")));
+  assert!(ui.has(dovetail_testing::text("Das System konnte nicht drucken.")));
+  assert!(ui.has(dovetail_testing::text("The printer is out of paper.")));
+  ui.click(role(Role::Button).label("OK"));
+  assert!(printing.question().is_none());
+}
+
 /// A page with no text, so it draws the same on every system.
 fn shapes_page() -> dovetail_print::Page {
   let mut c = PageCanvas::new((120.0, 80.0).into());

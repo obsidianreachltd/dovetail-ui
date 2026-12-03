@@ -23,10 +23,6 @@ use std::rc::Rc;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DroppedFiles(pub Vec<PathBuf>);
 
-/// What assistive tools are told about a drop target while files from
-/// another program are over it, after its own description (M21).
-pub const FILES_OVER: &str = "Files are being dragged over it";
-
 /// What an application was started with: its options, and its files made
 /// whole against the folder it started in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

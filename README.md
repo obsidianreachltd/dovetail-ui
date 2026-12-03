@@ -40,6 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Components and state:** declarative components, reactive state, typed events and keyed lists, with errors from the macro that point at your code.
 - **Our own layout and painting:** rows, columns, stacks, scrolling and layers, painted with the GPU through wgpu and sharp at every display scale.
 - **Text:** TrueType and OpenType fonts, system fonts with fallback, kerning, editing, selection, the clipboard and input methods. Arabic, Hebrew and text that mixes directions are shaped and laid out correctly.
+- **Localisation:** messages in each language, with plurals and placeholders, checked when the program builds; numbers and dates in the user's format; and windows mirrored for Arabic and Hebrew. Dovetail's own words are in English, German and Arabic. See [localisation](docs/architecture/localisation.md).
 - **Accessibility:** every control reports a role and a label to screen readers through AccessKit. Keyboard focus works everywhere.
 - **Controls:** buttons, toggles, text fields, check boxes, radio buttons, drop-downs, number fields, sliders, tooltips, tabs, dialogs, progress bars and more.
 - **Data views:** lists, trees and tables that make only the rows in sight, so 100,000 rows scroll smoothly, and a property grid.
@@ -105,6 +106,7 @@ Run any example from the repository root with `cargo run -p <name>`. Most also t
 | `example-printing` | A short report in a print preview, printed through the system's dialog and saved as PDF |
 | `example-files` | A text viewer that opens files dropped on it, given on its command line, sent by a second copy, or picked from its recent files |
 | `example-tray` | A timer that runs from its tray icon, shows its progress on the taskbar and notifies when it ends |
+| `example-languages` | A small seed shop in English, German and Arabic, with a menu to change language while it runs |
 | `example-window` | The smallest program: a window cleared with wgpu |
 | `example-guide` | Garden Planner, the [guide](docs/guide/README.md)'s worked example, with a program for each chapter |
 
