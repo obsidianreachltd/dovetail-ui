@@ -704,6 +704,7 @@ dependencies = [
  "dovetail-layout",
  "dovetail-locale",
  "dovetail-macros",
+ "dovetail-testing",
  "dovetail-theme",
 ]
 
@@ -731,6 +732,8 @@ dependencies = [
  "dovetail-layout",
  "dovetail-locale",
  "dovetail-macros",
+ "dovetail-session",
+ "dovetail-testing",
  "dovetail-theme",
 ]
 

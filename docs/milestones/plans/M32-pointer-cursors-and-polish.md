@@ -1,0 +1,204 @@
+# M32 plan — Pointer cursors and polish
+
+| Field | Value |
+|---|---|
+| ID | M32 |
+| Status | In progress |
+| Overview | [M32 overview](../overviews/M32-pointer-cursors-and-polish.md) |
+| Last updated | 2026-12-04 |
+
+## Goal
+
+Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS, so that splitters, column edges, text, links and other controls look as users expect. Fix the small gaps in hover looks, splitters and tooltips that a review of the UI crates found at the same time.
+
+## Starting point
+
+- **The review of 2026-12-04** started from one report: with panels docked, the pointer does not change over the splitters between them. It then read the core, session, desktop and UI crates for the same gap and for others like it.
+- **How cursors work today: they do not.**
+  - Core has no cursor type. `Element` (`dovetail-core/src/element.rs:533`) has no field for one.
+  - The session's `cursor()` and `set_cursor()` (`dovetail-session/src/lib.rs:375`) are where the pointer is, not its shape.
+  - The desktop handles `CursorMoved` (`dovetail-desktop/src/app.rs:2451`) but never calls winit's `Window::set_cursor`. Every window shows the system's arrow everywhere.
+  - winit 0.30.13, which is pinned, already has `CursorIcon` and `Window::set_cursor` on all three systems. No new dependency and no decision record is needed.
+- **What can be built on:**
+  - the session already knows the element that holds the pointer while a button is pressed (`captured`, `lib.rs:140`), and the elements under the pointer for hover (`hovered`, `lib.rs:168`, `update_hover` at `lib.rs:510`);
+  - `PointerEvent::clicks` (`dovetail-core/src/input.rs:290`) counts double-clicks;
+  - `Element::on_hover` (`element.rs:597`) tells an element when the pointer comes onto it and leaves;
+  - the painter draws a focus ring round every focused element (`dovetail-render/src/paint.rs:1419`), so a control that takes focus gets one;
+  - `Element`, `Role` and `PointerEvent` are `#[non_exhaustive]` since [M30](M30-api-review.md), so new fields do not break applications.
+- **A limit:** `PointerKind::Move` (`input.rs:246`) comes only while a button is held. An element cannot follow the pointer as it moves over it, so it cannot pick a cursor by where the pointer is from move events.
+- **The cursor table: where a cursor is missing.** Each row is a control that should change the pointer:
+
+  | ID | Where | File | Cursor |
+  |---|---|---|---|
+  | C1 | Dock splitters | `dovetail-docking/src/views.rs:726` (`DockSplit`) | left-right or up-down double arrow |
+  | C2 | Table column edges | `dovetail-data/src/table.rs:195` (the header's handle) | left-right double arrow |
+  | C3 | Text fields | `dovetail-controls/src/text_field.rs:162` | I-beam |
+  | C4 | Rich text editor and view | `dovetail-richtext/src/controls.rs:396` and `:418` | I-beam; hand over a link a click follows (`controls.rs:225`: always in a view, with Ctrl or Command in the editor) |
+  | C5 | Links | `dovetail-controls/src/pieces.rs:69` | hand |
+  | C6 | The colour picker's area | `dovetail-controls/src/colour.rs:436` | crosshair |
+  | C7 | A dock tab being dragged | `dovetail-docking/src/views.rs:935` | closed hand |
+  | C8 | Canvases | the application's, as in `examples/gpu-canvas/src/board.rs:123` | the application's choice, such as a closed hand while it pans |
+  | C9 | Disabled controls | `Element::disabled` | the arrow, even inside an element that asks for another |
+  | C10 | Busy states | none exists | the busy cursor |
+
+- **Where no cursor change is needed:**
+  - edges of floating panels: each is a window with the system's frame, which shows its own resize cursors;
+  - scroll bars, drawn by the painter (D0021), and sliders (`dovetail-controls/src/values.rs:287`, `colour.rs:180`): each system shows the arrow there;
+  - dock tabs before a drag, buttons and menu items: the arrow, as on each system.
+- **Other gaps the review found.** Each is in this milestone:
+
+  | ID | Gap | File |
+  |---|---|---|
+  | P1 | Splitters have no hover look. | `dovetail-docking/src/views.rs:726` |
+  | P2 | Splitters cannot take focus or be moved with keys. Table columns can (Ctrl+Left and Ctrl+Right, `table.rs:111`), splitters cannot. | `views.rs:726` |
+  | P3 | A double-click on a splitter does nothing. Other systems share the space equally again. | `views.rs:743` |
+  | P4 | AccessKit is told a splitter's role (`dovetail-desktop/src/access.rs:94`), but not its direction or position, and it cannot move it. Its label is only "resize", whichever panels it divides. | `access.rs:94`, `views.rs:742` |
+  | P5 | A double-click on a column's edge does nothing. Other systems fit the column to its contents. | `dovetail-data/src/table.rs:195` |
+  | P6 | `Button` has no hover or pressed look. Nor do the buttons built on it, or on the same pattern: `IconButton`, `CommandButton`, `CommandGroup`'s buttons, and the dock's small buttons. `ButtonLook` has no colours for them. | `dovetail-controls/src/lib.rs:136`, `media.rs:45`, `dovetail-commands/src/views.rs:81`, `:134`, `dovetail-docking/src/views.rs:850`, `dovetail-theme/src/data.rs:404` |
+  | P7 | Tabs and dock tabs have no hover look. | `dovetail-controls/src/pieces.rs:180`, `dovetail-docking/src/views.rs:917` |
+  | P8 | Menu bar titles have no hover look. While one menu is open, moving to another title does not open it. | `dovetail-commands/src/views.rs:772` |
+  | P9 | Links are not underlined, and do not change under the pointer. M15 left the underline as a follow-up, because the painter had no text decoration; rich text has drawn underlines since M26 (`dovetail-richtext/src/show.rs:66`). | `pieces.rs:69` |
+  | P10 | `IconButton` and icon-only `CommandButton` show no tooltip. The label is only for assistive tools, "shown as a tooltip by applications that want one". Tool palettes already wrap theirs in `Tooltip` (`dovetail-commands/src/palette.rs:320`). | `media.rs:42`, `dovetail-commands/src/views.rs:81` |
+
+- **What already works, and needs nothing:** rows in lists, tables and trees (`dovetail-data/src/body.rs:479`), select options, calendar days and menu items have hover looks. Focus rings are drawn for every focusable element.
+
+## Steps
+
+1. [x] **Settle the open questions** below: the cursor's name and shapes, how an element picks a cursor by place, and how busy is marked. Done on 2026-12-04 in [D0040](../../decisions/D0040-pointer-cursors.md).
+2. [x] **Core**, done on 2026-12-04 (`dovetail-core/src/cursor.rs`):
+   - `CursorIcon`, with CSS's 34 shapes and `Hidden`, `#[non_exhaustive]`, `Default` first. `name()` and `Display` give CSS's name, such as `col-resize`. Its documentation has the table of which shape each kind of control uses;
+   - `Element::cursor`, a fixed cursor for the element and everything inside it that does not ask for another;
+   - `Element::cursor_at` with a `CursorHandler`, a function from a `CursorQuery` (the point inside the element, the text byte there as in `PointerEvent::text_at`, and the modifier keys) to an optional cursor, for elements whose cursor depends on where the pointer is. `None` falls back to `cursor`. Its documentation says it only reads, quickly, and sets no signals;
+   - `Element::busy`, which marks the element and everything inside it as busy, without disabling anything;
+   - `DragData::with_cursor` and `DragData::cursor`: a drag shows `Grabbing` unless it is given another;
+   - 6 tests: the default shape, CSS names, a handler answering by place, handlers equal only to themselves, an element's builders, and a drag's cursor.
+3. [x] **Session**, done on 2026-12-04 (`dovetail-session/src/cursor.rs`):
+   - `Session::cursor()` and `set_cursor()` are now `pointer()` and `set_pointer()`, in the session, its tests, the desktop and the testing crate;
+   - `Session::cursor_icon()`, the cursor the window should show now, chosen in this order:
+     1. outside the window: none;
+     2. while a scroll bar's thumb is dragged: the arrow;
+     3. while an element holds the pointer (after a press on an element with a pointer handler): that element's cursor, wherever the pointer is, so a splitter keeps its double arrow when the pointer runs ahead of it;
+     4. during drag and drop from this window: the drag's cursor, given with `Session::set_drag_cursor`;
+     5. over a scroll bar: the arrow;
+     6. inside a busy element: the busy cursor;
+     7. inside a disabled element: the arrow;
+     8. otherwise the nearest element under the pointer, or round it, whose `cursor_at` answers or that has a `cursor`;
+     9. otherwise the arrow;
+   - it is chosen again when the pointer moves or leaves, when a button goes down or up, when a press is given up for a drag, when the wheel scrolls, when a modifier key changes (`Session::set_modifiers`, and every key), when a drag starts or ends, and after each update;
+   - `Session::take_cursor_change()` gives the cursor only when it changed since the window last set it, and again after the pointer leaves and comes back;
+   - the host tells the session about a drag, because drags are kept by the desktop and `TestUi`, not the session. Steps 4 and 5 call `set_drag_cursor` when they pick a drag up and when it ends.
+   - layout gains `elements_at` and `elements_round`, the elements under a point or round an element, nearest first;
+   - 11 tests (`dovetail-session/tests/cursor.rs`): the arrow and nothing outside, what is inside taking the cursor round it, a held element keeping its cursor, busy over disabled over what is asked, a cursor by place with Ctrl, the text under the pointer, a drag's cursor, a change told once, the choice made again after layout, a press without a pointer handler, and a scroll bar.
+4. [ ] **Desktop:** the code was done on 2026-12-04 (`dovetail-desktop/src/app/cursor.rs`). The checks by hand wait until a control asks for a cursor, in step 6:
+   - each window maps the cursor to winit's shape of the same name, and calls `Window::set_cursor` only when `Session::take_cursor_change` gives a new one. `Hidden` calls `set_cursor_visible(false)`, and the next other shape shows the pointer again. Floating windows and other windows do the same;
+   - this runs once after each batch of events, in `about_to_wait`, when every session has updated;
+   - while a drag is in progress every window's session is given the drag's cursor, because the system shows the cursor of the window that holds the pointer, which is not always the one under it. Files dragged in from other programs keep the system's cursor;
+   - a change of modifier keys is passed to the window's session, so a cursor that depends on them, such as the hand over a link with Ctrl, changes at once;
+   - a busy element reaches AccessKit as `busy`. It becomes a node even with no role, so the flag has somewhere to go;
+   - 2 tests: each shape maps to winit's shape of the same CSS name, and a busy element is a busy node;
+   - left: check on Windows, Linux (X11 and Wayland) and macOS that the cursor changes and stays put, and record what each system shows for the shapes controls use. Where a cursor theme lacks a shape, winit falls back.
+5. [x] **Testing tools**, done on 2026-12-04:
+   - `TestUi::cursor_icon()`: the cursor the window would show now, or `None` with the pointer outside;
+   - `TestUi::cursor_over(search)`: moves the pointer onto the element a search finds by role and label, and gives the cursor there;
+   - `TestUi::hold(modifiers)`: holds modifier keys without a key press, for cursors that follow them;
+   - a drag in `TestUi` gives the session its cursor while it lasts, as a real window does;
+   - `TestWindows::cursor_icon(w)` and `cursor_over(w, search)` do the same for a real window;
+   - documented in [testing](../../architecture/testing.md), under "The pointer's shape";
+   - 5 tests: 4 headless (`dovetail-testing/tests/cursor.rs`: cursors found by role and label, a disabled link, a held key, a drag's cursor and another one given to it) and 1 in a real window (`tests/windows.rs`), which passed on Windows.
+6. [ ] **Docking:** the code was done on 2026-12-04 (`DockSplitter` in `dovetail-docking/src/views.rs`). Left: the pressed look for the dock's small buttons, which waits for step 8 to settle how pressed looks are made, and the checks by hand.
+   - C1: a splitter is a component of its own, `DockSplitter`. It asks for `ColResize` between columns and `RowResize` between rows, and keeps it through a drag;
+   - C7: a dragged tab shows `Grabbing`, which every `DragData` shows unless told otherwise. On Windows this is the four-way arrow;
+   - P1: a splitter mixes the theme's line colour towards its primary colour while the pointer is over it or drags it, with `use_animated` and the theme's short motion;
+   - P2: splitters take focus and are Tab stops, as ARIA's window splitter is. Left and Right (Up and Down between rows) move one by 16 logical pixels, swapped right to left, and Home and End to the least and most of the pair;
+   - P3: a double-click shares the pair's space equally;
+   - P4: a splitter's value is the first part's percentage of the pair, with the least and most as its range, so AccessKit gets increment, decrement and set value. `Element::orientation`, new in core, reaches AccessKit as its orientation: a splitter between columns runs vertically. Its label names the first panel shown on each side, "Resize Board and Inspector", in English, German and Arabic (`resize-between` replaces `resize`);
+   - P7: dock tabs that are not chosen, and the tab bar's Float and Dock buttons (P6), are lit while the pointer is over them, half way to a chosen tab's colour, as list rows are lit at once;
+   - 7 tests (`dovetail-docking/tests/splitter.rs`), which add `dovetail-session` and `dovetail-testing` as docking's dev-dependencies: the double arrow each way, the cursor kept through a drag, keys, a double-click, assistive tools' orientation, value, range and actions, a dragged tab's hand, and hover looks.
+7. [x] **Data views**, done on 2026-12-04 (`DataTable` in `dovetail-data/src/table.rs`):
+   - C2: the header's edge handle asks for `ColResize`;
+   - P5: a double-click on it fits the column to its header and the rows shown now. Rows that are not built are not measured. For one layout, the header's content and each shown cell of that column are wrapped in a row that fits its content and reports its size; the column takes the widest, with the header's padding and edge or the cell's padding round it, and no less than its least width. `on_resize` is told, as for a drag. It may widen or narrow the column;
+   - 3 tests (`dovetail-data/tests/table_edges.rs`), which add `dovetail-testing` as data's dev-dependency: the double arrow on the edge and not in the middle, a narrow column widened to its long rows, and a wide column narrowed.
+8. [ ] **Controls:**
+   - C3: text fields ask for the I-beam, unless disabled;
+   - C5 and P9: links ask for the hand, and are underlined while the pointer is over them;
+   - C6: the colour picker's area asks for the crosshair;
+   - P6: `Button`, `IconButton` and the buttons built like them show a hover look and a pressed look. `ButtonLook` gains `hover` and `pressed` colours, mixed from the theme's colour scheme where a theme does not give them;
+   - P7: `Tabs` shows a hover look;
+   - P10: `IconButton` shows its label as a tooltip, unless the application turns it off.
+9. [ ] **Commands:**
+   - P6: `CommandButton` and `CommandGroup`'s buttons get the same looks as `Button`;
+   - P8: menu bar titles show a hover look, and while one menu is open, moving onto another title opens it;
+   - P10: an icon-only `CommandButton` shows the command's name and key as a tooltip, as tool palettes do.
+10. [ ] **Rich text:** C4: the editor and the view ask for the I-beam, and for the hand over a link that a click would follow, through `cursor_at`. In the editor the hand shows only while Ctrl, or Command on macOS, is held.
+11. [ ] **Themes:** the new hover and pressed colours in the theme data and its file format, as optional values, so existing theme files still load. The test that scans control packages for fixed colours still passes.
+12. [ ] **Examples:**
+    - `examples/gpu-canvas`: the board shows the closed hand while it pans;
+    - `examples/docking`, `data`, `controls`, `text-field` and `rich-text`: their self-tests check the cursors that their controls ask for;
+    - a busy state in an example where a long task already runs, such as `examples/documents` while it saves.
+13. [ ] **The guide:** a short section on cursors, with its samples in `examples/guide`; then copy them with `GUIDE_SAMPLES=write cargo test -p example-guide --test samples`.
+14. [ ] **AGENTS.md:** one line under "Writing framework code": a control that is dragged, typed in or followed asks for a cursor; disabled ones do not.
+15. [ ] **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS, recorded in the report: each row of the cursor table (C1 to C10) and each shape in the table below, the splitter drag keeping its cursor, keyboard resizing with a screen reader running, and the hover and pressed looks.
+
+The shapes that controls and examples use, and who uses them. Core has all of CSS's shapes (D0040):
+
+| Shape | winit's `CursorIcon` | Used by |
+|---|---|---|
+| Default | `Default` | everything else, disabled controls |
+| Text | `Text` | text fields, rich text |
+| Pointer (hand) | `Pointer` | links |
+| Crosshair | `Crosshair` | the colour picker's area, canvases |
+| Grab | `Grab` | canvases that can be panned |
+| Grabbing | `Grabbing` | dragged tabs, canvases while they pan |
+| Move | `Move` | canvases |
+| Column resize | `ColResize` | splitters in a row, column edges |
+| Row resize | `RowResize` | splitters in a column |
+| Diagonal and side resizes | `NwseResize`, `NeswResize`, `EwResize`, `NsResize` | canvases, such as handles on a shape |
+| Not allowed | `NotAllowed` | drag and drop where nothing takes the drop |
+| Progress | `Progress` | busy elements: the application still answers |
+| Wait | `Wait` | not used by controls; for applications |
+| Zoom in and out | `ZoomIn`, `ZoomOut` | canvases |
+| Copy | `Copy` | drag and drop that copies |
+| Hidden | `set_cursor_visible(false)` | canvases that draw their own pointer |
+
+## Prototypes and open decisions
+
+- **The name, the shapes, cursors by place and busy:** decided in [D0040](../../decisions/D0040-pointer-cursors.md) on 2026-12-04:
+  - the type is `CursorIcon`, in core. `Session::cursor()` and `set_cursor()` become `pointer()` and `set_pointer()`, and the shape is `Session::cursor_icon()`;
+  - core has CSS's 34 shapes that winit has, plus `Hidden`. Dovetail's controls use only `Default`, `Text`, `Pointer`, `Crosshair`, `ColResize`, `RowResize`, `Progress` and `Grabbing`, which look right on all three systems;
+  - an element whose cursor depends on where the pointer is gets `Element::cursor_at`, a function the session calls, because move events come only while a button is held;
+  - busy is `Element::busy`: the `Progress` cursor inside it, and AccessKit's busy flag. It does not disable anything.
+- **Windows' fallbacks,** found while settling D0040: winit shows the four-way arrow for `Grab`, `Grabbing` and `Move`, and the arrow for `ZoomIn`, `ZoomOut`, `Copy`, `Alias`, `Cell` and `ContextMenu`. A dragged dock tab therefore shows the four-way arrow on Windows. The checks by hand in step 15 confirm that it reads well.
+- **Wayland.** winit sets cursors on Wayland through the cursor theme, or through the cursor-shape protocol where the compositor has it. Some themes lack some shapes. Record what GNOME and KDE show in step 4.
+- **The pressed look.** The session knows the pressed element (`pressed`, `dovetail-session/src/lib.rs:133`), but elements are not told. Decide in step 8 whether `Element` gains an `on_pressed` callback, as `on_hover`, or whether the painter draws a pressed look from the session, as it draws focus rings.
+- **No other decision record is expected.** D0040 settles the design, as earlier milestones' records did; no new dependency is needed, and no accepted decision changes. If the theme file format changes in a way that is not only new optional values, record that first.
+
+## Risks
+
+- **A cursor that sticks:** if the choice is not made again after layout, the pointer could keep a double arrow after a splitter goes, or a busy cursor after the work ends. The session chooses again after every layout, and a test checks both cases.
+- **Changing the cursor too often:** setting it on every move can flicker on some systems. The desktop sets it only when the choice changes.
+- **Different shapes on each system:** `ColResize` and `EwResize` look alike on Windows but not on macOS and Linux. Use the column and row shapes for splitters, as other toolkits do, and check them by hand.
+- **Hover looks that fight motion settings:** hover colours fade with `use_animated` and the theme's `Transition`, so less motion still shows the change at once.
+- **More focus stops:** splitters that take focus add Tab stops. Decided in step 6: they stay in the Tab order, as ARIA's window splitter is, because core has no way to take focus without being a Tab stop. If Tab becomes tiring in the editor, a focusable element outside the Tab order is the follow-up.
+- **Most work is checked on Windows only** (see AGENTS.md). The checks by hand on Linux and macOS are part of "Done when", not a follow-up.
+
+## Testing
+
+- **Session tests** (`dovetail-session/tests`): the order of the choice in step 3, with a captured element, a disabled one inside one that asks for a cursor, a busy one, a scroll bar, and the pointer outside the window; the choice made again after layout and after a modifier key changes.
+- **Headless control tests** with `dovetail-testing` (`TestUi`): find each control in the cursor table by role and label, move the pointer onto it, and check `cursor_icon()`. A disabled text field and a disabled link show the arrow.
+- **Splitter tests** in `dovetail-docking`: keyboard moves, Home and End, a double-click sharing equally, the AccessKit value and range, and the cursor kept through a drag that runs ahead of the splitter.
+- **Table tests** in `dovetail-data`: the edge's cursor, and a double-click fitting the column.
+- **Rich text tests:** the I-beam over text, the hand over a link in a view, and in the editor only with Ctrl or Command held.
+- **Theme tests:** old theme files still load; no fixed colours in the control packages.
+- **Self-tests:** every example's `--self-test`, after the desktop change.
+- **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS: see step 15.
+
+## Done when
+
+Copied from the overview. Change it in the overview first, then copy it here.
+
+1. Over a docked splitter the pointer shows a double arrow along the way it resizes, and keeps it for the whole drag, on Windows, Linux (X11 and Wayland) and macOS.
+2. Each control in the plan's cursor table asks for its cursor, and a headless test finds that cursor for each one by role and label.
+3. A disabled control shows the arrow, and a busy part of a window shows the busy cursor and tells assistive tools it is busy.
+4. A splitter takes focus, moves with arrow keys, shares its space equally again on a double-click, and tells AccessKit its direction and position.
+5. Buttons, tabs, dock tabs, menu bar titles and links show a hover look, and buttons a pressed look, from the theme; icon-only buttons show their name as a tooltip.
+6. Every example's self-test passes, and the checks by hand are recorded for Windows, Linux and macOS.

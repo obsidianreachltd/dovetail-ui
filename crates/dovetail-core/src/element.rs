@@ -7,6 +7,7 @@ use crate::geometry::{Point, Size};
 use std::any::Any;
 use std::rc::Rc;
 
+use crate::cursor::{CursorHandler, CursorIcon};
 use crate::drag::DropHandler;
 use crate::focus::FocusTarget;
 use crate::input::{
@@ -658,6 +659,22 @@ pub struct Element {
   /// The direction its content is laid out in, instead of the direction
   /// around it (M22). `None` follows the element's parent.
   pub direction: Option<crate::LayoutDirection>,
+  /// The pointer's shape over the element and everything inside it that
+  /// does not ask for another (M32). `None` leaves it to the elements
+  /// round it. A disabled element shows the arrow whatever it asks for.
+  pub cursor: Option<CursorIcon>,
+  /// Works out the pointer's shape from where it is inside the element
+  /// (M32), such as a hand over a link in rich text. Where it gives
+  /// `None`, [`Element::cursor`] is used.
+  pub cursor_at: Option<CursorHandler>,
+  /// The element, and everything inside it, is busy (M32): the pointer
+  /// shows [`CursorIcon::Progress`] inside it, and assistive tools are
+  /// told. It does not disable anything.
+  pub busy: bool,
+  /// Which way the element runs, for assistive tools (M32): a splitter
+  /// between two columns runs [`Axis::Vertical`](crate::Axis::Vertical),
+  /// and one between two rows runs across.
+  pub orientation: Option<crate::Axis>,
   /// The views inside.
   pub children: Rc<[View]>,
 }
@@ -799,6 +816,10 @@ impl Element {
       takes_tab: false,
       line_keys: false,
       direction: None,
+      cursor: None,
+      cursor_at: None,
+      busy: false,
+      orientation: None,
       children: Rc::from([]),
     }
   }
@@ -1216,6 +1237,47 @@ impl Element {
   /// its parent, so it moves to the other side with the rest.
   pub fn keep_left_to_right(self) -> Self {
     self.direction(crate::LayoutDirection::LeftToRight)
+  }
+
+  /// Sets the pointer's shape over the element (M32). Ask for one where
+  /// the element is dragged, typed in or followed, as the table on
+  /// [`CursorIcon`] says.
+  pub fn cursor(
+    mut self,
+    cursor: CursorIcon,
+  ) -> Self {
+    self.cursor = Some(cursor);
+    self
+  }
+
+  /// Sets what works out the pointer's shape from where it is inside the
+  /// element (M32).
+  pub fn cursor_at(
+    mut self,
+    cursor_at: CursorHandler,
+  ) -> Self {
+    self.cursor_at = Some(cursor_at);
+    self
+  }
+
+  /// Says which way the element runs, for assistive tools (M32).
+  pub fn orientation(
+    mut self,
+    orientation: crate::Axis,
+  ) -> Self {
+    self.orientation = Some(orientation);
+    self
+  }
+
+  /// Marks the element, and everything inside it, as busy (M32). Mark
+  /// the root element to make the whole window busy. Disable the controls
+  /// inside as well if they must not be used meanwhile.
+  pub fn busy(
+    mut self,
+    busy: bool,
+  ) -> Self {
+    self.busy = busy;
+    self
   }
 
   /// Sets the children.
