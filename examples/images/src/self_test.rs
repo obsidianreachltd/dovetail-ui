@@ -12,16 +12,19 @@
 //!   the text's colour, in light and dark;
 //! - an animated GIF and an APNG play, on screen, and stop when paused.
 
+use std::cell::RefCell;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use dovetail::desktop::{Application, Context, Frame, WindowId, WindowOptions};
+use dovetail::host::{NativeMenus, native_menus, set_native_menus};
 use dovetail::image::Icon;
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
 use dovetail::theme::ThemeData;
-use dovetail::{KeyEvent, NamedKey, Picture, Role};
+use dovetail::{KeyEvent, MenuItemSpec, MenuModel, NamedKey, Picture, Role};
 
 use crate::{STATE, State};
 
@@ -411,6 +414,27 @@ struct Test {
   colours: std::collections::HashMap<&'static str, Vec<[u8; 3]>>,
   /// While paused: since when the frames shown have not changed.
   paused: Option<(Instant, Vec<[u8; 3]>)>,
+  /// The system's menu bar, where the menus go instead of the window
+  /// (macOS).
+  menus: Option<Rc<SystemMenus>>,
+}
+
+/// Passes the menus on to the system's menu bar, and keeps them, so the
+/// self-test can check what it was given.
+struct SystemMenus {
+  system: Rc<dyn NativeMenus>,
+  shown: RefCell<Option<MenuModel>>,
+}
+
+impl NativeMenus for SystemMenus {
+  fn set_menus(
+    &self,
+    menus: &MenuModel,
+    on_choose: Callback<String>,
+  ) {
+    self.system.set_menus(menus, on_choose);
+    *self.shown.borrow_mut() = Some(menus.clone());
+  }
 }
 
 static PASSED: AtomicBool = AtomicBool::new(false);
@@ -429,6 +453,8 @@ impl Test {
     let s = Self::state()?;
     match step {
       Step::Theme(dark) => s.dark.set(dark),
+      // The system's menu bar is not in the window: nothing to open.
+      Step::MenuOpen if self.menus.is_some() => {},
       Step::MenuOpen => {
         let boxes = cx.ui_boxes(main);
         let file = *all(boxes, Role::MenuItem, "File")
@@ -543,6 +569,35 @@ impl Test {
           .collect();
         if named.len() != 8 {
           return Err(format!("the toolbar's icons: {named:?}"));
+        }
+      },
+      Step::MenuOpen if self.menus.is_some() => {
+        let shown = self
+          .menus
+          .as_ref()
+          .map(|m| m.shown.borrow().clone());
+        let model = shown
+          .flatten()
+          .ok_or("no menus in the system's menu bar")?;
+        let file = model
+          .menus
+          .iter()
+          .find(|m| m.title == "File")
+          .ok_or("no File menu in the system's menu bar")?;
+        for name in ["New", "Open", "Save"] {
+          let icon = file
+            .items
+            .iter()
+            .find_map(|item| match item {
+              MenuItemSpec::Command { label, icon, .. } if label == name => {
+                Some(icon.is_some())
+              },
+              _ => None,
+            })
+            .ok_or_else(|| format!("no {name} item"))?;
+          if !icon {
+            return Err(format!("the {name} item has no icon"));
+          }
         }
       },
       Step::MenuOpen => {
@@ -670,6 +725,12 @@ impl Application for Test {
     &mut self,
     cx: &mut Context<'_>,
   ) {
+    // Where the system has its own menu bar, keep what it is given.
+    if let Some(system) = native_menus() {
+      let menus = Rc::new(SystemMenus { system, shown: RefCell::new(None) });
+      set_native_menus(Some(menus.clone()));
+      self.menus = Some(menus);
+    }
     let options = WindowOptions::new("Images self-test")
       .with_size(dovetail::Size::new(1180.0, 820.0));
     match cx.open_ui_window(options, ui! { crate::App {} }) {
@@ -753,6 +814,7 @@ pub fn run() -> ExitCode {
     large: None,
     colours: Default::default(),
     paused: None,
+    menus: None,
   };
   let result = dovetail::desktop::run(test);
   // The large picture's file.

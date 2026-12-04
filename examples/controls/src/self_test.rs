@@ -255,6 +255,20 @@ fn list_bar(
     .find(|b| b.key == list && b.axis == dovetail::Axis::Vertical)
 }
 
+/// The list's vertical scrollbar, after resting the pointer on the list's
+/// right edge where it is. Overlay scrollbars (macOS) show only while
+/// scrolling or under the pointer.
+fn show_list_bar(
+  cx: &mut Context<'_>,
+  main: WindowId,
+) -> Option<dovetail::layout::Scrollbar> {
+  let rect = find(cx.ui_boxes(main), Role::Group, "Rows")?.rect;
+  let (_, y) = centre(rect);
+  let x = rect.x + rect.width - 4.0;
+  cx.pointer(main, PointerKind::Move, x, y, Modifiers::default());
+  list_bar(cx, main)
+}
+
 /// The colours every control should have under `t`.
 fn colours(
   boxes: &[LayoutBox],
@@ -405,7 +419,7 @@ impl Test {
         cx.key(main, &key(NamedKey::Tab));
       },
       Step::ScrollDrag => {
-        let bar = list_bar(cx, main).ok_or("the list has no scrollbar")?;
+        let bar = show_list_bar(cx, main).ok_or("the list has no scrollbar")?;
         self.memory.thumb_y = bar.thumb.y;
         let (x, y) = centre(bar.thumb);
         cx.pointer(main, PointerKind::Move, x, y, none);
@@ -414,8 +428,8 @@ impl Test {
         cx.pointer(main, PointerKind::Up, x, y + 30.0, none);
       },
       Step::ScrollTrack => {
-        let bar = list_bar(cx, main).ok_or("the list has no scrollbar")?;
         self.memory.offset = list_offset(boxes, &self.memory).unwrap_or(0.0);
+        let bar = show_list_bar(cx, main).ok_or("the list has no scrollbar")?;
         let x = bar.track.x + bar.track.width / 2.0;
         let below = bar.thumb.y + bar.thumb.height + 4.0;
         cx.click(main, x, below);

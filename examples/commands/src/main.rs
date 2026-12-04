@@ -9,7 +9,9 @@
 //!   each place, undoes and redoes, locks the list, and changes a shortcut,
 //!   by itself.
 
+use std::cell::RefCell;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -21,9 +23,10 @@ use dovetail::desktop::{
   Application, Context, Frame, KeyEvent, Modifiers, NamedKey, WindowId,
   WindowOptions,
 };
+use dovetail::host::{NativeMenus, native_menus, set_native_menus};
 use dovetail::layout::{Content, LayoutBox};
 use dovetail::prelude::*;
-use dovetail::{Edges, Element, ElementKind, Style};
+use dovetail::{Edges, Element, ElementKind, MenuItemSpec, MenuModel, Style};
 
 const MUTED: Color = Color::hex(0x6c6f85);
 
@@ -213,7 +216,9 @@ const STEPS: &[&str] = &[
   "Items: 2",                // after undoing twice
   "Items: 3",                // after redoing once
   "The list is locked.",
-  "Ctrl+Z is already", // giving Add item the Undo shortcut was refused
+  // Giving Add item the Undo shortcut was refused. The shortcut is
+  // written as the system writes it, such as Ctrl+Z or ⌘Z.
+  "is already the shortcut for",
   "Add item is now",
   "Items: 4", // after the new shortcut
 ];
@@ -221,6 +226,64 @@ const STEPS: &[&str] = &[
 struct SelfTest {
   window: Option<WindowId>,
   step: usize,
+  /// The system's menu bar, where the menus go instead of the window
+  /// (macOS).
+  menus: Option<Rc<SystemMenus>>,
+}
+
+/// Passes the menus on to the system's menu bar, and keeps them, so the
+/// self-test can choose from them as the user would there.
+struct SystemMenus {
+  system: Rc<dyn NativeMenus>,
+  shown: RefCell<Option<(MenuModel, Callback<String>)>>,
+}
+
+impl NativeMenus for SystemMenus {
+  fn set_menus(
+    &self,
+    menus: &MenuModel,
+    on_choose: Callback<String>,
+  ) {
+    self.system.set_menus(menus, on_choose.clone());
+    *self.shown.borrow_mut() = Some((menus.clone(), on_choose));
+  }
+}
+
+impl SystemMenus {
+  /// Chooses the enabled item `label` from the menu `title`. False when
+  /// there is no such item.
+  fn choose(
+    &self,
+    title: &str,
+    label: &str,
+  ) -> bool {
+    let chosen = self
+      .shown
+      .borrow()
+      .as_ref()
+      .and_then(|(model, on_choose)| {
+        let menu = model.menus.iter().find(|m| m.title == title)?;
+        let id = menu.items.iter().find_map(|item| match item {
+          MenuItemSpec::Command { id, label: l, enabled: true, .. }
+            if l == label =>
+          {
+            Some(id.clone())
+          },
+          _ => None,
+        })?;
+        Some((id, on_choose.clone()))
+      });
+    match chosen {
+      Some((id, on_choose)) => {
+        on_choose.call(id);
+        true
+      },
+      None => {
+        println!("FAIL  no \"{label}\" in the system's {title} menu");
+        false
+      },
+    }
+  }
 }
 
 fn find_text<'a>(
@@ -270,6 +333,12 @@ impl Application for SelfTest {
     &mut self,
     cx: &mut Context<'_>,
   ) {
+    // Where the system has its own menu bar, keep what it is given.
+    if let Some(system) = native_menus() {
+      let menus = Rc::new(SystemMenus { system, shown: RefCell::new(None) });
+      set_native_menus(Some(menus.clone()));
+      self.menus = Some(menus);
+    }
     let options = WindowOptions::new("Commands self-test");
     match cx.open_ui_window(options, ui! { Editor {} }) {
       Ok(id) => self.window = Some(id),
@@ -332,8 +401,20 @@ impl Application for SelfTest {
       1 => cx.key(window, &shortcut('i', false)),
       // The toolbar button.
       2 => click(cx, "Add item"),
-      // The menu: open List...
-      3 => click(cx, "List"),
+      // The menu: open List... On macOS the menus are in the system's
+      // menu bar, so Add item is chosen there, and the open menu is not
+      // waited for.
+      3 => match &self.menus {
+        Some(menus) => {
+          let chosen = menus.choose("List", "Add item");
+          if chosen {
+            println!("PASS  chose Add item from the system's List menu");
+            self.step += 1;
+          }
+          chosen
+        },
+        None => click(cx, "List"),
+      },
       // ...and choose Add item from it: the last one drawn, as the open
       // menu is a layer above the toolbar.
       4 => click(cx, "Add item"),
@@ -422,7 +503,8 @@ impl Application for SelfTest {
 static PASSED: AtomicBool = AtomicBool::new(false);
 
 fn self_test() -> ExitCode {
-  let result = dovetail::desktop::run(SelfTest { window: None, step: 0 });
+  let result =
+    dovetail::desktop::run(SelfTest { window: None, step: 0, menus: None });
   match result {
     Ok(()) if PASSED.load(Ordering::Relaxed) => ExitCode::SUCCESS,
     Ok(()) => ExitCode::FAILURE,
