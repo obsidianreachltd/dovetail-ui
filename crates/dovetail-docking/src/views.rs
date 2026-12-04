@@ -45,6 +45,12 @@ fn shown_tab() -> Color {
 fn hover_tab() -> Color {
   tab().animate(&shown_tab(), 0.5)
 }
+/// A tab bar button while pressed (M32): the theme's pressed layer for a
+/// button with no fill, over a tab.
+fn pressed_tab() -> Color {
+  let layer = theme().plain_button_look().pressed;
+  tab().animate(&Color { a: 1.0, ..layer }, layer.a)
+}
 /// Lines between panels.
 fn line() -> Color {
   theme().tab_look().line
@@ -1014,10 +1020,11 @@ fn preview_box(side: Option<Side>) -> View {
 }
 
 /// A small button in the tab bar, lit while `hover` says the pointer is
-/// over it.
+/// over it, and deeper while `pressed` (M32).
 fn bar_button(
   text: &str,
   hover: Signal<Option<String>>,
+  pressed: Signal<bool>,
   on_press: impl Fn() + 'static,
 ) -> View {
   let lit = hover.get().as_deref() == Some(BAR_BUTTON);
@@ -1025,7 +1032,13 @@ fn bar_button(
     .style(Style {
       padding: Edges::xy(8.0, 3.0),
       radius: 4.0,
-      background: if lit { hover_tab() } else { tab() },
+      background: if pressed.get() {
+        pressed_tab()
+      } else if lit {
+        hover_tab()
+      } else {
+        tab()
+      },
       text_color: Some(ink()),
       font_size: Some(12.0),
       ..Style::default()
@@ -1034,6 +1047,7 @@ fn bar_button(
     .focusable(true)
     .on_press(Callback::new(move |()| on_press()))
     .on_hover(hover_handler(hover, BAR_BUTTON.to_string()))
+    .on_pressed(Callback::new(move |on| pressed.set(on)))
     .children([View::text(text.to_string())])
     .into()
 }
@@ -1067,6 +1081,7 @@ fn DockStack(
   let pressed = use_state(|| None::<(String, f32, f32)>);
   // The tab, or the bar's button, under the pointer (M32).
   let hover = use_state(|| None::<String>);
+  let button_pressed = use_state(|| false);
   let Some(tabs) = dock.shown.map(|s| s.layout.tabs(&at).cloned()) else {
     return View::Empty;
   };
@@ -1174,11 +1189,13 @@ fn DockStack(
   bar.push(match &at {
     StackAt::Floating(id) => {
       let id = *id;
-      bar_button(&tr!("dock"), hover, move || dock.dock_floating(id))
+      bar_button(&tr!("dock"), hover, button_pressed, move || {
+        dock.dock_floating(id)
+      })
     },
     StackAt::Docked(_) => {
       let panel = active.clone();
-      bar_button(&tr!("float"), hover, move || {
+      bar_button(&tr!("float"), hover, button_pressed, move || {
         dock.move_panel(&panel, Place::Float(None))
       })
     },

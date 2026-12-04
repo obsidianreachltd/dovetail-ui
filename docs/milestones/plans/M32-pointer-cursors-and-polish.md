@@ -105,7 +105,7 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
    - `TestWindows::cursor_icon(w)` and `cursor_over(w, search)` do the same for a real window;
    - documented in [testing](../../architecture/testing.md), under "The pointer's shape";
    - 5 tests: 4 headless (`dovetail-testing/tests/cursor.rs`: cursors found by role and label, a disabled link, a held key, a drag's cursor and another one given to it) and 1 in a real window (`tests/windows.rs`), which passed on Windows.
-6. [ ] **Docking:** the code was done on 2026-12-04 (`DockSplitter` in `dovetail-docking/src/views.rs`). Left: the pressed look for the dock's small buttons, which waits for step 8 to settle how pressed looks are made, and the checks by hand.
+6. [ ] **Docking:** the code was done on 2026-12-04 (`DockSplitter` in `dovetail-docking/src/views.rs`), and the tab bar's buttons' pressed look with step 8. Left: the checks by hand.
    - C1: a splitter is a component of its own, `DockSplitter`. It asks for `ColResize` between columns and `RowResize` between rows, and keeps it through a drag;
    - C7: a dragged tab shows `Grabbing`, which every `DragData` shows unless told otherwise. On Windows this is the four-way arrow;
    - P1: a splitter mixes the theme's line colour towards its primary colour while the pointer is over it or drags it, with `use_animated` and the theme's short motion;
@@ -113,22 +113,29 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
    - P3: a double-click shares the pair's space equally;
    - P4: a splitter's value is the first part's percentage of the pair, with the least and most as its range, so AccessKit gets increment, decrement and set value. `Element::orientation`, new in core, reaches AccessKit as its orientation: a splitter between columns runs vertically. Its label names the first panel shown on each side, "Resize Board and Inspector", in English, German and Arabic (`resize-between` replaces `resize`);
    - P7: dock tabs that are not chosen, and the tab bar's Float and Dock buttons (P6), are lit while the pointer is over them, half way to a chosen tab's colour, as list rows are lit at once;
-   - 7 tests (`dovetail-docking/tests/splitter.rs`), which add `dovetail-session` and `dovetail-testing` as docking's dev-dependencies: the double arrow each way, the cursor kept through a drag, keys, a double-click, assistive tools' orientation, value, range and actions, a dragged tab's hand, and hover looks.
+   - the tab bar's Float and Dock buttons deepen while pressed (P6), with the theme's pressed layer for a button with no fill laid over a tab, through `on_pressed` from step 8;
+   - 8 tests (`dovetail-docking/tests/splitter.rs`), which add `dovetail-session` and `dovetail-testing` as docking's dev-dependencies: the double arrow each way, the cursor kept through a drag, keys, a double-click, assistive tools' orientation, value, range and actions, a dragged tab's hand, hover looks, and a tab bar button's pressed look.
 7. [x] **Data views**, done on 2026-12-04 (`DataTable` in `dovetail-data/src/table.rs`):
    - C2: the header's edge handle asks for `ColResize`;
    - P5: a double-click on it fits the column to its header and the rows shown now. Rows that are not built are not measured. For one layout, the header's content and each shown cell of that column are wrapped in a row that fits its content and reports its size; the column takes the widest, with the header's padding and edge or the cell's padding round it, and no less than its least width. `on_resize` is told, as for a drag. It may widen or narrow the column;
    - 3 tests (`dovetail-data/tests/table_edges.rs`), which add `dovetail-testing` as data's dev-dependency: the double arrow on the edge and not in the middle, a narrow column widened to its long rows, and a wide column narrowed.
-8. [ ] **Controls:**
-   - C3: text fields ask for the I-beam, unless disabled;
-   - C5 and P9: links ask for the hand, and are underlined while the pointer is over them;
-   - C6: the colour picker's area asks for the crosshair;
-   - P6: `Button`, `IconButton` and the buttons built like them show a hover look and a pressed look. `ButtonLook` gains `hover` and `pressed` colours, mixed from the theme's colour scheme where a theme does not give them;
-   - P7: `Tabs` shows a hover look;
-   - P10: `IconButton` shows its label as a tooltip, unless the application turns it off.
-9. [ ] **Commands:**
-   - P6: `CommandButton` and `CommandGroup`'s buttons get the same looks as `Button`;
-   - P8: menu bar titles show a hover look, and while one menu is open, moving onto another title opens it;
-   - P10: an icon-only `CommandButton` shows the command's name and key as a tooltip, as tool palettes do.
+8. [x] **Controls**, done on 2026-12-04:
+   - **How pressed looks are made:** `Element::on_pressed`, new in core, is told `true` when the pointer's first button goes down on the element with the press handler, `false` when it is let go, the press is given up or the pointer leaves, and `true` again if the pointer comes back while the button is held. The session keeps which element looks pressed and tells it, as it tells hover. The painter does not draw a pressed look, because it cannot know a control's colours, which come from the theme. Keys press buttons at once, so there is no pressed look for Space or Enter;
+   - **Theme:** `ButtonLook` gains `hover` and `pressed`: the text colour mixed 8% and 16% into the fill. The new `PlainButtonLook`, from `ThemeData::plain_button_look`, gives a button with no fill its text colour and the same two layers, as see-through fills of the text colour. Themes cannot set them yet: that is step 11;
+   - **A helper:** `use_button_state` in `dovetail-controls/src/press.rs` keeps whether a button is under the pointer and pressed, and gives its fill. The hover look fades in over the theme's short motion with `use_animated`; the pressed look shows at once;
+   - C3: text fields ask for `Text`. Disabled, they show the arrow, as C9 says;
+   - C5 and P9: links ask for `Pointer`, and their text is underlined while the pointer is over them, with a rich-text span;
+   - C6: the colour picker's area asks for `Crosshair`;
+   - P6: `Button`, `IconButton` and dialog buttons show hover and pressed looks. Dialog buttons are now a component, `DialogAction`, so each keeps its own state; the outlined ones use `PlainButtonLook`;
+   - P7: a tab in `Tabs` that is not chosen is lit half way to a chosen tab's colour while the pointer is over it;
+   - P10: `IconButton` shows its label in a `Tooltip` unless `tooltip: false`, and not while disabled;
+   - 6 tests: 1 in the session (`dovetail-session/tests/cursor.rs`: what `on_pressed` is told, off and back, with the second button and with a press given up) and 5 in controls (`dovetail-controls/tests/looks.rs`: the cursors, a button's hover and pressed looks, an icon button's tooltip, a link's underline, and a tab's hover look).
+9. [x] **Commands**, done on 2026-12-04:
+   - P6: `CommandButton` is built on `Button`, `IconButton` and `ToggleButton`, and `CommandGroup` on `ButtonGroup`, so the looks are made in controls. `Button` and `IconButton` had them from step 8. `ToggleButton` and a group's buttons now lay the theme's hover and pressed layers for a button with no fill over their own fill, on or off, with `ButtonState::fill_over`;
+   - P8: menu bar titles are lit half way to the open title's colour while the pointer is over them. While a menu is open its backdrop covers the bar, so each other title gets a clear part over it, in a layer above the backdrop, which opens that title's menu when the pointer comes onto it and toggles it when clicked. The clear part is a layer below an empty point at the title's top corner, as big as the title last measured, so it lines up either way the text runs;
+   - P10: an icon-only `CommandButton`, plain or on and off, shows the command's name and shortcut as a tooltip, as tool palettes do ("Save (Ctrl+S)"), or its name alone when it has no shortcut. It tells its `IconButton` not to show the label as well. A disabled one shows none, as `IconButton` does. Buttons in an icon-only `CommandGroup` show no tooltip yet;
+   - 4 tests (`dovetail-commands/tests/looks.rs`): a title's hover look, moving along the bar with a menu open, the tooltip with and without a key, and the looks of toggle and group buttons.
+   - the controls example's self-test takes the pointer out of the window after clicking the toggle button, so the hover look does not tint the pressed colour it checks.
 10. [ ] **Rich text:** C4: the editor and the view ask for the I-beam, and for the hand over a link that a click would follow, through `cursor_at`. In the editor the hand shows only while Ctrl, or Command on macOS, is held.
 11. [ ] **Themes:** the new hover and pressed colours in the theme data and its file format, as optional values, so existing theme files still load. The test that scans control packages for fixed colours still passes.
 12. [ ] **Examples:**
@@ -169,7 +176,7 @@ The shapes that controls and examples use, and who uses them. Core has all of CS
   - busy is `Element::busy`: the `Progress` cursor inside it, and AccessKit's busy flag. It does not disable anything.
 - **Windows' fallbacks,** found while settling D0040: winit shows the four-way arrow for `Grab`, `Grabbing` and `Move`, and the arrow for `ZoomIn`, `ZoomOut`, `Copy`, `Alias`, `Cell` and `ContextMenu`. A dragged dock tab therefore shows the four-way arrow on Windows. The checks by hand in step 15 confirm that it reads well.
 - **Wayland.** winit sets cursors on Wayland through the cursor theme, or through the cursor-shape protocol where the compositor has it. Some themes lack some shapes. Record what GNOME and KDE show in step 4.
-- **The pressed look.** The session knows the pressed element (`pressed`, `dovetail-session/src/lib.rs:133`), but elements are not told. Decide in step 8 whether `Element` gains an `on_pressed` callback, as `on_hover`, or whether the painter draws a pressed look from the session, as it draws focus rings.
+- **The pressed look** was settled in step 8: elements are told through `Element::on_pressed`, as they are told hover, and controls choose the colours from the theme. The painter does not draw it.
 - **No other decision record is expected.** D0040 settles the design, as earlier milestones' records did; no new dependency is needed, and no accepted decision changes. If the theme file format changes in a way that is not only new optional values, record that first.
 
 ## Risks

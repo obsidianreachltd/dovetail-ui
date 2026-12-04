@@ -302,3 +302,34 @@ fn a_scroll_bar_shows_the_arrow_over_what_asks_for_another() {
   move_to(&mut s, SIZE.0 - 2.0);
   assert_eq!(s.cursor_icon(), Some(CursorIcon::Default), "on the bar");
 }
+
+/// A cell with a press handler that writes what its pressed handler is
+/// told into `told`.
+fn pressable(told: std::rc::Rc<std::cell::RefCell<Vec<bool>>>) -> Element {
+  cell()
+    .on_press(Callback::new(|()| {}))
+    .on_pressed(Callback::new(move |on| told.borrow_mut().push(on)))
+}
+
+#[test]
+fn a_pressed_element_is_told_while_the_pointer_holds_it_over_it() {
+  let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+  let mut s = session(row([pressable(told.clone()), cell()]));
+  move_to(&mut s, 25.0);
+  assert!(told.borrow().is_empty(), "not by hovering");
+  s.press(NONE, PointerButton::Primary);
+  assert_eq!(*told.borrow(), [true]);
+  // Off it and back, with the button held.
+  move_to(&mut s, 75.0);
+  move_to(&mut s, 25.0);
+  assert_eq!(*told.borrow(), [true, false, true]);
+  s.release(NONE, PointerButton::Primary);
+  assert_eq!(*told.borrow(), [true, false, true, false]);
+  // The second button does not press it, and a press given up ends.
+  s.press(NONE, PointerButton::Secondary);
+  s.release(NONE, PointerButton::Secondary);
+  assert_eq!(told.borrow().len(), 4);
+  s.press(NONE, PointerButton::Primary);
+  s.cancel_press();
+  assert_eq!(*told.borrow(), [true, false, true, false, true, false]);
+}

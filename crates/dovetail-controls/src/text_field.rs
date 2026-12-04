@@ -158,6 +158,8 @@ pub fn TextField(
     .focusable(true)
     .autofocus(autofocus)
     .label(label)
+    // Disabled, it shows the arrow all the same (M32).
+    .cursor(dovetail::CursorIcon::Text)
     .on_key(keys)
     .on_pointer(pointer)
     .on_ime(ime)

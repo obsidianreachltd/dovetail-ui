@@ -1,0 +1,156 @@
+//! M32 step 9: command buttons light under the pointer and deepen while
+//! pressed, icon-only ones show their name and key, and menu bar titles
+//! light up and open their menus as the pointer moves along the bar.
+
+extern crate dovetail_core as dovetail;
+
+use std::time::Duration;
+
+use dovetail::{Color, Modifiers, PointerButton, Role, View, use_state};
+use dovetail_commands::{
+  CommandButton, CommandGroup, CommandScope, Commands, Menu, MenuBar,
+};
+use dovetail_controls::Column;
+use dovetail_image::icons;
+use dovetail_macros::{component, ui};
+use dovetail_testing::{Find, TestUi, role};
+
+#[component]
+fn App() -> View {
+  let commands = use_state(|| {
+    Commands::new()
+      .define("file.save", "Save", Some("Ctrl+S"), || {})
+      .with_icon("file.save", icons::close())
+      .define("file.close", "Close", None, || {})
+      .define("edit.cut", "Cut", None, || {})
+      .define_toggle("view.grid", "Grid", None, |_| {})
+      .with_icon("view.grid", icons::close())
+      .define_toggle("view.rulers", "Rulers", None, |_| {})
+  })
+  .get();
+  let menus = vec![
+    Menu::new("File")
+      .command("file.save")
+      .command("file.close"),
+    Menu::new("Edit").command("edit.cut"),
+  ];
+  ui! {
+    CommandScope {
+      commands: commands,
+      Column {
+        MenuBar { commands: commands, menus: menus }
+        CommandButton { commands: commands, id: "file.save", icon_only: true }
+        CommandButton { commands: commands, id: "view.grid", icon_only: true }
+        CommandGroup {
+          commands: commands,
+          ids: vec!["view.grid".to_string(), "view.rulers".to_string()],
+          label: "View",
+        }
+      }
+    }
+  }
+}
+
+fn app() -> TestUi {
+  TestUi::new(ui! { App {} })
+}
+
+/// The background of the element `search` finds, as laid out.
+fn background(
+  ui: &TestUi,
+  search: Find,
+) -> Color {
+  let key = ui
+    .find(search)
+    .node()
+    .key
+    .clone()
+    .expect("an element");
+  ui.layout()
+    .element(&key)
+    .expect("laid out")
+    .style
+    .background
+}
+
+fn title(name: &str) -> Find {
+  role(Role::MenuItem).label(name)
+}
+
+#[test]
+fn a_menu_title_lights_under_the_pointer() {
+  let mut ui = app();
+  let dim = background(&ui, title("Edit"));
+  ui.hover(title("Edit"));
+  assert_ne!(background(&ui, title("Edit")), dim);
+  ui.leave();
+  assert_eq!(background(&ui, title("Edit")), dim);
+}
+
+#[test]
+fn with_a_menu_open_the_pointer_opens_the_next_title_it_reaches() {
+  let mut ui = app();
+  ui.click(title("File"));
+  assert!(ui.has(role(Role::Menu).label("File")));
+  ui.hover(title("Edit"));
+  assert!(ui.has(role(Role::Menu).label("Edit")), "moved to Edit");
+  assert!(!ui.has(role(Role::Menu).label("File")));
+  ui.hover(title("File"));
+  assert!(ui.has(role(Role::Menu).label("File")), "and back");
+  // A click on another title while a menu is open opens that one.
+  ui.click(title("Edit"));
+  assert!(ui.has(role(Role::Menu).label("Edit")));
+}
+
+#[test]
+fn an_icon_only_command_shows_its_name_and_key() {
+  let mut ui = app();
+  ui.hover(role(Role::Button).label("Save"));
+  ui.advance(Duration::from_secs(1));
+  let tip = ui.find(role(Role::Tooltip)).node().label.clone();
+  let tip = tip.expect("a tooltip says something");
+  assert!(tip.starts_with("Save (") && tip.ends_with("S)"), "{tip}");
+  ui.leave();
+  // The icon button, not the group's.
+  let grid = ui.find_all(role(Role::Button).label("Grid"))[0].centre();
+  ui.move_to(grid, dovetail::Modifiers::default());
+  ui.advance(Duration::from_secs(1));
+  assert_eq!(
+    ui.find(role(Role::Tooltip))
+      .node()
+      .label
+      .as_deref(),
+    Some("Grid"),
+    "a toggle without a key: its name"
+  );
+}
+
+#[test]
+fn toggle_and_group_buttons_light_and_deepen() {
+  let mut ui = app();
+  let rulers = || role(Role::Button).label("Rulers");
+  let dim = background(&ui, rulers());
+  ui.hover(rulers());
+  ui.advance(Duration::from_secs(1));
+  let lit = background(&ui, rulers());
+  assert_ne!(lit, dim, "lit");
+  let at = ui.find(rulers()).centre();
+  ui.pointer_down(at, PointerButton::Primary, Modifiers::default());
+  assert_ne!(background(&ui, rulers()), lit, "pressed");
+  ui.pointer_up(PointerButton::Primary, Modifiers::default());
+  let grid = || role(Role::Button).label("Grid");
+  let found = ui.find_all(grid());
+  assert_eq!(found.len(), 2, "the icon button and the group's");
+  let key = found[0].node().key.clone().expect("an element");
+  let fill = |ui: &TestUi| {
+    ui.layout()
+      .element(&key)
+      .expect("laid out")
+      .style
+      .background
+  };
+  let dim = fill(&ui);
+  ui.move_to(found[0].centre(), Modifiers::default());
+  ui.advance(Duration::from_secs(1));
+  assert_ne!(fill(&ui), dim, "the toggle button is lit");
+}

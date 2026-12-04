@@ -132,6 +132,9 @@ pub struct Session {
   /// pressed. Kept by its key, not its handler: the element may be built
   /// again, with a new handler, before the button is let go (B0015).
   pressed: Option<BoxKey>,
+  /// The pressed element while the pointer is over it, as last told to
+  /// its pressed handler (M32).
+  shown_pressed: Option<BoxKey>,
   /// The element with keyboard focus.
   focus: Option<BoxKey>,
   /// Focus came from the keyboard, so the focus ring is shown.
@@ -237,6 +240,7 @@ impl Session {
       layout: Layout::new(),
       pointer: (f32::NAN, f32::NAN),
       pressed: None,
+      shown_pressed: None,
       focus: None,
       focus_visible: false,
       captured: None,
@@ -304,6 +308,7 @@ impl Session {
       self.settle_focus();
       self.update_focus_within();
       self.update_hover();
+      self.update_pressed();
       update.focus_requested |= self.take_focus_request();
       self.report_sizes();
       self.report_scrolls();
@@ -537,6 +542,27 @@ impl Session {
     self.tell_changes(&before, |e| e.on_hover.as_ref(), true);
   }
 
+  /// Tells the pressed element's pressed handler whether it looks pressed:
+  /// while the first button is held and the pointer is over it (M32).
+  fn update_pressed(&mut self) {
+    let (x, y) = self.pointer;
+    let now = self.pressed.clone().filter(|p| {
+      !x.is_nan() && self.layout.press_target_at(x, y).as_ref() == Some(p)
+    });
+    if now == self.shown_pressed {
+      return;
+    }
+    let before = std::mem::replace(&mut self.shown_pressed, now.clone());
+    for (key, on) in [(before, false), (now, true)] {
+      if let Some(h) = key
+        .and_then(|k| self.layout.element(&k))
+        .and_then(|e| e.on_pressed.clone())
+      {
+        h.call(on);
+      }
+    }
+  }
+
   /// Tells elements with a focus-within handler that focus came into them
   /// or went out (M15).
   fn update_focus_within(&mut self) {
@@ -584,6 +610,7 @@ impl Session {
     let before = (self.focus.clone(), self.focus_visible);
     self.modifiers = modifiers;
     self.press_inner(modifiers, button);
+    self.update_pressed();
     self.refresh_cursor();
     (self.focus.clone(), self.focus_visible) != before || self.bar_hot.is_some()
   }
@@ -642,6 +669,7 @@ impl Session {
   pub fn cancel_press(&mut self) {
     self.captured = None;
     self.pressed = None;
+    self.update_pressed();
     self.refresh_cursor();
   }
 
@@ -945,6 +973,7 @@ impl Session {
     self.modifiers = modifiers;
     self.send_pointer(PointerKind::Move, modifiers);
     self.update_hover();
+    self.update_pressed();
     let (x, y) = self.pointer;
     let hot = match &self.bar_drag {
       Some((key, axis, _)) => Some((key.clone(), *axis)),
@@ -966,6 +995,7 @@ impl Session {
   pub fn pointer_left(&mut self) -> bool {
     self.pointer = (f32::NAN, f32::NAN);
     self.update_hover();
+    self.update_pressed();
     self.refresh_cursor();
     self.bar_drag.is_none() && self.bar_hot.take().is_some()
   }
@@ -979,6 +1009,7 @@ impl Session {
   ) {
     self.modifiers = modifiers;
     self.release_inner(modifiers, button);
+    self.update_pressed();
     self.refresh_cursor();
   }
 

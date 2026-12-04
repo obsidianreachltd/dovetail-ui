@@ -211,3 +211,35 @@ fn splitters_and_tabs_light_up_under_the_pointer() {
   ui.leave();
   assert_eq!(background(&ui, tab()), dim_tab);
 }
+
+#[test]
+fn a_tab_bar_button_deepens_while_pressed() {
+  let mut ui = app(Axis::Horizontal);
+  // Board's stack's button: each stack has one.
+  let found = ui.find_all(role(Role::Button).label("Float"))[0].clone();
+  let key = found.node().key.clone().expect("an element");
+  let at = found.centre();
+  let fill = |ui: &TestUi| {
+    ui.layout()
+      .element(&key)
+      .expect("laid out")
+      .style
+      .background
+  };
+  let dim = fill(&ui);
+  ui.move_to(at, Modifiers::default());
+  let lit = fill(&ui);
+  assert_ne!(lit, dim, "lit");
+  ui.pointer_down(at, PointerButton::Primary, Modifiers::default());
+  assert_ne!(fill(&ui), lit, "pressed");
+  // Off it with the button held, so letting go does not float the panel.
+  ui.hover(role(Role::TabPanel).label("Board"));
+  assert_eq!(fill(&ui), dim, "neither pressed nor lit");
+  ui.pointer_up(PointerButton::Primary, Modifiers::default());
+  assert_eq!(
+    ui.find_all(role(Role::Button).label("Float"))
+      .len(),
+    2,
+    "still docked"
+  );
+}

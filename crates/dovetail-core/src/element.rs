@@ -596,6 +596,12 @@ pub struct Element {
   /// Called with `true` when the pointer comes onto the element or
   /// something inside it, and `false` when it leaves (M15).
   pub on_hover: Option<Callback<bool>>,
+  /// Called with `true` when the element is pressed with the pointer's
+  /// first button, and `false` when the button is let go, the press is given
+  /// up, or the pointer leaves the element; with `true` again if the pointer
+  /// comes back while the button is held (M32). It goes on the element with
+  /// the press handler, which then shows a pressed look.
+  pub on_pressed: Option<Callback<bool>>,
   /// Called with `true` when focus comes into the element or something
   /// inside it, and `false` when it goes out (M15).
   pub on_focus_within: Option<Callback<bool>>,
@@ -795,6 +801,7 @@ impl Element {
       close_guard: None,
       window_style: None,
       on_hover: None,
+      on_pressed: None,
       on_focus_within: None,
       description: None,
       expanded: None,
@@ -1040,6 +1047,16 @@ impl Element {
     on_hover: Callback<bool>,
   ) -> Self {
     self.on_hover = Some(on_hover);
+    self
+  }
+
+  /// Sets what is told when the element is pressed with the pointer and
+  /// let go (M32).
+  pub fn on_pressed(
+    mut self,
+    on_pressed: Callback<bool>,
+  ) -> Self {
+    self.on_pressed = Some(on_pressed);
     self
   }
 

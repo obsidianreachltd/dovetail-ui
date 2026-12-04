@@ -2,7 +2,7 @@
 //! file off the UI thread with a placeholder until it is ready, shares it
 //! with other `Image`s that show it, and plays animations (D0024).
 
-use dovetail_theme::DisabledLook;
+use dovetail_theme::{DisabledLook, PlainButtonLook};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -13,7 +13,9 @@ use dovetail::{
   Style, Task, View, use_state,
 };
 use dovetail_image::{Animation, Bitmap, Icon as IconData, icons};
-use dovetail_macros::component;
+use dovetail_macros::{component, ui};
+
+use crate::Tooltip;
 use dovetail_theme::theme;
 
 /// An icon, in the colour of the text around it unless given one, and as
@@ -39,44 +41,56 @@ pub fn Icon(
   picture.into()
 }
 
-/// A button that shows only an icon. `label` names it for assistive tools
-/// and is shown as a tooltip by applications that want one.
+/// A button that shows only an icon. `label` names it for assistive
+/// tools, and shows as a tooltip while the pointer rests on it or it has
+/// keyboard focus, unless `tooltip` is false (M32).
+///
+/// It has no fill until the pointer comes onto it, and a deeper one while
+/// pressed, in the theme's colours (M32).
 #[component]
 pub fn IconButton(
   icon: IconData,
   #[prop(into)] label: String,
   #[prop(default = Callback::new(|_: ()| {}))] on_click: Callback<()>,
   #[prop(default = true)] enabled: bool,
+  #[prop(default = true)] tooltip: bool,
 ) -> View {
   let t = theme();
   let DisabledLook {
     background: off_background,
     text: off_foreground,
   } = t.disabled_look();
+  let PlainButtonLook { text, hover, pressed } = t.plain_button_look();
+  let state = crate::press::use_button_state(enabled);
   let pad = t.spacing.of(1.5);
   let button = Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::all(pad),
       radius: 4.0,
       background: if enabled {
-        Color::TRANSPARENT
+        state.fill(Color::TRANSPARENT, hover, pressed)
       } else {
         off_background
       },
-      text_color: Some(if enabled {
-        t.colors.on_surface
-      } else {
-        off_foreground
-      }),
+      text_color: Some(if enabled { text } else { off_foreground }),
       ..Style::default()
     })
     .role(Role::Button)
     .label(label.clone())
-    .children([icon.picture().label(label).into()]);
-  if enabled {
-    button.focusable(true).on_press(on_click).into()
+    .children([icon.picture().label(label.clone()).into()]);
+  let button: View = if enabled {
+    state
+      .watch(button)
+      .focusable(true)
+      .on_press(on_click)
+      .into()
   } else {
     button.disabled(true).into()
+  };
+  if tooltip && enabled {
+    ui! { Tooltip { text: label, {button} } }
+  } else {
+    button
   }
 }
 

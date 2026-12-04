@@ -5,9 +5,9 @@ use dovetail::{
   KeyHandler, Layer, Length, NamedKey, Role, Style, View,
 };
 use dovetail_locale::tr;
-use dovetail_macros::component;
+use dovetail_macros::{component, ui};
+use dovetail_theme::theme;
 use dovetail_theme::{ButtonLook, DialogLook};
-use dovetail_theme::{ThemeData, theme};
 
 /// A bar that fills as work gets done: `value` is the part done, from 0
 /// to 1. Without a value the bar is empty, for work whose length is not
@@ -125,7 +125,7 @@ pub fn Dialog(
   let row: Vec<View> = buttons
     .into_iter()
     .enumerate()
-    .map(|(i, b)| button(&t, b, i == 0))
+    .map(|(i, b)| ui! { DialogAction { button: b, first: i == 0 } })
     .collect();
   children.push(
     Element::new(ElementKind::Row)
@@ -177,23 +177,33 @@ pub fn Dialog(
 }
 
 /// A dialog button. The first one is filled and takes focus; the others
-/// are outlined.
-fn button(
-  t: &ThemeData,
-  b: DialogButton,
+/// are outlined. Each is lit under the pointer and deeper while pressed
+/// (M32).
+#[component]
+fn DialogAction(
+  button: DialogButton,
   first: bool,
 ) -> View {
+  let t = theme();
   let ButtonLook {
     background: fill,
     text: ink,
     radius,
     padding,
+    hover,
+    pressed,
   } = t.button_look();
+  let plain = t.plain_button_look();
   let c = &t.colors;
-  Element::new(ElementKind::Box)
+  let state = crate::press::use_button_state(true);
+  let element = Element::new(ElementKind::Box)
     .style(Style {
       padding,
-      background: if first { fill } else { Color::TRANSPARENT },
+      background: if first {
+        state.fill(fill, hover, pressed)
+      } else {
+        state.fill(Color::TRANSPARENT, plain.hover, plain.pressed)
+      },
       border: Border {
         width: 1.0,
         color: if first { fill } else { c.outline },
@@ -207,7 +217,7 @@ fn button(
     .role(Role::Button)
     .focusable(true)
     .autofocus(first)
-    .on_press(b.on_click)
-    .children([View::text(b.text)])
-    .into()
+    .on_press(button.on_click)
+    .children([View::text(button.text)]);
+  state.watch(element).into()
 }
