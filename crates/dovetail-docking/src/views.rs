@@ -8,11 +8,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use dovetail::{
-  Align, Callback, Color, DragData, DragEnd, DropEvent, DropHandler, DropKind,
-  Edges, Element, ElementKind, FocusTarget, KeyEvent, KeyHandler, Length,
-  NamedKey, PointerButton, PointerHandler, PointerKind, Role, SavedWindow,
-  Signal, Style, View, Window, WindowLimits, WindowPlace, WindowState,
-  create_signal, start_drag, use_state,
+  AccessAction, Align, Animate, Callback, Color, CursorIcon, DragData, DragEnd,
+  DropEvent, DropHandler, DropKind, Edges, Element, ElementKind, FocusTarget,
+  KeyEvent, KeyHandler, Length, NamedKey, PointerButton, PointerHandler,
+  PointerKind, Role, SavedWindow, Signal, Style, ValueRange, View, Window,
+  WindowLimits, WindowPlace, WindowState, create_signal, start_drag,
+  use_animated, use_state,
 };
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
@@ -39,6 +40,17 @@ fn tab() -> Color {
 fn shown_tab() -> Color {
   theme().colors.surface
 }
+/// A tab or tab bar button under the pointer (M32): half way to a chosen
+/// tab.
+fn hover_tab() -> Color {
+  tab().animate(&shown_tab(), 0.5)
+}
+/// A tab bar button while pressed (M32): the theme's pressed layer for a
+/// button with no fill, over a tab.
+fn pressed_tab() -> Color {
+  let layer = theme().plain_button_look().pressed;
+  tab().animate(&Color { a: 1.0, ..layer }, layer.a)
+}
 /// Lines between panels.
 fn line() -> Color {
   theme().tab_look().line
@@ -59,6 +71,8 @@ fn ink() -> Color {
 const SPLITTER: f32 = 6.0;
 /// The least a part of a split shrinks to, in logical pixels.
 const MIN_PART: f32 = 48.0;
+/// How far an arrow key moves a splitter, in logical pixels (M32).
+const KEY_STEP: f32 = 16.0;
 /// How far a tab moves with the button held before it is dragged.
 const DRAG_START: f32 = 6.0;
 /// A new floating window's size, when nothing better is known.
@@ -697,6 +711,210 @@ fn DockNode(
   }
 }
 
+/// The title of the first panel shown in `node`, which names it for
+/// assistive tools.
+fn first_title(
+  dock: Dock,
+  node: &Node,
+) -> String {
+  match node {
+    Node::Tabs(tabs) => dock.title(tabs.active_panel()),
+    Node::Split(split) => split
+      .parts
+      .first()
+      .map(|(_, part)| first_title(dock, part))
+      .unwrap_or_default(),
+  }
+}
+
+/// `shares` with part `left` given `first` of the `free` logical pixels
+/// that parts `left` and `left + 1` share between them, and the second
+/// part the rest. Each keeps at least `MIN_PART`, or half the pair.
+fn resized(
+  shares: &[f32],
+  left: usize,
+  free: f32,
+  first: f32,
+) -> Vec<f32> {
+  let pair = (shares[left] + shares[left + 1]) * free;
+  let low = MIN_PART.min(pair / 2.0);
+  let first = first.clamp(low, pair - low);
+  let mut new = shares.to_vec();
+  new[left] = first / free;
+  new[left + 1] = (pair - first) / free;
+  new
+}
+
+/// The bar between parts `left` and `left + 1` of the split at `path`
+/// (M10, M32). Dragged, or moved with arrow keys, Home and End, it
+/// resizes the two parts; a double-click shares their space equally. Its
+/// cursor is a double arrow along the way it moves.
+#[component]
+fn DockSplitter(
+  dock: Dock,
+  path: Vec<usize>,
+  left: usize,
+  row: bool,
+  size: Signal<(f32, f32)>,
+) -> View {
+  // Where the pointer went down along the split, and the shares then.
+  let grab = use_state(|| None::<(f32, Vec<f32>)>);
+  let hovered = use_state(|| false);
+  let t = theme();
+  let lit = use_animated(
+    if hovered.get() || grab.get().is_some() {
+      1.0f32
+    } else {
+      0.0
+    },
+    t.motion.short(),
+  );
+  let Some(Node::Split(Split { parts, .. })) = dock.shown.map(|s| {
+    s.layout
+      .root
+      .as_ref()
+      .and_then(|r| r.at(&path))
+      .cloned()
+  }) else {
+    return View::Empty;
+  };
+  if left + 1 >= parts.len() {
+    return View::Empty;
+  }
+  let shares: Vec<f32> = parts.iter().map(|p| p.0).collect();
+  let (w, h) = size.get();
+  // The room the parts share, without the splitters.
+  let free = (if row { w } else { h }) - SPLITTER * (shares.len() - 1) as f32;
+  let pair = (shares[left] + shares[left + 1]) * free.max(0.0);
+  let low = MIN_PART.min(pair / 2.0);
+  let first = shares[left] * free.max(0.0);
+  // Gives the first part `to` logical pixels of the pair.
+  let move_to = {
+    let (path, shares) = (path.clone(), shares.clone());
+    move |to: f32| {
+      if free > 0.0 {
+        dock.set_shares(&path, &resized(&shares, left, free, to));
+      }
+    }
+  };
+  // Assistive tools read and set where the bar is as the first part's
+  // percentage of the pair.
+  let percent = |px: f32| if pair > 0.0 { px / pair * 100.0 } else { 50.0 };
+  let range = ValueRange {
+    min: percent(low),
+    max: percent(pair - low),
+    step: 0.0,
+  };
+  let direction = dovetail_locale::layout_direction();
+  let keys = {
+    let move_to = move_to.clone();
+    KeyHandler::new(move |e| {
+      if e.modifiers != dovetail::Modifiers::default() {
+        return false;
+      }
+      // Left and Right swap right to left, as the parts do (M22).
+      let e = &dovetail_locale::mirror_key(e, direction);
+      let (back, on) = if row {
+        (NamedKey::ArrowLeft, NamedKey::ArrowRight)
+      } else {
+        (NamedKey::ArrowUp, NamedKey::ArrowDown)
+      };
+      let to = if e.is(back) {
+        first - KEY_STEP
+      } else if e.is(on) {
+        first + KEY_STEP
+      } else if e.is(NamedKey::Home) {
+        low
+      } else if e.is(NamedKey::End) {
+        pair - low
+      } else {
+        return false;
+      };
+      move_to(to);
+      true
+    })
+  };
+  let access = {
+    let move_to = move_to.clone();
+    Callback::new(move |action: AccessAction| match action {
+      AccessAction::Increment => move_to(first + KEY_STEP),
+      AccessAction::Decrement => move_to(first - KEY_STEP),
+      AccessAction::SetNumber(p) => move_to(p / 100.0 * pair),
+      _ => {},
+    })
+  };
+  let pointer = {
+    let shares = shares.clone();
+    PointerHandler::new(move |e| {
+      let along = if row { e.window_x } else { e.window_y };
+      match e.kind {
+        PointerKind::Down
+          if e.button == PointerButton::Primary && e.clicks >= 2 =>
+        {
+          grab.set(None);
+          move_to(pair / 2.0);
+        },
+        PointerKind::Down if e.button == PointerButton::Primary => {
+          grab.set(Some((along, shares.clone())));
+        },
+        PointerKind::Move => {
+          let Some((from, start)) = grab.get() else {
+            return;
+          };
+          if free > 0.0 {
+            let was = start[left] * free;
+            dock.set_shares(
+              &path,
+              &resized(&start, left, free, was + along - from),
+            );
+          }
+        },
+        PointerKind::Up => grab.set(None),
+        PointerKind::Down => {},
+      }
+    })
+  };
+  let names = (
+    first_title(dock, &parts[left].1),
+    first_title(dock, &parts[left + 1].1),
+  );
+  Element::new(ElementKind::Box)
+    .style(Style {
+      width: if row {
+        Length::Fixed(SPLITTER)
+      } else {
+        Length::Fill
+      },
+      height: if row {
+        Length::Fill
+      } else {
+        Length::Fixed(SPLITTER)
+      },
+      background: line().animate(&accent(), lit),
+      ..Style::default()
+    })
+    .role(Role::Splitter)
+    .label(tr!("resize-between", first = names.0, second = names.1))
+    // A bar between columns runs up and down.
+    .orientation(if row {
+      dovetail::Axis::Vertical
+    } else {
+      dovetail::Axis::Horizontal
+    })
+    .cursor(if row {
+      CursorIcon::ColResize
+    } else {
+      CursorIcon::RowResize
+    })
+    .focusable(true)
+    .value_in(percent(first), range)
+    .on_key(keys)
+    .on_access(access)
+    .on_pointer(pointer)
+    .on_hover(Callback::new(move |over| hovered.set(over)))
+    .into()
+}
+
 /// A split: its parts, with a splitter between each two that resizes them
 /// when dragged.
 #[component]
@@ -705,8 +923,6 @@ fn DockSplit(
   path: Vec<usize>,
 ) -> View {
   let size = use_state(|| (0.0f32, 0.0f32));
-  // The splitter held, where the pointer was, and the shares then.
-  let grab = use_state(|| None::<(usize, f32, Vec<f32>)>);
   let Some(Node::Split(Split { axis, parts })) = dock.shown.map(|s| {
     s.layout
       .root
@@ -721,55 +937,15 @@ fn DockSplit(
   let mut children = Vec::new();
   for (i, share) in shares.iter().enumerate() {
     if i > 0 {
-      let path = path.clone();
-      let shares = shares.clone();
-      let splitter = Element::new(ElementKind::Box)
-        .style(Style {
-          width: if row {
-            Length::Fixed(SPLITTER)
-          } else {
-            Length::Fill
-          },
-          height: if row {
-            Length::Fill
-          } else {
-            Length::Fixed(SPLITTER)
-          },
-          background: line(),
-          ..Style::default()
-        })
-        .role(Role::Splitter)
-        .label(tr!("resize"))
-        .on_pointer(PointerHandler::new(move |e| {
-          let along = if row { e.window_x } else { e.window_y };
-          match e.kind {
-            PointerKind::Down if e.button == PointerButton::Primary => {
-              grab.set(Some((i - 1, along, shares.clone())));
-            },
-            PointerKind::Move => {
-              let Some((left, from, start)) = grab.get() else {
-                return;
-              };
-              let (w, h) = size.get();
-              let total = if row { w } else { h };
-              let free = total - SPLITTER * (start.len() - 1) as f32;
-              if free <= 0.0 {
-                return;
-              }
-              let pair = (start[left] + start[left + 1]) * free;
-              let low = MIN_PART.min(pair / 2.0);
-              let a =
-                (start[left] * free + along - from).clamp(low, pair - low);
-              let mut new = start.clone();
-              new[left] = a / free;
-              new[left + 1] = (pair - a) / free;
-              dock.set_shares(&path, &new);
-            },
-            PointerKind::Up => grab.set(None),
-            PointerKind::Down => {},
-          }
-        }));
-      children.push(splitter.into());
+      children.push(ui! {
+        DockSplitter {
+          dock: dock,
+          path: path.clone(),
+          left: i - 1,
+          row: row,
+          size: size,
+        }
+      });
     }
     let mut part_path = path.clone();
     part_path.push(i);
@@ -843,16 +1019,26 @@ fn preview_box(side: Option<Side>) -> View {
     .into()
 }
 
-/// A small button in the tab bar.
+/// A small button in the tab bar, lit while `hover` says the pointer is
+/// over it, and deeper while `pressed` (M32).
 fn bar_button(
   text: &str,
+  hover: Signal<Option<String>>,
+  pressed: Signal<bool>,
   on_press: impl Fn() + 'static,
 ) -> View {
+  let lit = hover.get().as_deref() == Some(BAR_BUTTON);
   Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::xy(8.0, 3.0),
       radius: 4.0,
-      background: tab(),
+      background: if pressed.get() {
+        pressed_tab()
+      } else if lit {
+        hover_tab()
+      } else {
+        tab()
+      },
       text_color: Some(ink()),
       font_size: Some(12.0),
       ..Style::default()
@@ -860,8 +1046,28 @@ fn bar_button(
     .role(Role::Button)
     .focusable(true)
     .on_press(Callback::new(move |()| on_press()))
+    .on_hover(hover_handler(hover, BAR_BUTTON.to_string()))
+    .on_pressed(Callback::new(move |on| pressed.set(on)))
     .children([View::text(text.to_string())])
     .into()
+}
+
+/// What [`DockStack`]'s hover signal holds while the pointer is over the
+/// tab bar's button. Panel ids are never empty.
+const BAR_BUTTON: &str = "";
+
+/// Keeps `hover` on `name` while the pointer is over it (M32).
+fn hover_handler(
+  hover: Signal<Option<String>>,
+  name: String,
+) -> Callback<bool> {
+  Callback::new(move |over: bool| {
+    if over {
+      hover.set(Some(name.clone()));
+    } else if hover.get().as_ref() == Some(&name) {
+      hover.set(None);
+    }
+  })
 }
 
 /// A tab stack: its tab bar and the panel shown. Used for docked stacks
@@ -873,6 +1079,9 @@ fn DockStack(
 ) -> View {
   // The tab the button went down on, and where, until a drag starts.
   let pressed = use_state(|| None::<(String, f32, f32)>);
+  // The tab, or the bar's button, under the pointer (M32).
+  let hover = use_state(|| None::<String>);
+  let button_pressed = use_state(|| false);
   let Some(tabs) = dock.shown.map(|s| s.layout.tabs(&at).cloned()) else {
     return View::Empty;
   };
@@ -909,7 +1118,13 @@ fn DockStack(
       .style(Style {
         padding: Edges::xy(12.0, 5.0),
         radius: 4.0,
-        background: if shown { shown_tab() } else { tab() },
+        background: if shown {
+          shown_tab()
+        } else if hover.get().as_ref() == Some(panel) {
+          hover_tab()
+        } else {
+          tab()
+        },
         text_color: Some(ink()),
         font_size: Some(13.0),
         ..Style::default()
@@ -919,6 +1134,7 @@ fn DockStack(
       .focusable(true)
       .focus_target(tab_target(panel))
       .on_press(Callback::new(move |()| dock.activate(&click)))
+      .on_hover(hover_handler(hover, panel.clone()))
       .on_key(KeyHandler::new(move |e| {
         let e = &dovetail_locale::mirror_key(e, direction);
         let plain = e.modifiers == dovetail::Modifiers::default();
@@ -973,11 +1189,13 @@ fn DockStack(
   bar.push(match &at {
     StackAt::Floating(id) => {
       let id = *id;
-      bar_button(&tr!("dock"), move || dock.dock_floating(id))
+      bar_button(&tr!("dock"), hover, button_pressed, move || {
+        dock.dock_floating(id)
+      })
     },
     StackAt::Docked(_) => {
       let panel = active.clone();
-      bar_button(&tr!("float"), move || {
+      bar_button(&tr!("float"), hover, button_pressed, move || {
         dock.move_panel(&panel, Place::Float(None))
       })
     },

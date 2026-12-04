@@ -5,10 +5,16 @@ use std::any::{Any, TypeId};
 use std::rc::Rc;
 use std::time::Duration;
 
-use dovetail::{Color, Curve, Edges, FontWeight, Transition};
+use dovetail::{Animate, Color, Curve, Edges, FontWeight, Transition};
 
 use crate::color::with_alpha;
 use crate::scheme::{Brightness, ColorScheme, DOVETAIL_SLATE};
+
+/// How much of a control's text colour shows over it while the pointer is
+/// over it (M32).
+const HOVER_LAYER: f32 = 0.08;
+/// How much shows while it is pressed (M32).
+const PRESSED_LAYER: f32 = 0.16;
 
 /// The size and weight of one kind of text.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -410,6 +416,22 @@ pub struct ButtonLook {
   pub radius: f32,
   /// Room round the content.
   pub padding: Edges,
+  /// The fill while the pointer is over it (M32).
+  pub hover: Color,
+  /// The fill while it is pressed (M32).
+  pub pressed: Color,
+}
+
+/// A button with no fill, such as an icon button or a toolbar button, as
+/// [`ThemeData::plain_button_look`] gives it (M32).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlainButtonLook {
+  /// The text and icons on it.
+  pub text: Color,
+  /// The fill while the pointer is over it.
+  pub hover: Color,
+  /// The fill while it is pressed.
+  pub pressed: Color,
 }
 
 /// A control that cannot be used now, as [`ThemeData::disabled_look`] gives it.
@@ -716,14 +738,30 @@ impl ThemeData {
   /// A filled button's fill, text, radius and padding.
   pub fn button_look(&self) -> ButtonLook {
     let c = &self.colors;
+    let background = self.button.background.unwrap_or(c.primary);
+    let text = self.button.foreground.unwrap_or(c.on_primary);
     ButtonLook {
-      background: self.button.background.unwrap_or(c.primary),
-      text: self.button.foreground.unwrap_or(c.on_primary),
+      background,
+      text,
       radius: self.button.radius.unwrap_or(self.shapes.medium),
       padding: self
         .button
         .padding
         .unwrap_or(Edges::xy(self.spacing.of(3.5), self.spacing.of(1.75))),
+      // The text mixed into the fill, as a layer over it would be.
+      hover: background.animate(&text, HOVER_LAYER),
+      pressed: background.animate(&text, PRESSED_LAYER),
+    }
+  }
+
+  /// A button with no fill: its text, and its fill under the pointer and
+  /// while pressed, a layer of the text's colour (M32).
+  pub fn plain_button_look(&self) -> PlainButtonLook {
+    let c = &self.colors;
+    PlainButtonLook {
+      text: c.on_surface,
+      hover: with_alpha(c.on_surface, HOVER_LAYER),
+      pressed: with_alpha(c.on_surface, PRESSED_LAYER),
     }
   }
 

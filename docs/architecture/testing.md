@@ -62,6 +62,19 @@ All input goes to the window, never through the system. A test cannot type into 
 - `focus(..)` gives focus as an assistive tool would.
 - The clipboard is kept in memory: `paste(text)` and `clipboard()`.
 - Drag and drop works as in a window. `dragging()` and `drag_end()` say how a drag went, and Escape gives it up.
+- `hold(modifiers)` holds modifier keys without pressing a key, as Ctrl held over a link (M32).
+
+### The pointer's shape
+
+`cursor_over(search)` moves the pointer onto the element it finds and gives the cursor the window would show there (M32). `cursor_icon()` gives the cursor where the pointer is now, or `None` while it is outside the window. Both follow the order in [D0040](../decisions/D0040-pointer-cursors.md): an element that holds the pointer, a drag, scroll bars, busy and disabled elements, then the nearest element that asks.
+
+```rust
+assert_eq!(ui.cursor_over(role(Role::Splitter).label("Resize")), CursorIcon::ColResize);
+ui.hold(Modifiers { control: true, ..Modifiers::default() });
+assert_eq!(ui.cursor_icon(), Some(CursorIcon::Pointer));
+```
+
+A test checks the cursor that a control asks for, not the picture the system draws for it: that is left to the checks by hand.
 
 ### Time
 
@@ -149,6 +162,8 @@ How these tests run:
 - **Time:** time is real here.
 
 The counter's and the form's `--self-test` are written this way, as an example.
+
+`TestWindows` has `cursor_over` and `cursor_icon` too, for a window: they read the cursor the window's session chose, which the window then shows (M32).
 
 A whole application, with its own windows, runs with `set_root`, as `run_windows` runs it (M19). `window_titled` waits for a window a component opened. `set_state`, `set_size` and `set_position` change a window as the system would, and `request_close` asks it to close as its close button does. The multi-window example's `--self-test` closes its windows and starts the application again, to check that they come back where they were.
 

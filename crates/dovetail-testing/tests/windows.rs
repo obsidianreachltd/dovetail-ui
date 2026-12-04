@@ -12,7 +12,8 @@ use dovetail::controls::Tooltip;
 use dovetail::desktop::WindowOptions;
 use dovetail::prelude::*;
 use dovetail_core::{
-  NamedKey, Role, WindowLimits, WindowState, now, request_frame,
+  CursorIcon, Element, ElementKind, NamedKey, Role, WindowLimits, WindowState,
+  now, request_frame,
 };
 use dovetail_testing::windows::{TestWindows, run_window_tests};
 use dovetail_testing::{label, role, text};
@@ -107,6 +108,34 @@ fn typing_and_pasting_go_to_the_window(t: &mut TestWindows) {
   t.key(w, NamedKey::Tab);
   t.key(w, NamedKey::Enter);
   t.find(w, text("Saved 1 times"));
+  t.close(w);
+}
+
+/// A link and a button: one asks for a hand (M32).
+fn pointers() -> View {
+  Element::new(ElementKind::Column)
+    .children([
+      Element::new(ElementKind::Box)
+        .role(Role::Link)
+        .label("Help")
+        .cursor(CursorIcon::Pointer)
+        .children([View::text("Help")])
+        .into(),
+      Element::new(ElementKind::Box)
+        .role(Role::Button)
+        .label("OK")
+        .children([View::text("OK")])
+        .into(),
+    ])
+    .into()
+}
+
+fn a_real_window_chooses_the_cursor_under_the_pointer(t: &mut TestWindows) {
+  let w = t.open("Cursors", (300.0, 200.0), pointers());
+  assert_eq!(t.cursor_over(w, label("Help")), CursorIcon::Pointer);
+  assert_eq!(t.cursor_over(w, label("OK")), CursorIcon::Default);
+  t.leave(w);
+  assert_eq!(t.cursor_icon(w), None);
   t.close(w);
 }
 
@@ -280,6 +309,10 @@ fn main() -> ExitCode {
       typing_and_pasting_go_to_the_window,
     ),
     ("two_windows_work_at_once", two_windows_work_at_once),
+    (
+      "a_real_window_chooses_the_cursor_under_the_pointer",
+      a_real_window_chooses_the_cursor_under_the_pointer,
+    ),
     (
       "files_dropped_through_a_real_window_reach_the_target",
       files_dropped_through_a_real_window_reach_the_target,

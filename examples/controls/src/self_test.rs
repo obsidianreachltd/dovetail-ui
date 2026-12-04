@@ -485,6 +485,8 @@ impl Test {
       Step::ToggleClick => {
         let (x, y) = at(Role::Button, "Bold")?;
         cx.click(main, x, y);
+        // Away, so the hover look (M32) does not tint the pressed colour.
+        cx.pointer_leave(main);
       },
       Step::ToggleSpace => {
         cx.key(main, &key(NamedKey::Space));

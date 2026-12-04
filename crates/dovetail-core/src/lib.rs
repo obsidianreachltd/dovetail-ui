@@ -24,6 +24,7 @@ mod appearance;
 mod check;
 mod clipboard;
 mod clock;
+mod cursor;
 mod date;
 mod dialogs;
 mod drag;
@@ -59,6 +60,7 @@ pub use clipboard::{
   set_clipboard_formats, set_clipboard_text,
 };
 pub use clock::now;
+pub use cursor::{CursorHandler, CursorIcon, CursorQuery};
 pub use date::{
   Date, MAX_YEAR, MIN_YEAR, Meridiem, ParseDateError, Time, Weekday,
   days_in_month, is_leap_year, today,

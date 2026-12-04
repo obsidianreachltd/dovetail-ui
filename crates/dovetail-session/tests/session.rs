@@ -68,7 +68,7 @@ fn a_click_focuses_and_presses_what_it_lands_on() {
       .into(),
   );
   let none = Modifiers::default();
-  s.set_cursor((2.0, 2.0));
+  s.set_pointer((2.0, 2.0));
   s.pointer_moved(none);
   s.press(none, PointerButton::Primary);
   s.release(none, PointerButton::Primary);
@@ -95,9 +95,9 @@ fn a_release_somewhere_else_does_not_press() {
       .into(),
   );
   let none = Modifiers::default();
-  s.set_cursor((2.0, 2.0));
+  s.set_pointer((2.0, 2.0));
   s.press(none, PointerButton::Primary);
-  s.set_cursor((2.0, 90.0));
+  s.set_pointer((2.0, 90.0));
   s.pointer_moved(none);
   s.release(none, PointerButton::Primary);
   assert_eq!(presses.get(), 0);
@@ -171,7 +171,7 @@ fn a_click_that_builds_the_element_again_still_presses_it() {
     presses: Rc::clone(&presses),
   }));
   let none = Modifiers::default();
-  s.set_cursor((2.0, 2.0));
+  s.set_pointer((2.0, 2.0));
   s.pointer_moved(none);
   s.press(none, PointerButton::Primary);
   // Taking focus builds the box again, with a new handler.

@@ -25,6 +25,7 @@ use winit::event_loop::{
 use winit::keyboard::{Key as WinitKey, NamedKey as WinitNamedKey};
 use winit::window::{Window, WindowAttributes};
 
+mod cursor;
 mod lifecycle;
 mod manage;
 mod multi;
@@ -649,7 +650,7 @@ impl Shell {
       .get_mut(&id)
       .and_then(|e| e.ui.as_mut())
     {
-      ui.session.set_cursor((x, y));
+      ui.session.set_pointer((x, y));
       if !dragging && ui.session.pointer_moved(modifiers) {
         self.windows[&id].window.request_redraw();
       }
@@ -802,7 +803,7 @@ impl Context<'_> {
       return false;
     };
     let scrolled = entry.ui.as_mut().is_some_and(|ui| {
-      ui.session.set_cursor((x, y));
+      ui.session.set_pointer((x, y));
       ui.session
         .wheel(dx, dy, WheelSource::Smooth, Modifiers::default())
     });
@@ -828,7 +829,7 @@ impl Context<'_> {
       return false;
     };
     let used = entry.ui.as_mut().is_some_and(|ui| {
-      ui.session.set_cursor((x, y));
+      ui.session.set_pointer((x, y));
       ui.session
         .wheel(0.0, steps * WHEEL_STEP, WheelSource::Notches, modifiers)
     });
@@ -944,7 +945,7 @@ impl Context<'_> {
           .get_mut(&window.0)
           .and_then(|e| e.ui.as_mut())
         {
-          ui.session.set_cursor((x, y));
+          ui.session.set_pointer((x, y));
         }
         self
           .shell
@@ -2172,6 +2173,8 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
         },
       }
     }
+    // The pointer's shape, as each session chose it (M32).
+    self.shell.show_cursors();
     // State changed while handling events: show it.
     if self.shell.state_changed.replace(false) {
       self.shell.redraw_ui_windows();
@@ -2344,6 +2347,16 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
           alt: state.alt_key(),
           meta: state.super_key(),
         };
+        // A cursor can depend on the keys held, as over a link (M32).
+        let modifiers = self.shell.modifiers;
+        if let Some(ui) = self
+          .shell
+          .windows
+          .get_mut(&id)
+          .and_then(|e| e.ui.as_mut())
+        {
+          ui.session.set_modifiers(modifiers);
+        }
       },
       WindowEvent::ThemeChanged(_) => self.shell.refresh_system(),
       WindowEvent::Focused(active) => {

@@ -433,6 +433,7 @@ pub fn ColourPicker(
   if enabled {
     area = area
       .focusable(true)
+      .cursor(dovetail::CursorIcon::Crosshair)
       .on_pointer(area_pointer)
       .on_key(area_keys);
   } else {

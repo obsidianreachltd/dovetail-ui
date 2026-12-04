@@ -44,8 +44,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use dovetail_core::{
-  KeyCode, KeyEvent, Modifiers, NamedKey, Point, PointerButton, PointerKind,
-  View, WindowPlace, WindowState,
+  CursorIcon, KeyCode, KeyEvent, Modifiers, NamedKey, Point, PointerButton,
+  PointerKind, View, WindowPlace, WindowState,
 };
 use dovetail_desktop::{Context, Pumped, WindowId, WindowOptions, WindowStats};
 use dovetail_session::AccessTree;
@@ -480,6 +480,40 @@ impl TestWindows {
         PointerButton::Primary,
       )
     });
+  }
+
+  /// The pointer's shape window `w` shows now (M32); `None` while the
+  /// pointer is outside it.
+  ///
+  /// # Panics
+  ///
+  /// When the window is not open.
+  #[track_caller]
+  pub fn cursor_icon(
+    &mut self,
+    w: TestWindow,
+  ) -> Option<CursorIcon> {
+    self
+      .with(move |cx| cx.ui_session(w.0).map(|s| s.cursor_icon()))
+      .unwrap_or_else(|| panic!("the window {w:?} is not open"))
+  }
+
+  /// Moves the pointer onto the element `search` finds in window `w`, and
+  /// gives the pointer's shape there (M32).
+  ///
+  /// # Panics
+  ///
+  /// As [`TestWindows::find`], or when the window is not open.
+  #[track_caller]
+  pub fn cursor_over(
+    &mut self,
+    w: TestWindow,
+    search: Find,
+  ) -> CursorIcon {
+    self.hover(w, search);
+    self
+      .cursor_icon(w)
+      .expect("the pointer is in the window")
   }
 
   /// Takes the pointer out of the window.

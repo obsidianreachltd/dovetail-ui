@@ -29,6 +29,7 @@ mod dialog;
 mod group;
 mod media;
 mod pieces;
+mod press;
 mod select;
 mod text_field;
 mod tooltip;
@@ -132,6 +133,9 @@ pub fn Text(
 ///
 /// An `icon` shows before the text (M17), as decoration: the text names
 /// the button. For a button with only an icon, use [`IconButton`].
+///
+/// It lightens or darkens a little under the pointer, and more while
+/// pressed, in the theme's colours (M32).
 #[component]
 pub fn Button(
   #[prop(into)] text: String,
@@ -147,15 +151,22 @@ pub fn Button(
     text: foreground,
     radius,
     padding,
+    hover,
+    pressed,
   } = t.button_look();
   let DisabledLook {
     background: off_background,
     text: off_foreground,
   } = t.disabled_look();
+  let state = press::use_button_state(enabled);
   let button = Element::new(ElementKind::Box)
     .style(Style {
       padding,
-      background: if enabled { background } else { off_background },
+      background: if enabled {
+        state.fill(background, hover, pressed)
+      } else {
+        off_background
+      },
       radius,
       text_color: Some(if enabled { foreground } else { off_foreground }),
       font_size: Some(t.text.label.size),
@@ -165,7 +176,11 @@ pub fn Button(
     .role(Role::Button)
     .children([with_icon(icon, text, t.spacing.of(1.5))]);
   if enabled {
-    button.focusable(true).on_press(on_click).into()
+    state
+      .watch(button)
+      .focusable(true)
+      .on_press(on_click)
+      .into()
   } else {
     button.disabled(true).into()
   }

@@ -190,6 +190,10 @@ pub struct AccessNode {
   pub disabled: bool,
   /// Its text can be read but not changed (M26).
   pub read_only: bool,
+  /// It, and what is inside it, is busy (M32).
+  pub busy: bool,
+  /// Which way it runs, as a splitter does (M32).
+  pub orientation: Option<dovetail_core::Axis>,
   /// The current item inside a view that keeps focus itself (M16).
   pub active_descendant: Option<AccessId>,
   /// Its children, in order.
@@ -234,6 +238,8 @@ impl AccessNode {
       modal: false,
       disabled: false,
       read_only: false,
+      busy: false,
+      orientation: None,
       active_descendant: None,
       children: Vec::new(),
       text_field: None,
@@ -405,8 +411,11 @@ impl Builder<'_> {
     e: &Element,
   ) -> Vec<AccessId> {
     let b = &self.boxes[index];
-    let is_node =
-      e.role != Role::None || e.focusable || e.on_press.is_some() || e.disabled;
+    let is_node = e.role != Role::None
+      || e.focusable
+      || e.on_press.is_some()
+      || e.disabled
+      || e.busy;
     if !is_node {
       // A description with no node of its own goes to the first node
       // inside, as a tooltip's does to what it wraps.
@@ -508,6 +517,8 @@ impl Builder<'_> {
     node.modal = e.role == Role::Dialog;
     node.disabled = e.disabled;
     node.read_only = e.read_only;
+    node.busy = e.busy;
+    node.orientation = e.orientation;
     let name = e.label.clone().or_else(|| {
       named_by_contents(e.role).then(|| text_of(self.boxes, index))
     });

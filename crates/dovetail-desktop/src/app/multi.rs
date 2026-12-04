@@ -191,7 +191,7 @@ impl Shell {
     let Some(ui) = source.ui.as_ref() else {
       return (None, None);
     };
-    let Point { x, y } = ui.session.cursor();
+    let Point { x, y } = ui.session.pointer();
     if x.is_nan() || y.is_nan() {
       return (None, None);
     }

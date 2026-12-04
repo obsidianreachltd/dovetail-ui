@@ -5,7 +5,7 @@
 | ID | M31 |
 | Status | In progress |
 | Overview | [M31 overview](../overviews/M31-cli-releases.md) |
-| Last updated | 2026-12-03 |
+| Last updated | 2026-12-04 |
 
 ## Goal
 
@@ -125,7 +125,9 @@ Publish the `dovetail` command as a download for Windows, macOS and Linux, built
    - `shellcheck` checks `install.sh` on Linux;
    - so the scripts and the tool are checked on every change, not only when a tag is pushed.
    - Done: the `cli-release` job in `ci.yml`, with `tools/release/try.sh`. It also checks that `install.ps1` parses, on Windows, and `shellcheck` checks `try.sh` too. It passed here on Windows, with `--full` as well.
-10. [ ] **A trial release** on a tag that the workflow does not publish, such as a run with `workflow_dispatch` that stops before `publish`, or a draft release that is deleted after. It proves the workflow before `v0.1.0`.
+10. [x] **A trial release** on a tag that the workflow does not publish, such as a run with `workflow_dispatch` that stops before `publish`, or a draft release that is deleted after. It proves the workflow before `v0.1.0`.
+   - Done on 2026-12-04, with a run by hand (`workflow_dispatch`) on `main`. Every job passed: the tag check (`v0.1.0`), CI on all three systems, and the build of all five targets, Arm included, each tried with `try.sh --full`. `publish` was skipped, as it should be. Before it, the Windows x64 archive was built and tried the same way on a developer's machine: 2.2 MB, with `dovetail.exe` 0.7 MB and `dovetail-installer.exe` 4.0 MB.
+   - A trial has no tag, so its new projects use the checkout (`--path`). A project made from the `v0.1.0` git tag is first tried by the real release, and by hand in step 14.
 11. [x] **Tests,** listed under Testing below.
    - Done: unit tests in `dovetail-cli` (`release`, `new`, `update` and the arguments) and in `tools/release`, and the scripts in CI. The measurements wait for CI and the trial release.
 12. [x] **Documentation:**

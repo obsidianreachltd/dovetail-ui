@@ -3,12 +3,13 @@
 
 use dovetail::host::native_menus;
 use dovetail::{
-  Align, Axis, Border, Callback, CheckState, Children, Color, Edges, Element,
-  ElementKind, KeyCode, KeyHandler, Layer, Length, MenuItemSpec, MenuModel,
-  MenuSpec, NamedKey, Role, Signal, Size, Style, View, use_state,
+  Align, Animate, Axis, Border, Callback, CheckState, Children, Color, Edges,
+  Element, ElementKind, KeyCode, KeyHandler, Layer, Length, MenuItemSpec,
+  MenuModel, MenuSpec, NamedKey, Role, Signal, Size, Style, View, use_state,
 };
 use dovetail_controls::{
-  Button, ButtonGroup, Choose, GroupButton, IconButton, TextField, ToggleButton,
+  Button, ButtonGroup, Choose, GroupButton, IconButton, TextField,
+  ToggleButton, Tooltip,
 };
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
@@ -73,7 +74,8 @@ pub fn CommandScope(
 /// A button that runs a command: it shows the command's name and icon, and
 /// is greyed out while the command is disabled. With `icon_only`, a command
 /// with an icon shows only the icon, as on a toolbar, and its name is the
-/// button's name for assistive tools.
+/// button's name for assistive tools. Its name and shortcut then show as a
+/// tooltip (M32).
 ///
 /// A command that is on or off (M25) is a [`ToggleButton`], pressed while
 /// it is on.
@@ -86,32 +88,58 @@ pub fn CommandButton(
   let Some(info) = commands.info(&id) else {
     return View::Empty;
   };
+  // An icon alone shows the command's name and key as a tooltip (M32),
+  // as tool palettes do.
+  let tip = match &info.shortcut {
+    Some(key) => tr!(
+      "tool-tooltip",
+      name = info.name.clone(),
+      key = key.to_string()
+    ),
+    None => info.name.clone(),
+  };
+  let with_tip = |button: View, enabled: bool| -> View {
+    if enabled {
+      ui! { Tooltip { text: tip.clone(), { button } } }
+    } else {
+      button
+    }
+  };
   if let Some(state) = info.state {
     let only_icon = icon_only && info.icon.is_some();
-    return ui! {
+    let enabled = info.enabled;
+    let button = ui! {
       ToggleButton {
         value: state,
         text: if only_icon { String::new() } else { info.name.clone() },
         icon: info.icon,
         label: info.name,
-        enabled: info.enabled,
+        enabled: enabled,
         on_change: move |_| {
           commands.run(&id);
         },
       }
     };
+    return if only_icon {
+      with_tip(button, enabled)
+    } else {
+      button
+    };
   }
   if icon_only && let Some(icon) = info.icon {
-    return ui! {
+    let enabled = info.enabled;
+    let button = ui! {
       IconButton {
         icon: icon,
         label: info.name,
-        enabled: info.enabled,
+        enabled: enabled,
+        tooltip: false,
         on_click: move |_| {
           commands.run(&id);
         },
       }
     };
+    return with_tip(button, enabled);
   }
   ui! {
     Button {
@@ -736,6 +764,9 @@ pub fn MenuBar(
   }
   let open = use_state(|| None::<usize>);
   let highlight = use_state(|| None::<usize>);
+  // The title under the pointer, and each title's size (M32).
+  let hot = use_state(|| None::<usize>);
+  let sizes = use_state(Vec::<Size>::new);
   {
     let menus = menus.clone();
     use_state(move || {
@@ -768,14 +799,78 @@ pub fn MenuBar(
     if is_open {
       inside.push(drop_down(commands, &menus, i, open, highlight));
     }
-    let menus = menus.clone();
-    bar.push(
+    let toggle = {
+      let menus = menus.clone();
+      Callback::new(move |()| {
+        if open.get() == Some(i) {
+          open.set(None);
+        } else {
+          open_menu(commands, &menus, i, open, highlight);
+        }
+      })
+    };
+    // Lit under the pointer; while another menu is open, the pointer
+    // coming onto it opens its menu instead (M32).
+    let on_hover = {
+      let menus = menus.clone();
+      Callback::new(move |over: bool| {
+        if over {
+          hot.set(Some(i));
+          if open.get().is_some_and(|o| o != i) {
+            open_menu(commands, &menus, i, open, highlight);
+          }
+        } else if hot.get() == Some(i) {
+          hot.set(None);
+        }
+      })
+    };
+    let mut title = vec![
       Element::new(ElementKind::Box)
         .style(Style {
           padding: Edges::xy(10.0, 4.0),
+          ..Style::default()
+        })
+        .children(inside)
+        .into(),
+    ];
+    // While another menu is open its backdrop covers the bar, so a clear
+    // part over this title, in a layer above the backdrop, feels the
+    // pointer for it: a layer below an empty point at its top corner.
+    let size = sizes.map(|s| s.get(i).copied());
+    if let (Some(o), Some(size)) = (open_now, size)
+      && o != i
+    {
+      let over = Element::new(ElementKind::Box)
+        .style(Style {
+          layer: Some(Layer::Below),
+          width: Length::Fixed(size.width),
+          height: Length::Fixed(size.height),
+          ..Style::default()
+        })
+        .on_hover(on_hover.clone())
+        .on_press(toggle.clone());
+      title.insert(
+        0,
+        Element::new(ElementKind::Box)
+          // No size of its own, at the title's start: a layer below it
+          // lines up with its start edge either way the text runs.
+          .style(Style {
+            width: Length::Fixed(0.0),
+            height: Length::Fixed(0.0),
+            ..Style::default()
+          })
+          .children([over.into()])
+          .into(),
+      );
+    }
+    bar.push(
+      Element::new(ElementKind::Column)
+        .style(Style {
           radius: 4.0,
           background: if is_open {
             highlight_colour()
+          } else if hot.get() == Some(i) {
+            Color::TRANSPARENT.animate(&highlight_colour(), 0.5)
           } else {
             Color::TRANSPARENT
           },
@@ -783,14 +878,19 @@ pub fn MenuBar(
         })
         .role(Role::MenuItem)
         .label(menu.title.clone())
-        .on_press(Callback::new(move |()| {
-          if open.get() == Some(i) {
-            open.set(None);
-          } else {
-            open_menu(commands, &menus, i, open, highlight);
+        .on_press(toggle)
+        .on_hover(on_hover)
+        .on_size(Callback::new(move |size: Size| {
+          if sizes.map(|s| s.get(i).copied()) != Some(size) {
+            sizes.update(|s| {
+              if s.len() <= i {
+                s.resize(i + 1, Size::default());
+              }
+              s[i] = size;
+            });
           }
         }))
-        .children(inside)
+        .children(title)
         .into(),
     );
   }

@@ -16,9 +16,9 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use dovetail_core::{
-  AccessAction, Callback, CloseGuard, ComponentId, Element, ImeEvent, KeyEvent,
-  Modifiers, NamedKey, PointerButton, PointerEvent, PointerKind,
-  SystemSettings, Tree, View, Viewport, WheelEvent, WindowStyle,
+  AccessAction, Callback, CloseGuard, ComponentId, CursorIcon, Element,
+  ImeEvent, KeyEvent, Modifiers, NamedKey, PointerButton, PointerEvent,
+  PointerKind, SystemSettings, Tree, View, Viewport, WheelEvent, WindowStyle,
 };
 use dovetail_layout::{
   BoxKey, Content, Layout, LineMove, Measure, Rect, Scrollbar,
@@ -27,6 +27,7 @@ use dovetail_layout::{
 dovetail_locale::messages!(complete);
 
 mod access;
+mod cursor;
 mod drag;
 
 pub use access::{
@@ -126,11 +127,14 @@ pub struct Session {
   tree: Tree,
   layout: Layout,
   /// The pointer, in logical pixels; NaN when it is outside.
-  cursor: (f32, f32),
+  pointer: (f32, f32),
   /// The element with a press handler under the pointer when it was
   /// pressed. Kept by its key, not its handler: the element may be built
   /// again, with a new handler, before the button is let go (B0015).
   pressed: Option<BoxKey>,
+  /// The pressed element while the pointer is over it, as last told to
+  /// its pressed handler (M32).
+  shown_pressed: Option<BoxKey>,
   /// The element with keyboard focus.
   focus: Option<BoxKey>,
   /// Focus came from the keyboard, so the focus ring is shown.
@@ -176,6 +180,15 @@ pub struct Session {
   bar_drag: Option<(BoxKey, Axis, f32)>,
   /// When scrollbars that show only while scrolling hide again (M15).
   bars_hide_at: Option<Instant>,
+  /// The modifier keys held, as last told (M32).
+  modifiers: Modifiers,
+  /// The cursor of a drag from this window, while it lasts (M32).
+  drag_cursor: Option<CursorIcon>,
+  /// The cursor chosen for the window; `None` with the pointer outside
+  /// (M32).
+  cursor_icon: Option<CursorIcon>,
+  /// The cursor last given to the window to show (M32).
+  cursor_shown: Option<CursorIcon>,
 }
 
 impl std::fmt::Debug for Session {
@@ -225,8 +238,9 @@ impl Session {
       title,
       tree,
       layout: Layout::new(),
-      cursor: (f32::NAN, f32::NAN),
+      pointer: (f32::NAN, f32::NAN),
       pressed: None,
+      shown_pressed: None,
       focus: None,
       focus_visible: false,
       captured: None,
@@ -247,6 +261,10 @@ impl Session {
       bar_hot: None,
       bar_drag: None,
       bars_hide_at: None,
+      modifiers: Modifiers::default(),
+      drag_cursor: None,
+      cursor_icon: None,
+      cursor_shown: None,
     }
   }
 
@@ -290,10 +308,13 @@ impl Session {
       self.settle_focus();
       self.update_focus_within();
       self.update_hover();
+      self.update_pressed();
       update.focus_requested |= self.take_focus_request();
       self.report_sizes();
       self.report_scrolls();
     }
+    // What is under a still pointer may have changed (M32).
+    self.refresh_cursor();
     update.title = self.read_lifecycle();
     update.style = self.read_style();
     // The caret blinks while the window is in front and the focused
@@ -372,17 +393,17 @@ impl Session {
   }
 
   /// The pointer, in logical pixels; NaN when it is outside the window.
-  pub fn cursor(&self) -> Point {
-    self.cursor.into()
+  pub fn pointer(&self) -> Point {
+    self.pointer.into()
   }
 
   /// Moves the pointer without telling anything, as before a press or a
   /// wheel at a new place.
-  pub fn set_cursor(
+  pub fn set_pointer(
     &mut self,
     at: (f32, f32),
   ) {
-    self.cursor = at;
+    self.pointer = at;
   }
 
   /// True when the window has the keyboard: it is in front.
@@ -508,7 +529,7 @@ impl Session {
   /// or left them (M15). Run after the pointer moves and after layout,
   /// since things can move under a still pointer.
   fn update_hover(&mut self) {
-    let (x, y) = self.cursor;
+    let (x, y) = self.pointer;
     let now = if x.is_nan() || y.is_nan() {
       Vec::new()
     } else {
@@ -519,6 +540,27 @@ impl Session {
     }
     let before = std::mem::replace(&mut self.hovered, now);
     self.tell_changes(&before, |e| e.on_hover.as_ref(), true);
+  }
+
+  /// Tells the pressed element's pressed handler whether it looks pressed:
+  /// while the first button is held and the pointer is over it (M32).
+  fn update_pressed(&mut self) {
+    let (x, y) = self.pointer;
+    let now = self.pressed.clone().filter(|p| {
+      !x.is_nan() && self.layout.press_target_at(x, y).as_ref() == Some(p)
+    });
+    if now == self.shown_pressed {
+      return;
+    }
+    let before = std::mem::replace(&mut self.shown_pressed, now.clone());
+    for (key, on) in [(before, false), (now, true)] {
+      if let Some(h) = key
+        .and_then(|k| self.layout.element(&k))
+        .and_then(|e| e.on_pressed.clone())
+      {
+        h.call(on);
+      }
+    }
   }
 
   /// Tells elements with a focus-within handler that focus came into them
@@ -566,7 +608,10 @@ impl Session {
     button: PointerButton,
   ) -> bool {
     let before = (self.focus.clone(), self.focus_visible);
+    self.modifiers = modifiers;
     self.press_inner(modifiers, button);
+    self.update_pressed();
+    self.refresh_cursor();
     (self.focus.clone(), self.focus_visible) != before || self.bar_hot.is_some()
   }
 
@@ -576,7 +621,7 @@ impl Session {
     button: PointerButton,
   ) {
     self.wake_caret();
-    let (x, y) = self.cursor;
+    let (x, y) = self.pointer;
     if self.captured.is_some() || self.bar_drag.is_some() {
       // Another button is already held; this one is ignored.
       return;
@@ -624,6 +669,8 @@ impl Session {
   pub fn cancel_press(&mut self) {
     self.captured = None;
     self.pressed = None;
+    self.update_pressed();
+    self.refresh_cursor();
   }
 
   /// The wheel over the pointer: an element that handles the wheel gets it
@@ -637,7 +684,7 @@ impl Session {
     source: WheelSource,
     modifiers: Modifiers,
   ) -> bool {
-    let (x, y) = self.cursor;
+    let (x, y) = self.pointer;
     if x.is_nan() {
       return false;
     }
@@ -660,6 +707,8 @@ impl Session {
     let scrolled = self.layout.scroll_by(x, y, dx, dy);
     if scrolled {
       self.show_bars();
+      // Other elements are under the pointer now (M32).
+      self.refresh_cursor();
     }
     scrolled
   }
@@ -708,7 +757,7 @@ impl Session {
     let Some((key, axis, grab)) = self.bar_drag.clone() else {
       return false;
     };
-    let (x, y) = self.cursor;
+    let (x, y) = self.pointer;
     let Some(bar) = self
       .layout
       .scrollbars()
@@ -899,7 +948,7 @@ impl Session {
     let Some(handler) = &element.on_pointer else {
       return;
     };
-    let (x, y) = self.cursor;
+    let (x, y) = self.pointer;
     if x.is_nan() || y.is_nan() {
       return;
     }
@@ -915,15 +964,17 @@ impl Session {
     handler.handle(&event);
   }
 
-  /// The pointer moved to where [`Session::set_cursor`] last put it. True
+  /// The pointer moved to where [`Session::set_pointer`] last put it. True
   /// when a scrollbar changed, so the window must be drawn again.
   pub fn pointer_moved(
     &mut self,
     modifiers: Modifiers,
   ) -> bool {
+    self.modifiers = modifiers;
     self.send_pointer(PointerKind::Move, modifiers);
     self.update_hover();
-    let (x, y) = self.cursor;
+    self.update_pressed();
+    let (x, y) = self.pointer;
     let hot = match &self.bar_drag {
       Some((key, axis, _)) => Some((key.clone(), *axis)),
       None if x.is_nan() => None,
@@ -934,20 +985,35 @@ impl Session {
     };
     let changed = hot != self.bar_hot;
     self.bar_hot = hot;
-    self.drag_scrollbar() || changed
+    let dragged = self.drag_scrollbar();
+    self.refresh_cursor();
+    dragged || changed
   }
 
   /// The pointer left the window. True when a scrollbar stopped being
   /// under it, so the window must be drawn again.
   pub fn pointer_left(&mut self) -> bool {
-    self.cursor = (f32::NAN, f32::NAN);
+    self.pointer = (f32::NAN, f32::NAN);
     self.update_hover();
+    self.update_pressed();
+    self.refresh_cursor();
     self.bar_drag.is_none() && self.bar_hot.take().is_some()
   }
 
   /// A button was let go. A click happens when the pointer is released
   /// over the handler it was pressed on.
   pub fn release(
+    &mut self,
+    modifiers: Modifiers,
+    button: PointerButton,
+  ) {
+    self.modifiers = modifiers;
+    self.release_inner(modifiers, button);
+    self.update_pressed();
+    self.refresh_cursor();
+  }
+
+  fn release_inner(
     &mut self,
     modifiers: Modifiers,
     button: PointerButton,
@@ -971,7 +1037,7 @@ impl Session {
     };
     if self
       .layout
-      .press_target_at(self.cursor.0, self.cursor.1)
+      .press_target_at(self.pointer.0, self.pointer.1)
       .as_ref()
       == Some(&pressed)
       && let Some(on_press) = self
@@ -991,6 +1057,7 @@ impl Session {
     event: &KeyEvent,
   ) -> bool {
     self.wake_caret();
+    self.set_modifiers(event.modifiers);
     let m = event.modifiers;
     let focused = self.focused_element().cloned();
     let is_line_key = |e: &KeyEvent| {

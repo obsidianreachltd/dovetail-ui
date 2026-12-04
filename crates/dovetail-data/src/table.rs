@@ -1,11 +1,12 @@
 //! A table: rows with columns under headers that resize and sort (M16).
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use dovetail::{
-  Align, Border, Callback, Edges, Element, ElementKind, ItemPlace, Justify,
-  KeyCode, KeyHandler, Length, NamedKey, PointerEvent, PointerHandler,
-  PointerKind, Role, ScrollRequest, SortOrder, Style, View, Viewport,
+  Align, Border, Callback, CursorIcon, Edges, Element, ElementKind, ItemPlace,
+  Justify, KeyCode, KeyHandler, Length, NamedKey, PointerEvent, PointerHandler,
+  PointerKind, Role, ScrollRequest, Size, SortOrder, Style, View, Viewport,
   use_state,
 };
 use dovetail_macros::component;
@@ -108,7 +109,9 @@ fn next_sort(
 /// header. Pressing a sortable header calls `on_sort` with the sort it
 /// asks for, and the application sorts its data to match (D0022).
 ///
-/// Dragging a header's right edge resizes its column. The header row is
+/// Dragging a header's right edge resizes its column, and a double-click
+/// on the edge fits the column to its header and the rows shown (M32).
+/// The header row is
 /// one Tab stop: Left and Right move between headers, Enter or Space
 /// sorts, and Ctrl+Left and Ctrl+Right (Command on macOS) make the column
 /// narrower and wider. `on_resize` is told each column's new width.
@@ -155,6 +158,10 @@ pub fn DataTable(
   // A drag on a header's edge: the column, the pointer's start and the
   // column's width then.
   let resizing = use_state(|| None::<(usize, f32, f32)>);
+  // The column being fitted to its contents, for the one layout that
+  // measures them, and the widest they need so far (M32).
+  let fitting = use_state(|| None::<usize>);
+  let widest = use_state(|| Rc::new(Cell::new(0.0f32))).map(Rc::clone);
   let w = widths.get();
   let total: f32 = w.iter().sum();
   let view = state.viewport.get();
@@ -172,6 +179,43 @@ pub fn DataTable(
         on_resize.call((c, width));
       }
     })
+  };
+
+  // Told how wide a part of column `c` wants to be, with `room` round
+  // it: the column grows to the widest so far, and measuring ends.
+  let fit = {
+    let set_width = set_width.clone();
+    let widest = Rc::clone(&widest);
+    Rc::new(move |c: usize, room: f32| {
+      let (set_width, widest) = (set_width.clone(), Rc::clone(&widest));
+      Callback::new(move |Size { width, .. }: Size| {
+        let need = widest.get().max(width + room);
+        widest.set(need);
+        set_width(c, need);
+        if fitting.get().is_some() {
+          fitting.set(None);
+        }
+      })
+    })
+  };
+  // Wraps `content` so its own width is measured, while column `c` is
+  // being fitted. A part that fills its cell measures as the cell.
+  let measured = {
+    let fit = fit.clone();
+    move |c: usize, room: f32, content: View| -> View {
+      if fitting.get() != Some(c) {
+        return content;
+      }
+      Element::new(ElementKind::Row)
+        .style(Style {
+          align: Align::Center,
+          gap: 4.0,
+          ..Style::default()
+        })
+        .on_size(fit(c, room))
+        .children([content])
+        .into()
+    }
   };
 
   // The header row.
@@ -193,6 +237,7 @@ pub fn DataTable(
       };
       let handle = {
         let set_width = set_width.clone();
+        let widest = Rc::clone(&widest);
         Element::new(ElementKind::Box)
           .style(Style {
             width: Length::Fixed(HANDLE),
@@ -200,10 +245,18 @@ pub fn DataTable(
             ..Style::default()
           })
           .role(Role::None)
+          .cursor(CursorIcon::ColResize)
           // Its own press, so a drag on the edge does not sort.
           .on_press(Callback::new(|()| {}))
           .on_pointer(PointerHandler::new(move |e: &PointerEvent| {
             match e.kind {
+              // A double-click fits the column: the next layout measures
+              // its header and the rows shown.
+              PointerKind::Down if e.clicks >= 2 => {
+                resizing.set(None);
+                widest.set(0.0);
+                fitting.set(Some(c));
+              },
               PointerKind::Down => {
                 resizing.set(Some((c, e.window_x, widths.map(|w| w[c]))))
               },
@@ -245,7 +298,12 @@ pub fn DataTable(
               gap: 4.0,
               ..Style::default()
             })
-            .children([View::text(col.title.clone()), arrow])
+            .children([measured(
+              c,
+              // The header's padding and its edge, and a little room.
+              pad + HANDLE + 4.0,
+              View::fragment([View::text(col.title.clone()), arrow]),
+            )])
             .into(),
           // A thin line at the column's edge, in a wider part that is
           // dragged.
@@ -374,7 +432,11 @@ pub fn DataTable(
           })
           .role(Role::Cell)
           .column(c)
-          .children([(cell.0)(index, c, s)])
+          .children([measured(
+            c,
+            2.0 * pad,
+            (cell.0)(index, c, s),
+          )])
           .into()
       })
       .collect(),
