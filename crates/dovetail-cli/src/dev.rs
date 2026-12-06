@@ -17,7 +17,8 @@ const READY_TIMEOUT: Duration = Duration::from_secs(30);
 /// The modification time of every watched file.
 type Snapshot = BTreeMap<PathBuf, SystemTime>;
 
-/// What `dovetail dev` watches: `src/`, `assets/` and `Cargo.toml`.
+/// What `dovetail dev` watches: `src/`, `assets/`, `messages/` and
+/// `Cargo.toml`.
 pub(crate) fn snapshot(root: &Path) -> Snapshot {
   let mut files = Snapshot::new();
   let mut add = |path: &Path| {
@@ -26,7 +27,11 @@ pub(crate) fn snapshot(root: &Path) -> Snapshot {
     }
   };
   add(&root.join("Cargo.toml"));
-  let mut folders = vec![root.join("src"), root.join("assets")];
+  let mut folders = vec![
+    root.join("src"),
+    root.join("assets"),
+    root.join("messages"),
+  ];
   while let Some(folder) = folders.pop() {
     let Ok(entries) = std::fs::read_dir(&folder) else {
       continue;
@@ -213,7 +218,7 @@ pub fn run() -> Result<(), String> {
   let mut files = snapshot(&session.root);
   session.rebuild(Instant::now())?;
   println!(
-    "dovetail: watching src/, assets/ and Cargo.toml; press Ctrl+C to stop"
+    "dovetail: watching src/, assets/, messages/ and Cargo.toml; press Ctrl+C \n     to stop"
   );
 
   loop {
@@ -283,7 +288,7 @@ mod tests {
   }
 
   #[test]
-  fn snapshot_watches_sources_assets_and_the_manifest_only() {
+  fn snapshot_watches_sources_assets_messages_and_the_manifest_only() {
     let root = std::env::temp_dir()
       .join(format!("dovetail-dev-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -292,6 +297,7 @@ mod tests {
       "src/main.rs",
       "src/ui/panel.rs",
       "assets/logo.svg",
+      "messages/en.ftl",
       "target/debug/app",
       "README.md",
     ] {
@@ -314,6 +320,7 @@ mod tests {
       [
         "Cargo.toml",
         "assets/logo.svg",
+        "messages/en.ftl",
         "src/main.rs",
         "src/ui/panel.rs"
       ]

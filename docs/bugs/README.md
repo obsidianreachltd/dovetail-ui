@@ -24,6 +24,7 @@ Each bug has its own file, `B0001-short-name.md`, written from the [template](_t
 | [B0016](B0016-windows-clipboard-two-threads.md) | Two threads using the Windows clipboard at once corrupt the heap | Fixed | High | M26 | Windows |
 | [B0017](B0017-test-file-drags-follow-real-pointer-on-x11.md) | Files dragged over a window in a test follow the real pointer on X11 | Fixed | Medium | M21 | Linux |
 | [B0018](B0018-large-images-print-from-a-smaller-copy.md) | Large images print from a smaller copy | Open | Low | M24 | All |
+| [B0019](B0019-update-check-with-version-says-latest.md) | `dovetail update <version> --check` always says this is the latest | Fixed | Low | M31 | All |
 
 ## Status words
 

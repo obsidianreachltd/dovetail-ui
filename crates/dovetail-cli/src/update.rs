@@ -73,6 +73,34 @@ fn install_home() -> Option<PathBuf> {
   (bin.file_name()? == "bin").then(|| bin.parent().map(Path::to_owned))?
 }
 
+/// What `--check` says about `other`, the release asked for when `asked`,
+/// or else the latest, beside `current`, this command's release.
+fn check_message(
+  current: &str,
+  other: &str,
+  asked: bool,
+) -> String {
+  use std::cmp::Ordering;
+
+  let order =
+    release::parse_version(other).cmp(&release::parse_version(current));
+  let install = if asked {
+    format!("dovetail update {}", other.trim_start_matches('v'))
+  } else {
+    "dovetail update".to_owned()
+  };
+  match (order, asked) {
+    (Ordering::Greater, _) => format!(
+      "{other} is available; this is {current}. Run `{install}` to install it."
+    ),
+    (Ordering::Equal, true) => format!("This is {current} already."),
+    (Ordering::Less, true) => format!(
+      "{other} is older than this, {current}. Run `{install}` to go back to it."
+    ),
+    (_, false) => format!("This is the latest release, {current}."),
+  }
+}
+
 pub fn run(options: &Options) -> Result<(), String> {
   let Some(current) = release::tag() else {
     return Err(
@@ -96,14 +124,12 @@ pub fn run(options: &Options) -> Result<(), String> {
     None => Some(latest_tag()?),
   };
   if options.check {
-    let latest = latest.unwrap_or_default();
-    if release::parse_version(&latest) > release::parse_version(current) {
-      println!(
-        "{latest} is available; this is {current}. Run `dovetail update` to install it."
-      );
-    } else {
-      println!("This is the latest release, {current}.");
-    }
+    // The release asked for, or else the latest (B0019).
+    let other = wanted
+      .as_deref()
+      .or(latest.as_deref())
+      .unwrap_or_default();
+    println!("{}", check_message(current, other, wanted.is_some()));
     return Ok(());
   }
   if let Some(latest) = &latest
@@ -191,6 +217,35 @@ mod tests {
         "{}/releases/latest/download/install.ps1",
         release::REPOSITORY
       )
+    );
+  }
+
+  #[test]
+  fn a_check_compares_the_release_asked_for_with_this_one() {
+    // B0019: a version given with `--check` was never compared.
+    assert_eq!(
+      check_message("v0.1.0", "v0.2.0", true),
+      "v0.2.0 is available; this is v0.1.0. Run `dovetail update 0.2.0` to install it."
+    );
+    assert_eq!(
+      check_message("v0.2.0", "v0.1.0", true),
+      "v0.1.0 is older than this, v0.2.0. Run `dovetail update 0.1.0` to go back to it."
+    );
+    assert_eq!(
+      check_message("v0.2.0", "v0.2.0", true),
+      "This is v0.2.0 already."
+    );
+  }
+
+  #[test]
+  fn a_check_without_a_version_compares_the_latest() {
+    assert_eq!(
+      check_message("v0.1.0", "v0.2.0", false),
+      "v0.2.0 is available; this is v0.1.0. Run `dovetail update` to install it."
+    );
+    assert_eq!(
+      check_message("v0.2.0", "v0.2.0", false),
+      "This is the latest release, v0.2.0."
     );
   }
 

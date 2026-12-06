@@ -300,6 +300,31 @@ impl Shortcut {
     }
   }
 
+  /// The shortcut as text that [`Shortcut::parse`] reads back on every
+  /// system, such as `Mod+Shift+G`, for keeping it in a file. `Display`
+  /// writes it as the system shows it instead, such as `⇧⌘G` on macOS.
+  pub fn portable(&self) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if self.primary {
+      parts.push("Mod".into());
+    }
+    if self.other {
+      parts.push("Super".into());
+    }
+    if self.alt {
+      parts.push("Alt".into());
+    }
+    if self.shift {
+      parts.push("Shift".into());
+    }
+    parts.push(match &self.key {
+      ShortcutKey::Char('+') => "Plus".into(),
+      ShortcutKey::Char(c) => c.to_uppercase().collect(),
+      ShortcutKey::Named(k) => name_of(*k).to_owned(),
+    });
+    parts.join("+")
+  }
+
   /// The shortcut as a system menu shows it.
   pub fn menu_key(&self) -> MenuKey {
     MenuKey {
@@ -331,6 +356,25 @@ mod tests {
   use dovetail::Modifiers;
 
   use super::*;
+
+  #[test]
+  fn portable_text_reads_back_on_every_system() {
+    for text in [
+      "Mod+Shift+G",
+      "Mod+Alt+Shift+Delete",
+      "Super+Left",
+      "Mod+Plus",
+      "F5",
+      "Shift+Esc",
+    ] {
+      let shortcut = Shortcut::parse(text).expect("a shortcut");
+      assert_eq!(shortcut.portable(), text);
+      assert_eq!(Shortcut::parse(&shortcut.portable()), Ok(shortcut));
+    }
+    // Written in any of the ways `parse` reads, it comes out one way.
+    let typed = Shortcut::parse("cmd+option+k").expect("a shortcut");
+    assert_eq!(typed.portable(), "Mod+Alt+K");
+  }
 
   fn press(
     c: char,

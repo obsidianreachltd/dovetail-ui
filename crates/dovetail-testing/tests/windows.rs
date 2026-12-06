@@ -12,8 +12,8 @@ use dovetail::controls::Tooltip;
 use dovetail::desktop::WindowOptions;
 use dovetail::prelude::*;
 use dovetail_core::{
-  CursorIcon, Element, ElementKind, NamedKey, Role, WindowLimits, WindowState,
-  now, request_frame,
+  CloseGuard, CursorIcon, Element, ElementKind, NamedKey, Role, Window,
+  WindowLimits, WindowState, now, request_frame,
 };
 use dovetail_testing::windows::{TestWindows, run_window_tests};
 use dovetail_testing::{label, role, text};
@@ -150,6 +150,52 @@ fn two_windows_work_at_once(t: &mut TestWindows) {
   t.close(a);
 }
 
+thread_local! {
+  static SHOWN: std::cell::Cell<Option<Signal<bool>>> =
+    const { std::cell::Cell::new(None) };
+}
+
+/// A window that asks before it closes, as a document's does, and says
+/// yes with its button.
+#[component]
+fn Guarded() -> View {
+  let shown = use_state(|| true);
+  SHOWN.set(Some(shown));
+  let guard = use_state(CloseGuard::new).get();
+  let asked = use_state(|| false);
+  let content: View = Element::new(ElementKind::Column)
+    .close_guard(guard, Callback::new(move |()| asked.set(true)))
+    .children([
+      ui! { Text { value: if asked.get() { "Asked" } else { "Open" } } },
+      ui! { Button { text: "Close it", on_click: move |_| guard.close_now() } },
+    ])
+    .into();
+  if !shown.get() {
+    return View::Empty;
+  }
+  ui! {
+    Window {
+      title: "Guarded",
+      size: (300.0, 200.0),
+      on_close: move |()| shown.set(false),
+      { content }
+    }
+  }
+}
+
+fn a_guarded_window_component_closes_through_on_close(t: &mut TestWindows) {
+  t.set_root(ui! { Guarded {} });
+  let w = t.window_titled("Guarded");
+  t.request_close(w);
+  t.find(w, text("Asked"));
+  assert!(t.is_open(w), "the guard was asked, and the window stays");
+  t.click(w, role(Role::Button).label("Close it"));
+  t.wait_until("the window closes", |t| !t.is_open(w));
+  let shown = SHOWN.get().expect("built");
+  assert!(!shown.get(), "on_close was called, so the state follows");
+  t.set_root(View::Empty);
+}
+
 /// A box that takes files from other programs, and says how many came
 /// (M21).
 #[component]
@@ -284,6 +330,10 @@ fn a_real_window_goes_full_screen_and_back(t: &mut TestWindows) {
 
 fn main() -> ExitCode {
   run_window_tests(&[
+    (
+      "a_guarded_window_component_closes_through_on_close",
+      a_guarded_window_component_closes_through_on_close,
+    ),
     (
       "size_limits_hold_in_a_real_window",
       size_limits_hold_in_a_real_window,

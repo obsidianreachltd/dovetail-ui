@@ -46,6 +46,7 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0038](D0038-english-base-messages.md) | Messages fall back to English, the base language of every package | Accepted | 2026-12-03 |
 | [D0039](D0039-cli-releases.md) | CLI releases: GitHub releases on a tag, install scripts, the framework from a git tag until R01, and updates through the scripts | Accepted | 2026-12-03 |
 | [D0040](D0040-pointer-cursors.md) | Pointer cursors: CSS's shapes in core, chosen by the session, with cursors by place and a busy flag | Accepted | 2026-12-04 |
+| [D0041](D0041-settings-store.md) | Settings that last: named values in a text file, kept by core, written safely | Proposed | 2026-12-06 |
 
 ## Status words
 

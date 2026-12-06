@@ -37,7 +37,10 @@ use dovetail_theme::theme;
 ///
 /// `label` names the field for screen readers, such as "Email"; give every
 /// field one, as it usually matches the label shown next to it. With
-/// `autofocus`, the field takes focus when it appears.
+/// `autofocus`, the field takes focus when it appears. `placeholder` is a
+/// hint shown in the theme's quieter text colour while the field is empty,
+/// such as an example of what to type; screen readers read it as the
+/// field's description.
 #[component]
 pub fn TextField(
   #[prop(into)] value: String,
@@ -48,6 +51,7 @@ pub fn TextField(
   #[prop(default)] rows: Option<usize>,
   #[prop(into, default = "")] label: String,
   #[prop(default)] autofocus: bool,
+  #[prop(into, default = "")] placeholder: String,
 ) -> View {
   let buffer = use_state(|| TextBuffer::new(&value, multiline));
   let focused = use_state(|| false);
@@ -125,7 +129,22 @@ pub fn TextField(
     focused_border,
     radius,
   } = theme().text_field_look();
-  Element::new(ElementKind::Box)
+  // The hint goes over the empty text, which stays first, so the caret,
+  // the pointer and screen readers still find the field's own text.
+  let content: View = if text.is_empty() && !placeholder.is_empty() {
+    let hint = Element::new(ElementKind::Box)
+      .style(Style {
+        text_color: Some(theme().colors.on_surface_variant),
+        ..Style::default()
+      })
+      .children([View::text(placeholder.clone())]);
+    Element::new(ElementKind::Stack)
+      .children([View::text(text), hint.into()])
+      .into()
+  } else {
+    View::text(text)
+  };
+  let field = Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::xy(PADDING_X, PADDING_Y),
       width,
@@ -176,8 +195,12 @@ pub fn TextField(
       }
     }))
     .text_cursor(cursor)
-    .children([View::text(text)])
-    .into()
+    .children([content]);
+  if placeholder.is_empty() {
+    field.into()
+  } else {
+    field.description(placeholder).into()
+  }
 }
 
 /// Space inside the border, across and up and down.

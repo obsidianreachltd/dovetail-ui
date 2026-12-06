@@ -58,21 +58,6 @@ fn App() -> View {
     };
     // guide: end
 
-    // guide: rows
-    let rows = plants.get().into_iter().enumerate().map(|(i, plant)| {
-        ui! {
-            PlantRow {
-                name: plant.name,
-                on_remove: move |()| {
-                    plants.update(|plants| {
-                        plants.remove(i);
-                    })
-                },
-            }
-        }
-    });
-    // guide: end
-
     // guide: view
     ui! {
         Column {
@@ -90,7 +75,22 @@ fn App() -> View {
                 Button { text: "Add", on_click: add }
             }
 
-            { View::fragment(rows) }
+            // guide: rows
+            if plants.map(Vec::is_empty) {
+                Text { value: "Type a name, then press Add." }
+            }
+
+            for (i, plant) in plants.get().into_iter().enumerate() {
+                PlantRow {
+                    name: plant.name,
+                    on_remove: move |()| {
+                        plants.update(|plants| {
+                            plants.remove(i);
+                        })
+                    },
+                }
+            }
+            // guide: end
         }
     }
     // guide: end
@@ -125,7 +125,9 @@ mod self_test {
         let mut t = TestWindows::new();
         let w = t.open("Garden Planner", (480.0, 360.0), ui! { super::App {} });
         t.find(w, text("No plants yet"));
+        t.find(w, text("Type a name, then press Add."));
         add(&mut t, w, "Tomato");
+        assert!(!t.has(w, text("Type a name")), "the hint has gone");
         t.find(w, text("1 plant"));
         t.find(w, text("Tomato"));
         println!("PASS  a plant typed in the field is added");

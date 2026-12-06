@@ -310,6 +310,37 @@ fn rows_are_chosen_with_the_pointer_as_each_system_does() {
 }
 
 #[test]
+fn a_right_click_chooses_the_row_unless_it_is_chosen_already() {
+  let mut w = list();
+  let (selection, _) = LIST.get().unwrap();
+  let right = |w: &mut Window, index: usize| {
+    let (_, e) = w.row(Role::ListBoxOption, index);
+    e.on_pointer
+      .clone()
+      .expect("a pointer handler")
+      .handle(&{
+        let mut event = PointerEvent::new(PointerKind::Down, 0.0, 0.0);
+        event.button = dovetail::PointerButton::Secondary;
+        event
+      });
+    w.refresh();
+  };
+  w.click(Role::ListBoxOption, 2, Modifiers::default());
+  w.click(Role::ListBoxOption, 4, shift());
+  right(&mut w, 3);
+  assert_eq!(
+    selection.len(),
+    3,
+    "a chosen row keeps the rows chosen with it"
+  );
+  right(&mut w, 7);
+  assert_eq!(selection.len(), 1, "a row not chosen is chosen alone");
+  let (_, row) = w.row(Role::ListBoxOption, 7);
+  assert_eq!(row.selected, Some(true));
+  assert!(row.current);
+}
+
+#[test]
 fn rows_are_chosen_with_the_keyboard_and_kept_in_sight() {
   let mut w = list();
   let (selection, activated) = LIST.get().unwrap();

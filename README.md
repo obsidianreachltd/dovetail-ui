@@ -62,7 +62,15 @@ The [guide](docs/guide/README.md) builds a whole application, step by step, from
 
 You need [Rust](https://rustup.rs) 1.89 or later, and a graphics driver that supports Vulkan, DirectX 12 or Metal. Inside this repository, rustup uses the version pinned in `rust-toolchain.toml`.
 
-Install the `dovetail` command with one line. It installs for you alone, with no administrator, and adds `dovetail` to your `PATH`.
+There is no release yet. Until the first one, build the `dovetail` command from a copy of this repository, as [chapter 1 of the guide](docs/guide/01-getting-started.md#install-the-dovetail-command) shows:
+
+```sh
+git clone https://github.com/obsidianreachltd/dovetail-ui.git
+cd dovetail-ui
+cargo install --path crates/dovetail-cli
+```
+
+From the first release, one line installs the command. It installs for you alone, with no administrator, and adds `dovetail` to your `PATH`.
 
 On macOS and Linux:
 
@@ -76,7 +84,7 @@ On Windows, in PowerShell:
 irm https://github.com/obsidianreachltd/dovetail-ui/releases/latest/download/install.ps1 | iex
 ```
 
-Each release also has the archives and their `SHA256SUMS` on its [releases page](https://github.com/obsidianreachltd/dovetail-ui/releases), if you would rather download, check and unpack one yourself. `dovetail update` installs a newer release, and so does running the line again. To build the command from a copy of this repository instead, see [CONTRIBUTING](CONTRIBUTING.md#setup).
+Each release also has the archives and their `SHA256SUMS` on its [releases page](https://github.com/obsidianreachltd/dovetail-ui/releases), if you would rather download, check and unpack one yourself. `dovetail update` installs a newer release, and so does running the line again. `dovetail update --check` only says whether there is one.
 
 To remove it, run the line again with `--uninstall` on macOS and Linux (`… | sh -s -- --uninstall`), or with `$env:DOVETAIL_UNINSTALL = 1` set first on Windows. The programs are not yet signed on Windows, so a copy downloaded in a browser may be warned about by SmartScreen; the one-line install is not.
 
@@ -88,7 +96,7 @@ cd my-app
 dovetail dev
 ```
 
-`dovetail dev` builds and runs the application, then rebuilds and restarts it whenever you save a source file. A new project depends on the version of Dovetail its `dovetail` came from. Until the crates are published, that is this repository at the release's tag, so the first build downloads it.
+`dovetail dev` builds and runs the application, then rebuilds and restarts it whenever you save a source file. A new project depends on the Dovetail its `dovetail` came from: your copy, by path, or for a released command, this repository at the release's tag until the crates are published, which the first build downloads.
 
 `dovetail build --release` makes a release build and prints where it is.
 

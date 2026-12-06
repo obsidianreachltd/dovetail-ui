@@ -2153,9 +2153,21 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
     if self.started && self.shell.should_end() {
       event_loop.exit();
     }
-    // Components whose close guard agreed close their windows.
+    // Components whose close guard agreed close their windows. A window
+    // a `Window` component opened is closed as its close button closes
+    // it, through its `on_close`, so the component's state follows and
+    // the window goes with the component.
     for window in self.shell.guarded_to_close() {
-      Self::context(&mut self.shell, event_loop).close_window(window);
+      let hosted = self
+        .shell
+        .windows
+        .get(&window.0)
+        .and_then(|e| e.hosted.as_ref())
+        .map(|h| h.on_close.clone());
+      match hosted {
+        Some(on_close) => on_close.call(()),
+        None => Self::context(&mut self.shell, event_loop).close_window(window),
+      }
     }
     // Settings the program set itself, as a self-test does (M18).
     self.shell.pass_settings();

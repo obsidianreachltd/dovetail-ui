@@ -30,7 +30,7 @@ role = "editor"
 - **`publisher`** is who makes it.
 - **`icon`** is an SVG, or a PNG at least 512 pixels square. Packaging makes each system's sizes and formats from it.
 - **`description`** is a sentence about what it does.
-- **`version`** may be given too. It is the package's version unless it is.
+- **`version`** is optional. It is the version the system shows for the installed application, and part of each package's file name. Without it, the crate's own `version`, in `[package]`, is used. Give one here only when the two should differ.
 - **`file-types`** are the files it opens. Here, `.garden` files open in Garden Planner when they are double-clicked, as `editor`. An application that only shows a kind of file says `viewer`.
 
 The program reads the same identity while it runs, so its windows, notifications and taskbar entry match what is installed, even under `cargo run`:
@@ -91,6 +91,11 @@ Garden Planner, finished: a document-based desktop application with a data table
 
 From here:
 
-- the [examples](../../examples/README.md) show more of each part, such as the data views with a hundred thousand rows and the GPU canvas with thousands of shapes;
+- the [examples](../../examples/README.md) show more of each part, such as the data views with a hundred thousand rows and the GPU canvas with thousands of shapes. Some do what Garden Planner does not:
+  - [printing](../../examples/printing/src/main.rs): a report in a print preview, printed through the system's dialog, and saved as PDF;
+  - [rich text](../../examples/rich-text/src/main.rs): styled text with links, and an editor with a formatting toolbar that reads and writes Markdown;
+  - [tray](../../examples/tray/src/main.rs): an icon in the system tray or the menu bar, with its own menu, notifications, and progress and a count on the taskbar button or Dock icon;
+  - [files](../../examples/files/src/main.rs): text files dropped from the file manager, taken or refused while they are over the window, and files from the command line or a second copy;
+  - [languages](../../examples/languages/src/main.rs): messages with placeholders and plurals, numbers and dates in each language's way, and a window mirrored for Arabic;
 - the [architecture documents](../architecture/overview.md) explain how Dovetail works;
 - the [milestones](../milestones/README.md) show what is built, and what comes next.
