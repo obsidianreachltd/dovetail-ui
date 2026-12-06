@@ -5,8 +5,9 @@
 //!   choose the light or dark theme. The list on the right scrolls, with a
 //!   scrollbar, and right-clicking it (or Shift+F10 on its button) opens a
 //!   context menu. The Pickers tab has a toggle button, button groups, and
-//!   date, time and colour pickers. The status bar at the bottom shows what
-//!   changed last.
+//!   date, time and colour pickers. The Cursors tab has a tile for every
+//!   pointer shape, which the pointer takes over it (M32). The status bar
+//!   at the bottom shows what changed last.
 //! - `cargo run -p example-controls -- --self-test` uses every control
 //!   with the pointer and with the keyboard, drags the scrollbar, opens the
 //!   context menu, and checks the theme's colours in light and dark.
@@ -24,7 +25,9 @@ use dovetail::controls::{
 };
 use dovetail::prelude::*;
 use dovetail::theme::{Theme, ThemeData, theme};
-use dovetail::{Date, Edges, Element, ElementKind, Length, Role, Style, Time};
+use dovetail::{
+  CursorIcon, Date, Edges, Element, ElementKind, Length, Role, Style, Time,
+};
 
 /// Everything the window shows, kept together so the self-test can read
 /// it.
@@ -60,6 +63,50 @@ pub(crate) const FIRST: Date = match Date::new(2026, 1, 1) {
   Some(d) => d,
   None => panic!("a date"),
 };
+/// Every pointer shape, in the order of [`CursorIcon`], for the Cursors
+/// tab.
+pub(crate) const SHAPES: [CursorIcon; 35] = {
+  use CursorIcon::*;
+  [
+    Default,
+    ContextMenu,
+    Help,
+    Pointer,
+    Progress,
+    Wait,
+    Cell,
+    Crosshair,
+    Text,
+    VerticalText,
+    Alias,
+    Copy,
+    Move,
+    NoDrop,
+    NotAllowed,
+    Grab,
+    Grabbing,
+    EResize,
+    NResize,
+    NeResize,
+    NwResize,
+    SResize,
+    SeResize,
+    SwResize,
+    WResize,
+    EwResize,
+    NsResize,
+    NeswResize,
+    NwseResize,
+    ColResize,
+    RowResize,
+    AllScroll,
+    ZoomIn,
+    ZoomOut,
+    Hidden,
+  ]
+};
+/// How many shapes the Cursors tab shows in a row.
+const SHAPES_ACROSS: usize = 3;
 /// How many rows the scrolling list has.
 pub(crate) const ROWS: usize = 40;
 
@@ -252,6 +299,61 @@ fn Pickers(state: State) -> View {
   }
 }
 
+/// The Cursors tab: a tile for every pointer shape, named as in CSS, which
+/// the pointer takes over it. They scroll, as there are many.
+#[component]
+fn Cursors() -> View {
+  let t = theme();
+  let tile = |shape: CursorIcon| -> View {
+    Element::new(ElementKind::Box)
+      .style(Style {
+        width: Length::Fixed(80.0),
+        padding: Edges::all(t.spacing.of(1.0)),
+        font_size: Some(t.text.label.size),
+        radius: t.shapes.small,
+        border: dovetail::Border {
+          width: 1.0,
+          color: t.colors.outline_variant,
+        },
+        ..Style::default()
+      })
+      .role(Role::Group)
+      .label(shape.name())
+      .cursor(shape)
+      .children([View::text(shape.name())])
+      .into()
+  };
+  let rows: Vec<View> = SHAPES
+    .chunks(SHAPES_ACROSS)
+    .map(|row| {
+      Element::new(ElementKind::Row)
+        .style(Style {
+          gap: t.spacing.of(1.0),
+          ..Style::default()
+        })
+        .children(
+          row
+            .iter()
+            .map(|&shape| tile(shape))
+            .collect::<Vec<_>>(),
+        )
+        .into()
+    })
+    .collect();
+  Element::new(ElementKind::Column)
+    .style(Style {
+      height: Length::Fixed(160.0),
+      gap: t.spacing.of(1.0),
+      clip: true,
+      scroll: true,
+      ..Style::default()
+    })
+    .role(Role::Group)
+    .label("Pointer shapes")
+    .children(rows)
+    .into()
+}
+
 /// The tabs and the scrolling list with a context menu, on the right.
 #[component]
 fn Side(
@@ -295,14 +397,15 @@ fn Side(
     vec![
       ui! {
         Tabs {
-          tabs: strings(&["General", "Advanced", "Pickers"]),
+          tabs: strings(&["General", "Advanced", "Pickers", "Cursors"]),
           selected: s.tab.get(),
           on_change: move |i| s.tab.set(i),
           {
             match s.tab.get() {
               0 => ui! { Text { value: "General settings" } },
               1 => ui! { Text { value: "Advanced settings" } },
-              _ => ui! { Pickers { state: s } },
+              2 => ui! { Pickers { state: s } },
+              _ => ui! { Cursors {} },
             }
           }
         }

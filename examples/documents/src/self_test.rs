@@ -2,7 +2,8 @@
 //!
 //! - edits the board through commands, and undoes and redoes;
 //! - saves with Save As, and opens the file again after Don't save;
-//! - runs the long check, cancels it, and runs it to the end;
+//! - runs the long check, cancels it, and runs it to the end, with the
+//!   busy cursor over the board while it runs (M32);
 //! - asks to close with unsaved changes, cancels with Escape, and then
 //!   saves and closes.
 //!
@@ -30,7 +31,7 @@ use dovetail::documents::Recovery;
 use dovetail::host::FileDialogs;
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
-use dovetail::{FileDialog, NoDialog, PointerKind, Role};
+use dovetail::{CursorIcon, FileDialog, NoDialog, PointerKind, Role};
 
 use crate::{Board, PARTS, Part, Parts};
 
@@ -79,7 +80,9 @@ impl Step {
       Step::DontSave => {
         "Don't save opens the saved file, which gives the same board"
       },
-      Step::CheckRuns => "the long check shows its progress",
+      Step::CheckRuns => {
+        "the long check shows its progress, and the busy cursor over the board"
+      },
       Step::CheckCancelled => "Cancel stops the check",
       Step::CheckDone => "the check runs to the end",
       Step::CloseAsks => "closing with unsaved changes asks first",
@@ -116,6 +119,28 @@ fn text_of(
 }
 
 /// The open dialog with this label, as the index of its box.
+/// Moves the pointer onto the list of parts, and gives the pointer's
+/// shape there.
+fn cursor_over_parts(
+  cx: &mut Context<'_>,
+  main: WindowId,
+) -> Option<CursorIcon> {
+  let rect = cx
+    .ui_boxes(main)
+    .iter()
+    .find_map(|b| match &b.content {
+      Content::Element(e)
+        if e.role == Role::ListBox && e.label.as_deref() == Some("Parts") =>
+      {
+        Some(b.rect)
+      },
+      _ => None,
+    })?;
+  let (x, y) = (rect.x + rect.width / 2.0, rect.y + rect.height - 10.0);
+  cx.pointer(main, PointerKind::Move, x, y, Modifiers::default());
+  cx.ui_session(main).and_then(|s| s.cursor_icon())
+}
+
 fn dialog(
   boxes: &[LayoutBox],
   title: &str,
@@ -350,9 +375,14 @@ impl Test {
           && !file.is_dirty()
           && !any_dialog(boxes)
       },
-      Step::CheckRuns => dialog(boxes, "Checking the board").is_some(),
+      Step::CheckRuns => {
+        dialog(boxes, "Checking the board").is_some()
+          && cursor_over_parts(cx, main) == Some(CursorIcon::Progress)
+      },
       Step::CheckCancelled => {
-        p.status.get() == "The check was cancelled." && !any_dialog(boxes)
+        p.status.get() == "The check was cancelled."
+          && !any_dialog(boxes)
+          && cursor_over_parts(cx, main) == Some(CursorIcon::Default)
       },
       Step::CheckDone => {
         p.status.get() == "Board checked: 3 parts, no problems found."

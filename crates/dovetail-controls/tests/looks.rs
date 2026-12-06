@@ -1,5 +1,6 @@
 //! M32 step 8: the pointer's shape over controls, and the hover and
-//! pressed looks of buttons, links and tabs.
+//! pressed looks of buttons, links and tabs, with step 11's colours from
+//! the theme.
 
 extern crate dovetail_core as dovetail;
 
@@ -14,6 +15,7 @@ use dovetail_controls::{
 use dovetail_image::icons;
 use dovetail_macros::{component, ui};
 use dovetail_testing::{Find, TestUi, label, role};
+use dovetail_theme::{Theme, ThemeData};
 
 #[component]
 fn Panel() -> View {
@@ -168,4 +170,50 @@ fn a_tab_that_is_not_chosen_lights_under_the_pointer() {
   assert_ne!(background(&ui, two()), dim);
   ui.leave();
   assert_eq!(background(&ui, two()), dim);
+}
+
+const HOVER: Color = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+const PRESSED: Color = Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 };
+const PLAIN_HOVER: Color = Color { r: 0.0, g: 0.0, b: 1.0, a: 0.5 };
+const PLAIN_PRESSED: Color = Color { r: 1.0, g: 1.0, b: 0.0, a: 0.5 };
+
+#[component]
+fn Themed() -> View {
+  let mut data = ThemeData::light();
+  data.button.hover = Some(HOVER);
+  data.button.pressed = Some(PRESSED);
+  data.plain_button.hover = Some(PLAIN_HOVER);
+  data.plain_button.pressed = Some(PLAIN_PRESSED);
+  ui! {
+    Theme {
+      data: data,
+      Column {
+        Button { text: "Save" }
+        IconButton { icon: icons::close(), label: "Close", tooltip: false }
+      }
+    }
+  }
+}
+
+#[test]
+fn buttons_take_their_hover_and_pressed_colours_from_the_theme() {
+  let mut ui = TestUi::new(ui! { Themed {} });
+  for (search, hover, pressed) in [
+    (role(Role::Button).label("Save"), HOVER, PRESSED),
+    (
+      role(Role::Button).label("Close"),
+      PLAIN_HOVER,
+      PLAIN_PRESSED,
+    ),
+  ] {
+    ui.hover(search.clone());
+    ui.advance(Duration::from_secs(1));
+    assert_eq!(background(&ui, search.clone()), hover);
+    let at = ui.find(search.clone()).centre();
+    ui.pointer_down(at, PointerButton::Primary, Modifiers::default());
+    assert_eq!(background(&ui, search.clone()), pressed);
+    ui.pointer_up(PointerButton::Primary, Modifiers::default());
+    ui.leave();
+    ui.advance(Duration::from_secs(1));
+  }
 }

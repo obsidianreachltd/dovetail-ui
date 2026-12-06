@@ -9,6 +9,8 @@
 //! - undo;
 //! - copying from the view and pasting into the editor, styles kept;
 //! - following a link with Tab and Enter;
+//! - the pointer's shape: an I-beam over text, and a hand over links in
+//!   the view, and in the editor only with Ctrl or Command held (M32);
 //! - the dark theme's colours on the editor.
 
 use std::process::ExitCode;
@@ -17,7 +19,7 @@ use dovetail::layout::Content;
 use dovetail::prelude::*;
 use dovetail::richtext::{Block, RichDocument};
 use dovetail::theme::ThemeData;
-use dovetail::{KeyEvent, Modifiers, NamedKey, Role};
+use dovetail::{CursorIcon, KeyEvent, Modifiers, NamedKey, PointerKind, Role};
 use dovetail_testing::windows::TestWindows;
 use dovetail_testing::{role, text};
 
@@ -41,6 +43,50 @@ fn expect(
 ) {
   t.wait_until(says, |t| check(t));
   println!("PASS  {says}");
+}
+
+/// The pointer's shapes seen as it sweeps across the text box `label`
+/// with `modifiers` held, every 8 pixels, then leaves the window.
+fn shapes_over(
+  t: &mut TestWindows,
+  label: &'static str,
+  modifiers: Modifiers,
+) -> Vec<CursorIcon> {
+  t.with(move |cx| {
+    let id = cx.windows()[0];
+    let Some(rect) = cx
+      .ui_boxes(id)
+      .iter()
+      .find_map(|b| match &b.content {
+        Content::Element(e)
+          if e.role == Role::MultilineTextInput
+            && e.label.as_deref() == Some(label) =>
+        {
+          Some(b.rect)
+        },
+        _ => None,
+      })
+    else {
+      return Vec::new();
+    };
+    let mut seen = Vec::new();
+    let mut y = rect.y + 4.0;
+    while y < rect.y + rect.height - 4.0 {
+      let mut x = rect.x + 4.0;
+      while x < rect.x + rect.width - 4.0 {
+        cx.pointer(id, PointerKind::Move, x, y, modifiers);
+        if let Some(shape) = cx.ui_session(id).and_then(|s| s.cursor_icon())
+          && !seen.contains(&shape)
+        {
+          seen.push(shape);
+        }
+        x += 8.0;
+      }
+      y += 8.0;
+    }
+    cx.pointer_leave(id);
+    seen
+  })
 }
 
 fn with(
@@ -146,6 +192,46 @@ fn steps(t: &mut TestWindows) {
       md.contains("# Dovetail 0.2")
         && md.contains("**rich text**")
         && md.contains("~~strikethrough~~")
+    },
+  );
+
+  // The pointer's shapes. The pasted notes put links in the editor too:
+  // the caret goes to the first, so it scrolls into sight.
+  let editor = state().editor;
+  t.with(move |_| {
+    let link = editor.with_document(|d| {
+      let mut at = 0;
+      for p in d.paragraphs() {
+        for run in &p.runs {
+          if run.style.link.is_some() {
+            return Some(at);
+          }
+          at += run.text.len();
+        }
+        at += 1;
+      }
+      None
+    });
+    let at = link.expect("a link in the editor");
+    editor.set_selection(at, at);
+  });
+  expect(
+    t,
+    "the view shows an I-beam over text and a hand over links",
+    |t| {
+      let seen = shapes_over(t, "Release notes", Modifiers::default());
+      seen.contains(&CursorIcon::Text) && seen.contains(&CursorIcon::Pointer)
+    },
+  );
+  expect(
+    t,
+    "the editor shows a hand over links only with the modifier",
+    |t| {
+      let plain = shapes_over(t, "Editor", Modifiers::default());
+      let held = shapes_over(t, "Editor", Modifiers::COMMAND);
+      plain.contains(&CursorIcon::Text)
+        && !plain.contains(&CursorIcon::Pointer)
+        && held.contains(&CursorIcon::Pointer)
     },
   );
 

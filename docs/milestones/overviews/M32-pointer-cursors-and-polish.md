@@ -6,7 +6,7 @@
 | Status | In progress |
 | Depends on | M04, M10, M15, M16, M20 |
 | Plan | [M32 plan](../plans/M32-pointer-cursors-and-polish.md) |
-| Report | — |
+| Report | [M32 report](../reports/M32-pointer-cursors-and-polish.md) |
 
 ## Summary
 

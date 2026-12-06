@@ -28,7 +28,7 @@ use dovetail::render::wgpu::util::DeviceExt;
 use dovetail::render::{CanvasFrame, CanvasPainter, GpuGeneration, wgpu};
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
 use dovetail::{
-    Edges, Element, ElementKind, KeyCode, KeyHandler, Length, NamedKey, PointerHandler,
+    CursorIcon, Edges, Element, ElementKind, KeyCode, KeyHandler, Length, NamedKey, PointerHandler,
     PointerKind, Role, SavedWindows, SortOrder, Style, WheelEvent,
 };
 
@@ -853,6 +853,12 @@ fn Plan(parts: Parts) -> View {
         .focusable(true)
         .on_key(keys)
         // guide: end
+        // The closed hand while a plant is held.
+        .cursor(if drag.get().is_some() {
+            CursorIcon::Grabbing
+        } else {
+            CursorIcon::Default
+        })
         .on_pointer(pointer)
         .on_wheel(wheel)
         .on_size(Callback::new(move |wh: Size| {

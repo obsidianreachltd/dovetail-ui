@@ -5,7 +5,7 @@
 | ID | M32 |
 | Status | In progress |
 | Overview | [M32 overview](../overviews/M32-pointer-cursors-and-polish.md) |
-| Last updated | 2026-12-04 |
+| Last updated | 2026-12-06 |
 
 ## Goal
 
@@ -121,7 +121,7 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
    - 3 tests (`dovetail-data/tests/table_edges.rs`), which add `dovetail-testing` as data's dev-dependency: the double arrow on the edge and not in the middle, a narrow column widened to its long rows, and a wide column narrowed.
 8. [x] **Controls**, done on 2026-12-04:
    - **How pressed looks are made:** `Element::on_pressed`, new in core, is told `true` when the pointer's first button goes down on the element with the press handler, `false` when it is let go, the press is given up or the pointer leaves, and `true` again if the pointer comes back while the button is held. The session keeps which element looks pressed and tells it, as it tells hover. The painter does not draw a pressed look, because it cannot know a control's colours, which come from the theme. Keys press buttons at once, so there is no pressed look for Space or Enter;
-   - **Theme:** `ButtonLook` gains `hover` and `pressed`: the text colour mixed 8% and 16% into the fill. The new `PlainButtonLook`, from `ThemeData::plain_button_look`, gives a button with no fill its text colour and the same two layers, as see-through fills of the text colour. Themes cannot set them yet: that is step 11;
+   - **Theme:** `ButtonLook` gains `hover` and `pressed`: the text colour mixed 8% and 16% into the fill. The new `PlainButtonLook`, from `ThemeData::plain_button_look`, gives a button with no fill its text colour and the same two layers, as see-through fills of the text colour. Themes set them from step 11;
    - **A helper:** `use_button_state` in `dovetail-controls/src/press.rs` keeps whether a button is under the pointer and pressed, and gives its fill. The hover look fades in over the theme's short motion with `use_animated`; the pressed look shows at once;
    - C3: text fields ask for `Text`. Disabled, they show the arrow, as C9 says;
    - C5 and P9: links ask for `Pointer`, and their text is underlined while the pointer is over them, with a rich-text span;
@@ -136,15 +136,31 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
    - P10: an icon-only `CommandButton`, plain or on and off, shows the command's name and shortcut as a tooltip, as tool palettes do ("Save (Ctrl+S)"), or its name alone when it has no shortcut. It tells its `IconButton` not to show the label as well. A disabled one shows none, as `IconButton` does. Buttons in an icon-only `CommandGroup` show no tooltip yet;
    - 4 tests (`dovetail-commands/tests/looks.rs`): a title's hover look, moving along the bar with a menu open, the tooltip with and without a key, and the looks of toggle and group buttons.
    - the controls example's self-test takes the pointer out of the window after clicking the toggle button, so the hover look does not tint the pressed colour it checks.
-10. [ ] **Rich text:** C4: the editor and the view ask for the I-beam, and for the hand over a link that a click would follow, through `cursor_at`. In the editor the hand shows only while Ctrl, or Command on macOS, is held.
-11. [ ] **Themes:** the new hover and pressed colours in the theme data and its file format, as optional values, so existing theme files still load. The test that scans control packages for fixed colours still passes.
-12. [ ] **Examples:**
-    - `examples/gpu-canvas`: the board shows the closed hand while it pans;
-    - `examples/docking`, `data`, `controls`, `text-field` and `rich-text`: their self-tests check the cursors that their controls ask for;
-    - a busy state in an example where a long task already runs, such as `examples/documents` while it saves.
-13. [ ] **The guide:** a short section on cursors, with its samples in `examples/guide`; then copy them with `GUIDE_SAMPLES=write cargo test -p example-guide --test samples`.
-14. [ ] **AGENTS.md:** one line under "Writing framework code": a control that is dragged, typed in or followed asks for a cursor; disabled ones do not.
+10. [x] **Rich text**, done on 2026-12-04 (`dovetail-richtext/src/controls.rs`):
+   - C4: the editor and the view ask for `Text`, and their `cursor_at` asks for `Pointer` over a link that a click would follow. In the editor that is only while Ctrl, or Command on macOS, is held; the session asks again when a modifier key changes, so the hand comes and goes without a move. The link under the pointer is found as a click finds it, with the same function;
+   - 2 tests (`dovetail-richtext/tests/controls.rs`): the I-beam and the hand in a view, and in an editor the hand only with the modifier, as it is pressed and let go.
+11. [x] **Themes**, done on 2026-12-04 (`dovetail-theme/src/data.rs`):
+   - Dovetail has no theme file format: a theme is `ThemeData`, made in Rust. The new colours are optional values in it, so a theme that does not set them still gets the looks of step 8;
+   - `ButtonTheme` gains `hover` and `pressed`. Unset, they are made from the fill and text as before, so a theme that sets only the fill gets layers made from its own fill;
+   - the new `PlainButtonTheme`, in `ThemeData::plain_button`, sets the text, hover and pressed colours of buttons with no fill. Unset, the hover and pressed layers are made from the text colour, set or not;
+   - 3 tests: 2 in the theme package (what each look is made from, set and unset), and 1 in controls (`dovetail-controls/tests/looks.rs`: a filled button and an icon button show exactly the theme's colours). The test that scans control packages for fixed colours still passes.
+12. [x] **Examples**, done on 2026-12-04:
+    - `examples/gpu-canvas`: the board asks for `Grabbing` while it pans, and the arrow otherwise. Its self-test holds the middle button half way through the pan until the window shows the closed hand, and checks the arrow is back after it;
+    - `examples/docking`: the self-test checks the double arrow over a splitter and all through its drag, and the closed hand while a tab is held in a drag. The tab drag is a step of its own, `HoldTab`, because the desktop gives a drag its cursor after each batch of events, not at once;
+    - `examples/data`: the self-test checks the double arrow over the Name header's edge and while it is dragged;
+    - `examples/controls`: a new step checks the hand over a link and the I-beam over a text field, and the colour step checks the crosshair over the colour area;
+    - `examples/text-field`: the self-test checks the I-beam over the name field before it clicks it;
+    - `examples/rich-text`: the self-test sweeps the pointer across the view, which shows the I-beam and the hand, and across the editor, which shows the hand only with Ctrl or Command held. It first puts the editor's caret on a pasted link, so a link is in sight;
+    - `examples/documents`: saving is quick, so the busy state is on the long "Check board" task. The window's content is busy while it runs. Its progress dialog is modal, with a backdrop over the window, so the dialog is inside the busy part and its Cancel button shows the busy cursor too; busy disables nothing, so Cancel still works. The self-test checks the busy cursor while the check runs and the arrow after it is cancelled.
+13. [x] **The guide**, done on 2026-12-04:
+    - Chapter 8 has a section, "The pointer's shape". It covers `cursor`, the controls' shapes, `cursor_at`, `busy` and reading the shape in tests.
+    - The plan in `examples/guide` shows the closed hand while a plant is held, in chapters 8 to 10. Chapter 8's self-test holds a plant and waits for it.
+    - `TestWindows::pointer_down_at` presses at a point and holds, as `pointer_down` does on an element. The self-test needs it, because a plant is drawn and is not an element.
+    - The samples were copied with `GUIDE_SAMPLES=write cargo test -p example-guide --test samples`.
+14. [x] **AGENTS.md**, done on 2026-12-06: one line under "Writing framework code", "Pointer shapes". A control that is dragged, typed in or followed asks for a cursor from the table on `CursorIcon`; a disabled one does not.
 15. [ ] **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS, recorded in the report: each row of the cursor table (C1 to C10) and each shape in the table below, the splitter drag keeping its cursor, keyboard resizing with a screen reader running, and the hover and pressed looks.
+    - 2026-12-06: the [report](../reports/M32-pointer-cursors-and-polish.md) has the checklist, under "Checks by hand", with a column for each system. Criteria 2 to 5 are met by tests; 1 and 6 wait for these checks. Nothing is checked yet.
+    - 2026-12-06: the controls example has a Cursors tab, with a tile for every shape in `CursorIcon`, so each shape in the table below can be seen. Its self-test checks each tile's shape.
 
 The shapes that controls and examples use, and who uses them. Core has all of CSS's shapes (D0040):
 
@@ -177,7 +193,7 @@ The shapes that controls and examples use, and who uses them. Core has all of CS
 - **Windows' fallbacks,** found while settling D0040: winit shows the four-way arrow for `Grab`, `Grabbing` and `Move`, and the arrow for `ZoomIn`, `ZoomOut`, `Copy`, `Alias`, `Cell` and `ContextMenu`. A dragged dock tab therefore shows the four-way arrow on Windows. The checks by hand in step 15 confirm that it reads well.
 - **Wayland.** winit sets cursors on Wayland through the cursor theme, or through the cursor-shape protocol where the compositor has it. Some themes lack some shapes. Record what GNOME and KDE show in step 4.
 - **The pressed look** was settled in step 8: elements are told through `Element::on_pressed`, as they are told hover, and controls choose the colours from the theme. The painter does not draw it.
-- **No other decision record is expected.** D0040 settles the design, as earlier milestones' records did; no new dependency is needed, and no accepted decision changes. If the theme file format changes in a way that is not only new optional values, record that first.
+- **No other decision record is expected.** D0040 settles the design, as earlier milestones' records did; no new dependency is needed, and no accepted decision changes. Dovetail has no theme file format (found in step 11), so new theme values change no format.
 
 ## Risks
 
@@ -195,7 +211,7 @@ The shapes that controls and examples use, and who uses them. Core has all of CS
 - **Splitter tests** in `dovetail-docking`: keyboard moves, Home and End, a double-click sharing equally, the AccessKit value and range, and the cursor kept through a drag that runs ahead of the splitter.
 - **Table tests** in `dovetail-data`: the edge's cursor, and a double-click fitting the column.
 - **Rich text tests:** the I-beam over text, the hand over a link in a view, and in the editor only with Ctrl or Command held.
-- **Theme tests:** old theme files still load; no fixed colours in the control packages.
+- **Theme tests:** a theme that does not set the new colours still gets them; no fixed colours in the control packages.
 - **Self-tests:** every example's `--self-test`, after the desktop change.
 - **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS: see step 15.
 

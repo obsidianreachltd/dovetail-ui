@@ -1,5 +1,6 @@
 //! The self-test: selects with a box and with clicks, zooms at a pad and
-//! checks it stays under the pointer, and pans with the middle button.
+//! checks it stays under the pointer, and pans with the middle button,
+//! which shows the closed hand while it pans (M32).
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +13,7 @@ use dovetail::desktop::{
 };
 use dovetail::layout::{Content, LayoutBox};
 use dovetail::prelude::*;
-use dovetail::{PointerButton, PointerKind, Role};
+use dovetail::{CursorIcon, PointerButton, PointerKind, Role};
 
 use crate::board::{first_camera, selected_text};
 use crate::scene::{self, Kind};
@@ -29,6 +30,9 @@ struct Test {
   step: usize,
   /// What each step waits for, worked out as the test goes.
   waits: Vec<String>,
+  /// While the middle button is held part way through the pan: where it
+  /// is let go, once the board shows the closed hand.
+  panning: Option<(f32, f32)>,
 }
 
 fn find_text<'a>(
@@ -137,6 +141,22 @@ impl Application for Test {
     cx: &mut Context<'_>,
     window: WindowId,
   ) {
+    let none = Modifiers::default();
+    if let Some(b) = self.panning {
+      let cursor = cx
+        .ui_session(window)
+        .and_then(|s| s.cursor_icon());
+      if cursor != Some(CursorIcon::Grabbing) {
+        return;
+      }
+      println!("PASS  the board shows the closed hand while it pans");
+      self.panning = None;
+      let m = PointerButton::Middle;
+      cx.pointer_button(window, PointerKind::Move, b, none, m);
+      cx.pointer_button(window, PointerKind::Up, b, none, m);
+      cx.key(window, &KeyEvent::named(NamedKey::Escape));
+      return;
+    }
     let Some(expected) = self.waits.get(self.step).cloned() else {
       return;
     };
@@ -152,7 +172,6 @@ impl Application for Test {
     };
     let window_at = |p: (f32, f32)| (origin.0 + p.0, origin.1 + p.1);
     let (first, zoomed, panned, pad) = cameras();
-    let none = Modifiers::default();
     let shift = Modifiers { shift: true, ..Modifiers::default() };
     let click = |cx: &mut Context<'_>, p: (f32, f32), m: Modifiers| {
       cx.pointer(window, PointerKind::Down, p.0, p.1, m);
@@ -186,7 +205,8 @@ impl Application for Test {
         cx.key(window, &KeyEvent::named(NamedKey::Escape));
       },
       6 => click(cx, window_at(pad), none),
-      // Pan with the middle button, and clear.
+      // Pan with the middle button half way, until the board shows the
+      // closed hand; then the rest of the way, and clear.
       7 => {
         let a = window_at(pad);
         let b = (a.0 + PAN.0, a.1 + PAN.1);
@@ -199,9 +219,16 @@ impl Application for Test {
           none,
           m,
         );
-        cx.pointer_button(window, PointerKind::Move, b, none, m);
-        cx.pointer_button(window, PointerKind::Up, b, none, m);
-        cx.key(window, &KeyEvent::named(NamedKey::Escape));
+        self.panning = Some(b);
+      },
+      // After the pan, the arrow again.
+      8 if cx
+        .ui_session(window)
+        .and_then(|s| s.cursor_icon())
+        == Some(CursorIcon::Grabbing) =>
+      {
+        println!("FAIL  the closed hand stayed after the pan");
+        cx.exit();
       },
       // Pad 9 moved with the drag: click where it is now.
       8 => click(
@@ -234,11 +261,15 @@ impl Application for Test {
     &mut self,
     cx: &mut Context<'_>,
   ) {
-    let waiting = self
-      .waits
-      .get(self.step)
-      .cloned()
-      .unwrap_or_default();
+    let waiting = if self.panning.is_some() {
+      "the closed hand while the board pans".to_string()
+    } else {
+      self
+        .waits
+        .get(self.step)
+        .cloned()
+        .unwrap_or_default()
+    };
     println!("FAIL  timed out waiting for \"{waiting}\"");
     cx.exit();
   }
@@ -247,7 +278,12 @@ impl Application for Test {
 static PASSED: AtomicBool = AtomicBool::new(false);
 
 pub fn run() -> ExitCode {
-  let test = Test { window: None, step: 0, waits: Vec::new() };
+  let test = Test {
+    window: None,
+    step: 0,
+    waits: Vec::new(),
+    panning: None,
+  };
   match dovetail::desktop::run(test) {
     Ok(()) if PASSED.load(Ordering::Relaxed) => ExitCode::SUCCESS,
     Ok(()) => ExitCode::FAILURE,

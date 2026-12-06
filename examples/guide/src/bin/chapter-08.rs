@@ -26,8 +26,8 @@ use dovetail::render::{CanvasFrame, CanvasPainter, GpuGeneration, wgpu};
 // guide: end
 use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
 use dovetail::{
-    Edges, Element, ElementKind, Length, PointerHandler, PointerKind, Role, SavedWindows,
-    SortOrder, Style, WheelEvent,
+    CursorIcon, Edges, Element, ElementKind, Length, PointerHandler, PointerKind, Role,
+    SavedWindows, SortOrder, Style, WheelEvent,
 };
 
 /// The kinds of plant, in the order the menu shows them.
@@ -792,6 +792,12 @@ fn Plan(parts: Parts) -> View {
             "Plan of the garden: {}",
             count_text(count).to_lowercase()
         ))
+        // The closed hand while a plant is held.
+        .cursor(if drag.get().is_some() {
+            CursorIcon::Grabbing
+        } else {
+            CursorIcon::Default
+        })
         .on_pointer(pointer)
         .on_wheel(wheel)
         .on_size(Callback::new(move |wh: Size| {
@@ -994,9 +1000,9 @@ fn main() {
 }
 
 mod self_test {
-    use dovetail::Role;
     use dovetail::controls::Camera;
     use dovetail::prelude::*;
+    use dovetail::{CursorIcon, Role};
     use dovetail_testing::windows::{TestWindow, TestWindows};
     use dovetail_testing::{label, role};
 
@@ -1062,6 +1068,20 @@ mod self_test {
                 && value(t, w, "Down in centimetres") == "200"
         });
         println!("PASS  dragging a plant moves it");
+
+        // The closed hand shows while a plant is held, and only then.
+        let basil = on_plan(&mut t, w, (300.0, 200.0));
+        let shape = t.cursor_over(w, role(Role::Canvas));
+        assert_eq!(shape, CursorIcon::Default, "the arrow over the plan");
+        t.pointer_down_at(w, basil);
+        t.wait_until("the closed hand", |t| {
+            t.cursor_icon(w) == Some(CursorIcon::Grabbing)
+        });
+        t.pointer_up(w, basil);
+        t.wait_until("the arrow again", |t| {
+            t.cursor_icon(w) == Some(CursorIcon::Default)
+        });
+        println!("PASS  the pointer is a closed hand while a plant is held");
 
         // The wheel zooms in about the pointer, here the canvas's centre,
         // near where Basil now is.

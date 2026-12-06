@@ -599,13 +599,25 @@ impl TestWindows {
     w: TestWindow,
     search: Find,
   ) -> Point {
-    let Point { x, y } = self.find(w, search).centre();
+    let at = self.find(w, search).centre();
+    self.pointer_down_at(w, at);
+    at
+  }
+
+  /// Presses the main button at `at`, in logical pixels from the window's
+  /// corner, and holds it there until [`TestWindows::pointer_up`] (M32).
+  #[track_caller]
+  pub fn pointer_down_at(
+    &mut self,
+    w: TestWindow,
+    at: impl Into<Point>,
+  ) {
+    let Point { x, y } = at.into();
     let none = Modifiers::default();
     self.act(w, move |cx| {
       cx.pointer(w.0, PointerKind::Move, x, y, none);
       cx.pointer(w.0, PointerKind::Down, x, y, none);
     });
-    Point::new(x, y)
   }
 
   /// Lets go of the main button at `at`, after [`TestWindows::pointer_down`].

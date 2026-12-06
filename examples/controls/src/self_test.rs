@@ -12,6 +12,8 @@
 //!   date chosen from the calendar with keys and typed; a time stepped
 //!   with a key; and a colour chosen with the pointer from the picker a
 //!   colour button opens;
+//! - the pointer's shape over a link, a text field and the colour area
+//!   (M32);
 //! - the theme's colours on the controls, in light and dark.
 
 use dovetail::theme::{CheckLook, MenuLook, SliderLook, TooltipLook};
@@ -24,7 +26,8 @@ use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
 use dovetail::theme::{ThemeData, window_style};
 use dovetail::{
-  KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton, PointerKind, Role,
+  CursorIcon, KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton,
+  PointerKind, Role,
 };
 
 use crate::{STATE, State};
@@ -32,6 +35,7 @@ use crate::{STATE, State};
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
   Light,
+  Cursors,
   CheckBoxClick,
   CheckBoxSpace,
   RadioClick,
@@ -69,11 +73,14 @@ enum Step {
   ColourOpen,
   ColourHue,
   ColourEscape,
+  CursorsTab,
+  CursorShapes,
   Dark,
 }
 
-const STEPS: [Step; 39] = [
+const STEPS: [Step; 42] = [
   Step::Light,
+  Step::Cursors,
   Step::CheckBoxClick,
   Step::CheckBoxSpace,
   Step::RadioClick,
@@ -111,6 +118,8 @@ const STEPS: [Step; 39] = [
   Step::ColourOpen,
   Step::ColourHue,
   Step::ColourEscape,
+  Step::CursorsTab,
+  Step::CursorShapes,
   Step::Dark,
 ];
 
@@ -118,6 +127,9 @@ impl Step {
   fn says(self) -> &'static str {
     match self {
       Step::Light => "every control shows, in the light theme's colours",
+      Step::Cursors => {
+        "the pointer is a hand over a link and an I-beam over a text field"
+      },
       Step::CheckBoxClick => "a click ticks a check box",
       Step::CheckBoxSpace => "Space unticks it",
       Step::RadioClick => "a click chooses a radio button",
@@ -162,9 +174,11 @@ impl Step {
       Step::TimeUp => "Up adds an hour to the time",
       Step::ColourOpen => "the colour button opens the colour picker",
       Step::ColourHue => {
-        "a click on the hue track a third along makes it green"
+        "the colour area shows a crosshair, and a click on the hue track a third along makes it green"
       },
       Step::ColourEscape => "Escape closes the picker",
+      Step::CursorsTab => "the Cursors tab has a tile for every shape",
+      Step::CursorShapes => "the pointer takes each tile's shape over it",
       Step::Dark => "every control takes the dark theme's colours",
     }
   }
@@ -269,6 +283,56 @@ fn show_list_bar(
   list_bar(cx, main)
 }
 
+/// Moves the pointer to `at` and checks the shape it shows there (M32).
+fn cursor_over(
+  cx: &mut Context<'_>,
+  main: WindowId,
+  at: (f32, f32),
+  want: CursorIcon,
+) -> Result<(), String> {
+  cx.pointer(main, PointerKind::Move, at.0, at.1, Modifiers::default());
+  let shown = cx.ui_session(main).and_then(|s| s.cursor_icon());
+  if shown == Some(want) {
+    Ok(())
+  } else {
+    Err(format!("the pointer shows {shown:?}, not {want:?}"))
+  }
+}
+
+/// A tile on the Cursors tab: its shape, and its centre.
+type Tile = (CursorIcon, (f32, f32));
+
+/// Each tile on the Cursors tab asks for its shape. Gives the shapes of
+/// the tiles in sight, and where each is.
+fn shapes(boxes: &[LayoutBox]) -> Result<Vec<Tile>, String> {
+  let area = find(boxes, Role::Group, "Pointer shapes")
+    .ok_or("no Cursors tab")?
+    .rect;
+  let mut in_sight = Vec::new();
+  for shape in crate::SHAPES {
+    // By label alone: the group's text starts with the first tile's.
+    let tile = boxes
+      .iter()
+      .find(|b| {
+        element(b).is_some_and(|e| {
+          e.role == Role::Group && e.label.as_deref() == Some(shape.name())
+        })
+      })
+      .ok_or(format!("no tile for {}", shape.name()))?;
+    if element(tile).and_then(|e| e.cursor) != Some(shape) {
+      return Err(format!("the {} tile asks for another shape", shape.name()));
+    }
+    let (x, y) = centre(tile.rect);
+    if area.contains(x, y) {
+      in_sight.push((shape, (x, y)));
+    }
+  }
+  if in_sight.len() < 6 {
+    return Err(format!("only {} tiles in sight", in_sight.len()));
+  }
+  Ok(in_sight)
+}
+
 /// The colours every control should have under `t`.
 fn colours(
   boxes: &[LayoutBox],
@@ -359,6 +423,13 @@ impl Test {
         s.dark.set(false);
         self.memory.first_y =
           find(boxes, Role::Button, "First item").map(|b| b.rect.y);
+      },
+      Step::Cursors => {
+        let link = at(Role::Link, "Read the help")?;
+        let field = at(Role::TextInput, "Copies")?;
+        cursor_over(cx, main, link, CursorIcon::Pointer)?;
+        cursor_over(cx, main, field, CursorIcon::Text)?;
+        cx.pointer_leave(main);
       },
       Step::CheckBoxClick => {
         let (x, y) = at(Role::CheckBox, "Wrap lines")?;
@@ -535,10 +606,22 @@ impl Test {
         let hue = find(boxes, Role::Slider, "Hue")
           .ok_or("no hue slider")?
           .rect;
+        let area = at(Role::Slider, "Saturation and brightness")?;
+        cursor_over(cx, main, area, CursorIcon::Crosshair)?;
         cx.click(main, hue.x + hue.width / 3.0, hue.y + hue.height / 2.0);
       },
       Step::ColourEscape => {
         cx.key(main, &key(NamedKey::Escape));
+      },
+      Step::CursorsTab => {
+        let (x, y) = at(Role::Tab, "Cursors")?;
+        cx.click(main, x, y);
+      },
+      Step::CursorShapes => {
+        for (shape, at) in shapes(boxes)? {
+          cursor_over(cx, main, at, shape)?;
+        }
+        cx.pointer_leave(main);
       },
       Step::Dark => {
         let (x, y) = at(Role::Button, "Dark")?;
@@ -561,6 +644,8 @@ impl Test {
     let want = |ok: bool, what: String| if ok { Ok(()) } else { Err(what) };
     match step {
       Step::Light => colours(boxes, &ThemeData::light()),
+      // Checked as it acts.
+      Step::Cursors => Ok(()),
       Step::CheckBoxClick => want(s.wrap.get(), "not ticked".into()),
       Step::CheckBoxSpace => want(!s.wrap.get(), "still ticked".into()),
       Step::RadioClick => {
@@ -767,6 +852,8 @@ impl Test {
         find(boxes, Role::Slider, "Hue").is_none(),
         "the picker stayed open".into(),
       ),
+      Step::CursorsTab => shapes(boxes).map(|_| ()),
+      Step::CursorShapes => Ok(()),
       Step::Dark => colours(boxes, &ThemeData::dark()),
     }
   }

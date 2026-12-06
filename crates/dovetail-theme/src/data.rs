@@ -179,6 +179,26 @@ pub struct ButtonTheme {
   pub radius: Option<f32>,
   /// Room around the text.
   pub padding: Option<Edges>,
+  /// The fill while the pointer is over it (M32). By default, the fill
+  /// with 8% of the text's colour mixed in.
+  pub hover: Option<Color>,
+  /// The fill while it is pressed (M32). By default, the fill with 16% of
+  /// the text's colour mixed in.
+  pub pressed: Option<Color>,
+}
+
+/// How buttons with no fill look (M32), such as icon buttons, toolbar
+/// buttons and dialogs' outlined buttons, where the theme overrides the
+/// colour scheme.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlainButtonTheme {
+  /// The text and icons.
+  pub text: Option<Color>,
+  /// The fill while the pointer is over it, laid over what is behind. By
+  /// default, the text's colour at 8%.
+  pub hover: Option<Color>,
+  /// The fill while it is pressed. By default, the text's colour at 16%.
+  pub pressed: Option<Color>,
 }
 
 /// How switches look.
@@ -620,6 +640,8 @@ pub struct ThemeData {
   pub motion: Motion,
   /// Buttons.
   pub button: ButtonTheme,
+  /// Buttons with no fill (M32).
+  pub plain_button: PlainButtonTheme,
   /// Switches.
   pub toggle: ToggleTheme,
   /// Text fields.
@@ -675,6 +697,7 @@ impl ThemeData {
       spacing: Spacing::default(),
       motion: Motion::default(),
       button: ButtonTheme::default(),
+      plain_button: PlainButtonTheme::default(),
       toggle: ToggleTheme::default(),
       text_field: TextFieldTheme::default(),
       menu: MenuTheme::default(),
@@ -749,19 +772,30 @@ impl ThemeData {
         .padding
         .unwrap_or(Edges::xy(self.spacing.of(3.5), self.spacing.of(1.75))),
       // The text mixed into the fill, as a layer over it would be.
-      hover: background.animate(&text, HOVER_LAYER),
-      pressed: background.animate(&text, PRESSED_LAYER),
+      hover: self
+        .button
+        .hover
+        .unwrap_or_else(|| background.animate(&text, HOVER_LAYER)),
+      pressed: self
+        .button
+        .pressed
+        .unwrap_or_else(|| background.animate(&text, PRESSED_LAYER)),
     }
   }
 
   /// A button with no fill: its text, and its fill under the pointer and
   /// while pressed, a layer of the text's colour (M32).
   pub fn plain_button_look(&self) -> PlainButtonLook {
-    let c = &self.colors;
+    let plain = &self.plain_button;
+    let text = plain.text.unwrap_or(self.colors.on_surface);
     PlainButtonLook {
-      text: c.on_surface,
-      hover: with_alpha(c.on_surface, HOVER_LAYER),
-      pressed: with_alpha(c.on_surface, PRESSED_LAYER),
+      text,
+      hover: plain
+        .hover
+        .unwrap_or_else(|| with_alpha(text, HOVER_LAYER)),
+      pressed: plain
+        .pressed
+        .unwrap_or_else(|| with_alpha(text, PRESSED_LAYER)),
     }
   }
 
@@ -955,5 +989,47 @@ impl ThemeData {
       scrim: self.dialog.scrim.unwrap_or(c.scrim),
       radius: self.dialog.radius.unwrap_or(self.shapes.large),
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  const RED: Color = Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+  const GREEN: Color = Color { r: 0.0, g: 1.0, b: 0.0, a: 1.0 };
+
+  #[test]
+  fn hover_and_pressed_are_made_from_the_fill_and_text_unless_set() {
+    let mut theme = ThemeData::light();
+    let look = theme.button_look();
+    assert_eq!(look.hover, look.background.animate(&look.text, HOVER_LAYER));
+    assert_eq!(
+      look.pressed,
+      look.background.animate(&look.text, PRESSED_LAYER)
+    );
+    // A theme that sets only the fill gets layers made from it.
+    theme.button.background = Some(RED);
+    let look = theme.button_look();
+    assert_eq!(look.hover, RED.animate(&look.text, HOVER_LAYER));
+    theme.button.hover = Some(GREEN);
+    theme.button.pressed = Some(RED);
+    let look = theme.button_look();
+    assert_eq!((look.hover, look.pressed), (GREEN, RED));
+  }
+
+  #[test]
+  fn a_plain_button_s_layers_follow_its_text_unless_set() {
+    let mut theme = ThemeData::dark();
+    let look = theme.plain_button_look();
+    assert_eq!(look.text, theme.colors.on_surface);
+    assert_eq!(look.hover, with_alpha(look.text, HOVER_LAYER));
+    theme.plain_button.text = Some(RED);
+    let look = theme.plain_button_look();
+    assert_eq!(look.pressed, with_alpha(RED, PRESSED_LAYER));
+    theme.plain_button.hover = Some(GREEN);
+    theme.plain_button.pressed = Some(GREEN);
+    let look = theme.plain_button_look();
+    assert_eq!((look.text, look.hover, look.pressed), (RED, GREEN, GREEN));
   }
 }

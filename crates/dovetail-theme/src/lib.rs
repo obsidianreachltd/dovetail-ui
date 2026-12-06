@@ -26,10 +26,10 @@ pub use data::{
   ButtonLook, ButtonTheme, CalendarLook, CalendarTheme, CheckLook, CheckTheme,
   ColourPickerLook, ColourPickerTheme, DialogLook, DialogTheme, DisabledLook,
   Extensions, GroupLook, GroupTheme, MenuLook, MenuTheme, Motion,
-  PlainButtonLook, RichTextLook, RichTextTheme, RowLook, RowTheme, Shapes,
-  SliderLook, SliderTheme, Spacing, TabLook, TabTheme, TextFieldLook,
-  TextFieldTheme, TextStyle, TextTheme, ThemeData, ToggleLook, ToggleTheme,
-  TooltipLook, TooltipTheme,
+  PlainButtonLook, PlainButtonTheme, RichTextLook, RichTextTheme, RowLook,
+  RowTheme, Shapes, SliderLook, SliderTheme, Spacing, TabLook, TabTheme,
+  TextFieldLook, TextFieldTheme, TextStyle, TextTheme, ThemeData, ToggleLook,
+  ToggleTheme, TooltipLook, TooltipTheme,
 };
 use std::cell::RefCell;
 use std::rc::Rc;

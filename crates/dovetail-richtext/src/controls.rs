@@ -3,10 +3,10 @@
 //! links.
 
 use dovetail::{
-  AccessAction, Align, Border, Callback, Edges, Element, ElementKind, ImeEvent,
-  KeyCode, KeyEvent, KeyHandler, Length, NamedKey, PointerEvent,
-  PointerHandler, PointerKind, Role, Style, TextCursor, View, open_url,
-  use_state,
+  AccessAction, Align, Border, Callback, CursorHandler, CursorIcon,
+  CursorQuery, Edges, Element, ElementKind, ImeEvent, KeyCode, KeyEvent,
+  KeyHandler, Length, NamedKey, PointerEvent, PointerHandler, PointerKind,
+  Role, Style, TextCursor, View, open_url, use_state,
 };
 use dovetail_macros::component;
 use dovetail_text::{Direction, Extend, Step};
@@ -223,20 +223,41 @@ fn pointer(
     (PointerKind::Move, 1) => editor.set_selection(anchor, at),
     (PointerKind::Up, 1) => {
       let follows = read_only || event.modifiers.command();
-      if follows && editor.selected().is_empty() {
-        // The link under the pointer: the one the caret went into.
-        let link = editor.with_document(|d| {
-          let style: RunStyle = d.style_at((at + 1).min(d.len()));
-          let before = d.style_at(at);
-          style.link.or(before.link)
-        });
-        if let Some(url) = link {
-          follow(&url, on_link);
-        }
+      if follows
+        && editor.selected().is_empty()
+        && let Some(url) = link_at(editor, at)
+      {
+        follow(&url, on_link);
       }
     },
     _ => {},
   }
+}
+
+/// The link at byte `at`, where the pointer is: the one a press there
+/// puts the caret into.
+fn link_at(
+  editor: RichEditor,
+  at: usize,
+) -> Option<String> {
+  editor.with_document(|d| {
+    let style: RunStyle = d.style_at((at + 1).min(d.len()));
+    let before = d.style_at(at);
+    style.link.or(before.link).map(|l| l.to_string())
+  })
+}
+
+/// The pointer's shape (M32): the hand over a link a click would follow,
+/// which in an editor is only while the shortcut modifier is held. The
+/// I-beam elsewhere comes from the element's own cursor.
+fn pointer_shape(
+  editor: RichEditor,
+  query: &CursorQuery,
+  read_only: bool,
+) -> Option<CursorIcon> {
+  let follows = read_only || query.modifiers.command();
+  let at = query.text_at.filter(|_| follows)?;
+  link_at(editor, at).map(|_| CursorIcon::Pointer)
 }
 
 /// The text box both controls show.
@@ -370,6 +391,10 @@ fn text_box(
     .rich_text(rich)
     .on_key(keys)
     .on_pointer(pointer)
+    .cursor(CursorIcon::Text)
+    .cursor_at(CursorHandler::new(move |query| {
+      pointer_shape(editor, query, read_only)
+    }))
     .on_access(access)
     .on_focus(Callback::new(move |on: bool| focused.set(on)))
     .children([View::text(text)]);
