@@ -38,9 +38,9 @@ use std::time::{Duration, Instant};
 
 use dovetail_core::host::TestClock;
 use dovetail_core::{
-  BuildContext, Callback, Component, DragData, DragEnd, DroppedFiles,
-  HostWindow, KeyCode, KeyEvent, Modifiers, NamedKey, PointerButton,
-  SystemSettings, View, WindowPlace, WindowState,
+  BuildContext, Callback, Component, CursorIcon, DragData, DragEnd,
+  DroppedFiles, HostWindow, KeyCode, KeyEvent, Modifiers, NamedKey,
+  PointerButton, SystemSettings, View, WindowPlace, WindowState,
 };
 use dovetail_layout::{FixedPitch, Layout, Measure};
 use dovetail_session::{AccessTree, Drag, Request, Session, Settings};
@@ -292,6 +292,9 @@ impl TestUi {
         break;
       }
     }
+    // A drag shows its cursor while it lasts, as in a real window (M32).
+    let drag = self.drag.as_ref().map(|d| d.data().cursor());
+    self.session.set_drag_cursor(drag);
     // Frames for animation are counted from the last, or from when a
     // component first asked.
     let now = dovetail_core::now();
@@ -779,6 +782,41 @@ impl TestUi {
     self.move_to(at, Modifiers::default());
   }
 
+  /// The pointer's shape the window shows now (M32); `None` while the
+  /// pointer is outside it. See [`Session::cursor_icon`](dovetail_session::Session::cursor_icon)
+  /// for how it is chosen.
+  pub fn cursor_icon(&self) -> Option<CursorIcon> {
+    self.session.cursor_icon()
+  }
+
+  /// Moves the pointer onto the middle of the element `search` finds, and
+  /// gives the pointer's shape there (M32): the cursor that element asks
+  /// for, or the one round it.
+  ///
+  /// # Panics
+  ///
+  /// As [`TestUi::find`].
+  #[track_caller]
+  pub fn cursor_over(
+    &mut self,
+    search: Find,
+  ) -> CursorIcon {
+    self.hover(search);
+    self
+      .cursor_icon()
+      .expect("the pointer is in the window")
+  }
+
+  /// Holds the modifier keys `modifiers`, and no others, without pressing
+  /// a key (M32), as a cursor over a link may change while Ctrl is held.
+  pub fn hold(
+    &mut self,
+    modifiers: Modifiers,
+  ) {
+    self.session.set_modifiers(modifiers);
+    self.update();
+  }
+
   /// Moves the pointer to a point in the window, in logical pixels.
   pub fn move_to(
     &mut self,
@@ -786,7 +824,7 @@ impl TestUi {
     modifiers: Modifiers,
   ) {
     let at: Point = at.into();
-    self.session.set_cursor(at.into());
+    self.session.set_pointer(at.into());
     if self.drag.is_some() {
       self.drag_moved(true);
     } else {
@@ -820,7 +858,7 @@ impl TestUi {
       self.update();
       return;
     }
-    self.session.set_cursor(at.into());
+    self.session.set_pointer(at.into());
     if self.drag.is_none() {
       self.session.pointer_moved(modifiers);
     }
@@ -877,7 +915,7 @@ impl TestUi {
     let Some(mut drag) = self.drag.take() else {
       return;
     };
-    let at = inside.then(|| ((), &self.session, self.session.cursor().into()));
+    let at = inside.then(|| ((), &self.session, self.session.pointer().into()));
     drag.moved(at, None, |()| Some(&self.session));
     self.drag = Some(drag);
   }
@@ -985,7 +1023,7 @@ impl TestUi {
     if self.blocked_by(self.front_window()).is_some() {
       return false;
     }
-    self.session.set_cursor(at.into());
+    self.session.set_pointer(at.into());
     let used = self.session.wheel(
       dx,
       dy,

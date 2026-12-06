@@ -4,7 +4,8 @@
 //! - `cargo run -p example-text-field -- --self-test` types, selects and
 //!   undoes, copies, pastes and composes with an input method by itself,
 //!   then moves the caret and selects in text that mixes English and
-//!   Arabic, and checks that Arabic lines up on the right (M13). It checks
+//!   Arabic, and checks that Arabic lines up on the right (M13) and that
+//!   the pointer is an I-beam over a field (M32). It checks
 //!   what the window shows, and exits with a failure code if something is
 //!   wrong (M06 "Done when" item 2, M13 item 3).
 
@@ -19,7 +20,9 @@ use dovetail::desktop::{
 use dovetail::layout::{Content, LayoutBox, cursor_geometry, first_text};
 use dovetail::prelude::*;
 use dovetail::render::font_measure;
-use dovetail::{Edges, Element, ElementKind, ImeEvent, PointerKind, Style};
+use dovetail::{
+  CursorIcon, Edges, Element, ElementKind, ImeEvent, PointerKind, Style,
+};
 
 #[component]
 fn Form() -> View {
@@ -325,6 +328,23 @@ impl Application for SelfTest {
     self.step += 1;
     let ok = match self.step {
       1 => {
+        // Over the name field the pointer is an I-beam.
+        cx.pointer(
+          window,
+          PointerKind::Move,
+          left,
+          middle,
+          Modifiers::default(),
+        );
+        let shown = cx
+          .ui_session(window)
+          .and_then(|s| s.cursor_icon());
+        if shown != Some(CursorIcon::Text) {
+          println!("FAIL  the pointer shows {shown:?} over a text field");
+          cx.exit();
+          return;
+        }
+        println!("PASS  the pointer is an I-beam over a text field");
         // Click the name field to focus it, then type.
         cx.click(window, left, middle);
         type_text(cx, window, "Ada")

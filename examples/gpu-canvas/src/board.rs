@@ -6,8 +6,9 @@ use std::rc::Rc;
 use dovetail::controls::{Camera, SelectionBox};
 use dovetail::prelude::*;
 use dovetail::{
-  Edges, Element, ElementKind, KeyCode, KeyHandler, Length, NamedKey,
-  PointerButton, PointerHandler, PointerKind, Role, Style, WheelSource,
+  CursorIcon, Edges, Element, ElementKind, KeyCode, KeyHandler, Length,
+  NamedKey, PointerButton, PointerHandler, PointerKind, Role, Style,
+  WheelSource,
 };
 
 use crate::render::{BoardPainter, ShapeRenderer};
@@ -61,7 +62,8 @@ pub fn first_camera(
 /// - Drag a box with the main button to select what it touches; with
 ///   Shift, to add.
 /// - Drag with the middle or right button, or move two fingers on a
-///   trackpad, to pan; the arrow keys pan too.
+///   trackpad, to pan; the arrow keys pan too. The pointer is a closed
+///   hand while it pans.
 /// - Turn the wheel, or pinch, to zoom about the pointer; + and - zoom
 ///   about the middle, and 0 shows the whole board.
 /// - Ctrl+A (Command+A) selects everything; Escape selects nothing.
@@ -210,6 +212,7 @@ pub fn Board(
     },
     _ => None,
   };
+  let panning = matches!(drag.get(), Some(Drag::Pan { .. }));
   let status = selected_text(&scene, &chosen);
   let painter = BoardPainter {
     renderer,
@@ -234,6 +237,12 @@ pub fn Board(
       status.to_lowercase()
     ))
     .focusable(true)
+    // The closed hand while it pans; the arrow otherwise.
+    .cursor(if panning {
+      CursorIcon::Grabbing
+    } else {
+      CursorIcon::Default
+    })
     .on_pointer(pointer)
     .on_wheel(wheel)
     .on_key(keys)

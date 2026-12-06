@@ -14,23 +14,49 @@ use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
 
+use crate::cursor::CursorIcon;
 use crate::view::Callback;
 
 /// What is being dragged: a value of any type, such as a panel's id.
 /// Targets look inside with [`DragData::get`]. Two are equal only if they
-/// are the same value.
+/// are the same value with the same cursor.
+///
+/// While it is dragged the pointer shows [`CursorIcon::Grabbing`], unless
+/// [`DragData::with_cursor`] gives another (M32).
 #[derive(Clone)]
-pub struct DragData(Rc<dyn Any>);
+pub struct DragData {
+  value: Rc<dyn Any>,
+  cursor: CursorIcon,
+}
 
 impl DragData {
   /// Wraps `value`.
   pub fn new<T: 'static>(value: T) -> DragData {
-    DragData(Rc::new(value))
+    DragData {
+      value: Rc::new(value),
+      cursor: CursorIcon::Grabbing,
+    }
   }
 
   /// The value, if it is a `T`.
   pub fn get<T: 'static>(&self) -> Option<&T> {
-    self.0.downcast_ref()
+    self.value.downcast_ref()
+  }
+
+  /// Shows `cursor` while the data is dragged, instead of
+  /// [`CursorIcon::Grabbing`] (M32), such as [`CursorIcon::Copy`] for a
+  /// drag that copies.
+  pub fn with_cursor(
+    mut self,
+    cursor: CursorIcon,
+  ) -> DragData {
+    self.cursor = cursor;
+    self
+  }
+
+  /// The pointer's shape while the data is dragged (M32).
+  pub fn cursor(&self) -> CursorIcon {
+    self.cursor
   }
 }
 
@@ -39,7 +65,7 @@ impl PartialEq for DragData {
     &self,
     other: &Self,
   ) -> bool {
-    Rc::ptr_eq(&self.0, &other.0)
+    Rc::ptr_eq(&self.value, &other.value) && self.cursor == other.cursor
   }
 }
 
@@ -48,7 +74,9 @@ impl fmt::Debug for DragData {
     &self,
     f: &mut fmt::Formatter<'_>,
   ) -> fmt::Result {
-    f.write_str("DragData")
+    f.debug_struct("DragData")
+      .field("cursor", &self.cursor)
+      .finish_non_exhaustive()
   }
 }
 
@@ -189,5 +217,21 @@ impl fmt::Debug for DropHandler {
     f: &mut fmt::Formatter<'_>,
   ) -> fmt::Result {
     f.write_str("DropHandler")
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_drag_grabs_unless_told_otherwise() {
+    let data = DragData::new(7u32);
+    assert_eq!(data.cursor(), CursorIcon::Grabbing);
+    let copy = data.clone().with_cursor(CursorIcon::Copy);
+    assert_eq!(copy.cursor(), CursorIcon::Copy);
+    assert_eq!(copy.get::<u32>(), Some(&7));
+    assert_ne!(data, copy, "the same value with another cursor");
+    assert_eq!(data, data.clone());
   }
 }

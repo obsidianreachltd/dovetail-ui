@@ -86,6 +86,9 @@ pub fn ToggleButton(
   };
   let pressed = use_animated(target, t.motion.short());
   let (fill, ink) = pressed_colours(&look, pressed, enabled);
+  // Lit under the pointer and deeper while pressed (M32).
+  let state = crate::press::use_button_state(enabled);
+  let fill = if enabled { state.fill_over(fill) } else { fill };
   let pad = t.spacing.of(1.5);
   let button = Element::new(ElementKind::Box)
     .style(Style {
@@ -117,7 +120,8 @@ pub fn ToggleButton(
     button.label(label)
   };
   if enabled {
-    button
+    state
+      .watch(button)
       .focusable(true)
       .on_press(Callback::new(move |()| on_change.call(!on)))
       .into()
@@ -370,6 +374,13 @@ fn GroupSegment(
   };
   let pressed = use_animated(shown, t.motion.short());
   let (fill, ink) = pressed_colours(&look, pressed, button.enabled);
+  // Lit under the pointer and deeper while pressed (M32).
+  let state = crate::press::use_button_state(button.enabled);
+  let fill = if button.enabled {
+    state.fill_over(fill)
+  } else {
+    fill
+  };
   let mut e = Element::new(ElementKind::Row)
     .style(Style {
       padding: if button.text.is_empty() {
@@ -405,7 +416,11 @@ fn GroupSegment(
     e = e.toggled(on).mixed(button.mixed && !on);
   }
   if button.enabled {
-    e.focusable(tab_stop).on_press(on_press).into()
+    state
+      .watch(e)
+      .focusable(tab_stop)
+      .on_press(on_press)
+      .into()
   } else {
     e.disabled(true).into()
   }

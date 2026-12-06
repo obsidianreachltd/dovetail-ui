@@ -244,6 +244,18 @@ impl Translator<'_> {
     if n.disabled {
       node.set_disabled();
     }
+    if n.busy {
+      node.set_busy();
+    }
+    match n.orientation {
+      Some(dovetail_core::Axis::Horizontal) => {
+        node.set_orientation(accesskit::Orientation::Horizontal);
+      },
+      Some(dovetail_core::Axis::Vertical) => {
+        node.set_orientation(accesskit::Orientation::Vertical);
+      },
+      None => {},
+    }
     if n.read_only {
       node.set_read_only();
     }
@@ -1342,6 +1354,21 @@ mod tests {
       .map(|(_, n)| n.is_selected())
       .collect();
     assert_eq!(days, [Some(false), Some(true)]);
+  }
+
+  #[test]
+  fn a_busy_element_is_a_busy_node_even_without_a_role() {
+    let view: View = Element::new(ElementKind::Box)
+      .busy(true)
+      .children([View::text("Loading")])
+      .into();
+    let mut w = Window::new(column([view]));
+    let update = w.update(None);
+    let busy: Vec<_> = find(&update, AkRole::GenericContainer)
+      .into_iter()
+      .filter(|(_, n)| n.is_busy())
+      .collect();
+    assert_eq!(busy.len(), 1, "one busy node");
   }
 
   #[test]

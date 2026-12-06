@@ -1,5 +1,5 @@
 drop-hint = Bereich hierher ziehen
-resize = Größe ändern
+resize-between = Größe von { $first } und { $second } ändern
 tabs = Registerkarten
 dock = Andocken
 float = Abdocken

@@ -2,7 +2,8 @@
 //! tabs, gives up a drag with Escape, resizes a split, floats a panel by
 //! dragging it out of the window and drags it back, moves between panels
 //! with F6 and between tabs with Ctrl+Page Down, and reads the saved
-//! layout back.
+//! layout back. Along the way it checks the pointer's shape over a
+//! splitter and while a tab is dragged (M32).
 //!
 //! Every pointer and key event is sent to the window by the program, not
 //! through the system, so nothing reaches other windows.
@@ -19,7 +20,7 @@ use dovetail::desktop::{
 use dovetail::docking::{Axis, DockLayout, Node, StackAt};
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
-use dovetail::{PointerKind, Role};
+use dovetail::{CursorIcon, PointerKind, Role};
 
 use crate::{DOCK, default_layout};
 
@@ -31,6 +32,7 @@ enum Step {
   DockBottom,
   DockTop,
   DockAsTab,
+  HoldTab,
   EscapeCancels,
   Resize,
   Float,
@@ -59,10 +61,13 @@ impl Step {
       Step::DockAsTab => {
         "Inspector dragged onto Board's tab joins its stack".into()
       },
+      Step::HoldTab => "a dragged tab shows the closed hand".into(),
       Step::EscapeCancels => {
         "Escape gives up a drag and changes nothing".into()
       },
-      Step::Resize => "dragging a splitter resizes the split".into(),
+      Step::Resize => {
+        "dragging a splitter resizes the split, with the double arrow".into()
+      },
       Step::Float => {
         "Console dragged out of the window floats in its own window".into()
       },
@@ -92,6 +97,20 @@ struct Test {
   before: Option<DockLayout>,
   /// Where focus went after each F6.
   visited: Vec<String>,
+  /// What was wrong with the pointer's shape in the last action (M32).
+  wrong_cursor: Option<String>,
+  /// While a tab is held in a drag: the layout before it, and where the
+  /// pointer is.
+  held: Option<(DockLayout, (f32, f32))>,
+}
+
+/// The pointer's shape `window` shows now.
+fn cursor(
+  cx: &Context<'_>,
+  window: WindowId,
+) -> Option<CursorIcon> {
+  cx.ui_session(window)
+    .and_then(|s| s.cursor_icon())
 }
 
 fn element(b: &LayoutBox) -> Option<&dovetail::Element> {
@@ -260,10 +279,10 @@ impl Test {
         },
         _ => false,
       },
-      Step::EscapeCancels => match (from("Files"), zone("Inspector", 0.5, 0.5))
-      {
+      // Hold Files' tab over Inspector, to look at the cursor.
+      Step::HoldTab => match (from("Files"), zone("Inspector", 0.5, 0.5)) {
         (Some(a), Some(b)) => {
-          self.before = Some(dock.layout());
+          self.held = Some((dock.layout(), b));
           let none = Modifiers::default();
           cx.pointer(main, PointerKind::Down, a.0, a.1, none);
           cx.pointer(main, PointerKind::Move, a.0 + 10.0, a.1, none);
@@ -271,22 +290,39 @@ impl Test {
           if !cx.dragging() {
             println!("FAIL  the tab did not start a drag");
           }
-          cx.key(main, &KeyEvent::named(NamedKey::Escape));
-          cx.pointer(main, PointerKind::Up, b.0, b.1, none);
-          // Nothing changes, so ask for a frame to check in.
-          cx.request_redraw(main);
           true
         },
         _ => false,
+      },
+      Step::EscapeCancels => {
+        let Some((layout, b)) = self.held.take() else {
+          return false;
+        };
+        self.before = Some(layout);
+        cx.key(main, &KeyEvent::named(NamedKey::Escape));
+        cx.pointer(main, PointerKind::Up, b.0, b.1, Modifiers::default());
+        // Nothing changes, so ask for a frame to check in.
+        cx.request_redraw(main);
+        true
       },
       Step::Resize => match tallest_splitter(&boxes) {
         Some(r) => {
           self.before = Some(dock.layout());
           let (x, y) = centre(r);
           let none = Modifiers::default();
+          // The double arrow over the splitter, and all through the drag.
+          cx.pointer(main, PointerKind::Move, x, y, none);
+          let over = cursor(cx, main);
           cx.pointer(main, PointerKind::Down, x, y, none);
           cx.pointer(main, PointerKind::Move, x + 25.0, y, none);
           cx.pointer(main, PointerKind::Move, x + 50.0, y, none);
+          let dragged = cursor(cx, main);
+          let want = Some(CursorIcon::ColResize);
+          if over != want || dragged != want {
+            self.wrong_cursor = Some(format!(
+              "a splitter shows {over:?}, and {dragged:?} while dragged"
+            ));
+          }
           cx.pointer(main, PointerKind::Up, x + 50.0, y, none);
           true
         },
@@ -372,6 +408,11 @@ impl Test {
     let Some(dock) = DOCK.get() else {
       return false;
     };
+    if let Some(wrong) = self.wrong_cursor.take() {
+      println!("FAIL  {wrong}");
+      cx.exit();
+      return false;
+    }
     let layout = dock.layout();
     match step {
       Step::Start => {
@@ -392,6 +433,10 @@ impl Test {
       Step::DockTop => neighbours(&layout, "layers", "console", Axis::Vertical),
       Step::DockAsTab => {
         matches!((layout.find("board"), layout.find("inspector")), (Some((a, _)), Some((b, _))) if a == b)
+      },
+      // The desktop gives the drag its cursor after each batch of events.
+      Step::HoldTab => {
+        cx.dragging() && cursor(cx, main) == Some(CursorIcon::Grabbing)
       },
       Step::EscapeCancels => {
         !cx.dragging() && Some(&layout) == self.before.as_ref()
@@ -581,6 +626,7 @@ pub fn run() -> ExitCode {
     Step::DockBottom,
     Step::DockTop,
     Step::DockAsTab,
+    Step::HoldTab,
     Step::EscapeCancels,
     Step::Resize,
     Step::Float,
@@ -598,6 +644,8 @@ pub fn run() -> ExitCode {
     acted: false,
     before: None,
     visited: Vec::new(),
+    wrong_cursor: None,
+    held: None,
   };
   match dovetail::desktop::run(test) {
     Ok(()) if PASSED.load(Ordering::Relaxed) => ExitCode::SUCCESS,

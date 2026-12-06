@@ -284,6 +284,41 @@ impl Layout {
     found
   }
 
+  /// Every element under the point, nearest first: the topmost box there
+  /// and each element round it (M32). A layer counts as inside the
+  /// element it belongs to.
+  pub fn elements_at(
+    &self,
+    x: f32,
+    y: f32,
+  ) -> Vec<BoxKey> {
+    self.elements_from(self.top_at(x, y))
+  }
+
+  /// The element `key` and every element round it, nearest first (M32).
+  /// Empty when it is not laid out.
+  pub fn elements_round(
+    &self,
+    key: &BoxKey,
+  ) -> Vec<BoxKey> {
+    self.elements_from(self.index_of(key))
+  }
+
+  /// Box `at`, if it is an element, and every element round it.
+  fn elements_from(
+    &self,
+    mut at: Option<usize>,
+  ) -> Vec<BoxKey> {
+    let mut found = Vec::new();
+    while let Some(i) = at {
+      if matches!(&self.boxes[i].content, Content::Element(_)) {
+        found.push(self.boxes[i].key.clone());
+      }
+      at = self.parents[i];
+    }
+    found
+  }
+
   /// The elements with a focus-within handler that hold the element
   /// `focus`, nearest first, itself included (M15).
   pub fn focus_within_targets(

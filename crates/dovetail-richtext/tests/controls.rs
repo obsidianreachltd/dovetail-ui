@@ -1,14 +1,16 @@
 //! M26 "Done when" items 1, 2, 5 and 6, headless: the editor and view
 //! used with the keyboard and pointer through a window's session, the
 //! formatting toolbar following the selection, lists, links, and the
-//! accessibility tree.
+//! accessibility tree. The pointer's shapes over text and links are M32's.
 
 extern crate dovetail_core as dovetail;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use dovetail::{KeyEvent, Modifiers, NamedKey, Role, View, use_state};
+use dovetail::{
+  CursorIcon, KeyEvent, Modifiers, NamedKey, Role, View, use_state,
+};
 use dovetail_commands::{CommandButton, CommandScope, Commands, Shortcut};
 use dovetail_controls::{Button, Column};
 use dovetail_locale::{Locale, Localised};
@@ -389,4 +391,64 @@ fn command_names_follow_the_locale_of_what_shows_them() {
       .map(|s| s.to_string()),
     Some(Shortcut::parse("Mod+I").unwrap().to_string())
   );
+}
+
+#[component]
+fn LinkView(editable: bool) -> View {
+  let doc = RichDocument::from_markdown(
+    "[the site](https://example.com) and some plain words",
+  );
+  let editor = use_state({
+    let doc = doc.clone();
+    move || RichEditor::new(doc)
+  })
+  .get();
+  if editable {
+    ui! { RichTextEditor { editor: editor, label: "Text" } }
+  } else {
+    ui! { RichTextView { document: doc, label: "Text" } }
+  }
+}
+
+/// The window for M32's rich text cursors, and points over the link at the
+/// start of the first line and over plain words at its end.
+fn link_view(editable: bool) -> (TestUi, (f32, f32), (f32, f32)) {
+  let ui = TestUi::with_options(
+    ui! { LinkView { editable: editable } },
+    Options {
+      size: (600.0, 300.0).into(),
+      ..Options::default()
+    },
+  );
+  let rect = ui
+    .find(role(Role::MultilineTextInput).label("Text"))
+    .rect();
+  let y = rect.y + 16.0;
+  let link = (rect.x + 16.0, y);
+  let plain = (rect.x + rect.width - 16.0, y);
+  (ui, link, plain)
+}
+
+#[test]
+fn a_view_shows_the_i_beam_and_the_hand_over_a_link() {
+  let (mut ui, link, plain) = link_view(false);
+  ui.move_to(plain, Modifiers::default());
+  assert_eq!(ui.cursor_icon(), Some(CursorIcon::Text));
+  ui.move_to(link, Modifiers::default());
+  assert_eq!(ui.cursor_icon(), Some(CursorIcon::Pointer));
+}
+
+#[test]
+fn an_editor_shows_the_hand_over_a_link_only_with_the_modifier() {
+  let (mut ui, link, plain) = link_view(true);
+  ui.move_to(link, Modifiers::default());
+  assert_eq!(ui.cursor_icon(), Some(CursorIcon::Text));
+  // Holding the shortcut modifier changes the cursor without a move.
+  ui.hold(Modifiers::COMMAND);
+  assert_eq!(ui.cursor_icon(), Some(CursorIcon::Pointer));
+  ui.move_to(plain, Modifiers::COMMAND);
+  assert_eq!(ui.cursor_icon(), Some(CursorIcon::Text));
+  ui.move_to(link, Modifiers::COMMAND);
+  ui.hold(Modifiers::default());
+  assert_eq!(ui.cursor_icon(), Some(CursorIcon::Text));
 }

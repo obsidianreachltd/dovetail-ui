@@ -101,7 +101,7 @@ Fill it in with the mouse or the keyboard, where Tab moves between the parts, an
 
 `cargo run -p example-controls`
 
-The buttons at the top choose the light or dark theme. The list on the right scrolls. Right-click it, or press Shift+F10 on its button, for a context menu. The Pickers tab has a toggle button, button groups, and date, time and colour pickers. The status bar shows what changed last.
+The buttons at the top choose the light or dark theme. The list on the right scrolls. Right-click it, or press Shift+F10 on its button, for a context menu. The Pickers tab has a toggle button, button groups, and date, time and colour pickers. The Cursors tab has a tile for every pointer shape, named as in CSS: move the pointer over one to see that shape. The status bar shows what changed last.
 
 ### themes
 

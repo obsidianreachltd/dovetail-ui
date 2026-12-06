@@ -450,6 +450,12 @@ Last, the plan is an element that fills its panel, clips what is drawn outside i
             "Plan of the garden: {}",
             count_text(count).to_lowercase()
         ))
+        // The closed hand while a plant is held.
+        .cursor(if drag.get().is_some() {
+            CursorIcon::Grabbing
+        } else {
+            CursorIcon::Default
+        })
         .on_pointer(pointer)
         .on_wheel(wheel)
         .on_size(Callback::new(move |wh: Size| {
@@ -464,12 +470,36 @@ Last, the plan is an element that fills its panel, clips what is drawn outside i
 
 - **`role(Role::Canvas)` and `label`** tell a screen reader what it is. The label changes as plants are added, so it is never stale. Chapter 9 makes the plan usable from the keyboard too.
 - **`on_size`** keeps the canvas's size, which `Camera::fit` needs. It sets the state only when the size changes, so it does not build the plan again for nothing.
+- **`cursor`** makes the pointer a closed hand while a plant is held. The section below says more.
 - **`canvas`** gives the element its painter.
 
 The plan goes in the dock as a third panel, `"plan" => ui! { Plan { parts: parts } }`, between the plants and the details.
 
+## The pointer's shape
+
+Over most of a window the pointer is the system's arrow. An element asks for another shape with `cursor`, as the plan does while a plant is held. The plan is built again when the drag starts and when it ends, so the shape follows the drag. On Windows the closed hand is the four-way arrow, because Windows has no hand of its own.
+
+Dovetail's controls already ask for their shapes:
+
+| Over | Shape |
+|---|---|
+| text you can type in or select | the I-beam, `Text` |
+| a link | the pointing hand, `Pointer` |
+| a splitter, or a column's edge in a table | a double arrow, `ColResize` or `RowResize` |
+| a colour area | a cross, `Crosshair` |
+| anything disabled | the arrow, `Default` |
+
+Buttons, menus, tabs, scroll bars and sliders keep the arrow, as each system does. Ask for a shape only where something is dragged, typed in or followed, and choose from the table on `CursorIcon`: some other shapes are only the arrow on some systems.
+
+Two more methods set the shape:
+
+- **`cursor_at`** works out the shape from where the pointer is inside the element. It is given a `CursorQuery`, with the pointer's position, the text under it and the modifier keys held, and returns `None` to keep the element's `cursor`. Rich text uses it to show the hand over a link.
+- **`busy(true)`** marks an element and everything inside it as busy, while long work runs. The pointer shows the busy shape over it, and screen readers are told. It does not stop clicks, so disable the controls inside as well if they must not be used meanwhile.
+
+In tests, `cursor_over` moves the pointer onto an element and gives the shape there, and `cursor_icon` gives the shape now. The plan's self-test holds a plant and waits for the closed hand.
+
 ## What you have
 
-A plan of the garden, drawn on the GPU, which follows the theme, chooses and moves plants with the pointer, zooms with the wheel, and survives the loss of the GPU device. The program is [`chapter-08.rs`](../../examples/guide/src/bin/chapter-08.rs), with its shader in [`plan.wgsl`](../../examples/guide/src/bin/plan.wgsl).
+A plan of the garden, drawn on the GPU, which follows the theme, chooses and moves plants with the pointer, shows a closed hand while one is held, zooms with the wheel, and survives the loss of the GPU device. The program is [`chapter-08.rs`](../../examples/guide/src/bin/chapter-08.rs), with its shader in [`plan.wgsl`](../../examples/guide/src/bin/plan.wgsl).
 
 Next: [Accessibility and localisation](09-accessibility-and-localisation.md), where Garden Planner can be used without a mouse or without seeing it.

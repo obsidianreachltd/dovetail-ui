@@ -367,6 +367,7 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
     .children([status_line])
     .into();
   let mut content = vec![toolbar, board_tools, main, footer];
+  let busy = check.get().is_some();
   if let Some((task, progress)) = check.get() {
     content.push(ui! {
       TaskProgress {
@@ -383,6 +384,9 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
       align: Align::Stretch,
       ..Style::default()
     })
+    // Busy while the long check runs, its dialog too: the pointer shows
+    // that the application is working, and still answers (M32).
+    .busy(busy)
     .children(content)
     .into();
   // package-check (M27) hands the installed copy a board as the system

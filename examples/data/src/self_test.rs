@@ -3,7 +3,8 @@
 //! presses reach the system), and checks after each step:
 //!
 //! - the table: clicks with Shift, Ctrl+A, End and Home, sorting by a
-//!   header, and resizing a column by dragging its edge;
+//!   header, and resizing a column by dragging its edge, which shows the
+//!   double arrow (M32);
 //! - the property grid: a check box and a number edited, and each edit
 //!   undone;
 //! - dragging parts from the table to the Picked list;
@@ -20,7 +21,9 @@ use dovetail::desktop::{Application, Context, Frame, WindowId, WindowOptions};
 use dovetail::layout::{Content, LayoutBox, Rect};
 use dovetail::prelude::*;
 use dovetail::theme::{ThemeData, window_style};
-use dovetail::{KeyCode, KeyEvent, Modifiers, NamedKey, PointerKind, Role};
+use dovetail::{
+  CursorIcon, KeyCode, KeyEvent, Modifiers, NamedKey, PointerKind, Role,
+};
 
 use crate::{PARTS, STATE, State};
 
@@ -92,7 +95,9 @@ impl Step {
       Step::TableHome => "Home moves back to the first part",
       Step::SortValue => "a press on the Value header sorts by value",
       Step::SortValueDown => "a second press sorts the other way",
-      Step::Resize => "dragging the Name header's edge widens the column",
+      Step::Resize => {
+        "dragging the Name header's edge, which shows the double arrow, widens the column"
+      },
       Step::InspectorCheck => "a click on Locked in the inspector changes it",
       Step::InspectorUndo => "Ctrl+Z undoes that",
       Step::NumberUp => "the Increase button raises the value by a step",
@@ -288,11 +293,21 @@ impl Test {
         let header = rect(find(boxes, Role::ColumnHeader, "Name"), "Name")?;
         // The edge is the last 6 pixels of the header.
         let (x, y) = (header.x + header.width - 3.0, header.y + 8.0);
+        let cursor =
+          |cx: &Context<'_>| cx.ui_session(main).and_then(|s| s.cursor_icon());
         cx.pointer(main, PointerKind::Move, x, y, none);
+        let over = cursor(cx);
         cx.pointer(main, PointerKind::Down, x, y, none);
         cx.pointer(main, PointerKind::Move, x + 20.0, y, none);
         cx.pointer(main, PointerKind::Move, x + 40.0, y, none);
+        let dragged = cursor(cx);
         cx.pointer(main, PointerKind::Up, x + 40.0, y, none);
+        let want = Some(CursorIcon::ColResize);
+        if over != want || dragged != want {
+          return Err(format!(
+            "the edge shows {over:?}, and {dragged:?} while dragged"
+          ));
+        }
       },
       Step::InspectorCheck => {
         let part = s

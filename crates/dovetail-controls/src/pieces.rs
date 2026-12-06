@@ -2,9 +2,10 @@
 //! separator and a link.
 
 use dovetail::{
-  Align, Axis, Border, Callback, Children, Color, Edges, Element, ElementKind,
-  FocusTarget, KeyCode, KeyHandler, Length, NamedKey, Role, Style, View,
-  current_component, use_animated,
+  Align, Animate, Axis, Border, Callback, Children, Color, Edges, Element,
+  ElementKind, FocusTarget, KeyCode, KeyHandler, Length, NamedKey, RichText,
+  Role, SpanStyle, Style, TextSpan, View, current_component, use_animated,
+  use_state,
 };
 use dovetail_locale::tr;
 use dovetail_macros::component;
@@ -65,6 +66,9 @@ pub fn Separator(#[prop(default)] axis: Axis) -> View {
 /// Text that does something when pressed, such as opening a page or
 /// another part of the application. It is in the theme's primary colour
 /// and takes focus, so Enter presses it.
+///
+/// The pointer shows a hand over it, and it is underlined while the
+/// pointer is over it (M32).
 #[component]
 pub fn Link(
   #[prop(into)] text: String,
@@ -72,7 +76,8 @@ pub fn Link(
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
-  let link = Element::new(ElementKind::Box)
+  let state = crate::press::use_button_state(enabled);
+  let mut link = Element::new(ElementKind::Box)
     .style(Style {
       text_color: Some(if enabled {
         t.colors.primary
@@ -83,9 +88,24 @@ pub fn Link(
       ..Style::default()
     })
     .role(Role::Link)
-    .children([View::text(text)]);
+    .cursor(dovetail::CursorIcon::Pointer);
+  if enabled && state.hovered() {
+    link = link.rich_text(RichText {
+      spans: vec![TextSpan {
+        start: 0,
+        end: text.len(),
+        style: SpanStyle { underline: true, ..SpanStyle::default() },
+      }],
+      ..RichText::default()
+    });
+  }
+  let link = link.children([View::text(text)]);
   if enabled {
-    link.focusable(true).on_press(on_click).into()
+    state
+      .watch(link)
+      .focusable(true)
+      .on_press(on_click)
+      .into()
   } else {
     link.disabled(true).into()
   }
@@ -188,6 +208,8 @@ pub fn Tabs(
 ) -> View {
   let t = theme();
   let TabLook { bar, line, .. } = t.tab_look();
+  // The tab under the pointer, lit half way to a chosen one (M32).
+  let hovered = use_state(|| None::<usize>);
   let count = tabs.len();
   let owner = current_component();
   let target =
@@ -203,6 +225,8 @@ pub fn Tabs(
           padding: Edges::xy(t.spacing.of(3.5), t.spacing.of(1.75)),
           background: if on {
             t.colors.surface
+          } else if hovered.get() == Some(i) {
+            Color::TRANSPARENT.animate(&t.colors.surface, 0.5)
           } else {
             Color::TRANSPARENT
           },
@@ -227,6 +251,13 @@ pub fn Tabs(
         .toggled(on)
         .focusable(on)
         .focus_target(target(i))
+        .on_hover(Callback::new(move |over| {
+          if over {
+            hovered.set(Some(i));
+          } else if hovered.get() == Some(i) {
+            hovered.set(None);
+          }
+        }))
         .on_press(Callback::new(move |()| {
           on_change.call(i);
           // The chosen tab is the one that takes focus.
