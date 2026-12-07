@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use dovetail_core::host::{WindowHost, WindowRequest};
+use dovetail_core::host::{WindowHost, WindowRequest, drag_follower};
 use dovetail_core::{
   Callback, HostWindow, Point, WindowLimits, WindowPlace, WindowState,
 };
@@ -17,6 +17,10 @@ use winit::window::Window;
 use super::{Shell, UiWindow, WindowEntry, WindowOptions};
 
 type WinitId = winit::window::WindowId;
+
+/// How solid a window is while it follows a drag (M32): see-through
+/// enough to show the drop targets under it.
+const HELD_OPACITY: f32 = 0.5;
 
 /// A window and a point in it, in logical pixels.
 type WindowPoint = (WinitId, (f32, f32));
@@ -178,13 +182,54 @@ impl Shell {
     self.drag_moved(id);
   }
 
+  /// The window that follows the drag in progress, if one does and it is
+  /// open, and the point in it the pointer holds, in logical pixels (M32).
+  fn follower(&self) -> Option<(WinitId, Point)> {
+    let (window, grip) = drag_follower()?;
+    self
+      .windows
+      .iter()
+      .find(|(_, e)| e.hosted.as_ref().is_some_and(|h| h.id == window))
+      .map(|(w, _)| (*w, grip))
+  }
+
+  /// Moves window `w` so that the point `grip` in its drawing area is at
+  /// `screen`, in physical pixels (M32). Systems that do not say where
+  /// windows are, such as Wayland, leave it where it is.
+  fn hold_at(
+    &self,
+    w: WinitId,
+    grip: Point,
+    screen: (f64, f64),
+  ) {
+    let Some(e) = self.windows.get(&w) else {
+      return;
+    };
+    let (Ok(inner), Ok(outer)) =
+      (e.window.inner_position(), e.window.outer_position())
+    else {
+      return;
+    };
+    let scale = e.window.scale_factor();
+    // Where the drawing area goes, then the frame around it.
+    let x = screen.0 - f64::from(grip.x) * scale + f64::from(outer.x - inner.x);
+    let y = screen.1 - f64::from(grip.y) * scale + f64::from(outer.y - inner.y);
+    let to =
+      winit::dpi::PhysicalPosition::new(x.round() as i32, y.round() as i32);
+    if to != outer {
+      e.window.set_outer_position(to);
+    }
+  }
+
   /// The window under the pointer of window `id` and the point in it, and
   /// the pointer on the screen in physical pixels, when known. Floating
   /// windows are looked at before others, as they are usually in front.
+  /// The window that follows the drag, if any, is looked past (M32).
   fn locate(
     &self,
     id: WinitId,
   ) -> (Option<WindowPoint>, Option<(f64, f64)>) {
+    let follower = self.follower().map(|f| f.0);
     let Some(source) = self.windows.get(&id) else {
       return (None, None);
     };
@@ -207,7 +252,7 @@ impl Shell {
       && y >= 0.0
       && f64::from(x) * scale < f64::from(size.width)
       && f64::from(y) * scale < f64::from(size.height);
-    if inside {
+    if inside && follower != Some(id) {
       return (Some((id, (x, y))), screen);
     }
     let Some((sx, sy)) = screen else {
@@ -216,7 +261,7 @@ impl Shell {
     let mut others: Vec<(&WinitId, &WindowEntry)> = self
       .windows
       .iter()
-      .filter(|(w, e)| **w != id && e.ui.is_some())
+      .filter(|(w, e)| **w != id && Some(**w) != follower && e.ui.is_some())
       .filter(|(_, e)| e.window.is_minimized() != Some(true))
       .collect();
     others.sort_by_key(|(_, e)| e.hosted.is_none());
@@ -252,6 +297,13 @@ impl Shell {
       return;
     };
     let (found, screen) = self.locate(id);
+    // A window that follows the drag goes with the pointer, see-through
+    // (M32).
+    let follower = self.follower();
+    self.fade(follower.map(|f| f.0));
+    if let (Some((w, grip)), Some(at)) = (follower, screen) {
+      self.hold_at(w, grip, at);
+    }
     let scale = self
       .windows
       .get(&id)
@@ -286,6 +338,7 @@ impl Shell {
       return false;
     };
     drag.release(|w| self.session(w));
+    self.fade(None);
     true
   }
 
@@ -293,6 +346,29 @@ impl Shell {
   pub(super) fn cancel_drag(&mut self) {
     if let Some(drag) = self.drag.take() {
       drag.cancel(|w| self.session(w));
+    }
+    self.fade(None);
+  }
+
+  /// Makes window `w` see-through, as one that follows a drag, and the
+  /// one that was solid again (M32). `None` makes it solid again.
+  fn fade(
+    &mut self,
+    w: Option<WinitId>,
+  ) {
+    if self.faded == w {
+      return;
+    }
+    if let Some(old) = self.faded.take()
+      && let Some(e) = self.windows.get(&old)
+    {
+      crate::platform::set_opacity(&e.window, 1.0);
+    }
+    if let Some(new) = w
+      && let Some(e) = self.windows.get(&new)
+    {
+      crate::platform::set_opacity(&e.window, HELD_OPACITY);
+      self.faded = Some(new);
     }
   }
 

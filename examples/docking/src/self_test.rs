@@ -1,9 +1,11 @@
 //! The self-test: docks panels on every side and as tabs by dragging their
 //! tabs, gives up a drag with Escape, resizes a split, floats a panel by
-//! dragging it out of the window and drags it back, moves between panels
-//! with F6 and between tabs with Ctrl+Page Down, and reads the saved
-//! layout back. Along the way it checks the pointer's shape over a
-//! splitter and while a tab is dragged (M32).
+//! dragging it out of the window and drags it back, tears a tab off into
+//! a window that follows the pointer and puts it back with Escape, leaves
+//! one floating over the main window, floats and docks one from its tab's
+//! menu, moves between panels with F6 and between tabs with Ctrl+Page
+//! Down, and reads the saved layout back. Along the way it checks the
+//! pointer's shape over a splitter and while a tab is dragged (M32).
 //!
 //! Every pointer and key event is sent to the window by the program, not
 //! through the system, so nothing reaches other windows.
@@ -37,6 +39,12 @@ enum Step {
   Resize,
   Float,
   DragBack,
+  TearHold,
+  TearEscape,
+  TearLetGo,
+  DockAgain,
+  MenuFloat,
+  MenuDock,
   F6(usize),
   NextTab,
   Saved,
@@ -75,6 +83,25 @@ impl Step {
         "Console dragged back beside Board docks again, and its window closes"
           .into()
       },
+      Step::TearHold => {
+        "Console dragged out of its tab bar tears off into a window that \
+         follows the pointer"
+          .into()
+      },
+      Step::TearEscape => {
+        "Escape puts the torn-off Console back, and its window closes".into()
+      },
+      Step::TearLetGo => {
+        "Console let go over the middle of Inspector stays floating".into()
+      },
+      Step::DockAgain => {
+        "the floating Console's tab dragged onto Layers' tab bar docks it"
+          .into()
+      },
+      Step::MenuFloat => {
+        "Shift+F10 on Console's tab opens its menu, and Enter floats it".into()
+      },
+      Step::MenuDock => "the floating Console's tab menu docks it again".into(),
       Step::F6(n) => {
         format!("F6 number {} moves focus to the next panel", n + 1)
       },
@@ -102,6 +129,9 @@ struct Test {
   /// While a tab is held in a drag: the layout before it, and where the
   /// pointer is.
   held: Option<(DockLayout, (f32, f32))>,
+  /// A tab's menu was opened in this step, to choose from at the next
+  /// frame (M32).
+  menu_open: bool,
 }
 
 /// The pointer's shape `window` shows now.
@@ -203,6 +233,42 @@ fn drag(
     cx.pointer(window, PointerKind::Move, p.0, p.1, none);
   }
   cx.pointer(window, PointerKind::Up, to.0, to.1, none);
+}
+
+/// Drags from `from` in `window` to `to` on the screen, in logical
+/// pixels, working out each point from where the window is now, as the
+/// system does: a window that follows the drag moves under the pointer
+/// (M32).
+fn drag_on_screen(
+  cx: &mut Context<'_>,
+  window: WindowId,
+  from: (f32, f32),
+  to: (f32, f32),
+) -> bool {
+  let Some(o) = cx.window_origin(window) else {
+    return false;
+  };
+  let start = (o.0 + from.0, o.1 + from.1);
+  let none = Modifiers::default();
+  cx.pointer(window, PointerKind::Down, from.0, from.1, none);
+  for t in [0.02, 0.5, 0.9, 1.0] {
+    let p = (
+      start.0 + (to.0 - start.0) * t,
+      start.1 + (to.1 - start.1) * t,
+    );
+    let o = cx.window_origin(window).unwrap_or(o);
+    cx.pointer(window, PointerKind::Move, p.0 - o.0, p.1 - o.1, none);
+  }
+  let o = cx.window_origin(window).unwrap_or(o);
+  cx.pointer(window, PointerKind::Up, to.0 - o.0, to.1 - o.1, none);
+  true
+}
+
+/// Shift+F10, which opens the menu of the element with focus.
+fn shift_f10() -> KeyEvent {
+  let mut e = KeyEvent::named(NamedKey::F10);
+  e.modifiers = Modifiers { shift: true, ..Modifiers::default() };
+  e
 }
 
 /// Says where focus is in `window`, to tell panels apart.
@@ -347,25 +413,118 @@ impl Test {
           return false;
         };
         let a = centre(a);
-        match (cx.window_origin(main), cx.window_origin(float)) {
-          (Some(m), Some(f)) => {
-            // Near the left side of Board's stack, in the floating
-            // window's coordinates.
-            let (tx, ty) = (
-              target.x + target.width * 0.1,
-              target.y + target.height / 2.0,
+        match cx.window_origin(main) {
+          Some(m) => {
+            // Near the left side of Inspector's stack. The floating
+            // window follows the pointer there.
+            let to = (
+              m.0 + target.x + target.width * 0.1,
+              m.1 + target.y + target.height / 2.0,
             );
-            drag(cx, float, a, (m.0 + tx - f.0, m.1 + ty - f.1));
+            drag_on_screen(cx, float, a, to);
           },
-          // The system does not say where windows are: use the button.
-          _ => {
+          // The system does not say where windows are.
+          None => {
             println!(
-              "NOTE  window places are not known here; using the Dock button"
+              "NOTE  window places are not known here; docking it directly"
             );
             dock.dock_floating(dock.layout().floating[0].id);
           },
         }
         true
+      },
+      // Hold Console's tab over the middle of Inspector: it tears off.
+      Step::TearHold => match (from("Console"), zone("Inspector", 0.5, 0.5)) {
+        (Some(a), Some(b)) => {
+          self.held = Some((dock.layout(), b));
+          let none = Modifiers::default();
+          cx.pointer(main, PointerKind::Down, a.0, a.1, none);
+          cx.pointer(main, PointerKind::Move, a.0 + 10.0, a.1, none);
+          cx.pointer(main, PointerKind::Move, b.0, b.1, none);
+          true
+        },
+        _ => false,
+      },
+      Step::TearEscape => {
+        let Some((layout, b)) = self.held.take() else {
+          return false;
+        };
+        self.before = Some(layout);
+        cx.key(main, &KeyEvent::named(NamedKey::Escape));
+        cx.pointer(main, PointerKind::Up, b.0, b.1, Modifiers::default());
+        cx.request_redraw(main);
+        true
+      },
+      Step::TearLetGo => match (from("Console"), zone("Inspector", 0.5, 0.5)) {
+        (Some(a), Some(b)) => {
+          drag(cx, main, a, b);
+          true
+        },
+        _ => false,
+      },
+      Step::DockAgain => {
+        let Some(float) = cx.windows().into_iter().find(|w| *w != main) else {
+          return false;
+        };
+        let float_boxes = cx.ui_boxes(float).to_vec();
+        let (Some(a), Some(target), Some(m)) = (
+          tab(&float_boxes, "Console"),
+          tab(&boxes, "Layers"),
+          cx.window_origin(main),
+        ) else {
+          // Without window places, the tab's menu docks it in MenuDock.
+          return cx.window_origin(main).is_none() && {
+            dock.dock_floating(dock.layout().floating[0].id);
+            true
+          };
+        };
+        // Just past Layers' tab, in its tab bar.
+        let to = (
+          m.0 + target.x + target.width + 20.0,
+          m.1 + target.y + target.height / 2.0,
+        );
+        drag_on_screen(cx, float, centre(a), to)
+      },
+      Step::MenuFloat => {
+        if self.before.is_none() {
+          // First put focus on Console's tab.
+          let Some(a) = from("Console") else {
+            return false;
+          };
+          let none = Modifiers::default();
+          cx.pointer(main, PointerKind::Down, a.0, a.1, none);
+          cx.pointer(main, PointerKind::Up, a.0, a.1, none);
+          self.before = Some(dock.layout());
+          return false;
+        }
+        if !self.menu_open {
+          cx.key(main, &shift_f10());
+          self.menu_open = true;
+          return false;
+        }
+        self.menu_open = false;
+        cx.key(main, &KeyEvent::named(NamedKey::Enter));
+        true
+      },
+      Step::MenuDock => {
+        let Some(float) = cx.windows().into_iter().find(|w| *w != main) else {
+          return false;
+        };
+        if self.menu_open {
+          self.menu_open = false;
+          cx.key(float, &KeyEvent::named(NamedKey::Enter));
+          return true;
+        }
+        let Some(a) = tab(cx.ui_boxes(float), "Console").map(centre) else {
+          return false;
+        };
+        let none = Modifiers::default();
+        cx.pointer(float, PointerKind::Down, a.0, a.1, none);
+        cx.pointer(float, PointerKind::Up, a.0, a.1, none);
+        cx.key(float, &shift_f10());
+        self.menu_open = true;
+        cx.request_redraw(float);
+        false
       },
       Step::F6(_) => {
         cx.key(main, &KeyEvent::named(NamedKey::F6));
@@ -463,6 +622,46 @@ impl Test {
           && neighbours(&layout, "console", "inspector", Axis::Horizontal)
           && cx.window_count() == 1
       },
+      Step::TearHold => {
+        let torn = layout
+          .floating
+          .iter()
+          .any(|f| f.tabs.panels() == ["console"]);
+        cx.dragging() && torn && cx.window_count() == 2
+      },
+      Step::TearEscape => {
+        !cx.dragging()
+          && Some(&layout) == self.before.as_ref()
+          && cx.window_count() == 1
+      },
+      Step::TearLetGo => {
+        let floats = layout
+          .floating
+          .iter()
+          .any(|f| f.tabs.panels() == ["console"]);
+        !cx.dragging() && floats && cx.window_count() == 2
+      },
+      Step::DockAgain => {
+        let together = matches!(
+          (layout.find("console"), layout.find("layers")),
+          (Some((a, _)), Some((b, _))) if a == b
+        );
+        layout.floating.is_empty()
+          && (together || cx.window_origin(main).is_none())
+          && cx.window_count() == 1
+      },
+      Step::MenuFloat => {
+        let floats = layout
+          .floating
+          .iter()
+          .any(|f| f.tabs.panels() == ["console"]);
+        floats && cx.window_count() == 2
+      },
+      Step::MenuDock => {
+        layout.floating.is_empty()
+          && layout.find("console").is_some()
+          && cx.window_count() == 1
+      },
       Step::F6(n) => {
         let Some(name) = focus_name(cx, main) else {
           return false;
@@ -480,8 +679,8 @@ impl Test {
           self.visited.push(name);
           true
         } else {
-          // One more goes round to the first again.
-          let first = self.visited.first().cloned();
+          // Then round from the first again.
+          let first = self.visited.get(n - stacks).cloned();
           if Some(&name) != first.as_ref() {
             println!("FAIL  F6 went to {name}, not back to {first:?}");
             cx.exit();
@@ -631,9 +830,15 @@ pub fn run() -> ExitCode {
     Step::Resize,
     Step::Float,
     Step::DragBack,
+    Step::TearHold,
+    Step::TearEscape,
+    Step::TearLetGo,
+    Step::DockAgain,
+    Step::MenuFloat,
+    Step::MenuDock,
   ];
-  // The layout then has four stacks: one F6 for each, and one more to go
-  // round to the first again.
+  // The layout then has three or four stacks: one F6 for each, then round
+  // to the first again.
   steps.extend((0..5).map(Step::F6));
   steps.extend([Step::NextTab, Step::Saved]);
   let test = Test {
@@ -646,6 +851,7 @@ pub fn run() -> ExitCode {
     visited: Vec::new(),
     wrong_cursor: None,
     held: None,
+    menu_open: false,
   };
   match dovetail::desktop::run(test) {
     Ok(()) if PASSED.load(Ordering::Relaxed) => ExitCode::SUCCESS,

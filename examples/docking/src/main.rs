@@ -1,13 +1,16 @@
 //! M10 example: an editor-like window with dockable panels.
 //!
 //! - `cargo run -p example-docking` opens it. Drag tabs to dock panels
-//!   beside others, into other stacks, along the edges, or out of the
-//!   window to float them. Drag the lines between panels to resize them.
-//!   F6 moves between panels. The layout is saved in the user's settings
+//!   beside others, into other stacks, or along the edges. A tab dragged
+//!   out of its tab bar floats in a window that follows the pointer, and
+//!   docks again where it is let go over a tab bar or a panel's edge.
+//!   Right-click a tab, or press Shift+F10 on it, to float or dock it.
+//!   Drag the lines between panels to resize them. F6 moves between
+//!   panels. The layout is saved in the user's settings
 //!   folder, or in the file named by `DOVETAIL_DOCK_FILE`, and comes back
 //!   the next time.
-//! - `cargo run -p example-docking -- --self-test` docks, resizes, floats
-//!   and docks again by itself, moves between panels with F6, and checks
+//! - `cargo run -p example-docking -- --self-test` docks, resizes, floats,
+//!   tears off and docks again by itself, moves between panels with F6, and checks
 //!   the saved layout. It uses a file of its own in the temporary folder.
 
 mod self_test;

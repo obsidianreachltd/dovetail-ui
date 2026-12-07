@@ -873,10 +873,16 @@ impl TestUi {
     button: PointerButton,
     modifiers: Modifiers,
   ) {
-    if button == PointerButton::Primary
-      && let Some(drag) = self.drag.take()
-    {
-      self.drag_end = Some(drag.release(|()| Some(&self.session)));
+    if button == PointerButton::Primary && self.drag.is_some() {
+      // As a window does, the drag is told where the pointer is first, so
+      // it drops on what is there now that the views have been built
+      // again.
+      let Point { x, y } = self.session.pointer();
+      let inside = x >= 0.0 && y >= 0.0 && x < self.size.0 && y < self.size.1;
+      self.drag_moved(inside);
+      if let Some(drag) = self.drag.take() {
+        self.drag_end = Some(drag.release(|()| Some(&self.session)));
+      }
     }
     self.session.release(modifiers, button);
     self.update();
@@ -908,6 +914,7 @@ impl TestUi {
   }
 
   /// Tells the drag where the pointer is: in the window, or outside it.
+  /// The window is taken to be at the screen's top-left corner.
   fn drag_moved(
     &mut self,
     inside: bool,
@@ -915,8 +922,12 @@ impl TestUi {
     let Some(mut drag) = self.drag.take() else {
       return;
     };
-    let at = inside.then(|| ((), &self.session, self.session.pointer().into()));
-    drag.moved(at, None, |()| Some(&self.session));
+    let pointer: (f32, f32) = self.session.pointer().into();
+    let at = inside.then_some(((), &self.session, pointer));
+    // The window is at the screen's top-left corner, so a source that
+    // follows the drag on the screen, as a torn-off dock tab does (M32),
+    // sees where it goes.
+    drag.moved(at, Some(pointer), |()| Some(&self.session));
     self.drag = Some(drag);
   }
 

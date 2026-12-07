@@ -79,7 +79,7 @@ let area: View = Element::new(ElementKind::Box)
 
 `grow: 1.0` gives it the height left over once the menu bar, the toolbar and chapter 4's status bar have theirs, as the body did in chapter 3.
 
-With the mouse, drag a tab to another stack, to a panel's side, or out of the window to float it. Drag the line between panels to resize them. With the keyboard, F6 and Shift+F6 move between panels, and Ctrl+Page Down and Ctrl+Page Up between tabs.
+With the mouse, drag a tab to another stack or to a panel's side. A tab dragged out of its tab bar floats in a window of its own, which follows the pointer: let it go over a tab bar or a panel's edge to dock it there, or anywhere else to leave it floating. Escape puts it back. A tab's menu, opened with a right-click or Shift+F10, floats it or docks it again. Drag the line between panels to resize them. With the keyboard, F6 and Shift+F6 move between panels, and Ctrl+Page Down and Ctrl+Page Up between tabs.
 
 ### Panels are built again
 

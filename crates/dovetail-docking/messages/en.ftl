@@ -7,7 +7,9 @@ drop-hint = Drag a panel here
 resize-between = Resize { $first } and { $second }
 # The bar of a tab stack, as assistive tools name it.
 tabs = Tabs
-# A floating stack's button that docks it again.
+# A tab's menu, as assistive tools name it.
+tab-menu = Tab
+# In a floating window's tab menu: puts its panels back in the main window.
 dock = Dock
-# A docked stack's button that floats it in a window of its own.
+# In a docked tab's menu: floats the panel in a window of its own.
 float = Float

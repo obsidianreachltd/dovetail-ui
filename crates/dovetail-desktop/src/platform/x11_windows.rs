@@ -7,7 +7,9 @@
 //!   keeps it in front of its owner;
 //! - where the pointer is in a window, with `XQueryPointer`, which still
 //!   answers while another program's drag holds the pointer (M21
-//!   prototype).
+//!   prototype);
+//! - how see-through a window is, with `_NET_WM_WINDOW_OPACITY`, which
+//!   compositing window managers read (M32).
 //!
 //! Both use one connection of their own, opened on the UI thread and kept.
 //! Window properties live in the X server, so another connection can set
@@ -26,6 +28,8 @@ type Atom = c_ulong;
 const RTLD_NOW: c_int = 2;
 const XA_CARDINAL: Atom = 6;
 const SUCCESS: c_int = 0;
+/// `PropModeReplace`.
+const PROP_MODE_REPLACE: c_int = 0;
 
 #[link(name = "dl")]
 unsafe extern "C" {
@@ -61,6 +65,17 @@ struct Xlib {
   flush: unsafe extern "C" fn(*mut Display) -> c_int,
   set_transient_for_hint:
     unsafe extern "C" fn(*mut Display, Window, Window) -> c_int,
+  change_property: unsafe extern "C" fn(
+    *mut Display,
+    Window,
+    Atom,
+    Atom,
+    c_int,
+    c_int,
+    *const c_uchar,
+    c_int,
+  ) -> c_int,
+  delete_property: unsafe extern "C" fn(*mut Display, Window, Atom) -> c_int,
   query_pointer: unsafe extern "C" fn(
     *mut Display,
     Window,
@@ -112,6 +127,8 @@ impl Xlib {
         free: cast(symbol(c"XFree")?),
         flush: cast(symbol(c"XFlush")?),
         set_transient_for_hint: cast(symbol(c"XSetTransientForHint")?),
+        change_property: cast(symbol(c"XChangeProperty")?),
+        delete_property: cast(symbol(c"XDeleteProperty")?),
         query_pointer: cast(symbol(c"XQueryPointer")?),
       };
       let display = open_display(std::ptr::null());
@@ -231,6 +248,39 @@ pub(crate) fn set_transient_for(
     // default error handler end the program.
     unsafe {
       (x.set_transient_for_hint)(x.display, child, owner);
+      (x.flush)(x.display);
+    }
+  });
+}
+
+/// Makes `window`, an X11 window id, see-through, from 0 (not seen) to 1
+/// (solid) (M32). Only a compositing window manager shows it.
+pub(crate) fn set_opacity(
+  window: c_ulong,
+  opacity: f32,
+) {
+  with_xlib(|x| {
+    let property = x.atom(c"_NET_WM_WINDOW_OPACITY");
+    // SAFETY: the display is live, and the window one winit made and still
+    // has open: the caller holds it. A 32-bit property is given as C
+    // longs, here one, which outlives the call.
+    unsafe {
+      if opacity >= 1.0 {
+        (x.delete_property)(x.display, window, property);
+      } else {
+        let value: c_ulong =
+          (f64::from(opacity.clamp(0.0, 1.0)) * f64::from(u32::MAX)) as c_ulong;
+        (x.change_property)(
+          x.display,
+          window,
+          property,
+          XA_CARDINAL,
+          32,
+          PROP_MODE_REPLACE,
+          (&raw const value).cast(),
+          1,
+        );
+      }
       (x.flush)(x.display);
     }
   });

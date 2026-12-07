@@ -5,7 +5,7 @@
 | ID | M32 |
 | Status | In progress |
 | Overview | [M32 overview](../overviews/M32-pointer-cursors-and-polish.md) |
-| Last updated | 2026-12-06 |
+| Last updated | 2026-12-07 |
 
 ## Goal
 
@@ -161,6 +161,26 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
 15. [ ] **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS, recorded in the report: each row of the cursor table (C1 to C10) and each shape in the table below, the splitter drag keeping its cursor, keyboard resizing with a screen reader running, and the hover and pressed looks.
     - 2026-12-06: the [report](../reports/M32-pointer-cursors-and-polish.md) has the checklist, under "Checks by hand", with a column for each system. Criteria 2 to 5 are met by tests; 1 and 6 wait for these checks. Nothing is checked yet.
     - 2026-12-06: the controls example has a Cursors tab, with a tile for every shape in `CursorIcon`, so each shape in the table below can be seen. Its self-test checks each tile's shape.
+    - 2026-12-07: every check passed on Windows, with Narrator, and every shape showed itself or one of Windows' expected fallbacks. Linux (X11 and Wayland) and macOS are left.
+16. [x] **Tearing off dock tabs** (added on 2026-12-07, at the user's request, after the checks by hand on Windows): dragging a tab should float it, with no Float or Dock button.
+    - a docked tab dragged along its tab bar moves within it, as now. Once the pointer leaves the bar, the panel tears off into a floating window that follows the pointer, held where its tab is;
+    - while it follows, the main window's tab bars and panel edges show their previews. Let go over one, the panel docks there and the window closes. Let go anywhere else, it stays floating where it is. The middle of a panel does not take a torn-off tab, so a floating window can be let go over the main window;
+    - dragging a floating window's only tab moves the whole window, and docks it in the same way. With several tabs, one dragged out of the bar tears off into a window of its own;
+    - Escape gives the drag up and puts the layout back as it was;
+    - the Float and Dock buttons go. A tab's menu, opened with a right-click, the Menu key or Shift+F10, has Float in the main window and Dock in a floating one, so the keyboard and screen readers can still do both. Closing a floating window still docks its panels;
+    - Wayland does not let a program place its windows, so there the window cannot follow: a tab let go outside the window floats, as before;
+    - core: `Window` takes `follows_drag`, a grip point; while a drag lasts, the window it opens follows the pointer, held at the grip. `start_drag_watched` tells the source where the pointer is on each move. A drag that a window follows and that no target takes ends as `DragEnd::Outside`, so a source can tell it from Escape;
+    - the desktop moves the following window on each move, and looks past it for the window and the drop target under the pointer;
+    - tests, the docking example's self-test, chapter 7 of the guide and the docking documents follow.
+    - **Done on 2026-12-07,** except the checks by hand, which are rows in step 15's table:
+      - core: `start_drag_watched` and `DragMove`; `follow_drag`, `mark_drag_followed`, `drag_followed` and `drag_follower`; `WindowProps::follows_drag`. A drag a window follows, or will once it opens, ends as `Outside` where no target takes it;
+      - desktop: the following window is held at its grip on each move, frame included, and looked past by `locate`. At the user's request, after trying it, it is see-through while it follows (half solid), so the drop targets under it show: a layered window on Windows, `setAlphaValue:` on macOS and `_NET_WM_WINDOW_OPACITY` on X11 (`platform::set_opacity`). Wayland has no way to ask;
+      - docking: the tear-off, the dock-back, Escape, and the tab menu, with `tab-menu` in English, German and Arabic. The Float and Dock buttons went; `float` and `dock` are now the menu's items;
+      - a drop finds its stack again by a panel in it, as a tear-off may have moved the stacks since the target was built. The docking self-test found this, when a drop came before the window was drawn again;
+      - `TestUi` gives a drag a screen point (the window at the screen's corner), and tells the drag where the pointer is before it is let go, as a window does;
+      - 5 tests (`dovetail-docking/tests/tear_off.rs`): a tear-off that follows and stays floating over a panel's middle, a move along the own bar that does not tear, a dock on a tab bar, Escape, and the menu. `a_tab_bar_button_deepens_while_pressed` went with the buttons;
+      - the docking self-test has six new steps: tear off while held, Escape, let go over a panel, dock on another tab bar from the floating window, and the menu both ways. All passed on Windows;
+      - Escape while a floating window is moved by its only tab leaves it where it is; Wayland cannot follow. Both are in the report's known issues.
 
 The shapes that controls and examples use, and who uses them. Core has all of CSS's shapes (D0040):
 
@@ -225,3 +245,4 @@ Copied from the overview. Change it in the overview first, then copy it here.
 4. A splitter takes focus, moves with arrow keys, shares its space equally again on a double-click, and tells AccessKit its direction and position.
 5. Buttons, tabs, dock tabs, menu bar titles and links show a hover look, and buttons a pressed look, from the theme; icon-only buttons show their name as a tooltip.
 6. Every example's self-test passes, and the checks by hand are recorded for Windows, Linux and macOS.
+7. A dock tab dragged out of its tab bar floats in a window that follows the pointer, docks where it is let go over a tab bar or a panel's edge, stays floating anywhere else, and goes back where it was with Escape; a tab's menu floats and docks it from the keyboard.
