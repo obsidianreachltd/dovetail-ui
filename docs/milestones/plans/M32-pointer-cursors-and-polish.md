@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M32 |
-| Status | In progress |
+| Status | Done |
 | Overview | [M32 overview](../overviews/M32-pointer-cursors-and-polish.md) |
 | Last updated | 2026-12-07 |
 
@@ -89,14 +89,14 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
    - the host tells the session about a drag, because drags are kept by the desktop and `TestUi`, not the session. Steps 4 and 5 call `set_drag_cursor` when they pick a drag up and when it ends.
    - layout gains `elements_at` and `elements_round`, the elements under a point or round an element, nearest first;
    - 11 tests (`dovetail-session/tests/cursor.rs`): the arrow and nothing outside, what is inside taking the cursor round it, a held element keeping its cursor, busy over disabled over what is asked, a cursor by place with Ctrl, the text under the pointer, a drag's cursor, a change told once, the choice made again after layout, a press without a pointer handler, and a scroll bar.
-4. [ ] **Desktop:** the code was done on 2026-12-04 (`dovetail-desktop/src/app/cursor.rs`). The checks by hand wait until a control asks for a cursor, in step 6:
+4. [x] **Desktop:** the code was done on 2026-12-04 (`dovetail-desktop/src/app/cursor.rs`). The checks by hand wait until a control asks for a cursor, in step 6:
    - each window maps the cursor to winit's shape of the same name, and calls `Window::set_cursor` only when `Session::take_cursor_change` gives a new one. `Hidden` calls `set_cursor_visible(false)`, and the next other shape shows the pointer again. Floating windows and other windows do the same;
    - this runs once after each batch of events, in `about_to_wait`, when every session has updated;
    - while a drag is in progress every window's session is given the drag's cursor, because the system shows the cursor of the window that holds the pointer, which is not always the one under it. Files dragged in from other programs keep the system's cursor;
    - a change of modifier keys is passed to the window's session, so a cursor that depends on them, such as the hand over a link with Ctrl, changes at once;
    - a busy element reaches AccessKit as `busy`. It becomes a node even with no role, so the flag has somewhere to go;
    - 2 tests: each shape maps to winit's shape of the same CSS name, and a busy element is a busy node;
-   - left: check on Windows, Linux (X11 and Wayland) and macOS that the cursor changes and stays put, and record what each system shows for the shapes controls use. Where a cursor theme lacks a shape, winit falls back.
+   - checked by hand on Windows, Linux (X11 and Wayland) and macOS on 2026-12-07, in step 15: the cursor changes and stays put, and each system's shapes, with any fallbacks, are in the report.
 5. [x] **Testing tools**, done on 2026-12-04:
    - `TestUi::cursor_icon()`: the cursor the window would show now, or `None` with the pointer outside;
    - `TestUi::cursor_over(search)`: moves the pointer onto the element a search finds by role and label, and gives the cursor there;
@@ -105,7 +105,7 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
    - `TestWindows::cursor_icon(w)` and `cursor_over(w, search)` do the same for a real window;
    - documented in [testing](../../architecture/testing.md), under "The pointer's shape";
    - 5 tests: 4 headless (`dovetail-testing/tests/cursor.rs`: cursors found by role and label, a disabled link, a held key, a drag's cursor and another one given to it) and 1 in a real window (`tests/windows.rs`), which passed on Windows.
-6. [ ] **Docking:** the code was done on 2026-12-04 (`DockSplitter` in `dovetail-docking/src/views.rs`), and the tab bar's buttons' pressed look with step 8. Left: the checks by hand.
+6. [x] **Docking:** the code was done on 2026-12-04 (`DockSplitter` in `dovetail-docking/src/views.rs`), and the tab bar's buttons' pressed look with step 8. The checks by hand passed on all three systems on 2026-12-07, in step 15.
    - C1: a splitter is a component of its own, `DockSplitter`. It asks for `ColResize` between columns and `RowResize` between rows, and keeps it through a drag;
    - C7: a dragged tab shows `Grabbing`, which every `DragData` shows unless told otherwise. On Windows this is the four-way arrow;
    - P1: a splitter mixes the theme's line colour towards its primary colour while the pointer is over it or drags it, with `use_animated` and the theme's short motion;
@@ -158,13 +158,15 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
     - `TestWindows::pointer_down_at` presses at a point and holds, as `pointer_down` does on an element. The self-test needs it, because a plant is drawn and is not an element.
     - The samples were copied with `GUIDE_SAMPLES=write cargo test -p example-guide --test samples`.
 14. [x] **AGENTS.md**, done on 2026-12-06: one line under "Writing framework code", "Pointer shapes". A control that is dragged, typed in or followed asks for a cursor from the table on `CursorIcon`; a disabled one does not.
-15. [ ] **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS, recorded in the report: each row of the cursor table (C1 to C10) and each shape in the table below, the splitter drag keeping its cursor, keyboard resizing with a screen reader running, and the hover and pressed looks.
+15. [x] **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS, recorded in the report: each row of the cursor table (C1 to C10) and each shape in the table below, the splitter drag keeping its cursor, keyboard resizing with a screen reader running, and the hover and pressed looks.
     - 2026-12-06: the [report](../reports/M32-pointer-cursors-and-polish.md) has the checklist, under "Checks by hand", with a column for each system. Criteria 2 to 5 are met by tests; 1 and 6 wait for these checks. Nothing is checked yet.
     - 2026-12-06: the controls example has a Cursors tab, with a tile for every shape in `CursorIcon`, so each shape in the table below can be seen. Its self-test checks each tile's shape.
     - 2026-12-07: every check passed on Windows, with Narrator, and every shape showed itself or one of Windows' expected fallbacks. Linux (X11 and Wayland) and macOS are left.
+    - 2026-12-07: every check passed on Linux, on X11 and on Wayland, with Orca, including the tear-off and tab menu rows.
+    - 2026-12-07: every check passed on macOS, with VoiceOver, including the tear-off and tab menu rows. The checks by hand are done on all three systems.
 16. [x] **Tearing off dock tabs** (added on 2026-12-07, at the user's request, after the checks by hand on Windows): dragging a tab should float it, with no Float or Dock button.
     - a docked tab dragged along its tab bar moves within it, as now. Once the pointer leaves the bar, the panel tears off into a floating window that follows the pointer, held where its tab is;
-    - while it follows, the main window's tab bars and panel edges show their previews. Let go over one, the panel docks there and the window closes. Let go anywhere else, it stays floating where it is. The middle of a panel does not take a torn-off tab, so a floating window can be let go over the main window;
+    - while it follows, the main window's tab bars and panels show their previews. Let go over one, the panel docks there and the window closes: over a panel's middle it joins that panel's tabs, and near an edge it goes beside it. Let go outside the main window, it stays floating where it is. (At first the middle of a panel did not take a torn-off tab, so a window could be let go over the main window; on 2026-12-07 the user asked for the middle to take it, as before tearing off was added.);
     - dragging a floating window's only tab moves the whole window, and docks it in the same way. With several tabs, one dragged out of the bar tears off into a window of its own;
     - Escape gives the drag up and puts the layout back as it was;
     - the Float and Dock buttons go. A tab's menu, opened with a right-click, the Menu key or Shift+F10, has Float in the main window and Dock in a floating one, so the keyboard and screen readers can still do both. Closing a floating window still docks its panels;
@@ -178,9 +180,10 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
       - docking: the tear-off, the dock-back, Escape, and the tab menu, with `tab-menu` in English, German and Arabic. The Float and Dock buttons went; `float` and `dock` are now the menu's items;
       - a drop finds its stack again by a panel in it, as a tear-off may have moved the stacks since the target was built. The docking self-test found this, when a drop came before the window was drawn again;
       - `TestUi` gives a drag a screen point (the window at the screen's corner), and tells the drag where the pointer is before it is let go, as a window does;
-      - 5 tests (`dovetail-docking/tests/tear_off.rs`): a tear-off that follows and stays floating over a panel's middle, a move along the own bar that does not tear, a dock on a tab bar, Escape, and the menu. `a_tab_bar_button_deepens_while_pressed` went with the buttons;
-      - the docking self-test has six new steps: tear off while held, Escape, let go over a panel, dock on another tab bar from the floating window, and the menu both ways. All passed on Windows;
+      - 6 tests (`dovetail-docking/tests/tear_off.rs`): a tear-off that follows and stays floating outside the window, one let go over a panel's middle that joins its tabs, a move along the own bar that does not tear, a dock on a tab bar, Escape, and the menu. `a_tab_bar_button_deepens_while_pressed` went with the buttons;
+      - the docking self-test has six new steps: tear off while held, Escape, let go outside the window, let the floating window go over another panel to join its tabs, and the menu both ways. All passed on Windows;
       - Escape while a floating window is moved by its only tab leaves it where it is; Wayland cannot follow. Both are in the report's known issues.
+      - 2026-12-07: the tear-off and tab menu checks passed by hand on Windows, with Narrator, on Linux (X11 and Wayland), with Orca, and on macOS, with VoiceOver.
 
 The shapes that controls and examples use, and who uses them. Core has all of CSS's shapes (D0040):
 
@@ -245,4 +248,4 @@ Copied from the overview. Change it in the overview first, then copy it here.
 4. A splitter takes focus, moves with arrow keys, shares its space equally again on a double-click, and tells AccessKit its direction and position.
 5. Buttons, tabs, dock tabs, menu bar titles and links show a hover look, and buttons a pressed look, from the theme; icon-only buttons show their name as a tooltip.
 6. Every example's self-test passes, and the checks by hand are recorded for Windows, Linux and macOS.
-7. A dock tab dragged out of its tab bar floats in a window that follows the pointer, docks where it is let go over a tab bar or a panel's edge, stays floating anywhere else, and goes back where it was with Escape; a tab's menu floats and docks it from the keyboard.
+7. A dock tab dragged out of its tab bar floats in a window that follows the pointer, docks where it is let go over a tab bar or a panel, joining its tabs or beside it at its edge, stays floating outside the main window, and goes back where it was with Escape; a tab's menu floats and docks it from the keyboard.

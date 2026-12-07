@@ -3,7 +3,8 @@
 //! - `cargo run -p example-docking` opens it. Drag tabs to dock panels
 //!   beside others, into other stacks, or along the edges. A tab dragged
 //!   out of its tab bar floats in a window that follows the pointer, and
-//!   docks again where it is let go over a tab bar or a panel's edge.
+//!   docks again where it is let go over a panel: into its tabs, or
+//!   beside it near its edge. Outside the window it stays floating.
 //!   Right-click a tab, or press Shift+F10 on it, to float or dock it.
 //!   Drag the lines between panels to resize them. F6 moves between
 //!   panels. The layout is saved in the user's settings

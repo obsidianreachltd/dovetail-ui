@@ -1,7 +1,7 @@
 //! M32 step 16: a dock tab dragged out of its tab bar tears off into a
 //! floating window that follows the pointer, docks again where it is let go
-//! over a tab bar, stays floating where nothing takes it, and goes back
-//! with Escape. A tab's menu floats and docks it from the keyboard.
+//! over a tab bar or a panel, stays floating outside the window, and goes
+//! back with Escape. A tab's menu floats and docks it from the keyboard.
 
 extern crate dovetail_core as dovetail;
 
@@ -97,10 +97,25 @@ fn a_tab_dragged_out_of_its_bar_tears_off_into_a_window_that_follows() {
     "its window is open: {:?}",
     ui.windows()
   );
-  // Let go over the middle of a panel: it stays floating.
+  // Let go outside the window: it stays floating there.
+  ui.move_to((-60.0, board.y), Modifiers::default());
   let_go(&mut ui);
   assert!(matches!(ui.drag_end(), Some(DragEnd::Outside { .. })));
   assert!(floating("console"));
+}
+
+#[test]
+fn a_torn_off_tab_let_go_over_a_panel_joins_its_tabs() {
+  let mut ui = TestUi::new(ui! { App {} });
+  let board = ui
+    .find(role(Role::TabPanel).label("Board"))
+    .centre();
+  drag_tab(&mut ui, "Console", (board.x, board.y));
+  assert!(floating("console"), "torn off while still dragged");
+  let_go(&mut ui);
+  assert_eq!(ui.drag_end(), Some(DragEnd::Dropped));
+  assert_eq!(at("console"), at("board"));
+  assert!(dock().layout().floating.is_empty(), "its window went");
 }
 
 #[test]

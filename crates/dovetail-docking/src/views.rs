@@ -1359,11 +1359,6 @@ fn DockStack(
     })
     .on_drop(dock.drop_handler(owner("zone", &at), move |e| {
       let side = if floating { None } else { zone(e) };
-      // The middle of a panel does not take a torn-off tab, so its
-      // window can be let go over the main window (M32).
-      if side.is_none() && dock.torn() {
-        return None;
-      }
       let place = match (side, &zone_at) {
         (Some(side), StackAt::Docked(path)) => {
           Place::Beside { stack: path.clone(), side }

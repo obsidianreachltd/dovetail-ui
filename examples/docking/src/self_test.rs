@@ -92,11 +92,10 @@ impl Step {
         "Escape puts the torn-off Console back, and its window closes".into()
       },
       Step::TearLetGo => {
-        "Console let go over the middle of Inspector stays floating".into()
+        "Console torn off and let go outside the window stays floating".into()
       },
       Step::DockAgain => {
-        "the floating Console's tab dragged onto Layers' tab bar docks it"
-          .into()
+        "the floating Console's tab let go over Layers joins its tabs".into()
       },
       Step::MenuFloat => {
         "Shift+F10 on Console's tab opens its menu, and Enter floats it".into()
@@ -455,12 +454,12 @@ impl Test {
         cx.request_redraw(main);
         true
       },
-      Step::TearLetGo => match (from("Console"), zone("Inspector", 0.5, 0.5)) {
-        (Some(a), Some(b)) => {
-          drag(cx, main, a, b);
+      Step::TearLetGo => match from("Console") {
+        Some(a) => {
+          drag(cx, main, a, (size.0 + 220.0, size.1 / 2.0));
           true
         },
-        _ => false,
+        None => false,
       },
       Step::DockAgain => {
         let Some(float) = cx.windows().into_iter().find(|w| *w != main) else {
@@ -469,7 +468,7 @@ impl Test {
         let float_boxes = cx.ui_boxes(float).to_vec();
         let (Some(a), Some(target), Some(m)) = (
           tab(&float_boxes, "Console"),
-          tab(&boxes, "Layers"),
+          panel(&boxes, "Layers"),
           cx.window_origin(main),
         ) else {
           // Without window places, the tab's menu docks it in MenuDock.
@@ -478,9 +477,9 @@ impl Test {
             true
           };
         };
-        // Just past Layers' tab, in its tab bar.
+        // The middle of Layers.
         let to = (
-          m.0 + target.x + target.width + 20.0,
+          m.0 + target.x + target.width / 2.0,
           m.1 + target.y + target.height / 2.0,
         );
         drag_on_screen(cx, float, centre(a), to)

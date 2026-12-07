@@ -147,7 +147,7 @@ Click and drag to select, drag with the right button to pan, and turn the wheel 
 
 `cargo run -p example-docking`
 
-Drag tabs to dock panels beside others, into other stacks, or along the edges. A tab dragged out of its tab bar floats in a window that follows the pointer, and docks again where it is let go over a tab bar or a panel's edge; anywhere else it stays floating, and Escape puts it back. Right-click a tab, or press Shift+F10 on it, to float or dock it from its menu. Drag the lines between panels to resize them. F6 moves between panels. The layout is saved in the user's settings folder, or in the file named by `DOVETAIL_DOCK_FILE`, and comes back the next time.
+Drag tabs to dock panels beside others, into other stacks, or along the edges. A tab dragged out of its tab bar floats in a window that follows the pointer, and docks again where it is let go: over a panel it joins that panel's tabs, and near a panel's edge it goes beside it. Outside the window it stays floating, and Escape puts it back. Right-click a tab, or press Shift+F10 on it, to float or dock it from its menu. Drag the lines between panels to resize them. F6 moves between panels. The layout is saved in the user's settings folder, or in the file named by `DOVETAIL_DOCK_FILE`, and comes back the next time.
 
 ### documents
 
