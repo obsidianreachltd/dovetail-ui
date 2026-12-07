@@ -49,6 +49,7 @@ The guide now covers what the review of 2026-12-06 found missing: context, theme
 ## Known issues
 
 - [B0019](../../bugs/B0019-update-check-with-version-says-latest.md): `dovetail update <version> --check` always said this is the latest. Found while writing chapter 1's text, and fixed the same day.
+- [B0020](../../bugs/B0020-window-builds-after-its-component-went.md): chapter 7's self-test failed now and then on Linux CI, when the settings window built again after its `Window` component went. Found on 2026-12-07 and fixed the same day in `dovetail-core`.
 - The German and Arabic words added are drafts, like the guide's other translations.
 
 ## Measurements

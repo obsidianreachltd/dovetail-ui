@@ -374,8 +374,18 @@ impl Tree {
   ///
   /// If builds keep marking components after 100 rounds, which means a
   /// component changes state it reads while it builds.
+  ///
+  /// A tree mounted within a component that has since been removed builds
+  /// nothing: its window is about to close, and its components could no
+  /// longer read what that component provided (B0020).
   pub fn update(&mut self) -> Update {
     let mut update = Update::default();
+    if self.outer_gone() {
+      // The component this tree is within was removed, so its window is
+      // about to close. Building now would lose the values it provided.
+      reactive::take_dirty_where(|id| self.instances.contains_key(&id));
+      return update;
+    }
     for _ in 0..100 {
       // Only this tree's components: another window's tree builds its own
       // (B0005).
@@ -403,7 +413,17 @@ impl Tree {
   /// True when a state change has marked a component of this tree, so
   /// [`Tree::update`] would build something (M16).
   pub fn needs_update(&self) -> bool {
-    reactive::any_dirty_where(|id| self.instances.contains_key(&id))
+    !self.outer_gone()
+      && reactive::any_dirty_where(|id| self.instances.contains_key(&id))
+  }
+
+  /// True when this tree was mounted within a component that has since
+  /// been removed, as a window's tree is between its `Window` component
+  /// going and the window closing.
+  fn outer_gone(&self) -> bool {
+    self.outer.is_some_and(|outer| {
+      CONTEXT.with_borrow(|nodes| !nodes.contains_key(&outer))
+    })
   }
 
   /// Removes every component, with their state and subscriptions.
