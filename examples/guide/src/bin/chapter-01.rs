@@ -6,7 +6,13 @@
 //!   through it in a real window and checks what it shows.
 
 // guide: whole
+use dovetail::locale::tr;
 use dovetail::prelude::*;
+
+// The window's words, from the files in `messages/`: `en.ftl` in English,
+// and one for each other language, such as `de.ftl` for German. Windows
+// show them in the user's language.
+dovetail::locale::messages!();
 
 /// The application's window. Edit it while `dovetail dev` runs: each save
 /// rebuilds and restarts it.
@@ -17,12 +23,12 @@ fn App() -> View {
     ui! {
         Column {
             Text {
-                value: count.map(|count| format!("Clicked {count} times")),
+                value: tr!("clicked", count = count.get()),
                 size: Some(24.0),
             }
 
             Button {
-                text: "Click me",
+                text: tr!("click-me"),
                 on_click: move |_| count.update(|count| *count += 1),
             }
         }
@@ -58,7 +64,7 @@ mod tests {
         let mut ui = TestUi::new(ui! { App {} });
         ui.find(text("Clicked 0 times"));
         ui.click(label("Click me"));
-        ui.find(text("Clicked 1 times"));
+        ui.find(text("Clicked 1 time"));
     }
 }
 // guide: end
@@ -73,7 +79,7 @@ mod self_test {
         let w = t.open("garden", (400.0, 300.0), ui! { super::App {} });
         t.find(w, text("Clicked 0 times"));
         t.click(w, dovetail_testing::label("Click me"));
-        t.find(w, text("Clicked 1 times"));
+        t.find(w, text("Clicked 1 time"));
         println!("PASS  the button counts its clicks");
         t.close(w);
     }

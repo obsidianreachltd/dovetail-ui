@@ -1,6 +1,6 @@
 # 3. Layout, text and theming
 
-In this chapter Garden Planner gets a shape: a bar along the top, the plants in a panel on the left, and the chosen plant's details on the right. You choose a plant by pressing it. A menu in the top bar switches between the light theme, the dark one, and whichever the system uses.
+In this chapter Garden Planner gets a shape: a bar along the top, the plants in a panel on the left, and the chosen plant's details on the right. You choose a plant by pressing it. A menu in the top bar switches between the light theme, the dark one, and whichever the system uses. Both themes are made from Garden Planner's own green, and the menu's choice reaches the components that need it through *context*.
 
 ## Elements and styles
 
@@ -17,13 +17,18 @@ These are the `Style` fields you will use most:
 
 | Field | What it does |
 |---|---|
-| `width`, `height` | `Length::Fit` to fit what is inside, `Length::Fixed(n)` for `n` logical pixels, or `Length::Fill` to fill the space the parent gives. |
-| `grow` | How much of the space left over this child takes, as a share. A child with `grow: 1.0` takes all of it. |
+| `width`, `height` | `Length::Fit` to fit what is inside, `Length::Fixed(n)` for `n` logical pixels, or `Length::Fill` to fill the whole of the parent's inside, whatever else is in it. |
+| `grow` | How much of the space left over in a row or column this child takes, as a share. A child with `grow: 1.0` takes all of it. |
+| `min_width`, `max_width`, `min_height`, `max_height` | Limits on the size, whatever `width` and `height` ask for. |
 | `padding` | Space inside the edge: `Edges::all(n)`, or `Edges::xy(across, down)`. |
 | `gap` | Space between children. |
 | `align` | Where children go across the element: `Align::Start`, `Center`, `End` or `Stretch`. |
+| `justify` | Where children go along the element when they do not fill it: at the start, the centre or the end, or spread out. |
 | `background`, `radius`, `border` | How the element looks. |
-| `font_size`, `text_color`, `font_weight` | Text inside, unless the text says otherwise. |
+| `font_size`, `text_color`, `font_weight`, `italic`, `wrap` | Text inside, unless the text says otherwise. `wrap: Some(true)` breaks long lines to the width. |
+| `clip`, `scroll` | Hide what is outside the element, and let it scroll. See [Scrolling](#scrolling). |
+
+A few more are for special cases: `layer` shows an element above the window's content, as menus and dialogs do; `offset` moves it without moving anything else, and `opacity` fades it, both for animation.
 
 Sizes are in *logical pixels*, which Dovetail scales by the display's scale. A 260-pixel panel is 260 pixels on an ordinary display and 520 on a display at 200%.
 
@@ -32,8 +37,9 @@ The parts the elements need come from `dovetail`:
 <!-- sample: src/bin/chapter-03.rs#imports -->
 ```rust
 use dovetail::controls::Select;
-use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
+use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
 use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
+use dovetail::{provide_context, use_context};
 ```
 
 ### A panel
@@ -67,14 +73,14 @@ fn panel(title: &str, width: Length, children: Vec<View>) -> View {
 
 ### Side by side
 
-The body puts the two panels in a row. The list has a fixed width, and the details fill what is left:
+The body puts the two panels in a row. `list` is the Plants panel, made with `panel` from chapter 2's field, button and rows. It has a fixed width, and the details fill what is left:
 
 <!-- sample: src/bin/chapter-03.rs#layout -->
 ```rust
 let body: View = Element::new(ElementKind::Row)
     .style(Style {
         width: Length::Fill,
-        height: Length::Fill,
+        grow: 1.0,
         padding: Edges::all(t.spacing.of(4.0)),
         gap: t.spacing.of(4.0),
         ..Style::default()
@@ -84,6 +90,37 @@ let body: View = Element::new(ElementKind::Row)
 ```
 
 Layout happens again whenever the window changes size, so the details panel always fills the window's width.
+
+The body takes the window's height with `grow: 1.0`, not `height: Length::Fill`. The window's column has a toolbar above the body. `Fill` would make the body as tall as the whole column, so its bottom would be pushed out of the window by the toolbar's height. `grow` gives it only what the toolbar leaves.
+
+### Scrolling
+
+An element never shrinks what is inside it. When there are more plants than the panel can show, the list must scroll. The rows go in an element of their own:
+
+<!-- sample: src/bin/chapter-03.rs#scroll -->
+```rust
+// The rows fill the rest of the panel, and scroll when there
+// are more than it can show.
+Element::new(ElementKind::Column)
+    .style(Style {
+        width: Length::Fill,
+        grow: 1.0,
+        clip: true,
+        scroll: true,
+        ..Style::default()
+    })
+    .role(Role::ListBox)
+    .label("Plants")
+    .children(rows)
+    .into(),
+```
+
+- **`grow: 1.0`** makes the list take the panel's height left below the field and the count, for the same reason as the body.
+- **`scroll: true`** lets the wheel and the scroll bar move the rows. A scroll bar shows while there is more than fits; `scrollbars: false` hides it.
+- **`clip: true`** hides the rows outside the list. Always use it with `scroll`.
+- **`role` and `label`** tell a screen reader that this is the list of plants.
+
+Text fields and the table in chapter 4 scroll by themselves.
 
 ## Text
 
@@ -158,12 +195,14 @@ const MODES: [(&str, ThemeMode); 3] = [
 #[component]
 fn App() -> View {
     let mode = use_state(|| 0usize);
+    // Everything inside `App` can read the choice with `use_context`.
+    provide_context(ThemeChoice(mode));
     ui! {
         Theme {
-            data: ThemeData::light(),
-            dark: Some(ThemeData::dark()),
+            data: ThemeData::from_seed(LEAF, Brightness::Light),
+            dark: Some(ThemeData::from_seed(LEAF, Brightness::Dark)),
             mode: MODES[mode.get()].1,
-            Planner { mode: mode }
+            Planner {}
         }
     }
 }
@@ -174,9 +213,87 @@ fn App() -> View {
 
 The outermost `Theme` also fills the window with the theme's background, and fades the colours when the theme changes. The menu's choice is state, so changing it builds `App` again with the new mode.
 
-`theme()` reads the nearest `Theme` *around* the component that is building, not one the component itself returns. That is why `App` does nothing but hold the theme, and everything else is in `Planner`, inside it. Had `Planner`'s code been in `App`, its `theme()` calls would have found no `Theme` around it, and given the light theme even when the dark one is chosen. The menu changes `App`'s state, so `Planner` takes it as a property, `mode: Signal<usize>`. Passing a `Signal` down like this lets a child change its parent's state.
+The menu is a `Select`, a control that chooses one of a list of options, which [chapter 4](04-controls-and-data-views.md) covers. `Planner` puts it above the body:
 
-To make a theme of your own, start from `ThemeData::light()` or `ThemeData::dark()` and change its fields. The [themes example](../../examples/themes/src/main.rs) has one.
+<!-- sample: src/bin/chapter-03.rs#menu -->
+```rust
+let menu = ui! {
+    Select {
+        options: MODES.iter().map(|(name, _)| name.to_string()).collect(),
+        selected: Some(mode.get()),
+        label: "Theme",
+        width: 120.0,
+        on_change: move |i| mode.set(i),
+    }
+};
+ui! {
+    Column {
+        gap: 0.0,
+        { toolbar(menu) }
+        { body }
+    }
+}
+```
+
+`toolbar`, not shown, is a row with the application's name at the start and the menu at the end, made like `panel`.
+
+`theme()` reads the nearest `Theme` *around* the component that is building, not one the component itself returns. That is why `App` does nothing but hold the theme, and everything else is in `Planner`, inside it. Had `Planner`'s code been in `App`, its `theme()` calls would have found no `Theme` around it. They would have given Dovetail's own default theme, `ThemeData::light()`, not Garden Planner's green ones, whatever the menu chose.
+
+### A theme from a colour
+
+`ThemeData::light()` and `ThemeData::dark()` are Dovetail's own themes, in slate blue. Garden Planner makes its own from one colour, its leaf green:
+
+<!-- sample: src/bin/chapter-03.rs#leaf -->
+```rust
+/// Garden Planner's own green, which its themes are made from.
+const LEAF: Color = Color::hex(0x3a7d44);
+```
+
+`ThemeData::from_seed(LEAF, Brightness::Light)` makes a whole set of colours with that colour's hue, and `Brightness::Dark` makes the dark set. Every text colour has enough contrast with the background it is for. `App`, above, gives one to `data` and the other to `dark`.
+
+To choose each colour yourself, make a `ColorScheme`, or change the fields of one from `ColorScheme::from_seed`, and give it to `ThemeData::from_scheme`. To change more than colours, change the fields of the `ThemeData`, such as its text sizes. The [themes example](../../examples/themes/src/main.rs) does both.
+
+### A theme for part of the window
+
+A `Theme` inside another changes the theme only for what is inside it. Garden Planner's Remove button, shown [below](#the-chosen-plant), uses the theme's error colours, as it destroys something:
+
+<!-- sample: src/bin/chapter-03.rs#danger -->
+```rust
+/// The theme around the component that is building, with its error
+/// colours in place of its primary ones, for a button that destroys
+/// something.
+fn danger() -> ThemeData {
+    let mut t = theme();
+    t.colors.primary = t.colors.error;
+    t.colors.on_primary = t.colors.on_error;
+    t
+}
+```
+
+A filled button takes its colours from the theme's `primary` and `on_primary`, so `danger` swaps those for `error` and `on_error`. The details panel puts the button inside `Theme { data: danger(), ... }`. Build an inner theme from `theme()`, as here, so it keeps everything else, such as high contrast when the system asks for it.
+
+## Sharing state with context
+
+The theme menu is in `Planner`, but the mode is `App`'s state, because `App` holds the `Theme`. A child could take the signal as a property, as `PlantRow` takes `on_choose`. When many components need a value, passing it down through each one gets tedious. *Context* gives a value to every component inside the one that provides it.
+
+Wrap the value in a type of its own, as context finds values by their type:
+
+<!-- sample: src/bin/chapter-03.rs#choice -->
+```rust
+/// The theme the user chose, as an index into `MODES`. `App` provides it,
+/// and the components inside it read it with `use_context`.
+#[derive(Clone, Copy)]
+struct ThemeChoice(Signal<usize>);
+```
+
+`App`, shown [above](#choosing-a-theme), gives it with `provide_context` while it builds, before it returns its view. Any component inside `App` reads it with `use_context`, which gives `None` when no component around it provided one:
+
+<!-- sample: src/bin/chapter-03.rs#use-choice -->
+```rust
+let ThemeChoice(mode) = use_context().expect("App provides the theme choice");
+```
+
+The value is a `Signal`, so `Planner` can change `App`'s state with it, and `App` is built again with the new mode. Provide signals and other handles, not plain values: a plain value is given once each build, and components that read it are not told when it changes. `theme()` is built the same way: `Theme` provides the theme as context.
 
 ## The chosen plant
 
@@ -196,16 +313,19 @@ let details = match chosen.get().and_then(|i| plants.get().get(i).cloned()) {
     Some(plant) => vec![
         ui! { Text { value: plant.name, size: Some(t.text.headline.size) } },
         ui! {
-            Button {
-                text: "Remove",
-                on_click: move |_| {
-                    if let Some(i) = chosen.get() {
-                        plants.update(|plants| {
-                            plants.remove(i);
-                        });
-                        chosen.set(None);
-                    }
-                },
+            Theme {
+                data: danger(),
+                Button {
+                    text: "Remove",
+                    on_click: move |_| {
+                        if let Some(i) = chosen.get() {
+                            plants.update(|plants| {
+                                plants.remove(i);
+                            });
+                            chosen.set(None);
+                        }
+                    },
+                }
             }
         },
     ],
@@ -220,6 +340,6 @@ let details = match chosen.get().and_then(|i| plants.get().get(i).cloned()) {
 
 ## What you have
 
-A window with a top bar, a list and a details panel, laid out to fill the window, that follows the system's light or dark appearance. The program is [`chapter-03.rs`](../../examples/guide/src/bin/chapter-03.rs).
+A window with a top bar, a list and a details panel, laid out to fill the window, in green themes of its own that follow the system's light or dark appearance, with a Remove button in the theme's error colours. The program is [`chapter-03.rs`](../../examples/guide/src/bin/chapter-03.rs).
 
 Next: [Controls and data views](04-controls-and-data-views.md), where the list becomes a table, and the details become an editor.

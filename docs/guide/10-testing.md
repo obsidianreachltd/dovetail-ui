@@ -134,6 +134,8 @@ fn the_arrow_keys_move_the_chosen_plant() {
 
 A `TestUi`'s clock stands still. `ui.advance(duration)` moves it: timers fire as they fall due, and animations run a frame at a time, as at 60 frames a second. Never sleep in a test. Code that runs on the user interface's thread reads the time with `dovetail_core::now()`, which follows the test's clock, so a tooltip's wait or an animation can be tested in no time at all.
 
+Work started with `spawn_task` runs on other threads, in real time. `ui.run_tasks()` waits for it to end and gives its results to its callbacks. Timers from `Task::after` follow the test's clock instead, so they fire only when `advance` reaches them.
+
 `Options` also sets the system's settings for a test, such as less motion and the text size, so a test can check what happens with them.
 
 ### Running them
@@ -150,6 +152,39 @@ A self-test is a function in the program, run by its `--self-test` argument:
 
 <!-- sample: src/bin/chapter-10.rs#main -->
 ```rust
+/// Garden Planner's main window, at a size of its own, and where it was
+/// last time.
+#[component]
+fn MainWindow(settings: Option<PathBuf>) -> View {
+    let saved = use_state(|| {
+        let saved = SavedWindows::new();
+        if let Some(dir) = &settings
+            && let Err(e) = saved.keep_in_file(dir.join("windows.txt"))
+        {
+            eprintln!("garden: the saved windows could not be read: {e}");
+        }
+        saved
+    })
+    .get();
+    // The settings window keeps its place in the same file.
+    provide_context(saved.clone());
+    let open = use_state(|| true);
+    if !open.get() {
+        return View::Empty;
+    }
+    ui! {
+        Window {
+            title: "Garden Planner",
+            name: "main",
+            saved: saved,
+            size: (900.0, 600.0),
+            min_size: (640.0, 420.0),
+            on_close: move |()| open.set(false),
+            App { settings: settings }
+        }
+    }
+}
+
 fn main() {
     if std::env::args().any(|a| a == "--self-test") {
         self_test::run();
@@ -157,11 +192,27 @@ fn main() {
     }
 ```
 
-It opens the application's root in a real window with `TestWindows`, and drives it much as `TestUi` does:
+`TestWindows` is in `dovetail-testing`, like `TestUi`, but it opens real windows, and the self-test is part of the program rather than a test. So the project needs `dovetail-testing` under `[dependencies]`, not only `[dev-dependencies]`, with its `windows` feature turned on: `features = ["windows"]`. The self-test is then built into the program, but it runs only when asked for. To leave it out of the program you ship, put it behind a Cargo feature of your own.
+
+It opens the application's root in a real window with `TestWindows`, and drives it much as `TestUi` does. Two helpers that find places on the plan are left out here:
 
 <!-- sample: src/bin/chapter-10.rs#self-test -->
 ```rust
 mod self_test {
+    use dovetail::NamedKey;
+    use dovetail::Role;
+    use dovetail::controls::Camera;
+    use dovetail::locale::Locale;
+    use dovetail::prelude::*;
+    use dovetail_testing::windows::{TestWindow, TestWindows};
+    use dovetail_testing::{role, text};
+
+    fn add(t: &mut TestWindows, w: TestWindow, name: &str) {
+        t.click(w, role(Role::TextInput).label("Plant name"));
+        t.type_text(w, name);
+        t.click(w, role(Role::Button).label("Add plant"));
+    }
+
     pub fn run() {
         let dir = std::env::temp_dir().join(format!("garden-guide-10-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -193,7 +244,7 @@ Run it with:
 cargo run -p example-guide --bin chapter-10 -- --self-test
 ```
 
-On Linux in CI, where there is no screen, run it under a virtual one with `xvfb-run`. Dovetail's own CI runs every example's self-test, and every chapter's, on Windows, Linux and macOS.
+On Linux in CI, where there is no screen, run it under a virtual one with `xvfb-run`. Dovetail's own CI runs every chapter's self-test, and several examples', on Windows, Linux and macOS.
 
 ## What you have
 

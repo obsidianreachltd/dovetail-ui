@@ -1,7 +1,7 @@
 //! Checks that every code sample in the guide, `docs/guide`, is a copy of
 //! code that builds (M28).
 //!
-//! In a chapter, a Rust, TOML or Fluent code block follows a comment
+//! In a chapter, a Rust, TOML, Fluent or SVG code block follows a comment
 //! naming its source, relative to `examples/guide`:
 //!
 //! ```text
@@ -93,7 +93,7 @@ fn sample(base: &Path, source: &str) -> Result<String, String> {
 }
 
 /// The languages whose blocks must have a source.
-const CHECKED: [&str; 3] = ["rust", "toml", "ftl"];
+const CHECKED: [&str; 4] = ["rust", "toml", "ftl", "svg"];
 
 /// Checks one chapter, and gives its text with every sample from its
 /// source.

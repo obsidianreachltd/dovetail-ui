@@ -1,6 +1,7 @@
 //! Garden Planner at the end of chapter 3, "Layout, text and theming": the
 //! plants in a panel on the left, the chosen plant's details on the right,
-//! and a choice of light, dark or the system's theme.
+//! and a choice of light, dark or the system's theme, made from the
+//! planner's own green and shared through context.
 //!
 //! - `cargo run -p example-guide --bin chapter-03` opens it.
 //! - `cargo run -p example-guide --bin chapter-03 -- --self-test` adds,
@@ -9,8 +10,9 @@
 use dovetail::prelude::*;
 // guide: imports
 use dovetail::controls::Select;
-use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
+use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
 use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
+use dovetail::{provide_context, use_context};
 // guide: end
 
 /// A plant in the garden.
@@ -37,6 +39,18 @@ const MODES: [(&str, ThemeMode); 3] = [
 ];
 // guide: end
 
+// guide: leaf
+/// Garden Planner's own green, which its themes are made from.
+const LEAF: Color = Color::hex(0x3a7d44);
+// guide: end
+
+// guide: choice
+/// The theme the user chose, as an index into `MODES`. `App` provides it,
+/// and the components inside it read it with `use_context`.
+#[derive(Clone, Copy)]
+struct ThemeChoice(Signal<usize>);
+// guide: end
+
 // guide: panel
 /// A panel: a title above `children`, on the theme's panel colour.
 fn panel(title: &str, width: Length, children: Vec<View>) -> View {
@@ -56,6 +70,18 @@ fn panel(title: &str, width: Length, children: Vec<View>) -> View {
         })
         .children(std::iter::once(heading).chain(children))
         .into()
+}
+// guide: end
+
+// guide: danger
+/// The theme around the component that is building, with its error
+/// colours in place of its primary ones, for a button that destroys
+/// something.
+fn danger() -> ThemeData {
+    let mut t = theme();
+    t.colors.primary = t.colors.error;
+    t.colors.on_primary = t.colors.on_error;
+    t
 }
 // guide: end
 
@@ -88,7 +114,10 @@ fn PlantRow(#[prop(into)] name: String, chosen: bool, on_choose: Callback<()>) -
 // guide: end
 
 #[component]
-fn Planner(mode: Signal<usize>) -> View {
+fn Planner() -> View {
+    // guide: use-choice
+    let ThemeChoice(mode) = use_context().expect("App provides the theme choice");
+    // guide: end
     let plants = use_state(Vec::<Plant>::new);
     let name = use_state(String::new);
     // guide: chosen
@@ -128,7 +157,22 @@ fn Planner(mode: Signal<usize>) -> View {
                 }
             },
             ui! { Text { value: count_text(plants.get().len()) } },
-            View::fragment(rows),
+            // guide: scroll
+            // The rows fill the rest of the panel, and scroll when there
+            // are more than it can show.
+            Element::new(ElementKind::Column)
+                .style(Style {
+                    width: Length::Fill,
+                    grow: 1.0,
+                    clip: true,
+                    scroll: true,
+                    ..Style::default()
+                })
+                .role(Role::ListBox)
+                .label("Plants")
+                .children(rows)
+                .into(),
+            // guide: end
         ],
     );
 
@@ -138,16 +182,19 @@ fn Planner(mode: Signal<usize>) -> View {
         Some(plant) => vec![
             ui! { Text { value: plant.name, size: Some(t.text.headline.size) } },
             ui! {
-                Button {
-                    text: "Remove",
-                    on_click: move |_| {
-                        if let Some(i) = chosen.get() {
-                            plants.update(|plants| {
-                                plants.remove(i);
-                            });
-                            chosen.set(None);
-                        }
-                    },
+                Theme {
+                    data: danger(),
+                    Button {
+                        text: "Remove",
+                        on_click: move |_| {
+                            if let Some(i) = chosen.get() {
+                                plants.update(|plants| {
+                                    plants.remove(i);
+                                });
+                                chosen.set(None);
+                            }
+                        },
+                    }
                 }
             },
         ],
@@ -164,7 +211,7 @@ fn Planner(mode: Signal<usize>) -> View {
     let body: View = Element::new(ElementKind::Row)
         .style(Style {
             width: Length::Fill,
-            height: Length::Fill,
+            grow: 1.0,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(4.0),
             ..Style::default()
@@ -173,6 +220,7 @@ fn Planner(mode: Signal<usize>) -> View {
         .into();
     // guide: end
 
+    // guide: menu
     let menu = ui! {
         Select {
             options: MODES.iter().map(|(name, _)| name.to_string()).collect(),
@@ -189,6 +237,7 @@ fn Planner(mode: Signal<usize>) -> View {
             { body }
         }
     }
+    // guide: end
 }
 
 // guide: theme
@@ -196,12 +245,14 @@ fn Planner(mode: Signal<usize>) -> View {
 #[component]
 fn App() -> View {
     let mode = use_state(|| 0usize);
+    // Everything inside `App` can read the choice with `use_context`.
+    provide_context(ThemeChoice(mode));
     ui! {
         Theme {
-            data: ThemeData::light(),
-            dark: Some(ThemeData::dark()),
+            data: ThemeData::from_seed(LEAF, Brightness::Light),
+            dark: Some(ThemeData::from_seed(LEAF, Brightness::Dark)),
             mode: MODES[mode.get()].1,
-            Planner { mode: mode }
+            Planner {}
         }
     }
 }
@@ -278,6 +329,21 @@ mod self_test {
             t.find(w, role(Role::ComboBox).label("Theme")).value() == Some("Dark")
         });
         println!("PASS  the theme can be made dark");
+        for i in 1..=14 {
+            add(&mut t, w, &format!("Plant {i}"));
+        }
+        let list = t.find(w, role(Role::ListBox).label("Plants")).rect();
+        let last = || role(Role::ListBoxOption).label("Plant 14");
+        assert!(
+            t.find(w, last()).rect().y > list.y + list.height,
+            "the last row is out of sight"
+        );
+        t.scroll(w, role(Role::ListBox).label("Plants"), 0.0, 2000.0);
+        t.wait_until("the last row scrolls into sight", |t| {
+            let r = t.find(w, last()).rect();
+            r.y + r.height <= list.y + list.height + 0.5
+        });
+        println!("PASS  the list scrolls when it is longer than its panel");
         t.close(w);
     }
 }

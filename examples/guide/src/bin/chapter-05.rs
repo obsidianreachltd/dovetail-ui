@@ -8,16 +8,27 @@
 //!   commands by button, key and shortcut, and undoes them, in a real
 //!   window.
 
+use std::sync::{Arc, LazyLock};
+
 // guide: imports
 use dovetail::commands::{
     CommandButton, CommandScope, CommandSearch, Commands, History, Menu, MenuBar, Toolbar,
 };
 // guide: end
-use dovetail::controls::{CheckBox, NumberField, Select};
-use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
+// guide: more-imports
+use dovetail::commands::{ContextMenu, MenuItem};
+use dovetail::{clipboard_text, set_clipboard_text};
+// guide: end
+use dovetail::Fit;
+use dovetail::controls::{CheckBox, Image, ImageSource, NumberField, Select, StatusBar, Tooltip};
+use dovetail::data::{
+    DataTable, RowState, RowsDropped, Selection, SelectionMode, Sort, TableColumn,
+};
+use dovetail::image::{Icon, icons};
 use dovetail::prelude::*;
-use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
+use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
 use dovetail::{Edges, Element, ElementKind, Length, SortOrder, Style};
+use dovetail::{provide_context, use_context};
 
 /// The kinds of plant, in the order the menu shows them.
 const KINDS: [&str; 4] = ["Vegetable", "Herb", "Fruit", "Flower"];
@@ -52,6 +63,38 @@ const MODES: [(&str, ThemeMode); 3] = [
     ("Light", ThemeMode::Light),
     ("Dark", ThemeMode::Dark),
 ];
+
+/// A seedling, shown while no plant is chosen. The PNG is in the `assets`
+/// folder, and `include_bytes!` builds it into the program. It is made
+/// into an `Arc` once, so every `Image` that shows it shares one copy.
+static SEEDLING: LazyLock<Arc<[u8]>> =
+    LazyLock::new(|| Arc::from(&include_bytes!("../../assets/seedling.png")[..]));
+
+/// Moves the plants whose ids are `keys` to where the row at `at` is, in
+/// the order they are in now.
+fn move_plants(plants: &mut Vec<Plant>, keys: &[ViewKey], at: usize) {
+    let ids: Vec<u64> = keys.iter().filter_map(ViewKey::number).collect();
+    // The first plant from `at` on that stays: the moved plants go before it.
+    let before = plants[at.min(plants.len())..]
+        .iter()
+        .find(|p| !ids.contains(&p.id))
+        .map(|p| p.id);
+    let (moved, mut rest): (Vec<Plant>, Vec<Plant>) =
+        plants.drain(..).partition(|p| ids.contains(&p.id));
+    let at = before
+        .and_then(|id| rest.iter().position(|p| p.id == id))
+        .unwrap_or(rest.len());
+    rest.splice(at..at, moved);
+    *plants = rest;
+}
+
+/// Garden Planner's own green, which its themes are made from.
+const LEAF: Color = Color::hex(0x3a7d44);
+
+/// The theme the user chose, as an index into `MODES`. `App` provides it,
+/// and the components inside it read it with `use_context`.
+#[derive(Clone, Copy)]
+struct ThemeChoice(Signal<usize>);
 
 /// A panel: a title above `children`, on the theme's panel colour.
 fn panel(title: &str, width: Length, children: Vec<View>) -> View {
@@ -88,12 +131,60 @@ fn sort_plants(plants: &mut [Plant], sort: Sort) {
     });
 }
 
-/// The plants, in a table.
+// guide: clipboard
+/// A plant as text for the clipboard: its name, kind number, spacing and
+/// whether it comes back each year, separated by tabs, so it also pastes
+/// into a spreadsheet as a row.
+fn plant_text(plant: &Plant) -> String {
+    let perennial = if plant.perennial { "yes" } else { "no" };
+    format!(
+        "{}\t{}\t{}\t{perennial}",
+        plant.name, plant.kind, plant.spacing
+    )
+}
+
+/// A plant from the clipboard's text: a line from `plant_text`, or any
+/// other text as the name of a new plant. `None` when there is no text.
+fn plant_from_text(text: &str) -> Option<Plant> {
+    let line = text.lines().next()?.trim();
+    let fields: Vec<&str> = line.split('\t').collect();
+    let mut plant = Plant {
+        id: 0,
+        name: fields[0].trim().to_string(),
+        kind: 0,
+        spacing: 30.0,
+        perennial: false,
+    };
+    if let [_, kind, spacing, perennial] = fields[..] {
+        plant.kind = kind.parse().ok().filter(|k| *k < KINDS.len()).unwrap_or(0);
+        plant.spacing = spacing.parse().unwrap_or(30.0);
+        plant.perennial = perennial == "yes";
+    }
+    (!plant.name.is_empty()).then_some(plant)
+}
+// guide: end
+
+// guide: spacing-text
+/// A spacing as the table shows it: in centimetres, or in inches when the
+/// View menu says so.
+fn spacing_text(cm: f32, inches: bool) -> String {
+    if inches {
+        format!("{:.1} in", cm / 2.54)
+    } else {
+        format!("{cm} cm")
+    }
+}
+// guide: end
+
+/// The plants, in a table, with the spacing in inches when `inches` is
+/// true.
 #[component]
 fn PlantTable(
     plants: Signal<Vec<Plant>>,
+    history: History,
     selection: Selection,
     sort: Signal<Option<Sort>>,
+    inches: bool,
 ) -> View {
     let list = plants.get();
     let count = list.len();
@@ -111,7 +202,7 @@ fn PlantTable(
                 View::text(match column {
                     0 => plant.name.clone(),
                     1 => KINDS[plant.kind].to_string(),
-                    _ => format!("{} cm", plant.spacing),
+                    _ => spacing_text(plant.spacing, inches),
                 })
             },
             key: move |row: usize| ViewKey::from(keys[row].id),
@@ -122,7 +213,14 @@ fn PlantTable(
                 sort.set(Some(by));
                 plants.update(|plants| sort_plants(plants, by));
             },
-            label: "Plants",
+
+            draggable: true,
+            on_drop: Some(Callback::new(move |dropped: RowsDropped| {
+                change_plants(history, plants, "Move plants", None, |plants| {
+                    move_plants(plants, &dropped.keys, dropped.at)
+                });
+                sort.set(None);
+            })),      label: "Plants",
         }
     }
 }
@@ -183,15 +281,18 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>, history: History) -> Vi
                 label: "Kind",
                 on_change: move |kind| edit("Change kind", None, &|p| p.kind = kind),
             }
-            NumberField {
-                value: plant.spacing,
-                min: 5.0,
-                max: 200.0,
-                step: 5.0,
-                label: "Spacing in centimetres",
-                on_change: move |spacing| {
-                    edit("Change spacing", Some(format!("spacing {id}")), &|p| p.spacing = spacing)
-                },
+            Tooltip {
+                text: "How far apart to plant them",
+                NumberField {
+                    value: plant.spacing,
+                    min: 5.0,
+                    max: 200.0,
+                    step: 5.0,
+                    label: "Spacing in centimetres",
+                    on_change: move |spacing| {
+                        edit("Change spacing", Some(format!("spacing {id}")), &|p| p.spacing = spacing)
+                    },
+                }
             }
             CheckBox {
                 value: plant.perennial,
@@ -203,6 +304,7 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>, history: History) -> Vi
 }
 // guide: end
 
+// guide: garden
 /// What the commands change.
 #[derive(Clone, Copy, PartialEq)]
 struct Garden {
@@ -242,6 +344,7 @@ impl Garden {
         }
     }
 }
+// guide: end
 
 // guide: commands
 /// Garden Planner's commands, with Undo and Redo from the history.
@@ -285,13 +388,53 @@ fn define_commands(g: Garden) -> Commands {
             });
             g.selection.clear();
         })
-        .enabled_when("plant.remove", move || g.chosen().is_some());
-    g.history.add_commands(commands)
+        .enabled_when("plant.remove", move || g.chosen().is_some())
+        // guide: clipboard-commands
+        .define("plant.copy", "Copy plant", Some("Mod+C"), move || {
+            let Some(id) = g.chosen() else { return };
+            if let Some(plant) = g.plants.get().iter().find(|p| p.id == id) {
+                // The clipboard can be busy, or missing on a server with no
+                // desktop. Then nothing is copied.
+                let _ = set_clipboard_text(&plant_text(plant));
+            }
+        })
+        .enabled_when("plant.copy", move || g.chosen().is_some())
+        .define("plant.paste", "Paste plant", Some("Mod+V"), move || {
+            if let Some(plant) = clipboard_text().and_then(|text| plant_from_text(&text)) {
+                g.add(plant, "Paste plant");
+            }
+        })
+        // guide: end
+        // guide: view-commands
+        .define_toggle("view.status_bar", "Status bar", None, |_| {})
+        .define_choice("view.cm", "units", "Centimetres", None, || {})
+        .define_choice("view.inches", "units", "Inches", None, || {});
+    // A toggle starts off, but the status bar starts shown.
+    commands.set_on("view.status_bar", true);
+    // guide: end
+    g.history
+        .add_commands(commands)
+        // guide: icons
+        // Dovetail's own icons for Undo and Redo, and one of the planner's own.
+        .with_icon("edit.undo", icons::undo())
+        .with_icon("edit.redo", icons::redo())
+        .with_icon("plant.remove", remove_icon())
+        .with_icon("plant.add", icons::plus())
+    // guide: end
+}
+// guide: end
+
+// guide: remove-icon
+/// The icon for Remove plant, a pot with a minus, from an SVG file beside
+/// the program.
+fn remove_icon() -> Icon {
+    Icon::from_svg(include_str!("remove.svg")).expect("remove.svg is a valid icon")
 }
 // guide: end
 
 #[component]
-fn Planner(mode: Signal<usize>) -> View {
+fn Planner() -> View {
+    let ThemeChoice(mode) = use_context().expect("App provides the theme choice");
     // guide: state
     let history = use_state(History::new).get();
     let garden = Garden {
@@ -328,8 +471,28 @@ fn Planner(mode: Signal<usize>) -> View {
                     CommandButton { commands: commands, id: "plant.add" }
                 }
             },
-            ui! { Text { value: count_text(plants.get().len()) } },
-            ui! { PlantTable { plants: plants, selection: selection, sort: sort } },
+            ui! {
+                // guide: context-menu
+                ContextMenu {
+                    commands: commands,
+                    items: vec![
+                        MenuItem::Command("plant.copy".into()),
+                        MenuItem::Command("plant.paste".into()),
+                        MenuItem::Separator,
+                        MenuItem::Command("plant.duplicate".into()),
+                        MenuItem::Command("plant.remove".into()),
+                    ],
+                    label: "Plant menu",
+                    PlantTable {
+                        plants: plants,
+                        history: history,
+                        selection: selection,
+                        sort: sort,
+                        inches: commands.chosen("units").as_deref() == Some("view.inches"),
+                    }
+                }
+                // guide: end
+            },
         ],
     );
 
@@ -339,9 +502,19 @@ fn Planner(mode: Signal<usize>) -> View {
     let details = match chosen {
         Some(plant) => ui! { PlantEditor { plant: plant, plants: plants, history: history } },
         None => ui! {
-            Text {
-                value: "Choose a plant to see it here.",
-                color: Some(t.colors.on_surface_variant),
+            Column {
+                gap: 8.0,
+                Image {
+                    source: ImageSource::Bytes(SEEDLING.clone()),
+                    label: "",
+                    fit: Fit::Contain,
+                    width: Length::Fixed(64.0),
+                    height: Length::Fixed(64.0),
+                }
+                Text {
+                    value: "Choose a plant to see it here.",
+                    color: Some(t.colors.on_surface_variant),
+                }
             }
         },
     };
@@ -349,7 +522,7 @@ fn Planner(mode: Signal<usize>) -> View {
     let body: View = Element::new(ElementKind::Row)
         .style(Style {
             width: Length::Fill,
-            height: Length::Fill,
+            grow: 1.0,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(4.0),
             ..Style::default()
@@ -364,8 +537,18 @@ fn Planner(mode: Signal<usize>) -> View {
             .command("edit.redo")
             .separator()
             .command("plant.duplicate")
-            .command("plant.remove"),
+            .command("plant.remove")
+            .separator()
+            .command("plant.copy")
+            .command("plant.paste"),
         Menu::new("Plant").command("plant.add"),
+        // guide: view-menu
+        Menu::new("View")
+            .command("view.status_bar")
+            .separator()
+            .command("view.cm")
+            .command("view.inches"),
+        // guide: end
     ];
     let toolbar = ui! {
         Toolbar {
@@ -389,6 +572,13 @@ fn Planner(mode: Signal<usize>) -> View {
                 MenuBar { commands: commands, menus: menus }
                 { toolbar }
                 { body }
+                // guide: status-toggle
+                if commands.is_on("view.status_bar") == Some(true) {
+                    StatusBar {
+                        Text { value: count_text(garden.plants.get().len()) }
+                    }
+                }
+                // guide: end
             }
             CommandSearch { commands: commands }
         }
@@ -400,12 +590,14 @@ fn Planner(mode: Signal<usize>) -> View {
 #[component]
 fn App() -> View {
     let mode = use_state(|| 0usize);
+    // Everything inside `App` can read the choice with `use_context`.
+    provide_context(ThemeChoice(mode));
     ui! {
         Theme {
-            data: ThemeData::light(),
-            dark: Some(ThemeData::dark()),
+            data: ThemeData::from_seed(LEAF, Brightness::Light),
+            dark: Some(ThemeData::from_seed(LEAF, Brightness::Dark)),
             mode: MODES[mode.get()].1,
-            Planner { mode: mode }
+            Planner {}
         }
     }
 }
@@ -433,6 +625,16 @@ mod self_test {
         t.click(w, role(Role::TextInput).label("Plant name"));
         t.type_text(w, name);
         t.click(w, role(Role::Button).label("Add plant"));
+    }
+
+    /// The plants' names, in the table's order: the first of each row's
+    /// three cells.
+    fn names(t: &mut TestWindows, w: TestWindow) -> Vec<String> {
+        t.find_all(w, role(Role::Cell))
+            .iter()
+            .step_by(3)
+            .filter_map(|cell| cell.label().map(str::to_string))
+            .collect()
     }
 
     fn button(name: &str) -> dovetail_testing::Find {
@@ -464,6 +666,18 @@ mod self_test {
         t.find(w, text("2 plants"));
         println!("PASS  Undo and Redo take back and do again");
 
+        let from = t.find(w, role(Role::Cell).label("Basil")).centre();
+        let tomato = t.find(w, role(Role::Cell).label("Tomato")).rect();
+        t.drag(w, from, (from.x, tomato.y + 2.0));
+        t.wait_until("Basil is dragged above Tomato", |t| {
+            names(t, w) == ["Basil", "Tomato"]
+        });
+        t.click(w, button("Undo"));
+        t.wait_until("Undo puts Tomato first again", |t| {
+            names(t, w) == ["Tomato", "Basil"]
+        });
+        println!("PASS  dragging a row is a step that Undo takes back");
+
         t.click(w, role(Role::Cell).label("Tomato"));
         assert!(t.shortcut(w, 'd'), "Mod+D runs Duplicate plant");
         t.find(w, text("3 plants"));
@@ -478,6 +692,36 @@ mod self_test {
         });
         assert!(!t.has(w, role(Role::Cell).label("Tomatoes")));
         println!("PASS  typing a name undoes as one step");
+
+        t.click(w, role(Role::Cell).label("Basil"));
+        assert!(t.shortcut(w, 'c'), "Mod+C runs Copy plant");
+        assert_eq!(t.clipboard().as_deref(), Some("Basil	0	30	no"));
+        assert!(t.shortcut(w, 'v'), "Mod+V runs Paste plant");
+        t.find(w, text("4 plants"));
+        // The table still has focus, so text pastes into it as a plant.
+        t.paste(w, "Mint");
+        t.find(w, role(Role::Cell).label("Mint"));
+        println!("PASS  a plant is copied and pasted, and text pastes as a new plant");
+
+        t.right_click(w, role(Role::Cell).label("Mint"));
+        t.find(w, role(Role::Menu).label("Plant menu"));
+        t.click(w, role(Role::MenuItem).label("Remove plant"));
+        t.wait_until("the context menu removes Mint", |t| {
+            !t.has(w, role(Role::Cell).label("Mint"))
+        });
+        println!("PASS  the table's context menu runs commands");
+
+        t.click(w, role(Role::MenuItem).label("View"));
+        t.click(w, role(Role::MenuItemCheckBox).label("Status bar"));
+        t.wait_until("the status bar is hidden", |t| {
+            !t.has(w, role(Role::StatusBar))
+        });
+        t.click(w, role(Role::MenuItem).label("View"));
+        t.click(w, role(Role::MenuItemRadio).label("Inches"));
+        t.wait_until("the spacing is in inches", |t| {
+            !t.find_all(w, role(Role::Cell).label("11.8 in")).is_empty()
+        });
+        println!("PASS  the View menu hides the status bar and shows inches");
         t.close(w);
     }
 }

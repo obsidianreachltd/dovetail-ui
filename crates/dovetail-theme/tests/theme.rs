@@ -166,3 +166,55 @@ fn a_second_tree_sees_the_values_of_the_component_it_is_within() {
   third.mount(ui! { Consumer {} });
   assert_eq!(GOT.with_borrow(|g| *g), None);
 }
+
+/// A tree within a component that is removed builds nothing more, as a
+/// window between its `Window` component going and the window closing
+/// (B0020). Before, a reader marked in that moment found no value.
+#[test]
+fn a_tree_whose_outer_component_went_builds_nothing() {
+  thread_local! {
+    static OUTER: RefCell<Option<ComponentId>> = const { RefCell::new(None) };
+    static SHOWN: RefCell<Option<Signal<bool>>> = const { RefCell::new(None) };
+    static NUDGE: RefCell<Option<Signal<u32>>> = const { RefCell::new(None) };
+    static BUILDS: RefCell<u32> = const { RefCell::new(0) };
+  }
+  #[component]
+  fn Holder() -> View {
+    OUTER.with_borrow_mut(|o| *o = dovetail::current_component());
+    View::Empty
+  }
+  #[component]
+  fn Root() -> View {
+    let shown = use_state(|| true);
+    let nudge = use_state(|| 0u32);
+    dovetail::provide_context(nudge);
+    SHOWN.with_borrow_mut(|s| *s = Some(shown));
+    NUDGE.with_borrow_mut(|n| *n = Some(nudge));
+    if shown.get() {
+      ui! { Holder {} }
+    } else {
+      View::Empty
+    }
+  }
+  #[component]
+  fn Reader() -> View {
+    let nudge = use_context::<Signal<u32>>().expect("the root provides it");
+    nudge.get();
+    BUILDS.with_borrow_mut(|b| *b += 1);
+    View::Empty
+  }
+  let mut first = Tree::new();
+  first.mount(ui! { Root {} });
+  let outer = OUTER.with_borrow(|o| *o);
+  let mut second = Tree::new();
+  second.mount_within(ui! { Reader {} }, outer);
+  assert_eq!(BUILDS.with_borrow(|b| *b), 1);
+
+  // The holder goes, and in the same moment the reader is marked.
+  SHOWN.with_borrow(|s| s.unwrap().set(false));
+  NUDGE.with_borrow(|n| n.unwrap().set(1));
+  first.update();
+  assert!(!second.needs_update());
+  second.update();
+  assert_eq!(BUILDS.with_borrow(|b| *b), 1, "it was not built again");
+}

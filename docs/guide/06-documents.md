@@ -1,6 +1,6 @@
 # 6. Documents
 
-In this chapter a garden becomes a *document*: it is saved as a `.garden` file and opened again. The window's title shows the file's name, with a `*` while there are unsaved changes. Garden Planner asks before unsaved changes are lost, and lists recent files in its File menu. It keeps unsaved work safe in case it stops, and opens a `.garden` file that the system gives it.
+In this chapter a garden becomes a *document*: it is saved as a `.garden` file and opened again. The window's title shows the file's name, with a `*` while there are unsaved changes. Garden Planner asks before unsaved changes are lost, and lists recent files in its File menu. It keeps unsaved work safe in case it stops, and opens a `.garden` file that the system gives it, or that is dropped on its window. It also exports the garden for a spreadsheet.
 
 The parts come from `dovetail::documents`:
 
@@ -12,6 +12,8 @@ use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Re
 ## What a garden is
 
 Everything that is saved goes in one type, here `Garden`: the plants, and the id the next plant gets. Everything else, such as which plant is chosen and how the table is sorted, stays in the window's own state, and is not saved.
+
+The name `Garden` now means something new. In chapter 5 it held the signals the commands change. From here on it is the data that is saved, and the commands are given `Parts`, shown [below](#the-file-commands).
 
 <!-- sample: src/bin/chapter-06.rs#garden -->
 ```rust
@@ -171,7 +173,12 @@ The table sorts a copy of the plants for showing, not the document:
 /// The garden's plants, in a table, sorted as its header asks. Sorting
 /// changes only what is shown, not the document.
 #[component]
-fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<Sort>>) -> View {
+fn PlantTable(
+    doc: Document<Garden>,
+    selection: Selection,
+    sort: Signal<Option<Sort>>,
+    inches: bool,
+) -> View {
     let mut list = doc.read(|garden| garden.plants.clone());
     if let Some(by) = sort.get() {
         sort_plants(&mut list, by);
@@ -180,16 +187,74 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
 
 Sorting the document itself would mark it as changed, and put the sort in the undo history, when nothing in the garden has changed.
 
+Dragging rows is different: the user chose an order, so it is saved. The rows were dropped where they show, which may be sorted, so the drop sorts the document as shown first, then moves them, as one step:
+
+<!-- sample: src/bin/chapter-06.rs#drop -->
+```rust
+draggable: true,
+// Moves them in the order shown, and keeps that order.
+on_drop: Some(Callback::new(move |dropped: RowsDropped| {
+    let by = sort.get();
+    doc.edit("Move plants", |garden| {
+        if let Some(by) = by {
+            sort_plants(&mut garden.plants, by);
+        }
+        move_plants(&mut garden.plants, &dropped.keys, dropped.at);
+    });
+    sort.set(None);
+})),
+```
+
 ## The file commands
 
-`doc.file().add_commands` defines New, Open, Save and Save As, with their usual shortcuts, and Undo and Redo for the document's history. The plant commands follow, as in chapter 5 but editing the document. Only one of them is shown here:
+`doc.file().add_commands` defines New, Open, Save and Save As, with their usual shortcuts, and Undo and Redo for the document's history. The plant commands follow, as in chapter 5 but editing the document.
+
+The commands are given `Parts`, which takes the place of chapter 5's `Garden`. It holds the document in place of the plants' signals, and its `chosen` and `add` read and edit the document:
+
+<!-- sample: src/bin/chapter-06.rs#parts -->
+```rust
+/// What the commands change.
+#[derive(Clone, Copy, PartialEq)]
+struct Parts {
+    doc: Document<Garden>,
+    name: Signal<String>,
+    selection: Selection,
+    /// A message for the status bar, such as where the garden was
+    /// exported.
+    note: Signal<Option<String>>,
+}
+
+impl Parts {
+    /// The id of the chosen plant, if there is one.
+    fn chosen(self) -> Option<u64> {
+        let id = self.selection.keys().first()?.number()?;
+        self.doc
+            .read(|garden| garden.plants.iter().any(|p| p.id == id).then_some(id))
+    }
+
+    /// Adds `plant`, with the next id, and chooses it.
+    fn add(self, mut plant: Plant, step: &str) {
+        let id = self.doc.read(|garden| garden.next_id);
+        plant.id = id;
+        self.doc.edit(step, |garden| {
+            garden.plants.push(plant);
+            garden.next_id += 1;
+        });
+        let at = self.doc.read(|garden| garden.plants.len() - 1);
+        self.selection.select_only(at, ViewKey::from(id));
+    }
+}
+```
+
+The sample leaves out Add plant and Duplicate plant, which are as in chapter 5 but edit the document:
 
 <!-- sample: src/bin/chapter-06.rs#commands -->
 ```rust
 /// Garden Planner's commands: the file commands, Undo and Redo from the
 /// document, and the plant commands.
 fn define_commands(p: Parts) -> Commands {
-    p.doc
+    let commands = p
+        .doc
         .file()
         .add_commands(Commands::new())
         .define("plant.remove", "Remove plant", Some("Delete"), move || {
@@ -200,6 +265,36 @@ fn define_commands(p: Parts) -> Commands {
             p.selection.clear();
         })
         .enabled_when("plant.remove", move || p.chosen().is_some())
+        .define("plant.copy", "Copy plant", Some("Mod+C"), move || {
+            let Some(id) = p.chosen() else { return };
+            if let Some(text) = p
+                .doc
+                .read(|g| g.plants.iter().find(|x| x.id == id).map(plant_text))
+            {
+                // The clipboard can be busy, or missing on a server with no
+                // desktop. Then nothing is copied.
+                let _ = set_clipboard_text(&text);
+            }
+        })
+        .enabled_when("plant.copy", move || p.chosen().is_some())
+        .define("plant.paste", "Paste plant", Some("Mod+V"), move || {
+            if let Some(plant) = clipboard_text().and_then(|text| plant_from_text(&text)) {
+                p.add(plant, "Paste plant");
+            }
+        })
+        .define("file.export", "Export as CSV...", None, move || {
+            export_csv(p)
+        })
+        .define_toggle("view.status_bar", "Status bar", None, |_| {})
+        .define_choice("view.cm", "units", "Centimetres", None, || {})
+        .define_choice("view.inches", "units", "Inches", None, || {})
+        .with_icon("edit.undo", icons::undo())
+        .with_icon("edit.redo", icons::redo())
+        .with_icon("plant.remove", remove_icon())
+        .with_icon("plant.add", icons::plus());
+    // A toggle starts off, but the status bar starts shown.
+    commands.set_on("view.status_bar", true);
+    commands
 }
 ```
 
@@ -218,7 +313,8 @@ let menus = vec![
         .list(recent.menu(move |path| doc.file().open_file(path)))
         .separator()
         .command("file.save")
-        .command("file.save_as"),
+        .command("file.save_as")
+        .command("file.export"),
 ```
 
 ## The frame
@@ -238,6 +334,12 @@ ui! {
                 MenuBar { commands: commands, menus: menus }
                 { toolbar }
                 { body }
+                if commands.is_on("view.status_bar") == Some(true) {
+                    StatusBar {
+                        Text { value: count_text(doc.read(|g| g.plants.len())) }
+                        Text { value: parts.note.get().unwrap_or_default() }
+                    }
+                }
             }
             CommandSearch { commands: commands }
         }
@@ -304,8 +406,105 @@ dovetail::on_open_files(move |files: Vec<PathBuf>| {
 
 The system only knows to open `.garden` files with Garden Planner once it is installed, which [chapter 11](11-packaging.md) covers. Until then, try it from a terminal: `cargo run -p example-guide --bin chapter-06 -- my.garden`.
 
+## Export as CSV
+
+A spreadsheet cannot open a `.garden` file, but it can open CSV: text with a line for each row and commas between the fields. **File > Export as CSV...** writes one. It needs the file dialogs and the drop target from the main `dovetail` crate:
+
+<!-- sample: src/bin/chapter-06.rs#file-imports -->
+```rust
+use dovetail::{DropHandler, DropKind, DroppedFiles, FileDialog, FileFilter, show_file_dialog};
+```
+
+`garden_csv` turns the garden into the text. A name with a comma in it would split into two fields, so it goes in quotes:
+
+<!-- sample: src/bin/chapter-06.rs#csv -->
+```rust
+/// The garden as CSV, which spreadsheets open: a header, then a row for
+/// each plant. A name with a comma, a quote or a line break is put in
+/// quotes, with its own quotes doubled.
+fn garden_csv(garden: &Garden) -> String {
+    let mut csv = String::from("Name,Kind,Spacing (cm),Comes back\n");
+    for p in &garden.plants {
+        let name = if p.name.contains([',', '"', '\n']) {
+            format!("\"{}\"", p.name.replace('"', "\"\""))
+        } else {
+            p.name.clone()
+        };
+        let perennial = if p.perennial { "yes" } else { "no" };
+        csv += &format!("{name},{},{},{perennial}\n", KINDS[p.kind], p.spacing);
+    }
+    csv
+}
+```
+
+`export_csv` asks where to write it. This is not saving: the document keeps its own file, and stays unsaved if it was. So the command uses `FileDialog::save` and `show_file_dialog` itself, rather than the document's Save As:
+
+<!-- sample: src/bin/chapter-06.rs#export -->
+```rust
+/// Asks where to export the garden as CSV, and writes it there. The status
+/// bar says how it went.
+fn export_csv(p: Parts) {
+    let csv = p.doc.read(garden_csv);
+    let dialog = FileDialog::save("Export as CSV")
+        .name("garden.csv")
+        .filter(FileFilter::new("CSV files", &["csv"]));
+    let done = Callback::new(move |path: Option<PathBuf>| {
+        // `None` when the user cancelled.
+        let Some(path) = path else { return };
+        let name = path
+            .file_name()
+            .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        p.note.set(Some(match std::fs::write(&path, &csv) {
+            Ok(()) => format!("Exported {name}"),
+            Err(e) => format!("Could not export {name}: {e}"),
+        }));
+    });
+    if show_file_dialog(dialog, done).is_err() {
+        p.note
+            .set(Some("There is no file dialog here.".to_string()));
+    }
+}
+```
+
+- **`FileDialog::save`** makes a save dialog with a title. `name` suggests a file name, and `filter` offers only CSV files. `FileDialog::open` makes an open dialog the same way.
+- **`show_file_dialog`** shows it and returns at once. The callback runs later, with the file chosen, or `None` when the user cancelled. It fails with `NoDialog`, and never calls the callback, when there is no file dialog to show.
+- **`note`** is a new signal in `Parts`, which the status bar shows, so the user sees that the file was written, or why not.
+
+The command is defined with the others, and the File menu has it after Save As.
+
+## Files dropped on the window
+
+A `.garden` file dragged from the file manager and dropped on the window opens too. The window's body has a drop target:
+
+<!-- sample: src/bin/chapter-06.rs#drop-files -->
+```rust
+// Gardens dropped from the file manager open, the first of them.
+.on_drop(DropHandler::new(move |e| {
+    let Some(files) = e.data.get::<DroppedFiles>() else {
+        return false;
+    };
+    let garden = files
+        .0
+        .iter()
+        .find(|f| f.extension().is_some_and(|x| x == "garden"))
+        .cloned();
+    if let (DropKind::Drop, Some(path)) = (e.kind, &garden) {
+        doc.file().open_file(path.clone());
+    }
+    garden.is_some()
+}))
+```
+
+`on_drop` takes a `DropHandler`, which is asked about each drag over the element:
+
+- **`DropKind::Over`** while the drag moves over it. Return `true` if it would take the drop there. The system is told, so the file manager shows whether it can be dropped.
+- **`DropKind::Drop`** when it is let go. Return `true` if it was taken.
+- **`DropKind::Leave`** when it goes somewhere else.
+
+Files from the system arrive as `DroppedFiles`, a list of paths, in `e.data`. A drag of rows from the table carries other data, so this handler returns `false` for it, and the table takes it as before. Garden Planner opens only the first garden, through `open_file`, which asks first about unsaved changes, as Open does.
+
 ## What you have
 
-Gardens that are saved, opened, recovered and opened from the system, with Undo and Redo and a question before unsaved changes are lost. The program is [`chapter-06.rs`](../../examples/guide/src/bin/chapter-06.rs).
+Gardens that are saved, opened, recovered, exported, and opened from the system or by a drop, with Undo and Redo and a question before unsaved changes are lost. The program is [`chapter-06.rs`](../../examples/guide/src/bin/chapter-06.rs).
 
 Next: [Windows](07-windows.md), where the panels become panels you can move, and settings get a window of their own.

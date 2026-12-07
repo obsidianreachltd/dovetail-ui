@@ -217,3 +217,54 @@ fn buttons_take_their_hover_and_pressed_colours_from_the_theme() {
     ui.advance(Duration::from_secs(1));
   }
 }
+
+/// The colour of the laid-out text `wanted`, if it is shown.
+fn text_colour(
+  ui: &TestUi,
+  wanted: &str,
+) -> Option<Color> {
+  ui.layout()
+    .boxes()
+    .iter()
+    .find_map(|b| match &b.content {
+      dovetail_layout::Content::Text { text, color, .. }
+        if text.to_string() == wanted =>
+      {
+        Some(*color)
+      },
+      _ => None,
+    })
+}
+
+#[component]
+fn Hinted() -> View {
+  let value = use_state(String::new);
+  ui! {
+    Column {
+      TextField {
+        value: value.get(),
+        label: "Shortcut",
+        placeholder: "Mod+Shift+G",
+        on_change: move |v| value.set(v),
+      }
+    }
+  }
+}
+
+#[test]
+fn a_placeholder_shows_in_a_quieter_colour_until_there_is_text() {
+  let mut ui = TestUi::new(ui! { Hinted {} });
+  let field = ui.find(role(Role::TextInput).label("Shortcut"));
+  assert_eq!(field.value(), Some(""), "the hint is not the field's value");
+  let quiet = ThemeData::light().colors.on_surface_variant;
+  assert_eq!(text_colour(&ui, "Mod+Shift+G"), Some(quiet));
+
+  ui.click(role(Role::TextInput).label("Shortcut"));
+  ui.type_text("F6");
+  assert_eq!(
+    ui.find(role(Role::TextInput).label("Shortcut"))
+      .value(),
+    Some("F6")
+  );
+  assert_eq!(text_colour(&ui, "Mod+Shift+G"), None, "the hint goes");
+}

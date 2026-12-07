@@ -8,19 +8,31 @@
 //! - `cargo run -p example-guide --bin chapter-06 -- --self-test` saves,
 //!   edits, discards and opens a garden in a real window.
 
+use std::sync::{Arc, LazyLock};
+
 use std::path::PathBuf;
 
 use dovetail::commands::{
     CommandButton, CommandScope, CommandSearch, Commands, Menu, MenuBar, Toolbar,
 };
-use dovetail::controls::{CheckBox, NumberField, Select};
-use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
+use dovetail::controls::{CheckBox, Image, ImageSource, NumberField, Select, StatusBar, Tooltip};
+use dovetail::data::{
+    DataTable, RowState, RowsDropped, Selection, SelectionMode, Sort, TableColumn,
+};
 // guide: imports
 use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Recovery};
 // guide: end
+use dovetail::Fit;
+use dovetail::commands::{ContextMenu, MenuItem};
+use dovetail::image::{Icon, icons};
 use dovetail::prelude::*;
-use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
+use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
 use dovetail::{Edges, Element, ElementKind, Length, SortOrder, Style};
+use dovetail::{clipboard_text, set_clipboard_text};
+use dovetail::{provide_context, use_context};
+// guide: file-imports
+use dovetail::{DropHandler, DropKind, DroppedFiles, FileDialog, FileFilter, show_file_dialog};
+// guide: end
 
 /// The kinds of plant, in the order the menu shows them.
 const KINDS: [&str; 4] = ["Vegetable", "Herb", "Fruit", "Flower"];
@@ -140,6 +152,79 @@ const MODES: [(&str, ThemeMode); 3] = [
     ("Dark", ThemeMode::Dark),
 ];
 
+/// A seedling, shown while no plant is chosen. The PNG is in the `assets`
+/// folder, and `include_bytes!` builds it into the program. It is made
+/// into an `Arc` once, so every `Image` that shows it shares one copy.
+static SEEDLING: LazyLock<Arc<[u8]>> =
+    LazyLock::new(|| Arc::from(&include_bytes!("../../assets/seedling.png")[..]));
+
+/// Moves the plants whose ids are `keys` to where the row at `at` is, in
+/// the order they are in now.
+fn move_plants(plants: &mut Vec<Plant>, keys: &[ViewKey], at: usize) {
+    let ids: Vec<u64> = keys.iter().filter_map(ViewKey::number).collect();
+    // The first plant from `at` on that stays: the moved plants go before it.
+    let before = plants[at.min(plants.len())..]
+        .iter()
+        .find(|p| !ids.contains(&p.id))
+        .map(|p| p.id);
+    let (moved, mut rest): (Vec<Plant>, Vec<Plant>) =
+        plants.drain(..).partition(|p| ids.contains(&p.id));
+    let at = before
+        .and_then(|id| rest.iter().position(|p| p.id == id))
+        .unwrap_or(rest.len());
+    rest.splice(at..at, moved);
+    *plants = rest;
+}
+
+/// A plant as text for the clipboard: its name, kind number, spacing and
+/// whether it comes back each year, separated by tabs, so it also pastes
+/// into a spreadsheet as a row.
+fn plant_text(plant: &Plant) -> String {
+    let perennial = if plant.perennial { "yes" } else { "no" };
+    format!(
+        "{}\t{}\t{}\t{perennial}",
+        plant.name, plant.kind, plant.spacing
+    )
+}
+
+/// A plant from the clipboard's text: a line from `plant_text`, or any
+/// other text as the name of a new plant. `None` when there is no text.
+fn plant_from_text(text: &str) -> Option<Plant> {
+    let line = text.lines().next()?.trim();
+    let fields: Vec<&str> = line.split('\t').collect();
+    let mut plant = Plant {
+        id: 0,
+        name: fields[0].trim().to_string(),
+        kind: 0,
+        spacing: 30.0,
+        perennial: false,
+    };
+    if let [_, kind, spacing, perennial] = fields[..] {
+        plant.kind = kind.parse().ok().filter(|k| *k < KINDS.len()).unwrap_or(0);
+        plant.spacing = spacing.parse().unwrap_or(30.0);
+        plant.perennial = perennial == "yes";
+    }
+    (!plant.name.is_empty()).then_some(plant)
+}
+
+/// A spacing as the table shows it: in centimetres, or in inches when the
+/// View menu says so.
+fn spacing_text(cm: f32, inches: bool) -> String {
+    if inches {
+        format!("{:.1} in", cm / 2.54)
+    } else {
+        format!("{cm} cm")
+    }
+}
+
+/// Garden Planner's own green, which its themes are made from.
+const LEAF: Color = Color::hex(0x3a7d44);
+
+/// The theme the user chose, as an index into `MODES`. `App` provides it,
+/// and the components inside it read it with `use_context`.
+#[derive(Clone, Copy)]
+struct ThemeChoice(Signal<usize>);
+
 /// A panel: a title above `children`, on the theme's panel colour.
 fn panel(title: &str, width: Length, children: Vec<View>) -> View {
     let t = theme();
@@ -179,7 +264,12 @@ fn sort_plants(plants: &mut [Plant], sort: Sort) {
 /// The garden's plants, in a table, sorted as its header asks. Sorting
 /// changes only what is shown, not the document.
 #[component]
-fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<Sort>>) -> View {
+fn PlantTable(
+    doc: Document<Garden>,
+    selection: Selection,
+    sort: Signal<Option<Sort>>,
+    inches: bool,
+) -> View {
     let mut list = doc.read(|garden| garden.plants.clone());
     if let Some(by) = sort.get() {
         sort_plants(&mut list, by);
@@ -200,7 +290,7 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
                 View::text(match column {
                     0 => plant.name.clone(),
                     1 => KINDS[plant.kind].to_string(),
-                    _ => format!("{} cm", plant.spacing),
+                    _ => spacing_text(plant.spacing, inches),
                 })
             },
             key: move |row: usize| ViewKey::from(keys[row].id),
@@ -209,6 +299,20 @@ fn PlantTable(doc: Document<Garden>, selection: Selection, sort: Signal<Option<S
             sort: sort.get(),
             on_sort: move |by: Sort| sort.set(Some(by)),
             label: "Plants",
+            // guide: drop
+            draggable: true,
+            // Moves them in the order shown, and keeps that order.
+            on_drop: Some(Callback::new(move |dropped: RowsDropped| {
+                let by = sort.get();
+                doc.edit("Move plants", |garden| {
+                    if let Some(by) = by {
+                        sort_plants(&mut garden.plants, by);
+                    }
+                    move_plants(&mut garden.plants, &dropped.keys, dropped.at);
+                });
+                sort.set(None);
+            })),
+            // guide: end
         }
     }
 }
@@ -248,15 +352,18 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
                 label: "Kind",
                 on_change: move |kind| edit("Change kind", None, &|p| p.kind = kind),
             }
-            NumberField {
-                value: plant.spacing,
-                min: 5.0,
-                max: 200.0,
-                step: 5.0,
-                label: "Spacing in centimetres",
-                on_change: move |spacing| {
-                    edit("Change spacing", Some(format!("spacing {id}")), &|p| p.spacing = spacing)
-                },
+            Tooltip {
+                text: "How far apart to plant them",
+                NumberField {
+                    value: plant.spacing,
+                    min: 5.0,
+                    max: 200.0,
+                    step: 5.0,
+                    label: "Spacing in centimetres",
+                    on_change: move |spacing| {
+                        edit("Change spacing", Some(format!("spacing {id}")), &|p| p.spacing = spacing)
+                    },
+                }
             }
             CheckBox {
                 value: plant.perennial,
@@ -267,12 +374,16 @@ fn PlantEditor(plant: Plant, doc: Document<Garden>) -> View {
     }
 }
 
+// guide: parts
 /// What the commands change.
 #[derive(Clone, Copy, PartialEq)]
 struct Parts {
     doc: Document<Garden>,
     name: Signal<String>,
     selection: Selection,
+    /// A message for the status bar, such as where the garden was
+    /// exported.
+    note: Signal<Option<String>>,
 }
 
 impl Parts {
@@ -295,12 +406,59 @@ impl Parts {
         self.selection.select_only(at, ViewKey::from(id));
     }
 }
+// guide: end
+
+// guide: csv
+/// The garden as CSV, which spreadsheets open: a header, then a row for
+/// each plant. A name with a comma, a quote or a line break is put in
+/// quotes, with its own quotes doubled.
+fn garden_csv(garden: &Garden) -> String {
+    let mut csv = String::from("Name,Kind,Spacing (cm),Comes back\n");
+    for p in &garden.plants {
+        let name = if p.name.contains([',', '"', '\n']) {
+            format!("\"{}\"", p.name.replace('"', "\"\""))
+        } else {
+            p.name.clone()
+        };
+        let perennial = if p.perennial { "yes" } else { "no" };
+        csv += &format!("{name},{},{},{perennial}\n", KINDS[p.kind], p.spacing);
+    }
+    csv
+}
+// guide: end
+
+// guide: export
+/// Asks where to export the garden as CSV, and writes it there. The status
+/// bar says how it went.
+fn export_csv(p: Parts) {
+    let csv = p.doc.read(garden_csv);
+    let dialog = FileDialog::save("Export as CSV")
+        .name("garden.csv")
+        .filter(FileFilter::new("CSV files", &["csv"]));
+    let done = Callback::new(move |path: Option<PathBuf>| {
+        // `None` when the user cancelled.
+        let Some(path) = path else { return };
+        let name = path
+            .file_name()
+            .map_or(String::new(), |n| n.to_string_lossy().into_owned());
+        p.note.set(Some(match std::fs::write(&path, &csv) {
+            Ok(()) => format!("Exported {name}"),
+            Err(e) => format!("Could not export {name}: {e}"),
+        }));
+    });
+    if show_file_dialog(dialog, done).is_err() {
+        p.note
+            .set(Some("There is no file dialog here.".to_string()));
+    }
+}
+// guide: end
 
 // guide: commands
 /// Garden Planner's commands: the file commands, Undo and Redo from the
 /// document, and the plant commands.
 fn define_commands(p: Parts) -> Commands {
-    p.doc
+    let commands = p
+        .doc
         .file()
         .add_commands(Commands::new())
         // guide: end
@@ -347,11 +505,50 @@ fn define_commands(p: Parts) -> Commands {
             p.selection.clear();
         })
         .enabled_when("plant.remove", move || p.chosen().is_some())
+        .define("plant.copy", "Copy plant", Some("Mod+C"), move || {
+            let Some(id) = p.chosen() else { return };
+            if let Some(text) = p
+                .doc
+                .read(|g| g.plants.iter().find(|x| x.id == id).map(plant_text))
+            {
+                // The clipboard can be busy, or missing on a server with no
+                // desktop. Then nothing is copied.
+                let _ = set_clipboard_text(&text);
+            }
+        })
+        .enabled_when("plant.copy", move || p.chosen().is_some())
+        .define("plant.paste", "Paste plant", Some("Mod+V"), move || {
+            if let Some(plant) = clipboard_text().and_then(|text| plant_from_text(&text)) {
+                p.add(plant, "Paste plant");
+            }
+        })
+        .define("file.export", "Export as CSV...", None, move || {
+            export_csv(p)
+        })
+        .define_toggle("view.status_bar", "Status bar", None, |_| {})
+        .define_choice("view.cm", "units", "Centimetres", None, || {})
+        .define_choice("view.inches", "units", "Inches", None, || {})
+        .with_icon("edit.undo", icons::undo())
+        .with_icon("edit.redo", icons::redo())
+        .with_icon("plant.remove", remove_icon())
+        .with_icon("plant.add", icons::plus());
+    // A toggle starts off, but the status bar starts shown.
+    commands.set_on("view.status_bar", true);
+    commands
+}
+// guide: end
+
+// guide: remove-icon
+/// The icon for Remove plant, a pot with a minus, from an SVG file beside
+/// the program.
+fn remove_icon() -> Icon {
+    Icon::from_svg(include_str!("remove.svg")).expect("remove.svg is a valid icon")
 }
 // guide: end
 
 #[component]
-fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
+fn Planner(settings: Option<PathBuf>) -> View {
+    let ThemeChoice(mode) = use_context().expect("App provides the theme choice");
     // guide: state
     let doc = use_state(|| Document::new(kind())).get();
     let recent = use_state(|| {
@@ -371,6 +568,7 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
         doc,
         name: use_state(String::new),
         selection: use_state(|| Selection::new(SelectionMode::Single)).get(),
+        note: use_state(|| None),
     };
     let commands = use_state(move || define_commands(parts)).get();
     let sort = use_state(|| None::<Sort>);
@@ -407,8 +605,25 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
                     CommandButton { commands: commands, id: "plant.add" }
                 }
             },
-            ui! { Text { value: count_text(doc.read(|g| g.plants.len())) } },
-            ui! { PlantTable { doc: doc, selection: selection, sort: sort } },
+            ui! {
+                ContextMenu {
+                    commands: commands,
+                    items: vec![
+                        MenuItem::Command("plant.copy".into()),
+                        MenuItem::Command("plant.paste".into()),
+                        MenuItem::Separator,
+                        MenuItem::Command("plant.duplicate".into()),
+                        MenuItem::Command("plant.remove".into()),
+                    ],
+                    label: "Plant menu",
+                    PlantTable {
+                        doc: doc,
+                        selection: selection,
+                        sort: sort,
+                        inches: commands.chosen("units").as_deref() == Some("view.inches"),
+                    }
+                }
+            },
         ],
     );
 
@@ -418,9 +633,19 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     let details = match chosen {
         Some(plant) => ui! { PlantEditor { plant: plant, doc: doc } },
         None => ui! {
-            Text {
-                value: "Choose a plant to see it here.",
-                color: Some(t.colors.on_surface_variant),
+            Column {
+                gap: 8.0,
+                Image {
+                    source: ImageSource::Bytes(SEEDLING.clone()),
+                    label: "",
+                    fit: Fit::Contain,
+                    width: Length::Fixed(64.0),
+                    height: Length::Fixed(64.0),
+                }
+                Text {
+                    value: "Choose a plant to see it here.",
+                    color: Some(t.colors.on_surface_variant),
+                }
             }
         },
     };
@@ -428,12 +653,29 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
     let body: View = Element::new(ElementKind::Row)
         .style(Style {
             width: Length::Fill,
-            height: Length::Fill,
+            grow: 1.0,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(4.0),
             ..Style::default()
         })
         .children([list, panel("Details", Length::Fill, vec![details])])
+        // guide: drop-files
+        // Gardens dropped from the file manager open, the first of them.
+        .on_drop(DropHandler::new(move |e| {
+            let Some(files) = e.data.get::<DroppedFiles>() else {
+                return false;
+            };
+            let garden = files
+                .0
+                .iter()
+                .find(|f| f.extension().is_some_and(|x| x == "garden"))
+                .cloned();
+            if let (DropKind::Drop, Some(path)) = (e.kind, &garden) {
+                doc.file().open_file(path.clone());
+            }
+            garden.is_some()
+        }))
+        // guide: end
         .into();
 
     // guide: menus
@@ -444,15 +686,24 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
             .list(recent.menu(move |path| doc.file().open_file(path)))
             .separator()
             .command("file.save")
-            .command("file.save_as"),
+            .command("file.save_as")
+            .command("file.export"),
         // guide: end
         Menu::new("Edit")
             .command("edit.undo")
             .command("edit.redo")
             .separator()
             .command("plant.duplicate")
-            .command("plant.remove"),
+            .command("plant.remove")
+            .separator()
+            .command("plant.copy")
+            .command("plant.paste"),
         Menu::new("Plant").command("plant.add"),
+        Menu::new("View")
+            .command("view.status_bar")
+            .separator()
+            .command("view.cm")
+            .command("view.inches"),
     ];
     let toolbar = ui! {
         Toolbar {
@@ -481,6 +732,12 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
                     MenuBar { commands: commands, menus: menus }
                     { toolbar }
                     { body }
+                    if commands.is_on("view.status_bar") == Some(true) {
+                        StatusBar {
+                            Text { value: count_text(doc.read(|g| g.plants.len())) }
+                            Text { value: parts.note.get().unwrap_or_default() }
+                        }
+                    }
                 }
                 CommandSearch { commands: commands }
             }
@@ -494,12 +751,14 @@ fn Planner(mode: Signal<usize>, settings: Option<PathBuf>) -> View {
 #[component]
 fn App(#[prop(default)] settings: Option<PathBuf>) -> View {
     let mode = use_state(|| 0usize);
+    // Everything inside `App` can read the choice with `use_context`.
+    provide_context(ThemeChoice(mode));
     ui! {
         Theme {
-            data: ThemeData::light(),
-            dark: Some(ThemeData::dark()),
+            data: ThemeData::from_seed(LEAF, Brightness::Light),
+            dark: Some(ThemeData::from_seed(LEAF, Brightness::Dark)),
             mode: MODES[mode.get()].1,
-            Planner { mode: mode, settings: settings }
+            Planner { settings: settings }
         }
     }
 }
@@ -539,12 +798,21 @@ mod self_test {
     use dovetail_testing::windows::{TestWindow, TestWindows};
     use dovetail_testing::{role, text};
 
-    /// File dialogs that always choose the same file.
+    /// File dialogs that always choose the same file, or the same name
+    /// with `.csv` for a dialog that offers CSV files.
     struct Choose(PathBuf);
 
     impl FileDialogs for Choose {
-        fn show(&self, _: FileDialog, done: Callback<Option<PathBuf>>) -> Result<(), NoDialog> {
-            done.call(Some(self.0.clone()));
+        fn show(
+            &self,
+            dialog: FileDialog,
+            done: Callback<Option<PathBuf>>,
+        ) -> Result<(), NoDialog> {
+            let path = match dialog.default_extension() {
+                Some("csv") => self.0.with_extension("csv"),
+                _ => self.0.clone(),
+            };
+            done.call(Some(path));
             Ok(())
         }
     }
@@ -586,6 +854,16 @@ mod self_test {
         );
         println!("PASS  Save asks for a file and writes the garden to it");
 
+        t.click(w, role(Role::MenuItem).label("File"));
+        t.click(w, role(Role::MenuItem).label("Export as CSV..."));
+        t.find(w, text("Exported vegetables.csv"));
+        let csv = std::fs::read_to_string(dir.join("vegetables.csv")).expect("the CSV file");
+        assert_eq!(
+            csv,
+            "Name,Kind,Spacing (cm),Comes back\nTomato,Vegetable,30,no\nBasil,Vegetable,30,no\n"
+        );
+        println!("PASS  Export as CSV writes the plants as a spreadsheet's rows");
+
         t.click(w, role(Role::Cell).label("Basil"));
         assert!(t.key(w, NamedKey::Delete));
         t.find(w, text("1 plant"));
@@ -602,6 +880,14 @@ mod self_test {
         let recent = std::fs::read_to_string(dir.join("recent.txt")).expect("recent files");
         assert!(recent.contains("vegetables.garden"), "{recent}");
         println!("PASS  Open reads the garden back, and it is a recent file");
+
+        let herbs = dir.join("herbs.garden");
+        std::fs::write(&herbs, "dovetail-garden 1\nplant 1 1 20 1 Mint\n")
+            .expect("a second garden");
+        t.drop_files(w, text("Choose a plant to see it here."), &[herbs]);
+        t.window_titled("herbs.garden - Garden Planner");
+        t.find(w, role(Role::Cell).label("Mint"));
+        println!("PASS  a garden dropped on the window opens");
         t.close(w);
         dovetail::host::set_file_dialogs(None);
         let _ = std::fs::remove_dir_all(&dir);

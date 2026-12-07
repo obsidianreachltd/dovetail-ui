@@ -67,7 +67,8 @@ pub struct WindowProps {
   /// The state it is kept in. Without it, the state it opens in is normal
   /// and the user changes it.
   pub state: Option<WindowState>,
-  /// Called when the user closes it.
+  /// Called when the user closes it, and when a close guard inside it,
+  /// such as a document's, agrees to close it.
   pub on_close: Option<Callback<()>>,
   /// Called when its state changes.
   pub on_state: Option<Callback<WindowState>>,

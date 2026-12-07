@@ -1,18 +1,32 @@
 //! Garden Planner at the end of chapter 4, "Controls and data views": the
-//! plants in a table that sorts, and the chosen plant edited with a text
-//! field, a menu, a number field and a check box.
+//! plants in a table that sorts and whose rows can be dragged, the chosen
+//! plant edited with a text field, a menu, a number field and a check box,
+//! a picture from the `assets` folder, and a status bar.
 //!
 //! - `cargo run -p example-guide --bin chapter-04` opens it.
 //! - `cargo run -p example-guide --bin chapter-04 -- --self-test` adds,
 //!   chooses, edits, sorts and removes plants in a real window.
 
-use dovetail::controls::{CheckBox, NumberField, Select};
+use std::sync::{Arc, LazyLock};
+
+// guide: control-imports
+use dovetail::controls::{CheckBox, NumberField, Select, StatusBar, Tooltip};
+// guide: end
 // guide: imports
-use dovetail::data::{DataTable, RowState, Selection, SelectionMode, Sort, TableColumn};
+use dovetail::SortOrder;
+use dovetail::data::{
+    DataTable, RowState, RowsDropped, Selection, SelectionMode, Sort, TableColumn,
+};
+// guide: end
+// guide: image-imports
+use dovetail::Fit;
+use dovetail::controls::{Image, ImageSource};
+use dovetail::image::icons;
 // guide: end
 use dovetail::prelude::*;
-use dovetail::theme::{Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Length, SortOrder, Style};
+use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
+use dovetail::{Edges, Element, ElementKind, Length, Style};
+use dovetail::{provide_context, use_context};
 
 // guide: plant
 /// The kinds of plant, in the order the menu shows them.
@@ -50,6 +64,32 @@ const MODES: [(&str, ThemeMode); 3] = [
     ("Dark", ThemeMode::Dark),
 ];
 
+// guide: seedling
+/// A seedling, shown while no plant is chosen. The PNG is in the `assets`
+/// folder, and `include_bytes!` builds it into the program. It is made
+/// into an `Arc` once, so every `Image` that shows it shares one copy.
+static SEEDLING: LazyLock<Arc<[u8]>> =
+    LazyLock::new(|| Arc::from(&include_bytes!("../../assets/seedling.png")[..]));
+// guide: end
+
+/// The theme around the component that is building, with its error
+/// colours in place of its primary ones, for a button that destroys
+/// something.
+fn danger() -> ThemeData {
+    let mut t = theme();
+    t.colors.primary = t.colors.error;
+    t.colors.on_primary = t.colors.on_error;
+    t
+}
+
+/// Garden Planner's own green, which its themes are made from.
+const LEAF: Color = Color::hex(0x3a7d44);
+
+/// The theme the user chose, as an index into `MODES`. `App` provides it,
+/// and the components inside it read it with `use_context`.
+#[derive(Clone, Copy)]
+struct ThemeChoice(Signal<usize>);
+
 /// A panel: a title above `children`, on the theme's panel colour.
 fn panel(title: &str, width: Length, children: Vec<View>) -> View {
     let t = theme();
@@ -84,6 +124,26 @@ fn sort_plants(plants: &mut [Plant], sort: Sort) {
             SortOrder::Descending => order.reverse(),
         }
     });
+}
+// guide: end
+
+// guide: move
+/// Moves the plants whose ids are `keys` to where the row at `at` is, in
+/// the order they are in now.
+fn move_plants(plants: &mut Vec<Plant>, keys: &[ViewKey], at: usize) {
+    let ids: Vec<u64> = keys.iter().filter_map(ViewKey::number).collect();
+    // The first plant from `at` on that stays: the moved plants go before it.
+    let before = plants[at.min(plants.len())..]
+        .iter()
+        .find(|p| !ids.contains(&p.id))
+        .map(|p| p.id);
+    let (moved, mut rest): (Vec<Plant>, Vec<Plant>) =
+        plants.drain(..).partition(|p| ids.contains(&p.id));
+    let at = before
+        .and_then(|id| rest.iter().position(|p| p.id == id))
+        .unwrap_or(rest.len());
+    rest.splice(at..at, moved);
+    *plants = rest;
 }
 // guide: end
 
@@ -123,6 +183,14 @@ fn PlantTable(
                 plants.update(|plants| sort_plants(plants, by));
             },
             label: "Plants",
+            // Rows can be dragged to put the plants in an order of their own.
+            // guide: drop
+            draggable: true,
+            on_drop: Some(Callback::new(move |dropped: RowsDropped| {
+                plants.update(|plants| move_plants(plants, &dropped.keys, dropped.at));
+                sort.set(None);
+            })),
+            // guide: end
         }
     }
 }
@@ -155,22 +223,30 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>) -> View {
                 label: "Kind",
                 on_change: move |kind| edit(&|p| p.kind = kind),
             }
-            NumberField {
-                value: plant.spacing,
-                min: 5.0,
-                max: 200.0,
-                step: 5.0,
-                label: "Spacing in centimetres",
-                on_change: move |spacing| edit(&|p| p.spacing = spacing),
+            // guide: tooltip
+            Tooltip {
+                text: "How far apart to plant them",
+                NumberField {
+                    value: plant.spacing,
+                    min: 5.0,
+                    max: 200.0,
+                    step: 5.0,
+                    label: "Spacing in centimetres",
+                    on_change: move |spacing| edit(&|p| p.spacing = spacing),
+                }
             }
+            // guide: end
             CheckBox {
                 value: plant.perennial,
                 label: "Comes back each year",
                 on_change: move |on| edit(&|p| p.perennial = on),
             }
-            Button {
-                text: "Remove",
-                on_click: move |_| plants.update(|plants| plants.retain(|p| p.id != id)),
+            Theme {
+                data: danger(),
+                Button {
+                    text: "Remove",
+                    on_click: move |_| plants.update(|plants| plants.retain(|p| p.id != id)),
+                }
             }
         }
     }
@@ -178,7 +254,8 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>) -> View {
 // guide: end
 
 #[component]
-fn Planner(mode: Signal<usize>) -> View {
+fn Planner() -> View {
+    let ThemeChoice(mode) = use_context().expect("App provides the theme choice");
     let plants = use_state(Vec::<Plant>::new);
     let name = use_state(String::new);
     // guide: state
@@ -224,10 +301,16 @@ fn Planner(mode: Signal<usize>) -> View {
                         width: 200.0,
                         on_change: move |text| name.set(text),
                     }
-                    Button { text: "Add", on_click: add }
+                    // guide: add-button
+                    Button {
+                        text: "Add",
+                        icon: Some(icons::plus()),
+                        enabled: !name.get().trim().is_empty(),
+                        on_click: add,
+                    }
+                    // guide: end
                 }
             },
-            ui! { Text { value: count_text(plants.get().len()) } },
             ui! { PlantTable { plants: plants, selection: selection, sort: sort } },
         ],
     );
@@ -241,9 +324,21 @@ fn Planner(mode: Signal<usize>) -> View {
     let details = match chosen {
         Some(plant) => ui! { PlantEditor { plant: plant, plants: plants } },
         None => ui! {
-            Text {
-                value: "Choose a plant to see it here.",
-                color: Some(t.colors.on_surface_variant),
+            Column {
+                gap: 8.0,
+                // guide: picture
+                Image {
+                    source: ImageSource::Bytes(SEEDLING.clone()),
+                    label: "",
+                    fit: Fit::Contain,
+                    width: Length::Fixed(64.0),
+                    height: Length::Fixed(64.0),
+                }
+                // guide: end
+                Text {
+                    value: "Choose a plant to see it here.",
+                    color: Some(t.colors.on_surface_variant),
+                }
             }
         },
     };
@@ -252,7 +347,7 @@ fn Planner(mode: Signal<usize>) -> View {
     let body: View = Element::new(ElementKind::Row)
         .style(Style {
             width: Length::Fill,
-            height: Length::Fill,
+            grow: 1.0,
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(4.0),
             ..Style::default()
@@ -274,6 +369,11 @@ fn Planner(mode: Signal<usize>) -> View {
             gap: 0.0,
             { toolbar(menu) }
             { body }
+            // guide: status
+            StatusBar {
+                Text { value: count_text(plants.get().len()) }
+            }
+            // guide: end
         }
     }
 }
@@ -283,12 +383,14 @@ fn Planner(mode: Signal<usize>) -> View {
 #[component]
 fn App() -> View {
     let mode = use_state(|| 0usize);
+    // Everything inside `App` can read the choice with `use_context`.
+    provide_context(ThemeChoice(mode));
     ui! {
         Theme {
-            data: ThemeData::light(),
-            dark: Some(ThemeData::dark()),
+            data: ThemeData::from_seed(LEAF, Brightness::Light),
+            dark: Some(ThemeData::from_seed(LEAF, Brightness::Dark)),
             mode: MODES[mode.get()].1,
-            Planner { mode: mode }
+            Planner {}
         }
     }
 }
@@ -354,11 +456,19 @@ mod self_test {
     pub fn run() {
         let mut t = TestWindows::new();
         let w = t.open("Garden Planner", (820.0, 520.0), ui! { super::App {} });
+        let add_button = || role(Role::Button).label("Add");
+        assert!(
+            t.find(w, add_button()).is_disabled(),
+            "Add waits for a name"
+        );
         add(&mut t, w, "Tomato");
+        assert!(t.find(w, add_button()).is_disabled(), "the name is cleared");
+        println!("PASS  Add is disabled until there is a name");
         add(&mut t, w, "Basil");
+        t.find(w, role(Role::StatusBar));
         t.find(w, text("2 plants"));
         assert_eq!(names(&mut t, w), ["Tomato", "Basil"]);
-        println!("PASS  added plants are rows of the table");
+        println!("PASS  added plants are rows of the table, counted in the status bar");
 
         t.click(w, role(Role::Cell).label("Basil"));
         t.find(w, role(Role::TextInput).label("Name"));
@@ -373,11 +483,26 @@ mod self_test {
         );
         println!("PASS  the chosen plant is edited with controls, and the table follows");
 
+        t.hover(w, role(Role::SpinButton).label("Spacing in centimetres"));
+        t.wait_until("the spacing's tooltip shows", |t| {
+            t.has(w, text("How far apart to plant them"))
+        });
+        t.leave(w);
+        println!("PASS  the spacing field has a tooltip");
+
         t.click(w, role(Role::ColumnHeader).label("Name"));
         t.wait_until("the plants are sorted by name", |t| {
             names(t, w) == ["Basil", "Tomato"]
         });
         println!("PASS  a header sorts the table");
+
+        let from = t.find(w, role(Role::Cell).label("Tomato")).centre();
+        let basil = t.find(w, role(Role::Cell).label("Basil")).rect();
+        t.drag(w, from, (from.x, basil.y + 2.0));
+        t.wait_until("Tomato is dragged above Basil", |t| {
+            names(t, w) == ["Tomato", "Basil"]
+        });
+        println!("PASS  a row is dragged to a new place");
 
         t.click(w, role(Role::Button).label("Remove"));
         t.find(w, text("1 plant"));

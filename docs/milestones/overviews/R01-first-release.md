@@ -4,7 +4,7 @@
 |---|---|
 | ID | R01 |
 | Status | Not started |
-| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32 |
+| Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34 |
 | Plan | — |
 | Report | — |
 
@@ -49,6 +49,8 @@ Three milestones added on 2026-11-30 serve the release itself:
 [M31](M31-cli-releases.md), added on 2026-12-03, publishes the `dovetail` command as a download when `main` is tagged, with a one-line install and `dovetail update`. R01's tag is the first one it publishes, and new projects then depend on the published crates.
 
 [M32](M32-pointer-cursors-and-polish.md), added on 2026-12-04, gives the editor the pointer cursors users expect, such as a double arrow over the splitters between its docked panels, and fixes small gaps in hover looks, splitters and tooltips.
+
+[M33](M33-guide-gaps.md), added on 2026-12-06, fills the gaps a review of the guide found, so the first release's users can build a real application from it. [M34](M34-settings.md), added the same day from M33's first step, lets applications keep the user's settings between runs.
 
 Beyond the editor:
 

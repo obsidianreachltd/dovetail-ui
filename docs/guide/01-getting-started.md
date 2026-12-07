@@ -17,7 +17,25 @@ In this chapter you install Rust and the `dovetail` command, make a new applicat
 
 ## Install the `dovetail` command
 
-Install it with one line. It installs the command for you alone, with no administrator, and adds it to your `PATH`.
+Dovetail has not been released yet. Until it is, install the command from a copy of its repository:
+
+```sh
+git clone https://github.com/obsidianreachltd/dovetail-ui.git
+cd dovetail-ui
+cargo install --path crates/dovetail-cli
+```
+
+Projects that this command makes use that copy by path. To move to newer work, pull the latest changes in the copy and run `cargo install` again.
+
+Check that it works:
+
+```sh
+dovetail --help
+```
+
+### Once there is a release
+
+From the first release, one line installs the command. It installs it for you alone, with no administrator, and adds it to your `PATH`.
 
 On macOS and Linux:
 
@@ -33,15 +51,13 @@ irm https://github.com/obsidianreachltd/dovetail-ui/releases/latest/download/ins
 
 Open a new terminal afterwards, so it finds `dovetail`. If you would rather read the script first, download it from the same address, read it, and run it.
 
-To update the command later, run `dovetail update`. Your projects keep the version of Dovetail they name in their `Cargo.toml` until you change it.
+A command installed this way updates itself:
 
-To work on Dovetail itself, or to use a copy of its repository, clone it and install the command from it with `cargo install --path crates/dovetail-cli`. Then `dovetail new --path <the copy>` makes a project that uses that copy.
+- **`dovetail update`** installs the latest release over it.
+- **`dovetail update <version>`**, such as `dovetail update 0.2.0`, installs that release instead, newer or older.
+- **`dovetail update --check`** only says whether there is a newer release, and installs nothing.
 
-Check that it works:
-
-```sh
-dovetail --help
-```
+A command installed from a copy of the repository does not update itself, and `dovetail update` says so. Your projects keep the version of Dovetail they name in their `Cargo.toml` until you change it, whichever way you update the command. To use a copy of the repository with a released command, `dovetail new --path <the copy>` makes a project that uses that copy.
 
 ## Make an application
 
@@ -60,16 +76,17 @@ dovetail dev
 
 A window opens with "Clicked 0 times" and a button. Click the button, and the count goes up.
 
-`dovetail dev` builds and runs the application, then rebuilds and restarts it whenever you save a source file. Try it: leave the window open, change `"Click me"` to `"Count"` in `src/main.rs`, and save. The window closes and opens again with the new text. Stop `dovetail dev` with Ctrl+C.
+`dovetail dev` builds and runs the application, then builds and starts it again whenever you save a file in `src/`, `messages/` or `assets/`, or `Cargo.toml`. Try it: leave the window open, change `Click me` to `Count` in `messages/en.ftl`, and save. The window closes and opens again with the new text. Stop `dovetail dev` with Ctrl+C.
 
 ## What is in the project
 
-`dovetail new` made four files:
+`dovetail new` made five files:
 
 | File | What it is for |
 |---|---|
 | `Cargo.toml` | The Rust package: its name, its version, and what it depends on. |
 | `src/main.rs` | The application. |
+| `messages/en.ftl` | The words the window shows, in English. |
 | `icon.svg` | The application's icon, used when it is packaged. |
 | `.gitignore` | Keeps the build folder, `target`, out of version control. |
 
@@ -77,7 +94,7 @@ A window opens with "Clicked 0 times" and a button. Click the button, and the co
 
 `Cargo.toml` is an ordinary Cargo manifest, with three parts that matter here:
 
-- **`[dependencies]`** has `dovetail`, which is the `dovetail-ui` package, used in code as `dovetail`. It names the version of Dovetail your `dovetail` command came from. Until the crates are published, that is the Dovetail repository at that release's tag, so the first build downloads it.
+- **`[dependencies]`** has `dovetail`, which is the `dovetail-ui` package, used in code as `dovetail`. It names the Dovetail your `dovetail` command came from. For a command installed from a copy of the repository, that is the copy, by path. For a released command, it is that release: until the crates are published, the Dovetail repository at the release's tag, which the first build downloads.
 - **`[dev-dependencies]`** has `dovetail-testing`, for tests.
 - **`[package.metadata.dovetail]`** says who the application is: its name, its id, its publisher and its icon. The system uses these while the application runs and when it is installed. [Chapter 11](11-packaging.md) covers them.
 
@@ -85,11 +102,17 @@ The project ends with an empty `[workspace]` table, so it builds on its own even
 
 ### src/main.rs
 
-This is the whole application:
+This is the whole application. It starts with a comment that links to this guide, left out here:
 
 <!-- sample: src/bin/chapter-01.rs#whole -->
 ```rust
+use dovetail::locale::tr;
 use dovetail::prelude::*;
+
+// The window's words, from the files in `messages/`: `en.ftl` in English,
+// and one for each other language, such as `de.ftl` for German. Windows
+// show them in the user's language.
+dovetail::locale::messages!();
 
 /// The application's window. Edit it while `dovetail dev` runs: each save
 /// rebuilds and restarts it.
@@ -100,12 +123,12 @@ fn App() -> View {
     ui! {
         Column {
             Text {
-                value: count.map(|count| format!("Clicked {count} times")),
+                value: tr!("clicked", count = count.get()),
                 size: Some(24.0),
             }
 
             Button {
-                text: "Click me",
+                text: tr!("click-me"),
                 on_click: move |_| count.update(|count| *count += 1),
             }
         }
@@ -134,22 +157,40 @@ mod tests {
         let mut ui = TestUi::new(ui! { App {} });
         ui.find(text("Clicked 0 times"));
         ui.click(label("Click me"));
-        ui.find(text("Clicked 1 times"));
+        ui.find(text("Clicked 1 time"));
     }
 }
 ```
 
 Read it from the bottom up:
 
+- **`messages!()`** reads the files in `messages/` into the program, and `tr!` finds a message in them by its name, such as `tr!("click-me")`.
 - **`main`** sets the application's identity from `Cargo.toml`, then calls `dovetail::run`, which opens one window titled `garden` showing the `App` component. It returns when the window closes.
 - **`App`** is a *component*: a function, marked with `#[component]`, that returns a `View`, which is what to show.
 - **`use_state(|| 0)`** makes a piece of state, the count, that starts at 0 and is kept while the window is open.
 - **`ui! { ... }`** describes what to show: a `Column` with a `Text` and a `Button` in it, one below the other.
-- **`count.map(...)`** reads the count to make the text. Because the text reads the count, Dovetail builds `App` again whenever the count changes.
+- **`count.get()`** reads the count, which `tr!` puts in the message. Because `App` reads the count, Dovetail builds `App` again whenever the count changes.
 - **`on_click`** runs when the button is pressed, with the mouse or the keyboard, and adds 1 to the count.
 - **The test at the end** runs `App` with no window, finds the text as a screen reader would, and clicks the button.
 
 [Chapter 2](02-components-and-state.md) explains each of these in more detail.
+
+### messages/en.ftl
+
+The window's words are kept apart from the code, so they can be translated without changing it:
+
+<!-- sample: messages/en.ftl#first -->
+```ftl
+# How many times the button was clicked: one or more.
+clicked = { $count ->
+    [one] Clicked { $count } time
+   *[other] Clicked { $count } times
+}
+
+click-me = Click me
+```
+
+A message is a name, `=`, and its text. `clicked` takes the count and chooses its words by it, so one click reads "Clicked 1 time". The file is in [Fluent](https://projectfluent.org), and [chapter 9](09-accessibility-and-localisation.md) adds German and Arabic. To keep their samples short, chapters 2 to 8 write their words straight into the code, and chapter 9 moves them back into these files.
 
 ## Run the tests
 

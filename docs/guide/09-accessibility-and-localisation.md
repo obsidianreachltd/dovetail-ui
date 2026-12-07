@@ -35,7 +35,12 @@ let label = match chosen {
 
 ### Work from the keyboard
 
-The plan takes focus, from Tab or a click, and its keys do what the pointer does:
+The plan takes focus, from Tab or a click, and its keys do what the pointer does. A `KeyHandler` is given each key pressed while the element has focus, and these names come from `dovetail`:
+
+<!-- sample: src/bin/chapter-09.rs#key-imports -->
+```rust
+use dovetail::{KeyCode, KeyHandler, NamedKey};
+```
 
 <!-- sample: src/bin/chapter-09.rs#keys -->
 ```rust
@@ -159,7 +164,7 @@ A message can depend on a number. It chooses one of its variants by the number: 
 
 <!-- sample: messages/en.ftl#count -->
 ```ftl
-# How many plants the garden has, shown above the table.
+# How many plants the garden has, shown in the status bar.
 plant-count = { $count ->
     [0] No plants yet
     [one] { $count } plant
@@ -208,15 +213,33 @@ dovetail::locale::messages!();
 
 It also adds a test, which fails when a file cannot be read, or has a message or a placeholder that English lacks. Each program in `examples/guide` is a crate of its own, so chapters 9 and 10 each call it.
 
-Then `tr!` gives a message in the user's language. The kinds of plant were a constant, but the language is known only while the program runs, so they are now a function:
+Then `tr!` gives a message in the user's language. It, and the other names this chapter uses for languages, come from `dovetail::locale`:
+
+<!-- sample: src/bin/chapter-09.rs#locale-imports -->
+```rust
+use dovetail::locale::{Locale, Localised, NumberFormat, tr};
+```
+
+The kinds of plant were a constant array of names, but the language is known only while the program runs, so they are now a function. `KINDS` is now only how many kinds there are, which the array's type needs:
 
 <!-- sample: src/bin/chapter-09.rs#kinds -->
 ```rust
+/// How many kinds of plant there are.
+const KINDS: usize = 4;
+
 /// The names of the kinds of plant, in the order the menu shows them, in
 /// the language of the component that is building.
 fn kinds() -> [String; KINDS] {
     [tr!("vegetable"), tr!("herb"), tr!("fruit"), tr!("flower")]
 }
+```
+
+The theme menu's names change in the same way. In chapter 8, `MODES` held each mode with its English name. Now it holds only the modes, and the settings window takes their names from the messages `theme-system`, `theme-light` and `theme-dark`:
+
+<!-- sample: src/bin/chapter-09.rs#modes -->
+```rust
+/// The theme modes, in the order the menu shows them.
+const MODES: [ThemeMode; 3] = [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark];
 ```
 
 A placeholder's value follows the message's name. A number chooses the variant, and is written in the user's way:
@@ -250,6 +273,55 @@ plan-chosen = { $plan }. { $name } chosen, { $x } across and { $y } down
 ```
 
 Give each sentence a message of its own, with placeholders for what changes, rather than joining words in the code. Other languages put words in other orders, and a translator can move a placeholder but not the code.
+
+### The spacing check's words
+
+The spacing check from chapter 8 has messages of its own:
+
+<!-- sample: messages/en.ftl#check -->
+```ftl
+# The spacing check.
+check-spacing = Check spacing
+checking-spacing = Checking spacing
+spacing-title = Spacing
+spacing-fine = No plants are too close.
+spacing-pair = { $first } and { $second }
+spacing-crowded = Too close: { $pairs }.
+spacing-failed = The check stopped with an error.
+ok = OK
+```
+
+The check runs on another thread, and its callback runs outside any component. So the task keeps what it found as data, the pairs of plants that are too close, and `check_view` puts it into words while it builds, when `tr!` knows the language:
+
+<!-- sample: src/bin/chapter-09.rs#check-view -->
+```rust
+/// The check's progress while it runs, then what it found.
+fn check_view(p: Parts) -> View {
+    match p.check.get() {
+        Check::Running {
+            task,
+            progress,
+            shown: true,
+        } => ui! {
+            TaskProgress {
+                title: tr!("checking-spacing"),
+                progress: progress,
+                on_cancel: move |()| task.cancel(),
+            }
+        },
+        Check::Found(crowded) if crowded.is_empty() => answer(p, tr!("spacing-fine")),
+        Check::Found(crowded) => {
+            let pairs: Vec<String> = crowded
+                .iter()
+                .map(|(a, b)| tr!("spacing-pair", first = a, second = b))
+                .collect();
+            answer(p, tr!("spacing-crowded", pairs = pairs.join(", ")))
+        }
+        Check::Failed => answer(p, tr!("spacing-failed")),
+        _ => View::Empty,
+    }
+}
+```
 
 ### Numbers and dates
 
@@ -286,15 +358,27 @@ fn App(
     #[prop(default)] settings: Option<PathBuf>,
     #[prop(default)] locale: Option<Locale>,
 ) -> View {
-    let mode = use_state(|| 0usize);
+    let kept = use_state(|| Kept::read(settings.clone()));
+    let mode = use_state(|| kept.get().theme);
+    // Everything inside `App` can read the choice with `use_context`.
+    provide_context(ThemeChoice(mode));
+    // Made once: a theme with extensions is the same theme only while it
+    // has the same extensions, not equal ones.
+    let (light, dark) = use_state(|| {
+        (
+            garden_theme(Brightness::Light),
+            garden_theme(Brightness::Dark),
+        )
+    })
+    .get();
     ui! {
         Localised {
             locale: locale,
             Theme {
-                data: ThemeData::light(),
-                dark: Some(ThemeData::dark()),
+                data: light,
+                dark: Some(dark),
                 mode: MODES[mode.get()],
-                Planner { mode: mode, settings: settings }
+                Planner { settings: settings, kept: kept }
             }
         }
     }

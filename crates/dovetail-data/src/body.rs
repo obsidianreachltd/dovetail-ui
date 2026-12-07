@@ -538,6 +538,14 @@ fn row_element(
   let key_of = p.key_of.clone();
   let pointer = PointerHandler::new(move |e: &PointerEvent| match e.kind {
     PointerKind::Down => {
+      // A right-click chooses the row under it for its context menu,
+      // unless the row is chosen already, so a menu can act on several.
+      if e.button == dovetail::PointerButton::Secondary {
+        if !selection.is_selected(&key_for_click) {
+          selection.click(index, Modifiers::default(), count, &*key_of);
+        }
+        return;
+      }
       if e.button != dovetail::PointerButton::Primary {
         return;
       }
