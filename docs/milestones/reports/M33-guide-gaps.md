@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | ID | M33 |
-| Finished on | Not finished: criterion 5 waits for CI on Windows, Linux and macOS |
+| Finished on | 2026-12-07 |
 | Commit or tag | Not committed yet |
 | Plan | [M33 plan](../plans/M33-guide-gaps.md) |
 
 ## Summary
 
-The guide now covers what the review of 2026-12-06 found missing: context, themes from a colour, more controls, pictures, dragged rows, the clipboard, ticked menu items and choices, a context menu, CSV export, dropped files, settings that last and shortcuts the user changes. Garden Planner gained each of them, carried through to chapter 10 and translated, and each chapter's self-test checks them. Every sample builds, and every chapter's self-test passes on Windows. Criterion 5 waits for CI on all three systems.
+The guide now covers what the review of 2026-12-06 found missing: context, themes from a colour, more controls, pictures, dragged rows, the clipboard, ticked menu items and choices, a context menu, CSV export, dropped files, settings that last and shortcuts the user changes. Garden Planner gained each of them, carried through to chapter 10 and translated, and each chapter's self-test checks them. Every sample builds, and every chapter's self-test passes in CI on Windows, Linux and macOS.
 
 ## What was delivered
 
@@ -37,7 +37,7 @@ The guide now covers what the review of 2026-12-06 found missing: context, theme
 | 2 | Each name a sample uses is introduced or imported in its chapter or an earlier one, checked by reading every chapter through | Met | Every chapter was read through on 2026-12-06. It found four names used before they were shown: `count_text` (chapter 2), the theme menu and `list` (chapter 3), and `padded` (chapter 7). Chapters 2 and 3 now show them in samples, and chapters 3 and 7 say where the rest come from. |
 | 3 | Each new feature of Garden Planner is checked by its chapter's self-test | Met | Chapter 3: 4 checks. Chapter 4: 7, with Add disabled, the status bar, the tooltip and the row drag. Chapter 5: 9, with undoing a drag, copy and paste, the context menu and the View menu. Chapter 6: 6, with the CSV file's text and a dropped garden. Chapter 7: 7, with a refused shortcut, a new one that works at once, the settings file, and the main window closing through the unsaved-changes question and keeping its place. All passed on Windows on 2026-12-06. |
 | 4 | The README, chapter 1 and the rest of the guide say nothing that the code contradicts, checked by reading every chapter through | Met | The same read-through checked each doubtful claim against the crates, and found ten that the code contradicts or that misled, all fixed. Among them: which controls have `enabled`, which data views take `key` and `row_height`, which examples CI self-tests, and chapter 6 saying it showed one command. Every relative link and in-guide anchor resolves. |
-| 5 | Every sample builds, and every chapter's self-test passes in CI on Windows, Linux and macOS | Not met | Every sample builds, and every chapter's self-test passed on Windows on 2026-12-06. Waits for CI on all three systems. |
+| 5 | Every sample builds, and every chapter's self-test passes in CI on Windows, Linux and macOS | Met | Every sample builds, and every chapter's self-test passed on Windows on 2026-12-06, and in CI on Windows, Linux and macOS on 2026-12-07. |
 
 ## Changes from the plan
 

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M33 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M28, M32 |
 | Plan | [M33 plan](../plans/M33-guide-gaps.md) |
 | Report | [M33 report](../reports/M33-guide-gaps.md) |

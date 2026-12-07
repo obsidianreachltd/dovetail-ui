@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M33 |
-| Status | In progress |
+| Status | Done |
 | Overview | [M33 overview](../overviews/M33-guide-gaps.md) |
-| Last updated | 2026-12-06 |
+| Last updated | 2026-12-07 |
 
 ## Goal
 
@@ -125,7 +125,7 @@ Fill the gaps that a review of the guide found on 2026-12-06, so that a develope
      - names used before they were shown: `count_text` in chapter 2, the theme menu, `list` and `toolbar` in chapter 3, and `padded` in chapter 7;
      - claims the code contradicts: which controls have `enabled`, which examples hold the other controls, which data views take `key` and `row_height`, which commands have toolbar buttons, the commands chapter 6's sample leaves out, the theme `theme()` gives with no `Theme` around it, the place of the plant count in a message's comment, and which examples CI self-tests;
      - a stray heading in chapter 7, the picture's size in chapter 4's opening, and chapter 1's `dovetail --help` check, which now follows the install from a clone;
-     - the [report](../reports/M33-guide-gaps.md) is written. M33 stays In progress until CI passes on all three systems.
+     - the [report](../reports/M33-guide-gaps.md) is written. CI passed on Windows, Linux and macOS on 2026-12-07, which finished M33.
 
 10. [x] **The follow-ups** (added on 2026-12-06, at the user's request): make the four framework changes below, under "Prototypes and open decisions", each with a test, and use them in the guide.
     - **Done on 2026-12-06:**
