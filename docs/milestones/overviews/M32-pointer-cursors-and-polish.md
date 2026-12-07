@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M32 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M04, M10, M15, M16, M20 |
 | Plan | [M32 plan](../plans/M32-pointer-cursors-and-polish.md) |
 | Report | [M32 report](../reports/M32-pointer-cursors-and-polish.md) |
@@ -41,7 +41,8 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
   - AccessKit is told their direction and position, and can move them;
   - a label that names the two panels they divide.
 - **Table columns:** a double-click on a column's edge fits it to its header and the rows shown.
-- **Hover and pressed looks** for buttons, icon buttons, command buttons, tabs, dock tabs and the dock's small buttons, and menu bar titles, with the colours from the theme.
+- **Hover and pressed looks** for buttons, icon buttons, command buttons, tabs, dock tabs and menu bar titles, with the colours from the theme.
+- **Tearing off dock tabs** (added on 2026-12-07): a tab dragged out of its tab bar becomes a floating window that follows the pointer, and docks again where it is let go over a tab bar or a panel: into its tabs, or beside it near its edge. Escape puts it back. The Float and Dock buttons go; a tab's menu (right-click, the Menu key or Shift+F10) floats or docks it from the keyboard.
 - **Menu bar:** while one menu is open, moving to another title opens that one.
 - **Links:** underlined while the pointer is over them.
 - **Tooltips:** an icon-only button, and an icon-only command button, shows its name as a tooltip, as tool palettes already do.
@@ -65,3 +66,4 @@ Let an element ask for a pointer cursor, and show it on Windows, Linux and macOS
 4. A splitter takes focus, moves with arrow keys, shares its space equally again on a double-click, and tells AccessKit its direction and position.
 5. Buttons, tabs, dock tabs, menu bar titles and links show a hover look, and buttons a pressed look, from the theme; icon-only buttons show their name as a tooltip.
 6. Every example's self-test passes, and the checks by hand are recorded for Windows, Linux and macOS.
+7. A dock tab dragged out of its tab bar floats in a window that follows the pointer, docks where it is let go over a tab bar or a panel, joining its tabs or beside it at its edge, stays floating outside the main window, and goes back where it was with Escape; a tab's menu floats and docks it from the keyboard.

@@ -61,7 +61,7 @@ All input goes to the window, never through the system. A test cannot type into 
 - The keyboard: `key(NamedKey::Tab)`, `type_text("Ann\n")`, `shortcut('s')` (Command on macOS, Ctrl elsewhere), `press(event)`.
 - `focus(..)` gives focus as an assistive tool would.
 - The clipboard is kept in memory: `paste(text)` and `clipboard()`.
-- Drag and drop works as in a window. `dragging()` and `drag_end()` say how a drag went, and Escape gives it up.
+- Drag and drop works as in a window. `dragging()` and `drag_end()` say how a drag went, and Escape gives it up. The window is taken to be at the screen's top-left corner, so a source watching where the drag is on the screen, as a torn-off dock tab does (M32), sees it. Letting go tells the drag where the pointer is first, as a window does, so it drops on what is there after the last move.
 - `hold(modifiers)` holds modifier keys without pressing a key, as Ctrl held over a link (M32).
 
 ### The pointer's shape

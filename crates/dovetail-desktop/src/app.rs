@@ -1298,6 +1298,9 @@ struct Shell {
   dev: DevState,
   /// The drag in progress (M10).
   drag: Option<multi::DragState>,
+  /// The window that follows the drag, made see-through while it does
+  /// (M32).
+  faded: Option<winit::window::WindowId>,
   /// Files dragged from other programs (M21).
   files: system_drop::SystemDrops,
   /// Windows that components asked for (M10).
@@ -2625,6 +2628,7 @@ fn start(
     proxy: event_loop.create_proxy(),
     dev: DevState::from_env(),
     drag: None,
+    faded: None,
     files: system_drop::SystemDrops::default(),
     host,
     dialog_owner,

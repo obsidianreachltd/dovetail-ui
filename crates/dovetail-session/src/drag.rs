@@ -11,9 +11,10 @@
 //! A drag can cross windows: `W` names a window, and each window has its
 //! own [`Session`]. A test with one window uses `()`.
 
-use dovetail_core::host::take_started_drag;
+use dovetail_core::host::{drag_followed, end_drag_follow, take_started_drag};
 use dovetail_core::{
-  Callback, DragData, DragEnd, DropEvent, DropKind, DroppedFiles,
+  Callback, DragData, DragEnd, DragMove, DropEvent, DropKind, DroppedFiles,
+  Point,
 };
 use dovetail_layout::BoxKey;
 
@@ -24,6 +25,8 @@ use crate::Session;
 pub struct Drag<W> {
   data: DragData,
   on_end: Callback<DragEnd>,
+  /// Told where the pointer is after each move (M32).
+  on_move: Option<Callback<DragMove>>,
   /// The drop target under the pointer that takes the drag, its window,
   /// and the pointer in that window.
   over: Option<(W, BoxKey, (f32, f32))>,
@@ -64,7 +67,9 @@ impl<W: Copy + PartialEq> Drag<W> {
   /// ([`Session::cancel_press`]), and tell the drag where the pointer is.
   pub fn take_started() -> Option<Self> {
     let started = take_started_drag()?;
-    Some(Self::new(started.data, started.on_end))
+    let mut drag = Self::new(started.data, started.on_end);
+    drag.on_move = started.on_move;
+    Some(drag)
   }
 
   /// A drag of `data` that did not start in a pointer handler, such as
@@ -77,6 +82,7 @@ impl<W: Copy + PartialEq> Drag<W> {
     Self {
       data,
       on_end,
+      on_move: None,
       over: None,
       inside: true,
       screen: None,
@@ -131,6 +137,12 @@ impl<W: Copy + PartialEq> Drag<W> {
     {
       self.leave(&old, &session_of);
     }
+    if let Some(on_move) = &self.on_move {
+      on_move.call(DragMove::new(
+        screen.map(|(x, y)| Point::new(x, y)),
+        self.over.is_some(),
+      ));
+    }
   }
 
   fn leave<'a>(
@@ -148,7 +160,9 @@ impl<W: Copy + PartialEq> Drag<W> {
 
   /// The button was let go where the pointer last moved to: the target
   /// under it gets the drop, and the source is told how the drag ended,
-  /// which is returned too.
+  /// which is returned too. With a window following the drag, letting go
+  /// where no target takes it ends as [`DragEnd::Outside`], as the window
+  /// is then where the user put it (M32).
   pub fn release<'a>(
     self,
     session_of: impl Fn(W) -> Option<&'a Session>,
@@ -166,9 +180,10 @@ impl<W: Copy + PartialEq> Drag<W> {
           DragEnd::Cancelled
         }
       },
-      None if self.inside => DragEnd::Cancelled,
+      None if self.inside && !drag_followed() => DragEnd::Cancelled,
       None => DragEnd::Outside { screen: self.screen },
     };
+    end_drag_follow();
     self.on_end.call(end);
     end
   }
@@ -182,6 +197,7 @@ impl<W: Copy + PartialEq> Drag<W> {
     if let Some(over) = &self.over {
       self.leave(over, &session_of);
     }
+    end_drag_follow();
     self.on_end.call(DragEnd::Cancelled);
   }
 
@@ -196,6 +212,7 @@ impl<W: Copy + PartialEq> Drag<W> {
     if let Some(over) = &self.over {
       self.leave(over, &session_of);
     }
+    end_drag_follow();
     self.on_end.call(end);
   }
 

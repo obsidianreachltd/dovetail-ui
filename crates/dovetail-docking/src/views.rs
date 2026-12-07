@@ -8,12 +8,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use dovetail::{
-  AccessAction, Align, Animate, Callback, Color, CursorIcon, DragData, DragEnd,
-  DropEvent, DropHandler, DropKind, Edges, Element, ElementKind, FocusTarget,
-  KeyEvent, KeyHandler, Length, NamedKey, PointerButton, PointerHandler,
-  PointerKind, Role, SavedWindow, Signal, Style, ValueRange, View, Window,
-  WindowLimits, WindowPlace, WindowState, create_signal, start_drag,
-  use_animated, use_state,
+  AccessAction, Align, Animate, Border, Callback, Color, CursorIcon, DragData,
+  DragEnd, DragMove, DropEvent, DropHandler, DropKind, Edges, Element,
+  ElementKind, FocusTarget, KeyCode, KeyEvent, KeyHandler, Layer, Length,
+  NamedKey, PointerButton, PointerHandler, PointerKind, Role, SavedWindow,
+  Signal, Style, ValueRange, View, Window, WindowLimits, WindowPlace,
+  WindowProps, WindowState, create_signal, start_drag_watched, use_animated,
+  use_state,
 };
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
@@ -40,16 +41,9 @@ fn tab() -> Color {
 fn shown_tab() -> Color {
   theme().colors.surface
 }
-/// A tab or tab bar button under the pointer (M32): half way to a chosen
-/// tab.
+/// A tab under the pointer (M32): half way to a chosen tab.
 fn hover_tab() -> Color {
   tab().animate(&shown_tab(), 0.5)
-}
-/// A tab bar button while pressed (M32): the theme's pressed layer for a
-/// button with no fill, over a tab.
-fn pressed_tab() -> Color {
-  let layer = theme().plain_button_look().pressed;
-  tab().animate(&Color { a: 1.0, ..layer }, layer.a)
 }
 /// Lines between panels.
 fn line() -> Color {
@@ -77,6 +71,9 @@ const KEY_STEP: f32 = 16.0;
 const DRAG_START: f32 = 6.0;
 /// A new floating window's size, when nothing better is known.
 const FLOAT_SIZE: (f32, f32) = (360.0, 300.0);
+/// Where a torn-off tab's window is held, from its drawing area's top-left
+/// corner: over its tab (M32).
+const TORN_GRIP: (f32, f32) = (40.0, 16.0);
 
 /// A panel the dock can show: its id, used in the saved layout, and the
 /// title on its tab.
@@ -123,11 +120,26 @@ enum Preview {
   Edge(Side),
 }
 
+/// A floating window that follows the pointer while a tab is dragged
+/// (M32).
+#[derive(Clone, Debug)]
+struct Torn {
+  /// Its stack.
+  id: FloatingId,
+  /// Where the pointer holds it, in its drawing area.
+  grip: Point,
+  /// The layout before the tab tore off, which Escape puts back. `None`
+  /// when a floating window's only tab moves the window.
+  from: Option<DockLayout>,
+}
+
 /// What the views show.
 struct Shown {
   layout: DockLayout,
   /// The preview, and the drop target that showed it.
   preview: Option<(String, Preview)>,
+  /// The window that follows a dragged tab, while one does (M32).
+  torn: Option<Torn>,
   panels: Rc<[PanelInfo]>,
   content: Rc<dyn Fn(&str) -> View>,
 }
@@ -204,6 +216,7 @@ impl Dock {
       shown: create_signal(Shown {
         layout,
         preview: None,
+        torn: None,
         panels: panels.into(),
         content: Rc::new(content),
       }),
@@ -396,7 +409,15 @@ impl Dock {
     self.quiet.update(|q| {
       q.places.insert(id, place);
     });
-    self.save();
+    // A window that follows the pointer is saved where it is let go.
+    if !self.torn() {
+      self.save();
+    }
+  }
+
+  /// True while a window follows a dragged tab (M32).
+  fn torn(self) -> bool {
+    self.shown.map(|s| s.torn.is_some())
   }
 
   /// Writes the layout to its file, if it has one and the text changed.
@@ -467,27 +488,22 @@ impl Dock {
       };
       let (fitted, _) = saved.fit(&monitors, WindowLimits::default());
       let title = self.title(f.tabs.active_panel());
-      let window: View = match fitted.position {
-        Some(position) => ui! {
-          Window {
-            title: title,
-            size: fitted.size.into(),
-            position: position.into(),
-            on_close: move |()| dock.dock_floating(id),
-            on_place: move |p| dock.set_place(id, p),
-            FloatingStack { dock: dock, id: id }
-          }
-        },
-        None => ui! {
-          Window {
-            title: title,
-            size: fitted.size.into(),
-            on_close: move |()| dock.dock_floating(id),
-            on_place: move |p| dock.set_place(id, p),
-            FloatingStack { dock: dock, id: id }
-          }
-        },
-      };
+      let follows_drag = self.shown.map(|s| {
+        s.torn
+          .as_ref()
+          .filter(|t| t.id == id)
+          .map(|t| t.grip)
+      });
+      let window = View::component::<Window>(WindowProps {
+        title,
+        size: fitted.size,
+        position: fitted.position,
+        on_close: Some(Callback::new(move |()| dock.dock_floating(id))),
+        on_place: Some(Callback::new(move |p| dock.set_place(id, p))),
+        follows_drag,
+        children: vec![ui! { FloatingStack { dock: dock, id: id } }],
+        ..WindowProps::default()
+      });
       View::keyed(window, id.0)
     }))
   }
@@ -517,23 +533,149 @@ impl Dock {
     }
   }
 
-  /// A dragged tab was let go.
+  /// A drag of `panel`, from the stack at `from`, moved (M32). Once the
+  /// pointer leaves the stack's tab bar, the panel tears off into a
+  /// floating window that follows it. Where the system does not say where
+  /// the pointer is on the screen, as on Wayland, nothing tears off: the
+  /// panel floats when it is let go outside the window.
+  fn drag_moved(
+    self,
+    panel: &str,
+    from: &StackAt,
+    moved: DragMove,
+  ) {
+    let Some(screen) = moved.screen else {
+      return;
+    };
+    if self.torn() {
+      return;
+    }
+    let own = format!(":{from:?}");
+    let over_bar = self.shown.map(|s| {
+      s.preview.as_ref().is_some_and(|(owner, _)| {
+        owner.ends_with(&own)
+          && (owner.starts_with("bar:") || owner.starts_with("tab"))
+      })
+    });
+    if over_bar {
+      return;
+    }
+    let before = self.layout();
+    let grip = Point::new(TORN_GRIP.0, TORN_GRIP.1);
+    let place = WindowPlace {
+      position: Some(Point::new(screen.x - grip.x, screen.y - grip.y)),
+      size: FLOAT_SIZE.into(),
+    };
+    self.move_panel(panel, Place::Float(Some(place)));
+    if let Some((StackAt::Floating(id), _)) =
+      self.shown.map(|s| s.layout.find(panel))
+    {
+      self.shown.update(|s| {
+        s.torn = Some(Torn { id, grip, from: Some(before) });
+      });
+      dovetail::mark_drag_followed();
+    }
+  }
+
+  /// A dragged tab was let go, or the drag given up.
   fn drag_ended(
     self,
     panel: &str,
     end: DragEnd,
   ) {
-    if self.shown.map(|s| s.preview.is_some()) {
-      self.shown.update(|s| s.preview = None);
+    let torn = self.shown.map(|s| s.torn.clone());
+    if self
+      .shown
+      .map(|s| s.preview.is_some() || s.torn.is_some())
+    {
+      self.shown.update(|s| {
+        s.preview = None;
+        s.torn = None;
+      });
     }
-    if let DragEnd::Outside { screen } = end {
-      // The new window goes where the tab was let go, with the pointer
-      // over its tab.
-      let place = WindowPlace {
-        position: screen.map(|(x, y)| Point::new(x - 40.0, y - 16.0)),
-        size: FLOAT_SIZE.into(),
-      };
-      self.move_panel(panel, Place::Float(Some(place)));
+    match (end, torn) {
+      // Escape puts the panel back where it was.
+      (DragEnd::Cancelled, Some(Torn { from: Some(before), .. })) => {
+        self.set_layout(before);
+      },
+      // Its window stays where it was let go. If it has not opened yet,
+      // it opens there.
+      (DragEnd::Outside { screen: Some((x, y)) }, Some(t)) => {
+        let place = WindowPlace {
+          position: Some(Point::new(x - t.grip.x, y - t.grip.y)),
+          size: FLOAT_SIZE.into(),
+        };
+        let opened = self.quiet.map(|q| q.places.contains_key(&t.id));
+        if !opened {
+          self
+            .shown
+            .update(|s| s.layout.set_place(t.id, place));
+        }
+        self.save();
+      },
+      (_, Some(_)) => self.save(),
+      (DragEnd::Outside { screen }, None) => {
+        // The new window goes where the tab was let go, with the pointer
+        // over its tab.
+        let place = WindowPlace {
+          position: screen
+            .map(|(x, y)| Point::new(x - TORN_GRIP.0, y - TORN_GRIP.1)),
+          size: FLOAT_SIZE.into(),
+        };
+        self.move_panel(panel, Place::Float(Some(place)));
+      },
+      _ => {},
+    }
+  }
+
+  /// `place`, worked out in the layout `built`, in the layout now. A
+  /// stack is found again by a panel in it other than `dragged`: its path
+  /// changes when a stack before it goes, as when a tab tears off (M32).
+  fn found_again(
+    self,
+    built: &DockLayout,
+    dragged: &str,
+    place: Place,
+  ) -> Place {
+    let now = |at: &StackAt| -> Option<StackAt> {
+      let anchor = built
+        .tabs(at)?
+        .panels()
+        .iter()
+        .find(|p| p.as_str() != dragged)?
+        .clone();
+      self
+        .shown
+        .map(|s| s.layout.find(&anchor))
+        .map(|(at, _)| at)
+    };
+    match place {
+      Place::Tabs { stack, index } => match now(&stack) {
+        Some(stack) => Place::Tabs { stack, index },
+        None => Place::Tabs { stack, index },
+      },
+      Place::Beside { stack, side } => {
+        match now(&StackAt::Docked(stack.clone())) {
+          Some(StackAt::Docked(path)) => Place::Beside { stack: path, side },
+          _ => Place::Beside { stack, side },
+        }
+      },
+      other => other,
+    }
+  }
+
+  /// Floats `panel` in a window of its own, or puts its floating stack
+  /// back in the main window, as its tab's menu does (M32).
+  fn float_or_dock(
+    self,
+    panel: &str,
+  ) {
+    match self.shown.map(|s| s.layout.find(panel)) {
+      Some((StackAt::Floating(id), _)) => self.dock_floating(id),
+      Some((StackAt::Docked(_), _)) => {
+        self.move_panel(panel, Place::Float(None));
+      },
+      None => {},
     }
   }
 
@@ -545,6 +687,10 @@ impl Dock {
     owner: String,
     at: impl Fn(&DropEvent) -> Option<(Preview, Place)> + 'static,
   ) -> DropHandler {
+    // The layout the target was built from: the place is found again from
+    // it when the drop comes, as a tab torn off since may have moved the
+    // stacks (M32).
+    let built = self.shown.map(|s| s.layout.clone());
     DropHandler::new(move |e| {
       let Some(DraggedPanel(panel)) = e.data.get::<DraggedPanel>() else {
         return false;
@@ -566,6 +712,7 @@ impl Dock {
         },
         DropKind::Drop => match at(e) {
           Some((_, place)) => {
+            let place = self.found_again(&built, panel, place);
             self.move_panel(panel, place);
             true
           },
@@ -1019,43 +1166,6 @@ fn preview_box(side: Option<Side>) -> View {
     .into()
 }
 
-/// A small button in the tab bar, lit while `hover` says the pointer is
-/// over it, and deeper while `pressed` (M32).
-fn bar_button(
-  text: &str,
-  hover: Signal<Option<String>>,
-  pressed: Signal<bool>,
-  on_press: impl Fn() + 'static,
-) -> View {
-  let lit = hover.get().as_deref() == Some(BAR_BUTTON);
-  Element::new(ElementKind::Box)
-    .style(Style {
-      padding: Edges::xy(8.0, 3.0),
-      radius: 4.0,
-      background: if pressed.get() {
-        pressed_tab()
-      } else if lit {
-        hover_tab()
-      } else {
-        tab()
-      },
-      text_color: Some(ink()),
-      font_size: Some(12.0),
-      ..Style::default()
-    })
-    .role(Role::Button)
-    .focusable(true)
-    .on_press(Callback::new(move |()| on_press()))
-    .on_hover(hover_handler(hover, BAR_BUTTON.to_string()))
-    .on_pressed(Callback::new(move |on| pressed.set(on)))
-    .children([View::text(text.to_string())])
-    .into()
-}
-
-/// What [`DockStack`]'s hover signal holds while the pointer is over the
-/// tab bar's button. Panel ids are never empty.
-const BAR_BUTTON: &str = "";
-
 /// Keeps `hover` on `name` while the pointer is over it (M32).
 fn hover_handler(
   hover: Signal<Option<String>>,
@@ -1079,9 +1189,10 @@ fn DockStack(
 ) -> View {
   // The tab the button went down on, and where, until a drag starts.
   let pressed = use_state(|| None::<(String, f32, f32)>);
-  // The tab, or the bar's button, under the pointer (M32).
+  // The tab under the pointer (M32).
   let hover = use_state(|| None::<String>);
-  let button_pressed = use_state(|| false);
+  // The tab whose menu is open, and where (M32).
+  let menu = use_state(|| None::<(String, Point)>);
   let Some(tabs) = dock.shown.map(|s| s.layout.tabs(&at).cloned()) else {
     return View::Empty;
   };
@@ -1090,8 +1201,7 @@ fn DockStack(
   let active = tabs.active_panel().to_string();
   let floating = matches!(at, StackAt::Floating(_));
 
-  // The tab bar: tabs, a marker where a dropped tab would go, and the
-  // button that floats or docks the stack.
+  // The tab bar: tabs, and a marker where a dropped tab would go.
   let marker = || -> View {
     Element::new(ElementKind::Box)
       .style(Style {
@@ -1111,8 +1221,9 @@ fn DockStack(
       bar.push(marker());
     }
     let shown = *panel == active;
-    let (click, key_panel, drag_panel) =
-      (panel.clone(), panel.clone(), panel.clone());
+    let (click, key_panel, drag_panel, menu_panel) =
+      (panel.clone(), panel.clone(), panel.clone(), panel.clone());
+    let drag_at = at.clone();
     let drop_at = at.clone();
     let tab = Element::new(ElementKind::Box)
       .style(Style {
@@ -1158,15 +1269,31 @@ fn DockStack(
           };
           if (e.window_x - x).hypot(e.window_y - y) >= DRAG_START {
             pressed.set(None);
-            let ended = panel.clone();
-            start_drag(
+            // A floating window's only tab moves the whole window (M32).
+            if let StackAt::Floating(id) = drag_at
+              && count == 1
+            {
+              dock.shown.update(|s| {
+                s.torn = Some(Torn { id, grip: Point::new(x, y), from: None });
+              });
+            }
+            let (moved, ended, from) =
+              (panel.clone(), panel.clone(), drag_at.clone());
+            start_drag_watched(
               DragData::new(DraggedPanel(panel)),
+              Callback::new(move |m| dock.drag_moved(&moved, &from, m)),
               Callback::new(move |end| dock.drag_ended(&ended, end)),
             );
+            if dock.torn() {
+              dovetail::mark_drag_followed();
+            }
           }
         },
         PointerKind::Up => pressed.set(None),
         PointerKind::Down => {},
+      }))
+      .on_context_menu(Callback::new(move |at: Point| {
+        menu.set(Some((menu_panel.clone(), at)));
       }))
       .on_drop(dock.drop_handler(owner(&format!("tab{i}"), &at), move |e| {
         let index = if e.x < e.width / 2.0 { i } else { i + 1 };
@@ -1186,20 +1313,6 @@ fn DockStack(
       .style(Style { grow: 1.0, ..Style::default() })
       .into(),
   );
-  bar.push(match &at {
-    StackAt::Floating(id) => {
-      let id = *id;
-      bar_button(&tr!("dock"), hover, button_pressed, move || {
-        dock.dock_floating(id)
-      })
-    },
-    StackAt::Docked(_) => {
-      let panel = active.clone();
-      bar_button(&tr!("float"), hover, button_pressed, move || {
-        dock.move_panel(&panel, Place::Float(None))
-      })
-    },
-  });
   let bar_at = at.clone();
   let bar: View = Element::new(ElementKind::Row)
     .style(Style {
@@ -1259,11 +1372,84 @@ fn DockStack(
     }))
     .children(layers)
     .into();
+  let mut parts = vec![bar, body];
+  if let Some((panel, at)) = menu.get() {
+    parts.extend(tab_menu(dock, panel, at, floating, menu));
+  }
   Element::new(ElementKind::Column)
     .style(Style { gap: 0.0, ..fill() })
     .on_key(dock.stack_keys(active))
-    .children([bar, body])
+    .children(parts)
     .into()
+}
+
+/// A tab's menu, open at `at` in the window, and a backdrop behind it that
+/// closes it (M32). Its one item floats the panel, or docks a floating
+/// window's panels, so the keyboard and screen readers can do what
+/// dragging a tab does.
+fn tab_menu(
+  dock: Dock,
+  panel: String,
+  at: Point,
+  floating: bool,
+  menu: Signal<Option<(String, Point)>>,
+) -> [View; 2] {
+  let text = if floating { tr!("dock") } else { tr!("float") };
+  let choose = Rc::new(move || {
+    menu.set(None);
+    dock.float_or_dock(&panel);
+  });
+  let pressed = Rc::clone(&choose);
+  let item: View = Element::new(ElementKind::Box)
+    .style(Style {
+      padding: Edges::xy(10.0, 5.0),
+      radius: 4.0,
+      background: hover_tab(),
+      ..Style::default()
+    })
+    .role(Role::MenuItem)
+    .label(text.clone())
+    .on_press(Callback::new(move |()| pressed()))
+    .children([View::text(text)])
+    .into();
+  let keys = KeyHandler::new(move |e: &KeyEvent| {
+    match &e.key {
+      KeyCode::Named(NamedKey::Enter | NamedKey::Space) => choose(),
+      KeyCode::Named(NamedKey::Escape | NamedKey::Tab) => menu.set(None),
+      _ => return false,
+    }
+    true
+  });
+  let backdrop: View = Element::new(ElementKind::Box)
+    .style(Style {
+      layer: Some(Layer::Fill),
+      ..Style::default()
+    })
+    .on_press(Callback::new(move |()| menu.set(None)))
+    .into();
+  let list: View = Element::new(ElementKind::Column)
+    .style(Style {
+      layer: Some(Layer::At(at.x, at.y)),
+      min_width: 140.0,
+      padding: Edges::all(4.0),
+      align: Align::Stretch,
+      background: shown_tab(),
+      border: Border { width: 1.0, color: line() },
+      radius: 6.0,
+      text_color: Some(ink()),
+      font_size: Some(13.0),
+      ..Style::default()
+    })
+    .role(Role::Menu)
+    .label(tr!("tab-menu"))
+    .focusable(true)
+    .autofocus(true)
+    .on_key(keys)
+    // Clicks on the menu's own space do nothing.
+    .on_press(Callback::new(|()| {}))
+    .children([item])
+    .into();
+  [backdrop, list]
 }
 
 /// What a floating window shows: its stack. F6 with nothing focused goes

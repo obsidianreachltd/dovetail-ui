@@ -69,7 +69,8 @@ pub use dialogs::{
   FileDialog, FileDialogKind, FileFilter, NoDialog, show_file_dialog,
 };
 pub use drag::{
-  DragData, DragEnd, DropEvent, DropHandler, DropKind, start_drag,
+  DragData, DragEnd, DragMove, DropEvent, DropHandler, DropKind, follow_drag,
+  mark_drag_followed, start_drag, start_drag_watched,
 };
 pub use element::{
   Align, Border, Color, Edges, Element, ElementKind, FontWeight, ItemPlace,
@@ -139,7 +140,10 @@ pub mod host {
   pub use crate::clock::{Clock, TestClock, set_clock};
   pub use crate::date::{DateSource, set_date_source, set_today};
   pub use crate::dialogs::{FileDialogs, file_dialogs, set_file_dialogs};
-  pub use crate::drag::{StartedDrag, take_started_drag};
+  pub use crate::drag::{
+    StartedDrag, drag_followed, drag_follower, end_drag_follow,
+    take_started_drag,
+  };
   pub use crate::element::CanvasSource;
   pub use crate::files::{
     SystemRecent, clear_open_files_handler, deliver_open_files,

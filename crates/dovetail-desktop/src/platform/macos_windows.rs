@@ -192,6 +192,31 @@ pub(crate) fn toggle_full_screen(view: *mut c_void) {
   }
 }
 
+/// Makes the window of the `NSView` `view` see-through, from 0 (not seen)
+/// to 1 (solid) (M32). `view` is winit's view, which lives as long as its
+/// window.
+pub(crate) fn set_opacity(
+  view: *mut c_void,
+  opacity: f32,
+) {
+  // SAFETY: the view is a live NSView; `-[NSView window]` returns its
+  // NSWindow, or null. `-[NSWindow setAlphaValue:]` takes a CGFloat, an
+  // f64 here; objc_msgSend is cast to exactly that signature.
+  unsafe {
+    let window = send_id(view, c"window");
+    if window.is_null() {
+      return;
+    }
+    let send: unsafe extern "C" fn(Id, Sel, f64) =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    send(
+      window,
+      sel(c"setAlphaValue:"),
+      f64::from(opacity.clamp(0.0, 1.0)),
+    );
+  }
+}
+
 thread_local! {
   static REOPEN: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
 }

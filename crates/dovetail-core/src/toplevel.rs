@@ -80,6 +80,10 @@ pub struct WindowProps {
   pub saved: Option<SavedWindows>,
   /// Blocks input to the window that shows it until it closes.
   pub modal: bool,
+  /// Follows the pointer while the drag in progress lasts, held at this
+  /// point in its drawing area (M32), as a torn-off dock tab's window
+  /// does. See [`follow_drag`](crate::follow_drag).
+  pub follows_drag: Option<Point>,
   /// What it shows.
   pub children: Children,
 }
@@ -98,6 +102,7 @@ impl Default for WindowProps {
       name: None,
       saved: None,
       modal: false,
+      follows_drag: None,
       children: Vec::new(),
     }
   }
@@ -227,6 +232,14 @@ impl WindowProps {
     self
   }
 
+  pub fn follows_drag(
+    mut self,
+    value: (f32, f32),
+  ) -> Self {
+    self.follows_drag = Some(value.into());
+    self
+  }
+
   pub fn children(
     mut self,
     value: Children,
@@ -259,6 +272,8 @@ struct Open {
   saving: Option<(SavedWindows, String)>,
   /// Where it is, as last told.
   place: WindowPlace,
+  /// The grip it follows a drag by, as last given.
+  follows_drag: Option<Point>,
   closed: bool,
 }
 
@@ -458,6 +473,9 @@ fn opened(
       View::component::<Content>(ContentProps { content }),
     )
   });
+  if let Some(grip) = props.follows_drag {
+    crate::drag::follow_drag(window, grip);
+  }
   Open {
     host,
     window,
@@ -472,6 +490,7 @@ fn opened(
     on_place: props.on_place.clone(),
     saving,
     place,
+    follows_drag: props.follows_drag,
     closed: false,
   }
 }
@@ -486,6 +505,12 @@ fn follow(
   open.on_place.clone_from(&props.on_place);
   if open.closed {
     return;
+  }
+  if open.follows_drag != props.follows_drag {
+    open.follows_drag = props.follows_drag;
+    if let Some(grip) = props.follows_drag {
+      crate::drag::follow_drag(open.window, grip);
+    }
   }
   if open.title != props.title {
     open.title.clone_from(&props.title);

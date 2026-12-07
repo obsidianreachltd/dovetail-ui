@@ -8,14 +8,20 @@
 //! gets no more pointer events. When the button is let go, the target
 //! under the pointer gets the drop, and the source is told how the drag
 //! ended.
+//!
+//! A source can also be told where the pointer is on each move
+//! ([`start_drag_watched`]), and a window can follow the pointer while the
+//! drag lasts, as a torn-off dock tab's does (M32).
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
 
 use crate::cursor::CursorIcon;
+use crate::geometry::Point;
 use crate::view::Callback;
+use crate::window::HostWindow;
 
 /// What is being dragged: a value of any type, such as a panel's id.
 /// Targets look inside with [`DragData::get`]. Two are equal only if they
@@ -88,9 +94,10 @@ pub enum DragEnd {
   /// The drag was given up with Escape, or let go over a window but not
   /// over anything that takes it.
   Cancelled,
-  /// Let go outside every Dovetail window. `screen` is the point on the
-  /// screen, in logical pixels, when the system says where windows are
-  /// (Wayland does not).
+  /// Let go outside every Dovetail window, or, while a window follows the
+  /// drag ([`follow_drag`]), anywhere no target takes it. `screen` is the
+  /// point on the screen, in logical pixels, when the system says where
+  /// windows are (Wayland does not).
   Outside {
     /// Where on the screen it was let go.
     screen: Option<(f32, f32)>,
@@ -104,10 +111,37 @@ pub struct StartedDrag {
   pub data: DragData,
   /// Told how the drag ended.
   pub on_end: Callback<DragEnd>,
+  /// Told where the pointer is after each move, if the source asked
+  /// (M32).
+  pub on_move: Option<Callback<DragMove>>,
+}
+
+/// Where a drag is, told to its source after each move of the pointer
+/// (M32), once the targets under it have been told.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct DragMove {
+  /// The pointer on the screen, in logical pixels, when the system says
+  /// where windows are (Wayland does not).
+  pub screen: Option<Point>,
+  /// True when a drop target under the pointer would take the drag.
+  pub taken: bool,
+}
+
+impl DragMove {
+  /// A move to `screen`, taken by a target or not.
+  pub fn new(
+    screen: Option<Point>,
+    taken: bool,
+  ) -> Self {
+    Self { screen, taken }
+  }
 }
 
 thread_local! {
   static STARTED: RefCell<Option<StartedDrag>> = const { RefCell::new(None) };
+  static FOLLOWER: Cell<Option<(HostWindow, Point)>> = const { Cell::new(None) };
+  static FOLLOWED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Starts dragging `data`. Call it from a pointer handler while the button
@@ -116,7 +150,64 @@ pub fn start_drag(
   data: DragData,
   on_end: Callback<DragEnd>,
 ) {
-  STARTED.with_borrow_mut(|s| *s = Some(StartedDrag { data, on_end }));
+  end_drag_follow();
+  STARTED.with_borrow_mut(|s| {
+    *s = Some(StartedDrag { data, on_end, on_move: None });
+  });
+}
+
+/// Starts dragging `data`, as [`start_drag`] does, and tells `on_move`
+/// where the pointer is after each move (M32). A dock tab uses it to tear
+/// off once the pointer leaves its tab bar.
+pub fn start_drag_watched(
+  data: DragData,
+  on_move: Callback<DragMove>,
+  on_end: Callback<DragEnd>,
+) {
+  end_drag_follow();
+  STARTED.with_borrow_mut(|s| {
+    *s = Some(StartedDrag { data, on_end, on_move: Some(on_move) });
+  });
+}
+
+/// Makes `window` follow the pointer until the drag in progress ends,
+/// held at `grip`, a point in its drawing area in logical pixels (M32).
+/// The window is looked past when finding the window and the drop target
+/// under the pointer. A [`Window`](crate::Window) does this when its
+/// `follows_drag` is set. Systems that do not let a program place its
+/// windows, such as Wayland, leave the window where it is.
+pub fn follow_drag(
+  window: HostWindow,
+  grip: Point,
+) {
+  FOLLOWER.set(Some((window, grip)));
+  FOLLOWED.set(true);
+}
+
+/// Says that a window will follow the drag in progress, before it has
+/// opened (M32). From then on, letting go where no target takes the drag
+/// ends it as [`DragEnd::Outside`], as the window is where the user put
+/// it. A dock tab calls this when it tears off.
+pub fn mark_drag_followed() {
+  FOLLOWED.set(true);
+}
+
+/// True when a window follows the drag in progress, or will once it opens.
+pub fn drag_followed() -> bool {
+  FOLLOWED.get()
+}
+
+/// The window that follows the drag in progress, and where it is held.
+/// The desktop reads it on each move.
+pub fn drag_follower() -> Option<(HostWindow, Point)> {
+  FOLLOWER.get()
+}
+
+/// Forgets the window that followed a drag. The session calls it when the
+/// drag ends.
+pub fn end_drag_follow() {
+  FOLLOWER.set(None);
+  FOLLOWED.set(false);
 }
 
 /// The drag started since the last call, if any. The window calls this

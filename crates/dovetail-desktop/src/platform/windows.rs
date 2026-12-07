@@ -711,3 +711,55 @@ pub fn work_area(monitor: isize) -> Option<dovetail_core::ScreenRect> {
     )
   })
 }
+
+#[link(name = "user32")]
+unsafe extern "system" {
+  fn GetWindowLongPtrW(
+    window: Handle,
+    index: i32,
+  ) -> isize;
+  fn SetWindowLongPtrW(
+    window: Handle,
+    index: i32,
+    value: isize,
+  ) -> isize;
+  fn SetLayeredWindowAttributes(
+    window: Handle,
+    key: u32,
+    alpha: u8,
+    flags: u32,
+  ) -> i32;
+}
+
+/// `GWL_EXSTYLE`.
+const GWL_EXSTYLE: i32 = -20;
+/// `WS_EX_LAYERED`.
+const WS_EX_LAYERED: isize = 0x0008_0000;
+/// `LWA_ALPHA`.
+const LWA_ALPHA: u32 = 0x2;
+
+/// Makes the window `hwnd` see-through, from 0 (not seen) to 1 (solid)
+/// (M32), as a layered window. At 1 it is no longer layered.
+pub fn set_opacity(
+  hwnd: isize,
+  opacity: f32,
+) {
+  let window = hwnd as Handle;
+  // SAFETY: `hwnd` is a window winit made and still has open: the caller
+  // holds it. Reading and writing its extended style, and its layered
+  // attributes, take only the handle and plain numbers.
+  unsafe {
+    let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    if opacity >= 1.0 {
+      if style & WS_EX_LAYERED != 0 {
+        SetWindowLongPtrW(window, GWL_EXSTYLE, style & !WS_EX_LAYERED);
+      }
+      return;
+    }
+    if style & WS_EX_LAYERED == 0 {
+      SetWindowLongPtrW(window, GWL_EXSTYLE, style | WS_EX_LAYERED);
+    }
+    let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+    SetLayeredWindowAttributes(window, 0, alpha, LWA_ALPHA);
+  }
+}

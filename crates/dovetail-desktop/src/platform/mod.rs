@@ -357,6 +357,38 @@ pub(crate) fn make_owned(
   }
 }
 
+/// Makes `window` see-through, from 0 (not seen) to 1 (solid), as a
+/// window that follows a drag is (M32): a layered window on Windows, the
+/// window's alpha on macOS, and `_NET_WM_WINDOW_OPACITY` on X11, which
+/// only a compositing window manager shows. Wayland has no way to ask, so
+/// nothing is done there.
+pub(crate) fn set_opacity(
+  window: &winit::window::Window,
+  opacity: f32,
+) {
+  use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+  let Ok(handle) = window.window_handle() else {
+    return;
+  };
+  match handle.as_raw() {
+    #[cfg(windows)]
+    RawWindowHandle::Win32(h) => windows::set_opacity(h.hwnd.get(), opacity),
+    #[cfg(target_os = "macos")]
+    RawWindowHandle::AppKit(h) => {
+      macos_windows::set_opacity(h.ns_view.as_ptr(), opacity);
+    },
+    #[cfg(all(unix, not(target_os = "macos")))]
+    RawWindowHandle::Xlib(h) => x11_windows::set_opacity(h.window, opacity),
+    #[cfg(all(unix, not(target_os = "macos")))]
+    RawWindowHandle::Xcb(h) => {
+      x11_windows::set_opacity(std::ffi::c_ulong::from(h.window.get()), opacity)
+    },
+    _ => {
+      let _ = opacity;
+    },
+  }
+}
+
 /// Whether the window really is full screen, where winit can be wrong:
 /// on macOS it counts a change that AppKit refused as done (M19). `None`
 /// where winit is trusted.
