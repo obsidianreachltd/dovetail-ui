@@ -37,4 +37,4 @@ Done sets `settings_open` to false. The main window's tree builds `Planner` agai
 
 ## Fix
 
-Fixed on 2026-12-07 in `dovetail-core`: `Tree::update` builds nothing, and `Tree::needs_update` is false, once the component a tree was mounted within has been removed. The window closes as before. Test `a_tree_whose_outer_component_went_builds_nothing` in `crates/dovetail-theme/tests/theme.rs`.
+Fixed on 2026-12-07 in `dovetail-core`: `Tree::update` builds nothing, and `Tree::needs_update` is false, once the component a tree was mounted within has been removed. The window closes as before. Test `a_tree_whose_outer_component_went_builds_nothing` in `crates/dovetail-theme/tests/theme.rs`. CI then passed on Windows, Linux and macOS, with every chapter's self-test.
