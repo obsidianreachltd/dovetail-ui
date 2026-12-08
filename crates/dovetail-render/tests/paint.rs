@@ -366,7 +366,10 @@ fn the_focus_ring_is_drawn_round_the_element() {
     },
   );
   let p = f.pixels();
-  let ring_colour = [0x33, 0x41, 0x5c, 255];
+  // The colour of the window style passed in, whatever the theme makes it.
+  let c = dovetail_core::WindowStyle::default().focus_ring;
+  let byte = |v: f32| (v * 255.0).round() as u8;
+  let ring_colour = [byte(c.r), byte(c.g), byte(c.b), 255];
   assert!(
     close(Fixture::at(&p, 40, 17), ring_colour),
     "top of the ring: {:?}",
