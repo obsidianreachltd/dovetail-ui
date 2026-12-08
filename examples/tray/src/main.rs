@@ -13,7 +13,10 @@
 //! - On Windows, toasts need the application's Start menu shortcut, which
 //!   the installer makes, or `dovetail dev` (D0033). Without it, a click on
 //!   a toast may do nothing. On macOS, notifications need an application
-//!   bundle; without one they are only logged.
+//!   bundle; without one they are only logged. The bundle must be signed,
+//!   at least ad hoc, as `dovetail build --package` does unless given
+//!   `--no-sign`. macOS refuses notifications from an unsigned bundle, and
+//!   nothing says so but the system log.
 //! - `cargo run -p example-tray -- --self-test` checks all of this in real
 //!   windows, with what reaches the system recorded instead.
 

@@ -20,13 +20,14 @@ fn to_clip(p: vec2<f32>) -> vec4<f32> {
   return vec4<f32>(p / globals.size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), 0.0, 1.0);
 }
 
-// --- Rectangles with rounded corners and borders ---------------------------
+// --- Rectangles with rounded corners and borders, and their shadows -------
 
 struct RectIn {
   @location(0) rect: vec4<f32>,         // x, y, width, height
   @location(1) color: vec4<f32>,        // linear, not premultiplied
   @location(2) border_color: vec4<f32>,
-  @location(3) params: vec4<f32>,       // radius, border width
+  @location(3) params: vec4<f32>,       // kind (0 box, 1 shadow), border width, blur sigma
+  @location(4) radii: vec4<f32>,        // top left, top right, bottom right, bottom left
 };
 
 struct RectOut {
@@ -36,6 +37,7 @@ struct RectOut {
   @location(2) color: vec4<f32>,
   @location(3) border_color: vec4<f32>,
   @location(4) params: vec4<f32>,
+  @location(5) radii: vec4<f32>,
 };
 
 @vertex
@@ -48,15 +50,77 @@ fn rect_vs(@builtin(vertex_index) index: u32, r: RectIn) -> RectOut {
   out.color = r.color;
   out.border_color = r.border_color;
   out.params = r.params;
+  out.radii = r.radii;
   return out;
+}
+
+// The radius of the corner nearest `p`, measured from the box's centre
+// with y down, and no more than half the box.
+fn corner_radius(p: vec2<f32>, half_size: vec2<f32>, radii: vec4<f32>) -> f32 {
+  var r: f32;
+  if (p.x < 0.0) {
+    r = select(radii.w, radii.x, p.y < 0.0);
+  } else {
+    r = select(radii.z, radii.y, p.y < 0.0);
+  }
+  return clamp(r, 0.0, min(half_size.x, half_size.y));
+}
+
+// The signed distance from `p` to the rounded box: negative inside.
+fn rounded_box(p: vec2<f32>, half_size: vec2<f32>, radius: f32) -> f32 {
+  let q = abs(p) - half_size + vec2<f32>(radius, radius);
+  return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+// A shadow: a rounded box blurred by a Gaussian, worked out as in Evan
+// Wallace's "Fast Rounded Rectangle Shadows". Across, the blur has a
+// closed form; down, it is summed at a few points.
+fn gaussian(x: f32, sigma: f32) -> f32 {
+  return exp(-(x * x) / (2.0 * sigma * sigma)) / (2.5066283 * sigma);
+}
+
+fn erf2(x: vec2<f32>) -> vec2<f32> {
+  let s = sign(x);
+  let a = abs(x);
+  var r = 1.0 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
+  r = r * r;
+  return s - s / (r * r);
+}
+
+fn shadow_across(x: f32, y: f32, sigma: f32, radius: f32, half_size: vec2<f32>) -> f32 {
+  let delta = min(half_size.y - radius - abs(y), 0.0);
+  let curved = half_size.x - radius + sqrt(max(0.0, radius * radius - delta * delta));
+  let integral = 0.5 + 0.5 * erf2((x + vec2<f32>(-curved, curved)) * (0.70710678 / sigma));
+  return integral.y - integral.x;
+}
+
+fn shadow_coverage(p: vec2<f32>, half_size: vec2<f32>, sigma: f32, radius: f32) -> f32 {
+  let low = p.y - half_size.y;
+  let high = p.y + half_size.y;
+  let start = clamp(-3.0 * sigma, low, high);
+  let end = clamp(3.0 * sigma, low, high);
+  let step = (end - start) / 4.0;
+  var y = start + step * 0.5;
+  var value = 0.0;
+  for (var i = 0; i < 4; i = i + 1) {
+    value = value + shadow_across(p.x, p.y - y, sigma, radius, half_size) * gaussian(y, sigma) * step;
+    y = y + step;
+  }
+  return value;
 }
 
 @fragment
 fn rect_fs(v: RectOut) -> @location(0) vec4<f32> {
-  let radius = min(v.params.x, min(v.half_size.x, v.half_size.y));
-  // Signed distance to the rounded box: negative inside.
-  let q = abs(v.local) - v.half_size + vec2<f32>(radius, radius);
-  let distance = length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - radius;
+  if (v.params.x > 0.5) {
+    // A shadow's quad is its shape grown by three standard deviations.
+    let sigma = v.params.z;
+    let shape = max(v.half_size - vec2<f32>(3.0 * sigma, 3.0 * sigma), vec2<f32>(0.0, 0.0));
+    let radius = corner_radius(v.local, shape, v.radii);
+    let coverage = shadow_coverage(v.local, shape, sigma, radius);
+    return vec4<f32>(v.color.rgb, v.color.a * clamp(coverage, 0.0, 1.0));
+  }
+  let radius = corner_radius(v.local, v.half_size, v.radii);
+  let distance = rounded_box(v.local, v.half_size, radius);
   let outside = clamp(distance + 0.5, 0.0, 1.0);
   let border_width = v.params.y;
   var color = v.color;

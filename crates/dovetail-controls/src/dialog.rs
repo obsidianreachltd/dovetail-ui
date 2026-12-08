@@ -1,13 +1,13 @@
 //! A progress bar and a dialog (M11), in the theme's colours (M14).
 
 use dovetail::{
-  Align, Border, Callback, Color, Element, ElementKind, Justify, KeyCode,
-  KeyHandler, Layer, Length, NamedKey, Role, Style, View,
+  Align, Border, Callback, Element, ElementKind, Justify, KeyCode, KeyHandler,
+  Layer, Length, NamedKey, Role, Style, View,
 };
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
-use dovetail_theme::{ButtonLook, DialogLook};
+use dovetail_theme::{ButtonKind, ButtonLook, DialogLook, Elevation};
 
 /// A bar that fills as work gets done: `value` is the part done, from 0
 /// to 1. Without a value the bar is empty, for work whose length is not
@@ -24,7 +24,7 @@ pub fn ProgressBar(
     .style(Style {
       width: Length::Fixed(width * part),
       height: Length::Fill,
-      radius: 4.0,
+      radius: t.shapes.full.into(),
       background: t.colors.primary,
       ..Style::default()
     })
@@ -32,8 +32,8 @@ pub fn ProgressBar(
   let bar = Element::new(ElementKind::Row)
     .style(Style {
       width: Length::Fixed(width),
-      height: Length::Fixed(8.0),
-      radius: 4.0,
+      height: Length::Fixed(t.sizes().track),
+      radius: t.shapes.full.into(),
       background: t.colors.surface_container_highest,
       ..Style::default()
     })
@@ -156,11 +156,9 @@ pub fn Dialog(
       gap: t.spacing.of(3.0),
       align: Align::Stretch,
       background: surface,
-      border: Border {
-        width: 1.0,
-        color: t.colors.outline_variant,
-      },
-      radius,
+      border: t.elevation_look(Elevation::Dialog).border,
+      shadow: t.elevation_look(Elevation::Dialog).shadow,
+      radius: radius.into(),
       text_color: Some(t.colors.on_surface),
       font_size: Some(t.text.body.size),
       font_weight: Some(t.text.body.weight),
@@ -185,31 +183,34 @@ fn DialogAction(
   first: bool,
 ) -> View {
   let t = theme();
+  let kind = if first {
+    ButtonKind::Filled
+  } else {
+    ButtonKind::Outlined
+  };
   let ButtonLook {
-    background: fill,
+    background,
     text: ink,
     radius,
     padding,
     hover,
     pressed,
-  } = t.button_look();
-  let plain = t.plain_button_look();
-  let c = &t.colors;
+    border,
+  } = t.button_look_of(kind);
   let state = crate::press::use_button_state(true);
-  let element = Element::new(ElementKind::Box)
+  let element = Element::new(ElementKind::Row)
     .style(Style {
       padding,
-      background: if first {
-        state.fill(fill, hover, pressed)
-      } else {
-        state.fill(Color::TRANSPARENT, plain.hover, plain.pressed)
-      },
+      min_height: t.sizes().control,
+      align: Align::Center,
+      justify: Justify::Center,
+      background: state.fill(background, hover, pressed),
       border: Border {
-        width: 1.0,
-        color: if first { fill } else { c.outline },
+        width: if first { 0.0 } else { 1.0 },
+        color: border,
       },
-      radius,
-      text_color: Some(if first { ink } else { c.on_surface }),
+      radius: radius.into(),
+      text_color: Some(ink),
       font_size: Some(t.text.label.size),
       font_weight: Some(t.text.label.weight),
       ..Style::default()

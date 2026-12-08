@@ -105,19 +105,84 @@ fn pictures_are_painted_at_the_windows_scale() {
       ..Options::default()
     },
   );
-  let a = one.picture(&one.find(label("Increment")));
-  let b = two.picture(&two.find(label("Increment")));
-  // Twice the size, give or take the pixel an edge not on a whole pixel
-  // rounds to.
-  let near = |x: u32, y: u32| x.abs_diff(y) <= 1;
-  assert!(
-    near(b.width(), a.width() * 2) && near(b.height(), a.height() * 2),
-    "{} by {} at 2, {} by {} at 1",
-    b.width(),
-    b.height(),
-    a.width(),
-    a.height()
-  );
+  // Each picture is the element's size times the scale, give or take a
+  // pixel at each edge that is not on a whole pixel. An element at a
+  // half pixel, as here, takes one more pixel at 1 than half its size at
+  // 2, so the two pictures are compared with the element, not with each
+  // other.
+  for (ui, scale) in [(&one, 1.0), (&two, 2.0)] {
+    let button = ui.find(label("Increment"));
+    let r = button.rect();
+    let picture = ui.picture(&button);
+    let fits = |pixels: u32, length: f32| {
+      let exact = length * scale;
+      (exact.floor() as u32..=exact.ceil() as u32 + 1).contains(&pixels)
+    };
+    assert!(
+      fits(picture.width(), r.width) && fits(picture.height(), r.height),
+      "{} by {} at {scale}, for {} by {}",
+      picture.width(),
+      picture.height(),
+      r.width,
+      r.height
+    );
+  }
   let window = two.window_picture();
   assert_eq!((window.width(), window.height()), (480, 240));
+}
+
+/// A card round at the top and square at the bottom, with a soft shadow,
+/// in a box with room for the shadow (D0042).
+fn card(scale: f32) -> TestUi {
+  use dovetail_core::{
+    Corners, Edges, Element, ElementKind, Length, Shadow, Style,
+  };
+  let card: View = Element::new(ElementKind::Box)
+    .style(Style {
+      width: Length::Fixed(80.0),
+      height: Length::Fixed(48.0),
+      background: Color::WHITE,
+      radius: Corners {
+        bottom_left: 0.0,
+        bottom_right: 0.0,
+        ..Corners::all(12.0)
+      },
+      shadow: Some(
+        Shadow::new(Color { a: 0.35, ..Color::BLACK }, 16.0).offset(0.0, 4.0),
+      ),
+      ..Style::default()
+    })
+    .into();
+  let around: View = Element::new(ElementKind::Box)
+    .role(Role::Group)
+    .label("card")
+    .style(Style {
+      padding: Edges::all(24.0),
+      background: Color::rgb(0.94, 0.95, 0.97),
+      ..Style::default()
+    })
+    .children([card])
+    .into();
+  TestUi::with_options(
+    around,
+    Options {
+      size: (160.0, 120.0).into(),
+      scale,
+      ..Options::default()
+    },
+  )
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn corners_and_a_shadow_match_their_pictures_at_each_scale() {
+  for (scale, name) in [
+    (1.0, "card-1x"),
+    (1.5, "card-1_5x"),
+    (2.0, "card-2x"),
+  ] {
+    let ui = card(scale);
+    let around = ui.find(role(Role::Group).label("card"));
+    ui.assert_picture(&around, name);
+  }
 }

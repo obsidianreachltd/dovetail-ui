@@ -384,7 +384,7 @@ pub fn DataTable(
       width: Length::Fill,
       height: Length::Fixed(look.height + t.spacing.of(1.0)),
       background: look.header,
-      font_weight: Some(dovetail::FontWeight::SEMIBOLD),
+      font_weight: Some(dovetail::FontWeight::MEDIUM),
       text_color: Some(t.colors.on_surface_variant),
       clip: true,
       scroll: true,
@@ -401,7 +401,10 @@ pub fn DataTable(
     .on_focus(Callback::new(move |on: bool| header_focused.set(on)))
     .children([Element::new(ElementKind::Row)
       .style(Style {
-        width: Length::Fixed(row_width),
+        // As wide as the rows and their inset, and standing in as far,
+        // so headers stay over their cells (M35).
+        width: Length::Fixed(row_width + 2.0 * look.inset),
+        padding: Edges { left: look.inset, ..Edges::default() },
         height: Length::Fill,
         ..Style::default()
       })
@@ -420,9 +423,46 @@ pub fn DataTable(
     },
     content: (0..n)
       .map(|c| {
-        Element::new(ElementKind::Row)
+        let content = measured(c, 2.0 * pad, (cell.0)(index, c, s));
+        let Some(grid) = look.grid else {
+          return Element::new(ElementKind::Row)
+            .style(Style {
+              width: Length::Fixed(w[c]),
+              height: Length::Fill,
+              padding: Edges::xy(pad, 0.0),
+              align: Align::Center,
+              justify: columns[c].justify,
+              clip: true,
+              ..Style::default()
+            })
+            .role(Role::Cell)
+            .column(c)
+            .children([content])
+            .into();
+        };
+        // With grid lines (M35): one down the cell's end, and one along
+        // its foot.
+        let line = |down: bool| -> View {
+          Element::new(ElementKind::Box)
+            .style(Style {
+              width: if down {
+                Length::Fixed(1.0)
+              } else {
+                Length::Fill
+              },
+              height: if down {
+                Length::Fill
+              } else {
+                Length::Fixed(1.0)
+              },
+              background: grid,
+              ..Style::default()
+            })
+            .into()
+        };
+        let inner: View = Element::new(ElementKind::Row)
           .style(Style {
-            width: Length::Fixed(w[c]),
+            grow: 1.0,
             height: Length::Fill,
             padding: Edges::xy(pad, 0.0),
             align: Align::Center,
@@ -430,13 +470,28 @@ pub fn DataTable(
             clip: true,
             ..Style::default()
           })
+          .children([content])
+          .into();
+        let across: View = Element::new(ElementKind::Row)
+          .style(Style {
+            grow: 1.0,
+            width: Length::Fill,
+            align: Align::Stretch,
+            ..Style::default()
+          })
+          .children([inner, line(true)])
+          .into();
+        Element::new(ElementKind::Column)
+          .style(Style {
+            width: Length::Fixed(w[c]),
+            height: Length::Fill,
+            align: Align::Stretch,
+            clip: true,
+            ..Style::default()
+          })
           .role(Role::Cell)
           .column(c)
-          .children([measured(
-            c,
-            2.0 * pad,
-            (cell.0)(index, c, s),
-          )])
+          .children([across, line(false)])
           .into()
       })
       .collect(),
@@ -484,7 +539,19 @@ pub fn DataTable(
     .role(Role::Table)
     .label(label)
     .table_size(count + 1, n)
-    .children([header.into(), rows.into()])
+    // A faint line under the header, in place of a fill (M35).
+    .children([
+      header.into(),
+      Element::new(ElementKind::Box)
+        .style(Style {
+          width: Length::Fill,
+          height: Length::Fixed(1.0),
+          background: look.line,
+          ..Style::default()
+        })
+        .into(),
+      rows.into(),
+    ])
     .into()
 }
 

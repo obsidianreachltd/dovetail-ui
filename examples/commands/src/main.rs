@@ -26,9 +26,25 @@ use dovetail::desktop::{
 use dovetail::host::{NativeMenus, native_menus, set_native_menus};
 use dovetail::layout::{Content, LayoutBox};
 use dovetail::prelude::*;
+use dovetail::theme::{Theme, ThemeData};
 use dovetail::{Edges, Element, ElementKind, MenuItemSpec, MenuModel, Style};
 
-const MUTED: Color = Color::hex(0x6c6f85);
+/// The editor in Dovetail's theme, light or dark as the system is (M35).
+#[component]
+fn App() -> View {
+  ui! {
+    Theme {
+      data: ThemeData::light(),
+      dark: Some(ThemeData::dark()),
+      Editor {}
+    }
+  }
+}
+
+/// Quieter text, from the theme.
+fn muted() -> Color {
+  dovetail::theme::theme().colors.on_surface_variant
+}
 
 #[component]
 fn Editor() -> View {
@@ -158,7 +174,7 @@ fn Editor() -> View {
           Column {
             gap: 10.0,
             Text { value: count }
-            Text { value: lock, color: Some(MUTED) }
+            Text { value: lock, color: Some(muted()) }
             Column { gap: 4.0, { View::fragment(list) } }
             Row {
               Text { value: "Shortcut for Add item:" }
@@ -170,7 +186,7 @@ fn Editor() -> View {
               }
               Button { text: "Set", on_click: set_shortcut }
             }
-            Text { value: message.get(), color: Some(MUTED) }
+            Text { value: message.get(), color: Some(muted()) }
           }
         }) }
         CommandSearch { commands: commands }
@@ -193,7 +209,7 @@ fn main() -> ExitCode {
   if std::env::args().any(|a| a == "--self-test") {
     return self_test();
   }
-  match dovetail::run("Commands", ui! { Editor {} }) {
+  match dovetail::run("Commands", ui! { App {} }) {
     Ok(()) => ExitCode::SUCCESS,
     Err(e) => {
       eprintln!("commands: {e}");
@@ -340,7 +356,7 @@ impl Application for SelfTest {
       self.menus = Some(menus);
     }
     let options = WindowOptions::new("Commands self-test");
-    match cx.open_ui_window(options, ui! { Editor {} }) {
+    match cx.open_ui_window(options, ui! { App {} }) {
       Ok(id) => self.window = Some(id),
       Err(e) => {
         println!("FAIL  could not open the window: {e}");

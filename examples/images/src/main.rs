@@ -315,7 +315,7 @@ fn card(children: Vec<View>) -> View {
       gap: t.spacing.of(3.0),
       padding: Edges::all(t.spacing.of(4.0)),
       background: t.colors.surface_container_low,
-      radius: t.shapes.large,
+      radius: t.shapes.large.into(),
       align: dovetail::Align::Start,
       ..Style::default()
     })

@@ -225,7 +225,7 @@ fn the_focus_ring_follows_the_element() {
   let (rect, radius) = layout.focus_ring(&a).expect("A is laid out");
   assert_eq!(
     (rect.x, rect.y, rect.width, rect.height, radius),
-    (0.0, 0.0, 50.0, 20.0, 0.0)
+    (0.0, 0.0, 50.0, 20.0, dovetail_core::Corners::ZERO)
   );
   assert!(layout.can_focus(&a));
 }

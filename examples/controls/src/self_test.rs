@@ -265,7 +265,7 @@ fn list_bar(
   let list = find(boxes, Role::Group, "Rows")?.key.clone();
   cx.scrollbars(main)
     .into_iter()
-    .map(|(b, _)| b)
+    .map(|b| b.bar)
     .find(|b| b.key == list && b.axis == dovetail::Axis::Vertical)
 }
 
@@ -614,8 +614,11 @@ impl Test {
         cx.key(main, &key(NamedKey::Escape));
       },
       Step::CursorsTab => {
-        let (x, y) = at(Role::Tab, "Cursors")?;
+        // The last tab may be scrolled out of its bar (B0021): choose it
+        // from the keyboard, which scrolls it into view.
+        let (x, y) = at(Role::Tab, "Pickers")?;
         cx.click(main, x, y);
+        cx.key(main, &key(NamedKey::End));
       },
       Step::CursorShapes => {
         for (shape, at) in shapes(boxes)? {

@@ -9,9 +9,6 @@ use dovetail_macros::component;
 use dovetail_theme::{CheckLook, DisabledLook};
 use dovetail_theme::{ThemeData, theme};
 
-/// The size of a check box's box and a radio button's circle.
-const MARK: f32 = 16.0;
-
 /// A box and its label, side by side.
 fn with_label(
   mark: View,
@@ -66,6 +63,7 @@ pub fn CheckBox(
   let checked = value.is_on();
   let mixed = value.is_mixed();
   let t = theme();
+  let size = t.sizes().mark;
   let CheckLook { on: on_fill, mark: mark_ink, border } = t.check_look();
   let DisabledLook { background: off_fill, text: off_ink } = t.disabled_look();
   let filled = checked || mixed;
@@ -79,7 +77,7 @@ pub fn CheckBox(
   let mark: View = if mixed {
     Element::new(ElementKind::Box)
       .style(Style {
-        width: Length::Fixed(8.0),
+        width: Length::Fixed(size / 2.0),
         height: Length::Fixed(2.0),
         background: mark_ink,
         ..Style::default()
@@ -95,7 +93,7 @@ pub fn CheckBox(
       })
       .children([dovetail_image::icons::check()
         .picture()
-        .size(14.0)
+        .size(size - 2.0)
         .into()])
       .into()
   } else {
@@ -103,9 +101,9 @@ pub fn CheckBox(
   };
   let square: View = Element::new(ElementKind::Row)
     .style(Style {
-      width: Length::Fixed(MARK),
-      height: Length::Fixed(MARK),
-      radius: 3.0,
+      width: Length::Fixed(size),
+      height: Length::Fixed(size),
+      radius: t.shapes.small.into(),
       background: fill,
       // The border fades as the fill comes in.
       border: Border {
@@ -160,6 +158,7 @@ pub fn RadioGroup(
   #[prop(default)] across: bool,
 ) -> View {
   let t = theme();
+  let mark = t.sizes().mark;
   let CheckLook { on: on_fill, border, .. } = t.check_look();
   let DisabledLook { text: off_ink, .. } = t.disabled_look();
   let count = options.len();
@@ -178,9 +177,9 @@ pub fn RadioGroup(
       let dot: View = if on {
         Element::new(ElementKind::Box)
           .style(Style {
-            width: Length::Fixed(8.0),
-            height: Length::Fixed(8.0),
-            radius: 4.0,
+            width: Length::Fixed(mark / 2.0),
+            height: Length::Fixed(mark / 2.0),
+            radius: t.shapes.full.into(),
             background: if enabled { on_fill } else { off_ink },
             ..Style::default()
           })
@@ -197,9 +196,9 @@ pub fn RadioGroup(
       };
       let circle: View = Element::new(ElementKind::Row)
         .style(Style {
-          width: Length::Fixed(MARK),
-          height: Length::Fixed(MARK),
-          radius: MARK / 2.0,
+          width: Length::Fixed(mark),
+          height: Length::Fixed(mark),
+          radius: t.shapes.full.into(),
           border: Border { width: 1.5, color: ring },
           align: Align::Center,
           justify: Justify::Center,

@@ -5,7 +5,7 @@
 | ID | M13 |
 | Status | In progress |
 | Overview | [M13 overview](../overviews/M13-complex-scripts.md) |
-| Last updated | 2026-11-23 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -89,7 +89,8 @@ Shape and lay out text in scripts whose letters change form or whose direction r
 - **Glyph sequences** for Arabic words in Segoe UI on Windows.
 - **Carets and selection** in `TextField`, without a window and in its self-test.
 - **Sharpness** at three display scales, like M06.
-- **By hand:** reading Arabic in the text-field example, on each system. Not done yet.
+- **By hand:** reading Arabic in the text-field example, on each system. Not done yet on Windows.
+  - 2026-12-08: the checks by hand passed on Linux and macOS.
 - **Results on 2026-11-23**, Windows 11:
   - 242 workspace tests pass, every GPU test passes, and every example's self-test passes;
   - a picture from `dovetail-render`'s snapshot example at 200% shows Arabic with vowel marks joined and in order, the marks on their letters, lam-alef joined, and Arabic in an English line in the right order, brackets included.

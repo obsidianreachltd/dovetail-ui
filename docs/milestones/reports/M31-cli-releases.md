@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M31 |
-| Finished on | Not finished: criteria 1 to 5 wait for the trial release and the checks by hand |
+| Finished on | Not finished: criteria 1 to 4 wait for a release and the checks by hand on Windows |
 | Commit or tag | Not committed yet |
 | Plan | [M31 plan](../plans/M31-cli-releases.md) |
 
@@ -16,7 +16,7 @@ The `dovetail` command can now be released as a download:
 - a released command makes projects that find the framework without a clone;
 - `dovetail update` installs a newer release over itself.
 
-Everything is built, and was tried from start to finish on Windows from a local archive. One of the six criteria is met. The other five need a run of the release workflow, a real release and checks by hand on each system, so the milestone stays In progress. Nothing has been run on Linux or macOS yet.
+Everything is built, and was tried from start to finish on Windows from a local archive. Two of the six criteria are met. The trial release on 2026-12-04 ran the workflow on all three systems and met criterion 5. The other four need a real release and checks by hand, so the milestone stays In progress. The checks by hand passed on macOS and on Linux on 2026-12-08; those on Windows are still to do.
 
 ## What was delivered
 
@@ -40,10 +40,10 @@ Everything is built, and was tried from start to finish on Windows from a local 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
 | 1 | A tag on `main` publishes a release for all three systems; a wrong tag publishes nothing | Not met | `release.yml` is written: `check-tag` stops a tag that is not on `main` or does not match the version, and `publish` checks that the three needed archives are there. It has not run yet: the trial release (step 10) and the first tag do that. |
-| 2 | One line installs `dovetail` for one user and puts it on the `PATH`, on a clean machine of each system | Not met | Both scripts installed, installed again, refused a wrong checksum and uninstalled here, from a local archive. `install.sh` ran only in Git Bash with a stand-in `uname`. Waits for the checks by hand (step 14). |
-| 3 | With Rust and no clone, `dovetail new`, `dev` and `build --package` work on all three systems | Not met | Unit tests `a_released_command_depends_on_its_tag_then_on_crates_io` and `a_path_must_be_a_copy_of_dovetail`. `try.sh --full` on Windows made, built, tested and packaged a project with an installed archive, but with `--path` to this clone, since there is no tag yet. Waits for a release and the checks by hand. |
-| 4 | `dovetail update` replaces the command on all three systems, and the install line does the same | Not met | Unit tests `the_latest_tag_comes_from_the_address`, `scripts_come_from_the_release` and `a_build_from_source_does_not_update_itself`. It cannot be tried until two releases exist. |
-| 5 | The release workflow tries its own archives on each system before publishing | Not met | Each `build` job runs `try.sh --full` on its archive and keeps it only if that passes, and `publish` needs every `build` job. Passed on Windows here; waits for a run of the workflow. |
+| 2 | One line installs `dovetail` for one user and puts it on the `PATH`, on a clean machine of each system | Not met | Both scripts installed, installed again, refused a wrong checksum and uninstalled here, from a local archive. `install.sh` ran only in Git Bash with a stand-in `uname`. The checks by hand passed on macOS and on Linux on 2026-12-08 (step 14). Waits for the check by hand on Windows. |
+| 3 | With Rust and no clone, `dovetail new`, `dev` and `build --package` work on all three systems | Not met | Unit tests `a_released_command_depends_on_its_tag_then_on_crates_io` and `a_path_must_be_a_copy_of_dovetail`. `try.sh --full` on Windows made, built, tested and packaged a project with an installed archive, but with `--path` to this clone, since there is no tag yet. The checks by hand passed on macOS and on Linux on 2026-12-08 (step 14). Waits for a release and the check by hand on Windows. |
+| 4 | `dovetail update` replaces the command on all three systems, and the install line does the same | Not met | Unit tests `the_latest_tag_comes_from_the_address`, `scripts_come_from_the_release` and `a_build_from_source_does_not_update_itself`. It cannot be tried until two releases exist. The checks by hand passed on macOS and on Linux on 2026-12-08 (step 14). Waits for the check by hand on Windows. |
+| 5 | The release workflow tries its own archives on each system before publishing | Met | Each `build` job runs `try.sh --full` on its archive and keeps it only if that passes, and `publish` needs every `build` job. The trial release on 2026-12-04, run by hand on `main`, passed every job: all five targets were built and tried with `try.sh --full`, and `publish` was skipped, as it should be. |
 | 6 | The README and the guide start a new developer from the one-line install | Met | `README.md` Getting started and `docs/guide/01-getting-started.md` start with the two one-line installs. |
 
 Unit tests in `tools/release`: `options_are_read`, `macos_is_one_program_for_both_processors_unless_asked`, `archives_are_named_for_their_version_and_target`, `only_the_installer_is_built_for_size_above_speed`, `the_readme_says_how_to_start`, `notarytool_answers_are_read`, `without_a_profile_nothing_is_notarised` and `an_archive_holds_one_folder_with_everything`. In `dovetail-cli`: `the_version_says_where_the_command_came_from` and `versions_are_read_and_compared` as well as those above. `cargo test --workspace` and `cargo clippy` pass on Windows, and clippy passes for the Linux and macOS targets.
@@ -59,7 +59,7 @@ Unit tests in `tools/release`: `options_are_read`, `macos_is_one_program_for_bot
 
 ## Known issues
 
-- None recorded as bugs. Not yet run on Linux or macOS, and the workflows have not run at all.
+- None recorded as bugs. The checks by hand passed on macOS and on Linux on 2026-12-08; those on Windows are still to do.
 - The `.sh` files are not marked executable in git. The workflows run them with `sh`, so nothing depends on it.
 
 ## Measurements
@@ -69,14 +69,14 @@ Unit tests in `tools/release`: `options_are_read`, `macos_is_one_program_for_bot
 | `dovetail.exe`, with the size settings | Windows x64 | 0.7 MB |
 | `dovetail-installer.exe`, with the size settings | Windows x64 | 4.0 MB |
 | Release archive (ZIP) | Windows x64 | 2.2 MB |
-| Archives for the other targets | Linux, macOS, Windows Arm | Not measured yet: the first workflow run gives them |
-| Time of a release | All | Not measured yet: the trial release gives it |
+| Archives for the other targets | Linux, macOS, Windows Arm | Not measured yet: the trial release built them, but their sizes were not recorded |
+| Time of a release | All | Not measured yet: the trial release's time was not recorded |
 | A new project's first build with a git dependency | All | Not measured yet: needs a tag |
 
 ## Follow-up
 
-- **Step 10, a trial release:** run "Release" by hand from the Actions tab, then record the sizes and times above.
-- **Step 14, checks by hand** on a clean machine of each system, including SmartScreen, Defender and Gatekeeper, `dovetail update` between two releases, and uninstalling.
+- **The sizes and time above:** record them from the next run of "Release", by hand from the Actions tab or from the first real release. The trial release on 2026-12-04 passed but did not record them.
+- **Step 14, checks by hand** on a clean machine of Windows, including SmartScreen and Defender, `dovetail update` between two releases, and uninstalling. Those on macOS and Linux passed on 2026-12-08.
 - **The macOS signing secrets** are not set yet. Until they are, releases are signed ad hoc.
 - **Signing on Windows** needs a certificate; left for later (D0039).
 - **A shorter install address** and **system package managers** (winget, Homebrew, Scoop) are left for later, as the overview says.

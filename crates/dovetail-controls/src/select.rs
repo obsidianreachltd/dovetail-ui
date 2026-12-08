@@ -7,7 +7,7 @@ use dovetail::{
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
-use dovetail_theme::{DisabledLook, MenuLook, TextFieldLook};
+use dovetail_theme::{DisabledLook, Elevation, MenuLook, TextFieldLook};
 
 /// The next option after `from` whose text starts with `letter`, ignoring
 /// case, going round to the start: typing a letter again moves on.
@@ -196,7 +196,7 @@ pub fn Select(
         Element::new(ElementKind::Box)
           .style(Style {
             padding: Edges::xy(t.spacing.of(2.5), t.spacing.of(1.25)),
-            radius: 4.0,
+            radius: t.shapes.small.into(),
             background: if lit_now == Some(i) {
               lit
             } else {
@@ -232,11 +232,9 @@ pub fn Select(
           gap: 1.0,
           align: Align::Stretch,
           background: menu,
-          border: Border {
-            width: 1.0,
-            color: t.colors.outline_variant,
-          },
-          radius: 6.0,
+          border: t.elevation_look(Elevation::Floating).border,
+          shadow: t.elevation_look(Elevation::Floating).shadow,
+          radius: t.shapes.medium.into(),
           clip: true,
           scroll: true,
           ..Style::default()
@@ -252,7 +250,9 @@ pub fn Select(
   let control = Element::new(ElementKind::Row)
     .style(Style {
       width: Length::Fixed(width),
-      padding: Edges::xy(8.0, 5.0),
+      // As tall as other controls at the theme's density (M35).
+      padding: Edges::xy(t.spacing.of(2.0), 0.0),
+      min_height: t.sizes().control,
       gap: t.spacing.of(2.0),
       align: Align::Center,
       justify: Justify::SpaceBetween,
@@ -261,7 +261,7 @@ pub fn Select(
         width: 1.0,
         color: if is_open { focused_border } else { border },
       },
-      radius,
+      radius: radius.into(),
       ..Style::default()
     })
     .role(Role::ComboBox)

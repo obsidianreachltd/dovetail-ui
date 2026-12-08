@@ -5,7 +5,7 @@
 | ID | M10 |
 | Status | In progress |
 | Overview | [M10 overview](../overviews/M10-docking.md) |
-| Last updated | 2026-11-22 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -72,7 +72,7 @@ Build dockable panels, tabs and split views in `dovetail-docking`, with layouts 
 - **Unit tests** for the model: moves, tidying, shares, and the text format both ways, including bad input.
 - **Tests without a window** for a tree that leaves other trees' rebuilds (B0005), for finding drop targets, and for focus targets.
 - **`examples/docking --self-test`** for drag and drop, splitters, floating windows, keys and saving.
-- **By hand, on each system:** dragging tabs between windows with a real mouse, and that the layout comes back after closing and opening the example. Not done yet.
+- **By hand, on each system:** dragging tabs between windows with a real mouse, and that the layout comes back after closing and opening the example. Passed on Linux (X11 and Wayland) and macOS on 2026-12-08. Still to do on Windows.
 - **Results on 2026-11-22**, Windows 11:
   - 210 workspace tests pass, and every example's self-test passes, `examples/docking` included;
   - the real example, run with its layout in a file of its own: the Float button, pressed through UI Automation, opened a window called Files and the file was saved. A second run opened both windows again, with Files floating. Screenshots of both windows look right. No keys or mouse input were sent.

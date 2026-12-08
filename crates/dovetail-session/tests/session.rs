@@ -179,3 +179,28 @@ fn a_click_that_builds_the_element_again_still_presses_it() {
   s.release(none, PointerButton::Primary);
   assert_eq!(presses.get(), 1, "the click still presses it (B0015)");
 }
+
+#[test]
+fn the_focus_ring_takes_its_width_and_gap_from_the_window_style() {
+  let ring = |style: Option<dovetail_core::WindowStyle>| {
+    let presses = Rc::new(Cell::new(0));
+    let mut column = Element::new(ElementKind::Column);
+    if let Some(style) = style {
+      column = column.window_style(style);
+    }
+    let mut s = session(column.children([button("One", &presses)]).into());
+    assert!(s.key(&KeyEvent::named(NamedKey::Tab)));
+    s.focus_ring().expect("Tab shows the ring")
+  };
+  let (usual, corners) = ring(None);
+  let (wide, wide_corners) = ring(Some(dovetail_core::WindowStyle {
+    focus_ring_width: 4.0,
+    focus_ring_gap: 3.0,
+    ..Default::default()
+  }));
+  // The usual ring is 2 wide and 2 out; this one 4 wide and 3 out, so it
+  // reaches 3 further on each side, and its corners are 3 rounder.
+  assert_eq!(wide.x, usual.x - 3.0);
+  assert_eq!(wide.width, usual.width + 6.0);
+  assert_eq!(wide_corners.top_left, corners.top_left + 3.0);
+}

@@ -72,7 +72,7 @@ fn App() -> View {
                     label: "Plant name",
                     on_change: move |text| name.set(text),
                 }
-                Button { text: "Add", on_click: add }
+                Button { text: "Add", kind: ButtonKind::Filled, on_click: add }
             }
 
             // guide: rows

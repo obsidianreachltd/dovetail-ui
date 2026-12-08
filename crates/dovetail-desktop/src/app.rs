@@ -445,12 +445,13 @@ impl Context<'_> {
   }
 
   #[cfg(feature = "testing")]
-  /// The scrollbars a UI window shows now, each with whether it is wide,
-  /// as under the pointer (M15). For tests and self-tests.
+  /// The scrollbars a UI window shows now, each with how far it has
+  /// widened, as under the pointer, and faded in (M15, M35). For tests and
+  /// self-tests.
   pub fn scrollbars(
     &self,
     window: WindowId,
-  ) -> Vec<(dovetail_layout::Scrollbar, bool)> {
+  ) -> Vec<dovetail_layout::ShownScrollbar> {
     self
       .shell
       .windows
@@ -1225,8 +1226,8 @@ struct UiWindow {
   /// Where images still being uploaded were left out of the last paint
   /// (M17): painted again in the next frame.
   waiting: Option<Rect>,
-  /// The scrollbars as last painted, each with whether it was wide.
-  painted_bars: Vec<(dovetail_layout::Scrollbar, bool)>,
+  /// The scrollbars as last painted, with how wide and how shown.
+  painted_bars: Vec<dovetail_layout::ShownScrollbar>,
 }
 
 /// When input logging started, if the environment variable
@@ -1979,8 +1980,9 @@ impl<A: Application> Runner<A> {
     // when any bar moved, widened or showed (M15).
     let bars = ui.session.scrollbars();
     if bars != ui.painted_bars {
-      for (bar, _) in ui.painted_bars.iter().chain(&bars) {
-        damage = Some(damage.map_or(bar.track, |d| d.union(&bar.track)));
+      for b in ui.painted_bars.iter().chain(&bars) {
+        let track = b.bar.track;
+        damage = Some(damage.map_or(track, |d| d.union(&track)));
       }
     }
     ui.painted_bars.clone_from(&bars);

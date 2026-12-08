@@ -371,7 +371,7 @@ fn text_box(
           edge
         },
       },
-      radius,
+      radius: radius.into(),
       clip: height.is_some(),
       scroll: height.is_some(),
       font_size: Some(look.size),

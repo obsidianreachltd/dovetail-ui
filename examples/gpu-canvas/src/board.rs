@@ -226,7 +226,7 @@ pub fn Board(
       width: Length::Fixed(width),
       height: Length::Fixed(height),
       background: Color::hex(0x10141a),
-      radius: 6.0,
+      radius: 6.0.into(),
       clip: true,
       ..Style::default()
     })

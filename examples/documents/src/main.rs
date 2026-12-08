@@ -240,7 +240,7 @@ fn part_row(
     .style(Style {
       padding: Edges::xy(8.0, 4.0),
       gap: 12.0,
-      radius: 4.0,
+      radius: 4.0.into(),
       background: if chosen { Color::hex(0xdce6fb) } else { Color::WHITE },
       ..Style::default()
     })
@@ -324,7 +324,7 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
       height: Length::Fill,
       align: Align::Stretch,
       border: Border { width: 1.0, color: Color::hex(0xdce0e8) },
-      radius: 6.0,
+      radius: 6.0.into(),
       scroll: true,
       ..Style::default()
     })

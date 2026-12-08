@@ -6,7 +6,7 @@
 
 use dovetail_core::{FocusTarget, KeyEvent, Modifiers, NamedKey};
 
-use crate::{BoxKey, Content, Layout, Rect};
+use crate::{BoxKey, Content, Layout, LayoutBox, Rect};
 
 impl Layout {
   pub(crate) fn index_of(
@@ -21,8 +21,18 @@ impl Layout {
     i: usize,
   ) -> bool {
     let b = &self.boxes[i];
+    let shown = |b: &LayoutBox| !b.rect.intersect(&b.clip).is_empty();
     matches!(&b.content, Content::Element(e) if e.focusable)
-      && !b.rect.intersect(&b.clip).is_empty()
+      && (shown(b)
+        // Scrolled out of sight inside something shown, it can be
+        // scrolled back, as windows do when it takes focus (M35, B0021).
+        || self.parents[i]
+          .and_then(|p| {
+            self.above(p, |p| {
+              matches!(&p.content, Content::Element(e) if e.style.scroll)
+            })
+          })
+          .is_some_and(|p| shown(&self.boxes[p])))
   }
 
   /// True when box `i` is `ancestor` or inside it, by parent.
@@ -127,16 +137,21 @@ impl Layout {
       .is_some_and(|i| self.is_focusable(i))
   }
 
-  /// Where the focused element is, and its corner radius, for drawing the
-  /// focus ring.
+  /// Where the focused element is, and its corners as they are shown,
+  /// mirrored right to left (D0042), for drawing the focus ring.
   pub fn focus_ring(
     &self,
     key: &BoxKey,
-  ) -> Option<(Rect, f32)> {
+  ) -> Option<(Rect, dovetail_core::Corners)> {
     let b = &self.boxes[self.index_of(key)?];
     let radius = match &b.content {
+      Content::Element(e) if b.direction.is_right_to_left() => {
+        e.style.radius.mirrored()
+      },
       Content::Element(e) => e.style.radius,
-      Content::Text { .. } | Content::Picture { .. } => 0.0,
+      Content::Text { .. } | Content::Picture { .. } => {
+        dovetail_core::Corners::ZERO
+      },
     };
     Some((b.rect, radius))
   }

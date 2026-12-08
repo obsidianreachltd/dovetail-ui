@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M06 |
-| Finished on | Not finished: criterion 3 waits for the manual IME checks |
+| Finished on | Not finished: criterion 3 waits for the manual IME check on Windows |
 | Commit or tag | Not committed yet |
 | Plan | [M06 plan](../plans/M06-text-and-input.md) |
 
@@ -16,7 +16,7 @@ Dovetail now has its own text stack:
 - it has text fields with a caret, selection, editing, undo, the clipboard and input methods (IME);
 - it has keyboard focus, and keys go to the focused element first.
 
-Six of the seven criteria are met, checked on Windows. Criterion 3, IME on every system, is built and tested with simulated input-method events. It still needs the manual checks with real Japanese and Chinese input methods, so the milestone stays In progress. Nothing has been run on Linux or macOS yet.
+Six of the seven criteria are met. Criterion 3, IME on every system, is built and tested with simulated input-method events. The manual checks with real input methods passed on Linux (X11 and Wayland) and macOS on 2026-12-08. The check on Windows is still to do, so the milestone stays In progress. All the checks by hand on Linux and macOS passed on 2026-12-08.
 
 ## What was delivered
 
@@ -64,8 +64,8 @@ Six of the seven criteria are met, checked on Windows. Criterion 3, IME on every
 |---|---|---|---|
 | 1 | Latin and CJK text shaped correctly, with font fallback | Met | Font tests with fonts built in code, and with Segoe UI and the Windows CJK fonts. CFF tests with tables built in code, and with Source Sans 3 and Source Han Sans JP. Kerning tests. Snapshots of Latin, CJK and kerning pairs. Checked on Windows. |
 | 2 | Single-line and multi-line text fields with a caret, mouse and keyboard selection, and editing | Met | 12 `TextField` tests (`dovetail-controls/tests/text_field.rs`), the GPU test for the selection and caret, and the `examples/text-field` self-test. Checked on Windows. |
-| 3 | IME composition works on Windows, Linux and macOS | Not met | Built and tested with simulated input-method events: 3 field tests and the self-test. Real typing with the input method on types each letter once on Windows. The manual checklist in the plan, with real Japanese and Chinese input methods on each OS, has not been run. |
-| 4 | Copy, cut and paste work with the system clipboard | Met | On Windows: an ignored test round-trips text through the real clipboard, the self-test copies and pastes, and real key presses copied text to PowerShell and pasted text from it. The macOS and X11 code passes `cargo clippy` for those targets but has not run. |
+| 3 | IME composition works on Windows, Linux and macOS | Not met | Built and tested with simulated input-method events: 3 field tests and the self-test. Real typing with the input method on types each letter once on Windows. The manual checklist in the plan passed on Linux (X11 and Wayland) and macOS on 2026-12-08. It has not been run on Windows. |
+| 4 | Copy, cut and paste work with the system clipboard | Met | On Windows: an ignored test round-trips text through the real clipboard, the self-test copies and pastes, and real key presses copied text to PowerShell and pasted text from it. On macOS and Linux: checked by hand on 2026-12-08, and passed. |
 | 5 | Tab and Shift+Tab move focus in a predictable order, and the focused component is visible | Met | 6 focus tests (`dovetail-layout/tests/focus.rs`), the GPU test for the focus ring, and the counter self-test. Real key presses on Windows were captured from the screen with the ring showing. |
 | 6 | Keyboard events go to the focused component, and unhandled shortcuts pass to its parents | Met | The `dispatch_key` tests, and the field tests, where Enter in a single-line field goes on to its parents. Real Tab, Enter and Space on Windows. |
 | 7 | Text is sharp at 100%, 150% and 200% display scale | Met | `dovetail-render/tests/sharpness.rs`: at each scale, every fully covered pixel is solid ink and no ink falls outside the glyphs, and the ink grows by 2.25× and 4.0×. Checked on Windows. |
@@ -80,12 +80,12 @@ Six of the seven criteria are met, checked on Windows. Criterion 3, IME on every
   - Text weight: the glyph shader corrects for blending in linear light.
   - Text measured and drawn as several lines.
   - The clipboard as a trait in `dovetail-core`, so controls need not depend on the desktop crate.
-- **CFF was checked without a Linux machine**, using two downloaded open-licence Adobe fonts in `tools/fonts/`, which git ignores.
+- **CFF was checked without a Linux machine**, using two downloaded open-licence Adobe fonts in `tools/fonts/`, which git ignores. The Noto CJK fonts were checked by hand on Linux on 2026-12-08.
 - **Renames and API changes:**
   - The keyboard key type is `KeyCode`, because `Key` was already the list key.
   - `Painter::paint` takes a `PaintInput`, because the argument list grew too long.
 - **AltGr:** on Windows, AltGr arrives as Ctrl+Alt. It now types characters such as "@" instead of being treated as a shortcut.
-- **Step 13** (tests and measurements) is done except the manual IME checklists.
+- **Step 13** (tests and measurements) is done except the manual IME checklist on Windows.
 
 ## Known issues
 
@@ -127,11 +127,8 @@ On Windows 11 with an NVIDIA TITAN RTX (Vulkan), at 100% unless stated.
 
 ## Follow-up
 
-- **To finish M06:** run the IME checklist in the plan with Japanese and Chinese input methods on Windows, macOS, X11 and Wayland. Then mark criterion 3 met, set this report's date, and change the status to Done in the overview, the plan and the matrix.
-- **Linux and macOS runs**, once CI or those machines are available:
-  - the macOS and X11 clipboard code;
-  - the Noto CJK fonts;
-  - the text-field self-test.
+- **To finish M06:** run the IME checklist in the plan with Japanese and Chinese input methods on Windows. It passed on macOS, X11 and Wayland on 2026-12-08. Then mark criterion 3 met, set this report's date, and change the status to Done in the overview, the plan and the matrix.
+- **Linux and macOS runs:** the macOS and X11 clipboard code and the Noto CJK fonts were checked by hand on 2026-12-08, and passed. Still to do: the text-field self-test there.
 - **Clipboard:** a native Wayland clipboard, X11 `INCR`, handing text to a clipboard manager, and Insert-key shortcuts.
 - **Text fields:** scrolling while the pointer is held still past the edge, and measuring Up and Down with the inherited font size.
 - **Text:**

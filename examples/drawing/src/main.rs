@@ -186,7 +186,7 @@ fn draw(shape: &Shape) -> Vec<View> {
       .style(Style {
         width: Length::Fixed(size),
         height: Length::Fixed(size),
-        radius: size / 2.0,
+        radius: (size / 2.0).into(),
         background: shape.colour,
         offset: (x - size / 2.0, y - size / 2.0).into(),
         ..Style::default()
@@ -203,7 +203,8 @@ fn draw(shape: &Shape) -> Vec<View> {
             w.min(h) / 2.0
           } else {
             2.0
-          },
+          }
+          .into(),
           background: Color { a: 0.3, ..shape.colour },
           border: Border { width: 2.0, color: shape.colour },
           offset: (x0, y0).into(),

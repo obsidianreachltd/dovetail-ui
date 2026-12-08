@@ -1,6 +1,6 @@
 use std::fmt;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::block_on::block_on;
 use crate::{
@@ -109,6 +109,7 @@ impl Gpu {
     window: impl DisplayAndWindowHandle + 'static,
     size: PhysicalSize,
   ) -> Result<(Self, WindowSurface), GpuError> {
+    let setup = setup_lock();
     let instance = wgpu::Instance::new(
       wgpu::InstanceDescriptor::new_with_display_handle_from_env(display),
     );
@@ -116,6 +117,7 @@ impl Gpu {
       .create_surface(window)
       .map_err(GpuError::Surface)?;
     let current = request_device(&instance, Some(&surface))?;
+    drop(setup);
     let gpu = Self {
       instance,
       current,
@@ -132,6 +134,7 @@ impl Gpu {
   /// [`GpuError::NoAdapter`] when there is no adapter, and
   /// [`GpuError::NoDevice`] when the adapter will not make a device.
   pub fn headless() -> Result<Self, GpuError> {
+    let _setup = setup_lock();
     let instance = wgpu::Instance::new(
       wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
     );
@@ -217,6 +220,7 @@ impl Gpu {
     &mut self,
     compatible_with: Option<&WindowSurface>,
   ) -> Result<(), GpuError> {
+    let _setup = setup_lock();
     self.current =
       request_device(&self.instance, compatible_with.map(|s| &s.surface))?;
     self.generation = GpuGeneration(self.generation.0 + 1);
@@ -232,6 +236,19 @@ impl Gpu {
     // backends report it late, so mark it here as well.
     self.current.lost.store(true, Ordering::Release);
   }
+}
+
+/// Held while a GPU instance, device or the painter's pipelines are made,
+/// so only one thread does it at a time. NVIDIA's Vulkan driver on Windows
+/// has hung when several threads did it at once (B0022).
+static SETUP: Mutex<()> = Mutex::new(());
+
+/// Waits for [`SETUP`]. A thread that panicked while holding it left
+/// nothing half made that matters, so a poisoned lock is taken anyway.
+pub(crate) fn setup_lock() -> MutexGuard<'static, ()> {
+  SETUP
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn request_device(

@@ -420,9 +420,16 @@ fn draw_box(
       let border = (s.border.width > 0.0 && s.border.color.a > 0.0)
         .then(|| (s.border.width, faded(s.border.color, b.opacity)));
       if s.background.a > 0.0 || border.is_some() {
+        // Corners as shown, mirrored right to left. Shadows are left
+        // out: paper has no layers (D0042).
+        let radius = if b.direction.is_right_to_left() {
+          s.radius.mirrored()
+        } else {
+          s.radius
+        };
         canvas.rounded_rect(
           b.rect,
-          s.radius,
+          radius,
           faded(s.background, b.opacity),
           border,
         );

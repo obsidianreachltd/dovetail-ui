@@ -1,7 +1,7 @@
 //! Themes for Dovetail UI (M14, D0019), as in Flutter.
 //!
 //! - [`ThemeData`] holds a theme: a [`ColorScheme`], a [`TextTheme`],
-//!   [`Shapes`], [`Spacing`], the look of each kind of control, and
+//!   [`Shapes`], [`Spacing`], [`Density`], [`Elevation`], the look of each kind of control, and
 //!   [`Extensions`] an application adds for its own widgets.
 //! - [`ColorScheme::from_seed`] makes the colours from one seed colour,
 //!   with tonal palettes in OKLCH. Text always has WCAG AA contrast.
@@ -23,18 +23,20 @@ mod data;
 mod scheme;
 
 pub use data::{
-  ButtonLook, ButtonTheme, CalendarLook, CalendarTheme, CheckLook, CheckTheme,
-  ColourPickerLook, ColourPickerTheme, DialogLook, DialogTheme, DisabledLook,
-  Extensions, GroupLook, GroupTheme, MenuLook, MenuTheme, Motion,
-  PlainButtonLook, PlainButtonTheme, RichTextLook, RichTextTheme, RowLook,
-  RowTheme, Shapes, SliderLook, SliderTheme, Spacing, TabLook, TabTheme,
-  TextFieldLook, TextFieldTheme, TextStyle, TextTheme, ThemeData, ToggleLook,
-  ToggleTheme, TooltipLook, TooltipTheme,
+  ButtonKind, ButtonLook, ButtonTheme, CalendarLook, CalendarTheme, CheckLook,
+  CheckTheme, ColourPickerLook, ColourPickerTheme, Density, DialogLook,
+  DialogTheme, DisabledLook, DockLook, DockTheme, Elevation, ElevationLook,
+  ElevationTheme, Extensions, FocusRingTheme, GroupLook, GroupTheme,
+  Interaction, MenuLook, MenuTheme, Motion, PlainButtonLook, PlainButtonTheme,
+  RichTextLook, RichTextTheme, RowLook, RowTheme, Shapes, Sizes, SliderLook,
+  SliderTheme, Spacing, StateLayers, TabLook, TabTheme, TextFieldLook,
+  TextFieldTheme, TextStyle, TextTheme, ThemeData, ToggleLook, ToggleTheme,
+  TooltipLook, TooltipTheme,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub use scheme::{Brightness, ColorScheme, DOVETAIL_SLATE, TEXT_CONTRAST};
+pub use scheme::{Brightness, ColorScheme, DOVETAIL_BLUE, TEXT_CONTRAST};
 
 use dovetail::{
   Align, Children, Element, ElementKind, Length, Signal, Style, View,
@@ -110,9 +112,12 @@ pub fn choose(
 /// How the window looks under `theme`.
 pub fn window_style(theme: &ThemeData) -> WindowStyle {
   let c = &theme.colors;
+  let (focus_ring, focus_ring_width, focus_ring_gap) = theme.focus_ring_look();
   WindowStyle {
     background: c.surface,
-    focus_ring: c.primary,
+    focus_ring,
+    focus_ring_width,
+    focus_ring_gap,
     selection: c.selection,
     selection_idle: c.surface_container_highest,
     dark: theme.is_dark(),

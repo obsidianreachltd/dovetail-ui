@@ -2,18 +2,17 @@
 //! right-clicks, or with the Menu key or Shift+F10.
 
 use dovetail::{
-  Align, Border, Callback, Children, Edges, Element, ElementKind, KeyCode,
-  KeyHandler, Layer, Length, NamedKey, Point, Role, Signal, Style, View,
-  use_state,
+  Align, Callback, Children, Edges, Element, ElementKind, KeyCode, KeyHandler,
+  Layer, Length, NamedKey, Point, Role, Signal, Style, View, use_state,
 };
 use dovetail_locale::tr;
 use dovetail_macros::component;
-use dovetail_theme::theme;
+use dovetail_theme::{Elevation, theme};
 
 use crate::commands::{CommandInfo, Commands};
 use crate::views::{
-  MenuItem, action_row, bar_colour, edge, expand, has_marks, menu_background,
-  menu_row,
+  MenuItem, action_row, bar_colour, expand, has_marks, menu_background,
+  menu_row, raised,
 };
 
 /// The positions of the items that can be chosen now.
@@ -186,8 +185,9 @@ fn menu(
       gap: 2.0,
       align: Align::Stretch,
       background: menu_background(),
-      border: Border { width: 1.0, color: edge() },
-      radius: 6.0,
+      border: raised(Elevation::Floating).border,
+      shadow: raised(Elevation::Floating).shadow,
+      radius: theme().shapes.medium.into(),
       text_color: Some(theme().colors.on_surface),
       ..Style::default()
     })

@@ -195,7 +195,7 @@ fn panel(
       padding: Edges::all(t.spacing.of(3.0)),
       align: dovetail::Align::Stretch,
       background: t.colors.surface_container_low,
-      radius: t.shapes.large,
+      radius: t.shapes.large.into(),
       border: dovetail::Border {
         width: 1.0,
         color: t.colors.outline_variant,
@@ -378,7 +378,7 @@ fn Side(state: State) -> View {
             width: 1.0,
             color: theme().colors.outline_variant,
           },
-          radius: 4.0,
+          radius: 4.0.into(),
           ..Style::default()
         })
         .children([ui! {

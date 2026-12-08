@@ -5,7 +5,7 @@
 | ID | M15 |
 | Status | In progress |
 | Overview | [M15 overview](../overviews/M15-everyday-controls.md) |
-| Last updated | 2026-11-23 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -91,13 +91,15 @@ Add the controls almost every desktop application needs and Dovetail does not ha
 - **Hover is new input.** It runs on every pointer move, so it walks only the boxes under the pointer, and tells only elements whose state changed.
 - **Bars over content** can cover the last pixels of a row. They are thin, and wide only under the pointer.
 - **macOS's scroll bar setting** is read from `NSScroller` and has not been run here: it is type-checked, and must be run on a Mac.
+  - 2026-12-08: it was run in the checks by hand on macOS, which passed.
 
 ## Testing
 
 - **Unit tests** in layout for scrollbar geometry and `scroll_to`, and in controls for each control's keyboard and pointer behaviour, built in a tree and driven through its handlers.
 - **AccessKit tree tests** in the desktop for every new role, range, mixed and expanded state, and description.
 - **`examples/controls --self-test`** in a real window: dragging a scrollbar, a track click, every control with the pointer and the keyboard, a tooltip on hover and on focus, and a context menu with a greyed-out item, in light and dark.
-- **By hand, on each system:** the look of the bars, and macOS's scroll bar setting.
+- **By hand, on each system:** the look of the bars, and macOS's scroll bar setting. Not done yet on Windows.
+  - 2026-12-08: the checks by hand passed on Linux and macOS.
 - **Results on 2026-11-23**, Windows 11:
   - 278 workspace tests pass, every GPU test passes, and clippy is clean, including for macOS and Linux;
   - `examples/controls --self-test` passes all 27 steps, and every other example's self-test passes. The text field's self-test failed once, in a step M15 does not touch, and passed twice after ([B0006](../../bugs/B0006-text-field-right-walk-flaky.md));

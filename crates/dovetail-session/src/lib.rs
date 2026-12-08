@@ -21,7 +21,7 @@ use dovetail_core::{
   PointerKind, SystemSettings, Tree, View, Viewport, WheelEvent, WindowStyle,
 };
 use dovetail_layout::{
-  BoxKey, Content, Layout, LineMove, Measure, Rect, Scrollbar,
+  BoxKey, Content, Layout, LineMove, Measure, Rect, ShownScrollbar,
 };
 
 dovetail_locale::messages!(complete);
@@ -41,13 +41,71 @@ pub const WHEEL_STEP: f32 = 48.0;
 
 /// How long scrollbars that show only while scrolling stay after it stops.
 const BARS_SHOWN_FOR: Duration = Duration::from_millis(1000);
+/// How long a scrollbar takes to fade in or out, or to widen or narrow
+/// (M35, D0044): the theme's short motion.
+const BAR_MOTION: Duration = Duration::from_millis(120);
+/// How often a window is drawn while a scrollbar fades or widens.
+const FRAME: Duration = Duration::from_millis(16);
+
+/// A value moving from `from` to `to`, starting at `start` (M35).
+#[derive(Clone, Copy, Debug)]
+struct Fade {
+  from: f32,
+  to: f32,
+  start: Instant,
+}
+
+impl Fade {
+  fn still(value: f32) -> Fade {
+    Fade {
+      from: value,
+      to: value,
+      start: dovetail_core::now(),
+    }
+  }
+
+  /// Where it is at `now`, over `length`, eased out.
+  fn value(
+    &self,
+    now: Instant,
+    length: Duration,
+  ) -> f32 {
+    let gone = now.saturating_duration_since(self.start);
+    if length.is_zero() || gone >= length {
+      return self.to;
+    }
+    let t = gone.as_secs_f32() / length.as_secs_f32();
+    let eased = 1.0 - (1.0 - t) * (1.0 - t);
+    self.from + (self.to - self.from) * eased
+  }
+
+  fn moving(
+    &self,
+    now: Instant,
+    length: Duration,
+  ) -> bool {
+    self.value(now, length) != self.to
+  }
+
+  /// Turns it towards `to` from where it is now.
+  fn toward(
+    &mut self,
+    to: f32,
+    now: Instant,
+    length: Duration,
+  ) {
+    if self.to != to {
+      *self = Fade {
+        from: self.value(now, length),
+        to,
+        start: now,
+      };
+    }
+  }
+}
 /// How many times an update builds and lays out while what layout reports
 /// changes the tree (M16).
 const LAYOUT_PASSES: usize = 4;
-/// Space between an element and its focus ring, in logical pixels.
-const FOCUS_RING_GAP: f32 = 1.0;
-/// Width of the focus ring, in logical pixels.
-const FOCUS_RING_WIDTH: f32 = 2.0;
 
 /// What a session is told about the system, instead of asking it. The
 /// window gives it new settings with [`Session::set_settings`] when the
@@ -63,9 +121,11 @@ pub struct Settings {
   /// Presses closer together than this, in logical pixels across and
   /// down, count as one double click.
   pub double_click_distance: f32,
-  /// Whether scroll bars show only while scrolling, as macOS can be set
-  /// to.
+  /// Whether scroll bars show only while scrolling or under the pointer
+  /// (D0044).
   pub overlay_scrollbars: bool,
+  /// Less motion: scroll bars fade and widen at once (M18, M35).
+  pub reduce_motion: bool,
 }
 
 impl From<SystemSettings> for Settings {
@@ -76,6 +136,7 @@ impl From<SystemSettings> for Settings {
       double_click_time: system.double_click_time,
       double_click_distance: system.double_click_distance,
       overlay_scrollbars: system.overlay_scrollbars,
+      reduce_motion: system.reduce_motion,
     }
   }
 }
@@ -139,6 +200,8 @@ pub struct Session {
   focus: Option<BoxKey>,
   /// Focus came from the keyboard, so the focus ring is shown.
   focus_visible: bool,
+  /// The focused element last scrolled into view (M35, B0021).
+  revealed: Option<BoxKey>,
   /// The element with a pointer handler that the pointer went down on,
   /// and the click count. It receives moves and the release.
   captured: Option<(BoxKey, u32, PointerButton)>,
@@ -180,6 +243,11 @@ pub struct Session {
   bar_drag: Option<(BoxKey, Axis, f32)>,
   /// When scrollbars that show only while scrolling hide again (M15).
   bars_hide_at: Option<Instant>,
+  /// How far scrollbars have faded in (M35, D0044).
+  bars_shown: Fade,
+  /// How far each scrollbar that is or was under the pointer has widened
+  /// (M35).
+  bars_wide: HashMap<(BoxKey, Axis), Fade>,
   /// The modifier keys held, as last told (M32).
   modifiers: Modifiers,
   /// The cursor of a drag from this window, while it lasts (M32).
@@ -230,6 +298,12 @@ impl Session {
     options: SessionOptions,
   ) -> Self {
     let SessionOptions { title, context, settings } = options;
+    // Bars that hide start hidden (D0044).
+    let bars_shown = Fade::still(if settings.overlay_scrollbars {
+      0.0
+    } else {
+      1.0
+    });
     let mut tree = Tree::new();
     tree.mount_within(root, context);
     Self {
@@ -243,6 +317,7 @@ impl Session {
       shown_pressed: None,
       focus: None,
       focus_visible: false,
+      revealed: None,
       captured: None,
       line_goal: None,
       last_click: None,
@@ -261,6 +336,8 @@ impl Session {
       bar_hot: None,
       bar_drag: None,
       bars_hide_at: None,
+      bars_shown,
+      bars_wide: HashMap::new(),
       modifiers: Modifiers::default(),
       drag_cursor: None,
       cursor_icon: None,
@@ -291,9 +368,10 @@ impl Session {
       .set_direction(dovetail_locale::direction_of(
         dovetail_core::system_locale(),
       ));
+    let mut again = false;
     for pass in 0..LAYOUT_PASSES {
       if pass > 0 {
-        if !self.tree.needs_update() {
+        if !self.tree.needs_update() && !again {
           break;
         }
         self.tree.update();
@@ -310,6 +388,9 @@ impl Session {
       self.update_hover();
       self.update_pressed();
       update.focus_requested |= self.take_focus_request();
+      // Newly focused, it is scrolled into view, which shows after
+      // another pass.
+      again = self.reveal_focus();
       self.report_sizes();
       self.report_scrolls();
     }
@@ -460,6 +541,7 @@ impl Session {
     if !settings.overlay_scrollbars {
       self.bars_hide_at = None;
     }
+    self.steer_bars();
     old.caret_blink != settings.caret_blink
       || old.overlay_scrollbars != settings.overlay_scrollbars
   }
@@ -467,7 +549,9 @@ impl Session {
   /// When the session next changes by itself: the caret blinks, or
   /// scrollbars hide.
   pub fn next_deadline(&self) -> Option<Instant> {
-    [self.blink_at, self.bars_hide_at]
+    let now = dovetail_core::now();
+    let frame = self.bars_moving(now).then(|| now + FRAME);
+    [self.blink_at, self.bars_hide_at, frame]
       .into_iter()
       .flatten()
       .min()
@@ -489,9 +573,31 @@ impl Session {
     }
     if self.bars_hide_at.is_some_and(|at| at <= now) {
       self.bars_hide_at = None;
+      self.steer_bars();
       changed = true;
     }
+    // A scrollbar fading or widening is drawn again each frame.
+    if self.bars_moving(now) {
+      changed = true;
+    }
+    let length = self.bar_motion();
+    self
+      .bars_wide
+      .retain(|_, f| f.to > 0.0 || f.moving(now, length));
     changed
+  }
+
+  /// Scrolls the focused element into view once each time focus moves to
+  /// it (M35, B0021). Returns true when something scrolled.
+  fn reveal_focus(&mut self) -> bool {
+    if self.focus == self.revealed {
+      return false;
+    }
+    self.revealed = self.focus.clone();
+    match &self.focus {
+      Some(key) => self.layout.reveal(key),
+      None => false,
+    }
   }
 
   /// Moves focus to `focus`, telling the element that loses it and the one
@@ -786,28 +892,82 @@ impl Session {
     if self.settings.overlay_scrollbars {
       self.bars_hide_at = Some(dovetail_core::now() + BARS_SHOWN_FOR);
     }
+    self.steer_bars();
   }
 
-  /// The scrollbars to paint now, each with whether it is wide, as under
-  /// the pointer (M15).
-  pub fn scrollbars(&self) -> Vec<(Scrollbar, bool)> {
-    let overlay = self.settings.overlay_scrollbars;
-    let shown = self.bars_hide_at.is_some()
+  /// How long bars take to fade and widen: none with less motion (M18).
+  fn bar_motion(&self) -> Duration {
+    if self.settings.reduce_motion {
+      Duration::ZERO
+    } else {
+      BAR_MOTION
+    }
+  }
+
+  /// Turns the bars' fades towards what they should show now: shown
+  /// unless they hide and nothing shows them, and wide under the pointer
+  /// or while dragged (M35, D0044).
+  fn steer_bars(&mut self) {
+    let now = dovetail_core::now();
+    let length = self.bar_motion();
+    let shown = !self.settings.overlay_scrollbars
+      || self.bars_hide_at.is_some()
       || self.bar_drag.is_some()
       || self.bar_hot.is_some();
-    if overlay && !shown {
+    self
+      .bars_shown
+      .toward(if shown { 1.0 } else { 0.0 }, now, length);
+    let active = match &self.bar_drag {
+      Some((key, axis, _)) => Some((key.clone(), *axis)),
+      None => self.bar_hot.clone(),
+    };
+    for (bar, fade) in &mut self.bars_wide {
+      if Some(bar) != active.as_ref() {
+        fade.toward(0.0, now, length);
+      }
+    }
+    if let Some(bar) = active {
+      self
+        .bars_wide
+        .entry(bar)
+        .or_insert_with(|| Fade::still(0.0))
+        .toward(1.0, now, length);
+    }
+  }
+
+  /// Whether a bar is still fading or widening at `now`.
+  fn bars_moving(
+    &self,
+    now: Instant,
+  ) -> bool {
+    let length = self.bar_motion();
+    self.bars_shown.moving(now, length)
+      || self
+        .bars_wide
+        .values()
+        .any(|f| f.moving(now, length))
+  }
+
+  /// The scrollbars to paint now, with how far each has widened, as under
+  /// the pointer, and faded in (M15, M35).
+  pub fn scrollbars(&self) -> Vec<ShownScrollbar> {
+    let now = dovetail_core::now();
+    let length = self.bar_motion();
+    let shown = self.bars_shown.value(now, length);
+    // Hidden, and not starting to show.
+    if shown <= 0.0 && self.bars_shown.to <= 0.0 {
       return Vec::new();
     }
-    let dragged = self.bar_drag.as_ref().map(|d| (&d.0, d.1));
-    let hot = self.bar_hot.as_ref().map(|h| (&h.0, h.1));
     self
       .layout
       .scrollbars()
       .into_iter()
-      .map(|b| {
-        let this = Some((&b.key, b.axis));
-        let wide = this == dragged || this == hot;
-        (b, wide)
+      .map(|bar| {
+        let wide = self
+          .bars_wide
+          .get(&(bar.key.clone(), bar.axis))
+          .map_or(0.0, |f| f.value(now, length));
+        ShownScrollbar { bar, wide, shown }
       })
       .collect()
   }
@@ -985,6 +1145,7 @@ impl Session {
     };
     let changed = hot != self.bar_hot;
     self.bar_hot = hot;
+    self.steer_bars();
     let dragged = self.drag_scrollbar();
     self.refresh_cursor();
     dragged || changed
@@ -997,7 +1158,9 @@ impl Session {
     self.update_hover();
     self.update_pressed();
     self.refresh_cursor();
-    self.bar_drag.is_none() && self.bar_hot.take().is_some()
+    let left = self.bar_drag.is_none() && self.bar_hot.take().is_some();
+    self.steer_bars();
+    left
   }
 
   /// A button was let go. A click happens when the pointer is released
@@ -1019,6 +1182,7 @@ impl Session {
     button: PointerButton,
   ) {
     if button == PointerButton::Primary && self.bar_drag.take().is_some() {
+      self.steer_bars();
       return;
     }
     if self
@@ -1147,13 +1311,13 @@ impl Session {
   }
 
   /// The focus ring to draw: just outside the focused element, when focus
-  /// came from the keyboard. Its outer rectangle and corner radius.
-  pub fn focus_ring(&self) -> Option<(Rect, f32)> {
+  /// came from the keyboard. Its outer rectangle and corners, as shown.
+  pub fn focus_ring(&self) -> Option<(Rect, dovetail_core::Corners)> {
     if !self.focus_visible {
       return None;
     }
     let (r, radius) = self.layout.focus_ring(self.focus.as_ref()?)?;
-    let out = FOCUS_RING_GAP + FOCUS_RING_WIDTH;
+    let out = self.style.focus_ring_gap + self.style.focus_ring_width;
     Some((
       Rect::new(
         r.x - out,
@@ -1161,7 +1325,12 @@ impl Session {
         r.width + 2.0 * out,
         r.height + 2.0 * out,
       ),
-      radius + out,
+      dovetail_core::Corners {
+        top_left: radius.top_left + out,
+        top_right: radius.top_right + out,
+        bottom_right: radius.bottom_right + out,
+        bottom_left: radius.bottom_left + out,
+      },
     ))
   }
 

@@ -13,9 +13,9 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use dovetail_core::{Color, Fit, Size};
+use dovetail_core::{Color, Corners, Fit, Shadow, Size};
 use dovetail_image::{Bitmap, Icon, WeakBitmap};
-use dovetail_layout::{Content, LayoutBox, Rect, TextStyle};
+use dovetail_layout::{Content, LayoutBox, LayoutDirection, Rect, TextStyle};
 use dovetail_text::Fonts;
 use wgpu::util::DeviceExt;
 
@@ -23,6 +23,9 @@ use crate::color::srgb_to_linear;
 use crate::font;
 use crate::{FrameOutcome, Gpu, GpuGeneration, WindowSurface};
 
+/// Floats in one rectangle instance: its place, colour, border colour,
+/// what it is with its border width and blur, and its four corners.
+const RECT_FLOATS: usize = 20;
 /// The canvas pixel format: sRGB, so blending happens on linear values.
 pub const CANVAS_FORMAT: wgpu::TextureFormat =
   wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -38,9 +41,7 @@ pub const IMAGE_BUDGET: usize = 256 << 20;
 /// Paints after which an image not drawn in any is released.
 const IMAGE_IDLE_PAINTS: u64 = 2000;
 /// The colour of the keyboard focus ring without a theme.
-pub const FOCUS_RING: Color = Color::hex(0x33415c);
-/// The width of the focus ring, in logical pixels.
-const FOCUS_RING_WIDTH: f32 = 2.0;
+pub const FOCUS_RING: Color = Color::hex(0x2f6fdf);
 /// The colour behind selected text in an element with focus, without a
 /// theme.
 pub const SELECTION: Color = Color::hex(0xc5cee0);
@@ -92,19 +93,19 @@ pub struct PaintInput<'a> {
   pub scale: f32,
   /// The colour the region is filled with first.
   pub background: Color,
-  /// A focus ring to draw over everything: its outer rectangle and corner
-  /// radius, in logical pixels.
-  pub focus_ring: Option<(Rect, f32)>,
+  /// A focus ring to draw over everything: its outer rectangle and
+  /// corners, in logical pixels, as they are shown.
+  pub focus_ring: Option<(Rect, Corners)>,
   /// Carets are drawn. Windows turn this off and on to blink them, and off
   /// while the window is in the background.
   pub caret_visible: bool,
   /// The colours of the focus ring and of selected text, from the theme
   /// (M14). Its background is not used: `background` is.
   pub colors: dovetail_core::WindowStyle,
-  /// The scrollbars to draw (M15), each with whether it is wide, as
-  /// while the pointer is over it. Each is drawn after the last box inside
-  /// its element, so layers go over it.
-  pub scrollbars: &'a [(dovetail_layout::Scrollbar, bool)],
+  /// The scrollbars to draw (M15), each with how far it has widened, as
+  /// while the pointer is over it, and faded in (M35). Each is drawn after
+  /// the last box inside its element, so layers go over it.
+  pub scrollbars: &'a [dovetail_layout::ShownScrollbar],
 }
 
 impl<'a> PaintInput<'a> {
@@ -452,6 +453,8 @@ impl std::fmt::Debug for Painter {
 impl Painter {
   /// Makes the pipelines and the glyph atlas on `gpu`'s device.
   pub fn new(gpu: &Gpu) -> Self {
+    // One thread at a time makes pipelines (B0022).
+    let _setup = crate::gpu::setup_lock();
     let device = gpu.device();
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
       label: Some("dovetail shaders"),
@@ -564,7 +567,13 @@ impl Painter {
       offset: u64::from(location) * 16,
       shader_location: location,
     };
-    let rect_attributes = [f32x4(0), f32x4(1), f32x4(2), f32x4(3)];
+    let rect_attributes = [
+      f32x4(0),
+      f32x4(1),
+      f32x4(2),
+      f32x4(3),
+      f32x4(4),
+    ];
     let glyph_attributes = [f32x4(0), f32x4(1), f32x4(2), f32x4(3)];
     let image_attributes = [f32x4(0), f32x4(1), f32x4(2)];
     let instance_pipeline =
@@ -898,9 +907,9 @@ impl Painter {
     } = *input;
     // Bars in the order they are drawn: after the last box inside their
     // element, inner bars first.
-    let mut bars: Vec<&(dovetail_layout::Scrollbar, bool)> =
+    let mut bars: Vec<&dovetail_layout::ShownScrollbar> =
       scrollbars.iter().collect();
-    bars.sort_by_key(|(b, _)| b.after);
+    bars.sort_by_key(|b| b.bar.after);
     let mut bars = bars.into_iter().peekable();
     debug_assert_eq!(
       canvas.generation,
@@ -950,7 +959,7 @@ impl Painter {
     ];
     rects.extend(r);
     rects.extend(linear(background.with_alpha(1.0)));
-    rects.extend([0.0; 8]);
+    rects.extend([0.0; 12]);
     push(&mut batches, Pipeline::Rect, region, 0);
 
     let mut atlas_full = false;
@@ -987,8 +996,8 @@ impl Painter {
     }
     for (i, b) in boxes.iter().enumerate() {
       // Bars whose content is all drawn.
-      while let Some((bar, wide)) = bars.next_if(|(bar, _)| bar.after < i) {
-        scrollbar(&mut rects, &mut batches, bar, *wide, colors, scale, region);
+      while let Some(bar) = bars.next_if(|b| b.bar.after < i) {
+        scrollbar(&mut rects, &mut batches, bar, colors, scale, region);
       }
       let scissor = intersect(to_pixels(b.clip, scale), region);
       // How solid this box is, with its parents (M18). Everything it
@@ -1029,7 +1038,7 @@ impl Painter {
       }
       if scissor[2] == 0
         || scissor[3] == 0
-        || !overlaps(to_pixels(b.rect, scale), scissor)
+        || !overlaps(to_pixels(b.painted(), scale), scissor)
       {
         continue;
       }
@@ -1042,27 +1051,37 @@ impl Painter {
       match &b.content {
         Content::Element(e) => {
           let s = &e.style;
+          let corners = corners_of(s.radius, b.direction).scaled(scale);
+          if let Some(shadow) = s.shadow
+            && b.opacity > 0.0
+            && shadow.color.a > 0.0
+          {
+            let index = (rects.len() / RECT_FLOATS) as u32;
+            rects.extend(shadow_instance(
+              b.rect,
+              corners,
+              Shadow { color: fade(shadow.color), ..shadow },
+              scale,
+            ));
+            push(&mut batches, Pipeline::Rect, scissor, index);
+          }
           let visible = b.opacity > 0.0
             && (s.background.a > 0.0
               || (s.border.width > 0.0 && s.border.color.a > 0.0));
           if visible {
-            let index = (rects.len() / 16) as u32;
+            let index = (rects.len() / RECT_FLOATS) as u32;
             rects.extend(rect);
             rects.extend(linear(fade(s.background)));
             rects.extend(linear(fade(s.border.color)));
-            rects.extend([
-              s.radius * scale,
-              s.border.width * scale,
-              0.0,
-              0.0,
-            ]);
+            rects.extend([0.0, s.border.width * scale, 0.0, 0.0]);
+            rects.extend(radii(corners));
             push(&mut batches, Pipeline::Rect, scissor, index);
           }
           for (r, tint, clip) in selection {
-            let index = (rects.len() / 16) as u32;
+            let index = (rects.len() / RECT_FLOATS) as u32;
             rects.extend(snap(r, scale));
             rects.extend(linear(tint));
-            rects.extend([0.0; 8]);
+            rects.extend([0.0; 12]);
             push(&mut batches, Pipeline::Rect, clip, index);
           }
           // A canvas draws itself here, inside its border, above its
@@ -1292,10 +1311,10 @@ impl Painter {
             }
           }
           for (r, c) in under {
-            let index = (rects.len() / 16) as u32;
+            let index = (rects.len() / RECT_FLOATS) as u32;
             rects.extend(r);
             rects.extend(linear(c));
-            rects.extend([0.0; 8]);
+            rects.extend([0.0; 12]);
             push(&mut batches, Pipeline::Rect, scissor, index);
           }
           'runs: for (run, style, pen, baseline, ink) in runs {
@@ -1392,32 +1411,32 @@ impl Painter {
             }
           }
           for (r, c) in over {
-            let index = (rects.len() / 16) as u32;
+            let index = (rects.len() / RECT_FLOATS) as u32;
             rects.extend(r);
             rects.extend(linear(c));
-            rects.extend([0.0; 8]);
+            rects.extend([0.0; 12]);
             push(&mut batches, Pipeline::Rect, scissor, index);
           }
         },
       }
     }
-    for (bar, wide) in bars {
-      scrollbar(&mut rects, &mut batches, bar, *wide, colors, scale, region);
+    for bar in bars {
+      scrollbar(&mut rects, &mut batches, bar, colors, scale, region);
     }
     for (r, color, clip) in carets {
       // At least one physical pixel wide, on whole pixels.
       let mut px = snap(r, scale);
       px[2] = px[2].max(1.0);
       px[3] = px[3].max(1.0);
-      let index = (rects.len() / 16) as u32;
+      let index = (rects.len() / RECT_FLOATS) as u32;
       rects.extend(px);
       rects.extend(linear(color));
-      rects.extend([0.0; 8]);
+      rects.extend([0.0; 12]);
       push(&mut batches, Pipeline::Rect, clip, index);
     }
     // The focus ring goes over everything, inside the repaint region.
-    if let Some((r, radius)) = focus_ring {
-      let index = (rects.len() / 16) as u32;
+    if let Some((r, corners)) = focus_ring {
+      let index = (rects.len() / RECT_FLOATS) as u32;
       rects.extend([
         r.x * scale,
         r.y * scale,
@@ -1427,11 +1446,12 @@ impl Painter {
       rects.extend(linear(Color { a: 0.0, ..colors.focus_ring }));
       rects.extend(linear(colors.focus_ring));
       rects.extend([
-        radius * scale,
-        FOCUS_RING_WIDTH * scale,
+        0.0,
+        colors.focus_ring_width * scale,
         0.0,
         0.0,
       ]);
+      rects.extend(radii(corners.scaled(scale)));
       push(&mut batches, Pipeline::Rect, region, index);
     }
     if atlas_full {
@@ -1534,7 +1554,7 @@ impl Painter {
     self.release_images();
     PaintStats {
       region,
-      rectangles: rects.len() / 16,
+      rectangles: rects.len() / RECT_FLOATS,
       glyphs: glyphs.len() / 16,
       images: images.len() / 12,
       waiting,
@@ -1552,6 +1572,7 @@ impl Painter {
       return FrameOutcome::Skipped;
     };
     if !self.blit_pipelines.contains_key(&format) {
+      let _setup = crate::gpu::setup_lock();
       let pipeline = self.blit_pipeline(gpu, format);
       self.blit_pipelines.insert(format, pipeline);
     }
@@ -1785,28 +1806,29 @@ fn intersect(
   ]
 }
 
-/// Draws one scrollbar (M15): the track and a wide thumb while the
-/// pointer is over it, or only a thin thumb along its outer edge.
+/// Draws one scrollbar (M15, M35): a thin thumb along its outer edge,
+/// which widens over a track as the pointer comes over it, all faded by
+/// how far the bar is shown.
 fn scrollbar(
   rects: &mut Vec<f32>,
   batches: &mut Vec<Batch>,
-  bar: &dovetail_layout::Scrollbar,
-  wide: bool,
+  shown: &dovetail_layout::ShownScrollbar,
   colors: dovetail_core::WindowStyle,
   scale: f32,
   region: [u32; 4],
 ) {
+  let bar = &shown.bar;
   let scissor = intersect(to_pixels(bar.clip, scale), region);
-  if scissor[2] == 0 || scissor[3] == 0 {
+  if scissor[2] == 0 || scissor[3] == 0 || shown.shown <= 0.0 {
     return;
   }
   // The thumb is inset from the track's sides, and thin when not wide.
   let inset = 2.0;
-  let thickness = if wide {
-    dovetail_layout::SCROLLBAR_WIDTH - 2.0 * inset
-  } else {
-    dovetail_layout::SCROLLBAR_THIN
-  };
+  let wide = shown.wide.clamp(0.0, 1.0);
+  let thin = dovetail_layout::SCROLLBAR_THIN;
+  let thickness =
+    thin + (dovetail_layout::SCROLLBAR_WIDTH - 2.0 * inset - thin) * wide;
+  let fade = |c: Color, by: f32| Color { a: c.a * by, ..c };
   let t = bar.thumb;
   let thumb = if bar.axis == dovetail_core::Axis::Vertical {
     Rect::new(
@@ -1823,13 +1845,24 @@ fn scrollbar(
       thickness,
     )
   };
-  let mut shapes = vec![(thumb, colors.scrollbar_thumb, thickness / 2.0)];
-  if wide {
+  let mut shapes = vec![(
+    thumb,
+    fade(colors.scrollbar_thumb, shown.shown),
+    thickness / 2.0,
+  )];
+  if wide > 0.0 {
     let r = bar.track;
-    shapes.insert(0, (r, colors.scrollbar_track, r.width.min(r.height) / 2.0));
+    shapes.insert(
+      0,
+      (
+        r,
+        fade(colors.scrollbar_track, shown.shown * wide),
+        r.width.min(r.height) / 2.0,
+      ),
+    );
   }
   for (r, color, radius) in shapes {
-    let index = (rects.len() / 16) as u32;
+    let index = (rects.len() / RECT_FLOATS) as u32;
     rects.extend([
       r.x * scale,
       r.y * scale,
@@ -1838,7 +1871,8 @@ fn scrollbar(
     ]);
     rects.extend(linear(color));
     rects.extend(linear(color));
-    rects.extend([radius * scale, 0.0, 0.0, 0.0]);
+    rects.extend([0.0; 4]);
+    rects.extend([radius * scale; 4]);
     match batches.last_mut() {
       Some(b)
         if b.pipeline == Pipeline::Rect
@@ -1894,4 +1928,54 @@ fn fit_in(
   let (dest, part) = fit.place(natural, Rect::new(x, y, width, height));
   let corners = |r: Rect| [r.x, r.y, r.width, r.height];
   (corners(dest), corners(part))
+}
+
+/// An element's corners as they are shown: mirrored in a right-to-left
+/// layout, as its padding is (D0042).
+fn corners_of(
+  radius: Corners,
+  direction: LayoutDirection,
+) -> Corners {
+  if direction.is_right_to_left() {
+    radius.mirrored()
+  } else {
+    radius
+  }
+}
+
+/// The four corners as the shader takes them, in physical pixels.
+fn radii(c: Corners) -> [f32; 4] {
+  [
+    c.top_left,
+    c.top_right,
+    c.bottom_right,
+    c.bottom_left,
+  ]
+}
+
+/// A rectangle instance for `shadow` under a box at `rect`, in logical
+/// pixels, with `corners` already in physical pixels (D0042). The quad is
+/// the shadow's shape grown by three standard deviations of its blur, so
+/// the shader can find the shape again.
+fn shadow_instance(
+  rect: Rect,
+  corners: Corners,
+  shadow: Shadow,
+  scale: f32,
+) -> [f32; RECT_FLOATS] {
+  // CSS's blur radius is twice the standard deviation; a little blur
+  // keeps the edge smooth.
+  let sigma = (shadow.blur.max(0.0) * scale / 2.0).max(0.5);
+  let spread = shadow.spread * scale;
+  let grow = spread + 3.0 * sigma;
+  let x = (rect.x + shadow.x) * scale - grow;
+  let y = (rect.y + shadow.y) * scale - grow;
+  let width = (rect.width * scale + 2.0 * spread).max(0.0) + 6.0 * sigma;
+  let height = (rect.height * scale + 2.0 * spread).max(0.0) + 6.0 * sigma;
+  let [r, g, b, a] = linear(shadow.color);
+  let [tl, tr, br, bl] = radii(corners.grown(spread));
+  [
+    x, y, width, height, r, g, b, a, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, sigma, 0.0,
+    tl, tr, br, bl,
+  ]
 }

@@ -129,6 +129,7 @@ fn App() -> View {
 
             Button {
                 text: tr!("click-me"),
+                kind: ButtonKind::Filled,
                 on_click: move |_| count.update(|count| *count += 1),
             }
         }
@@ -170,6 +171,7 @@ Read it from the bottom up:
 - **`use_state(|| 0)`** makes a piece of state, the count, that starts at 0 and is kept while the window is open.
 - **`ui! { ... }`** describes what to show: a `Column` with a `Text` and a `Button` in it, one below the other.
 - **`count.get()`** reads the count, which `tr!` puts in the message. Because `App` reads the count, Dovetail builds `App` again whenever the count changes.
+- **`kind: ButtonKind::Filled`** fills the button with the theme's accent colour, as for the main thing to do. Other buttons are outlined, unless you say otherwise.
 - **`on_click`** runs when the button is pressed, with the mouse or the keyboard, and adds 1 to the count.
 - **The test at the end** runs `App` with no window, finds the text as a screen reader would, and clicks the button.
 

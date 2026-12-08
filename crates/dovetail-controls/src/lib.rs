@@ -12,8 +12,8 @@ extern crate dovetail_core as dovetail;
 
 use dovetail::Animate;
 use dovetail::{
-  Align, Callback, Children, Color, Edges, Element, ElementKind, Length, Role,
-  Style, View, use_animated,
+  Align, Border, Callback, Children, Color, Edges, Element, ElementKind,
+  Justify, Length, Role, Style, View, use_animated,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
@@ -40,6 +40,7 @@ pub use choice::{CheckBox, RadioGroup};
 pub use colour::{ColourButton, ColourPicker};
 pub use date::{Calendar, DateField, TimeField, date_name};
 pub use dialog::{Dialog, DialogButton, ProgressBar};
+pub use dovetail_theme::ButtonKind;
 pub use group::{ButtonGroup, Choose, GroupButton, ToggleButton};
 pub use media::{
   Icon, IconButton, Image, ImageSource, ImageState, image_decodes,
@@ -136,6 +137,9 @@ pub fn Text(
 ///
 /// It lightens or darkens a little under the pointer, and more while
 /// pressed, in the theme's colours (M32).
+///
+/// `kind` says how much it stands out (M35): outlined by default, filled
+/// with the accent for the main action, or quiet.
 #[component]
 pub fn Button(
   #[prop(into)] text: String,
@@ -144,6 +148,7 @@ pub fn Button(
   // An icon before the text (M17), as decoration: the text names the
   // button.
   #[prop(default)] icon: Option<dovetail_image::Icon>,
+  #[prop(default)] kind: ButtonKind,
 ) -> View {
   let t = theme();
   let ButtonLook {
@@ -153,21 +158,36 @@ pub fn Button(
     padding,
     hover,
     pressed,
-  } = t.button_look();
+    border,
+  } = t.button_look_of(kind);
   let DisabledLook {
     background: off_background,
     text: off_foreground,
   } = t.disabled_look();
   let state = press::use_button_state(enabled);
-  let button = Element::new(ElementKind::Box)
+  let filled = kind == ButtonKind::Filled;
+  let button = Element::new(ElementKind::Row)
     .style(Style {
       padding,
+      min_height: t.sizes().control,
+      align: Align::Center,
+      justify: Justify::Center,
       background: if enabled {
         state.fill(background, hover, pressed)
-      } else {
+      } else if filled {
         off_background
+      } else {
+        Color::TRANSPARENT
       },
-      radius,
+      border: Border {
+        width: if kind == ButtonKind::Outlined {
+          1.0
+        } else {
+          0.0
+        },
+        color: if enabled { border } else { off_background },
+      },
+      radius: radius.into(),
       text_color: Some(if enabled { foreground } else { off_foreground }),
       font_size: Some(t.text.label.size),
       font_weight: Some(t.text.label.weight),
@@ -208,25 +228,30 @@ pub fn Toggle(
   // How far on it is, from 0 to 1. The colours are mixed from it, so a
   // theme that fades reaches the track at once.
   let shown = use_animated(if on { 1.0f32 } else { 0.0 }, t.motion.short());
-  // 36 wide, with 2 of padding each side and a 16 knob: it moves 16.
-  let travel = 16.0 * shown;
+  // Two knobs and 4 wide, with 2 of padding each side: it moves one knob.
+  let mark = t.sizes().mark;
+  let travel = mark * shown;
   let background = track_off.animate(&track_on, shown);
   let knob: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Length::Fixed(16.0),
-      height: Length::Fixed(16.0),
-      radius: 8.0,
+      width: Length::Fixed(mark),
+      height: Length::Fixed(mark),
+      radius: t.shapes.full.into(),
       background: knob_colour,
+      // Raised a little off the track (M35).
+      shadow: t
+        .elevation_look(dovetail_theme::Elevation::Raised)
+        .shadow,
       offset: (travel, 0.0).into(),
       ..Style::default()
     })
     .into();
   let track: View = Element::new(ElementKind::Row)
     .style(Style {
-      width: Length::Fixed(36.0),
-      height: Length::Fixed(20.0),
+      width: Length::Fixed(2.0 * mark + 4.0),
+      height: Length::Fixed(mark + 4.0),
       padding: Edges::all(2.0),
-      radius: 10.0,
+      radius: t.shapes.full.into(),
       background,
       align: Align::Center,
       ..Style::default()

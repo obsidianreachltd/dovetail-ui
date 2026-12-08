@@ -137,7 +137,7 @@ fn Main(
             Column {
               gap: 10.0,
               Text { value: "The main window waits until this one closes." }
-              Button { text: "Done", on_click: move |_| settings.set(false) }
+              Button { text: "Done", kind: ButtonKind::Filled, on_click: move |_| settings.set(false) }
             }
           }) }
         }

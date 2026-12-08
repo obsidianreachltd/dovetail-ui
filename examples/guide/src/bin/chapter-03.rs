@@ -65,7 +65,7 @@ fn panel(title: &str, width: Length, children: Vec<View>) -> View {
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(2.0),
             background: t.colors.surface_container_low,
-            radius: t.shapes.large,
+            radius: t.shapes.large.into(),
             ..Style::default()
         })
         .children(std::iter::once(heading).chain(children))
@@ -100,7 +100,7 @@ fn PlantRow(#[prop(into)] name: String, chosen: bool, on_choose: Callback<()>) -
             width: Length::Fill,
             padding: Edges::xy(t.spacing.of(2.0), t.spacing.of(1.0)),
             background,
-            radius: t.shapes.small,
+            radius: t.shapes.small.into(),
             text_color: Some(color),
             ..Style::default()
         })
@@ -153,7 +153,7 @@ fn Planner() -> View {
                         width: 150.0,
                         on_change: move |text| name.set(text),
                     }
-                    Button { text: "Add", on_click: add }
+                    Button { text: "Add", kind: ButtonKind::Filled, on_click: add }
                 }
             },
             ui! { Text { value: count_text(plants.get().len()) } },
@@ -186,6 +186,7 @@ fn Planner() -> View {
                     data: danger(),
                     Button {
                         text: "Remove",
+                        kind: ButtonKind::Filled,
                         on_click: move |_| {
                             if let Some(i) = chosen.get() {
                                 plants.update(|plants| {

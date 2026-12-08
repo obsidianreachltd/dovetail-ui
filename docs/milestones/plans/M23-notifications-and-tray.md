@@ -5,7 +5,7 @@
 | ID | M23 |
 | Status | In progress |
 | Overview | [M23 overview](../overviews/M23-notifications-and-tray.md) |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -78,6 +78,7 @@ Let applications reach the user outside their windows: system notifications, an 
 13. [x] **Tests**, listed under Testing below.
     - Done: unit tests in `dovetail-core`, `dovetail-image`, `dovetail-desktop` (toast XML and arguments, the menu, inking and the activator, and on Linux the dbusmenu layout and ARGB pictures) and `dovetail-documents`; `dovetail-testing/tests/shell.rs` without a window; and the example's self-test with real windows. The platform tests that ask the real systems are the prototype's `--check` for now. Tests of our own, ignored by default, are a follow-up.
 14. [ ] **Checks by hand** on Windows, Linux (GNOME and KDE, X11 and Wayland) and macOS, then the report.
+    - 2026-12-08: the checks by hand passed on Linux (GNOME and KDE, X11 and Wayland) and macOS, screen readers included. Still to do: the checks on Windows, then the report.
     - Follow-ups found while building, for the report:
       - `dovetail dev` running a macOS application from a bundle it makes, so notifications show while developing;
       - a tray menu drawn by Dovetail on Linux hosts with no dbusmenu, which now take a `ContextMenu` call as a click;
@@ -121,6 +122,7 @@ Decided in [D0033](../../decisions/D0033-notifications-and-tray.md). The prototy
   - progress and the badge show on the taskbar or dock icon, and attention flashes it;
   - closing every window leaves the application running from its tray icon; Quit ends it;
   - a screen reader reads the tray icon's name and the notification.
+  - 2026-12-08: passed on Linux (GNOME and KDE, X11 and Wayland) and macOS. Windows is still to do.
 
 ## Done when
 

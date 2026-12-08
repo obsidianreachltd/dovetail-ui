@@ -5,7 +5,7 @@
 | ID | M09 |
 | Status | In progress |
 | Overview | [M09 overview](../overviews/M09-custom-gpu-canvas.md) |
-| Last updated | 2026-11-22 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -77,7 +77,7 @@ Give applications a canvas component that takes part in layout, clipping, focus 
 - **A GPU image test** for drawing, clipping, order and repainting.
 - **`examples/gpu-canvas --self-test`:** zooms at a point and checks that it stays put, pans, selects with a click and with a box, selects everything and clears.
 - **`--bench`:** frame time with 10,000 shapes while panning and zooming, headless.
-- **By hand, on each system:** that pan and zoom with a mouse and a trackpad feel smooth. Not done yet.
+- **By hand, on each system:** that pan and zoom with a mouse and a trackpad feel smooth. Passed on Linux (X11 and Wayland) and macOS on 2026-12-08. Still to do on Windows.
 - **Results on 2026-11-22**, Windows 11, NVIDIA TITAN RTX on Vulkan, a 1600 × 1000 canvas with 10,000 shapes, median of 15. A frame is building, layout, painting and waiting for the GPU:
 
   | Frame | Time |

@@ -209,7 +209,7 @@ fn FilePicker(
       Element::new(ElementKind::Box)
         .style(Style {
           padding: Edges::xy(6.0, 3.0),
-          radius: 4.0,
+          radius: dovetail_theme::theme().shapes.small.into(),
           ..Style::default()
         })
         .role(Role::ListBoxOption)
@@ -228,8 +228,8 @@ fn FilePicker(
         width: 1.0,
         color: dovetail_theme::theme().colors.outline_variant,
       },
-      radius: 4.0,
-      min_height: 60.0,
+      radius: dovetail_theme::theme().shapes.small.into(),
+      min_height: 2.0 * dovetail_theme::theme().sizes().row,
       ..Style::default()
     })
     .role(Role::ListBox)

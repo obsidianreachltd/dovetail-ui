@@ -71,7 +71,7 @@ Every word Dovetail's packages show is a message, in English, German and Arabic.
 
 ## Mirroring
 
-A layout runs right to left when its locale's language is written that way, by the CLDR's data: Arabic, Hebrew, Persian, Urdu and others. Applications change nothing: `Edges`, `Align` and rows keep left and right, and mean them in a left-to-right window.
+A layout runs right to left when its locale's language is written that way, by the CLDR's data: Arabic, Hebrew, Persian, Urdu and others. Applications change nothing: `Edges`, `Corners`, `Align` and rows keep left and right, and mean them in a left-to-right window.
 
 - **Where the direction comes from.** Each box has one. The window's comes from the system's locale, which the session gives to layout with `Layout::set_direction`. A component that provides a `LayoutDirection`, as `Localised` does, gives it to what is inside it. `Element::direction` and `Element::keep_left_to_right` set an element's own.
 - **How layout mirrors.** Sizes are worked out as for left to right, and cached the same way. When a right-to-left box places its children, each goes at the box's width less its left-to-right place and its width. Rows, padding, margins, alignment and justification are mirrored with it. `Style::offset` moves the other way across. A layer below its parent lines up with the parent's right edge.

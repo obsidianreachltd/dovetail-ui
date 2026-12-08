@@ -1,7 +1,7 @@
 //! Drawing a page: [`PageCanvas`] records what is drawn as a list of
 //! commands, in points from the page's top-left corner with y down.
 
-use dovetail_core::{Color, Fit, Picture};
+use dovetail_core::{Color, Corners, Fit, Picture};
 use dovetail_core::{Point, Size};
 use dovetail_image::path::{
   Affine, Cap, Join, Path, Point as PathPoint, Segment, Stroke,
@@ -28,47 +28,39 @@ pub fn rect_path(r: Rect) -> Path {
   ])
 }
 
-/// A rectangle with corners rounded by `radius` as a path.
+/// A rectangle with corners rounded by `radius` as a path: one radius for
+/// every corner, or [`Corners`] for each its own (D0042).
 pub fn rounded_rect_path(
   r: Rect,
-  radius: f32,
+  radius: impl Into<Corners>,
 ) -> Path {
-  let radius = radius
-    .min(r.width / 2.0)
-    .min(r.height / 2.0)
-    .max(0.0);
-  if radius <= 0.0 {
+  let most = (r.width / 2.0).min(r.height / 2.0).max(0.0);
+  let c = radius.into();
+  let fit = |v: f32| v.min(most).max(0.0);
+  let (tl, tr, br, bl) = (
+    fit(c.top_left),
+    fit(c.top_right),
+    fit(c.bottom_right),
+    fit(c.bottom_left),
+  );
+  if tl.max(tr).max(br).max(bl) <= 0.0 {
     return rect_path(r);
   }
-  // The control points of a quarter circle as a cubic curve.
-  let k = radius * (1.0 - 0.552_284_8);
+  // The control points of a quarter circle as a cubic curve are this far
+  // from the corner.
+  let k = |radius: f32| radius * (1.0 - 0.552_284_8);
   let (x0, y0, x1, y1) = (r.x, r.y, r.x + r.width, r.y + r.height);
+  let p = PathPoint::new;
   Path(vec![
-    Segment::Move(PathPoint::new(x0 + radius, y0)),
-    Segment::Line(PathPoint::new(x1 - radius, y0)),
-    Segment::Cubic(
-      PathPoint::new(x1 - k, y0),
-      PathPoint::new(x1, y0 + k),
-      PathPoint::new(x1, y0 + radius),
-    ),
-    Segment::Line(PathPoint::new(x1, y1 - radius)),
-    Segment::Cubic(
-      PathPoint::new(x1, y1 - k),
-      PathPoint::new(x1 - k, y1),
-      PathPoint::new(x1 - radius, y1),
-    ),
-    Segment::Line(PathPoint::new(x0 + radius, y1)),
-    Segment::Cubic(
-      PathPoint::new(x0 + k, y1),
-      PathPoint::new(x0, y1 - k),
-      PathPoint::new(x0, y1 - radius),
-    ),
-    Segment::Line(PathPoint::new(x0, y0 + radius)),
-    Segment::Cubic(
-      PathPoint::new(x0, y0 + k),
-      PathPoint::new(x0 + k, y0),
-      PathPoint::new(x0 + radius, y0),
-    ),
+    Segment::Move(p(x0 + tl, y0)),
+    Segment::Line(p(x1 - tr, y0)),
+    Segment::Cubic(p(x1 - k(tr), y0), p(x1, y0 + k(tr)), p(x1, y0 + tr)),
+    Segment::Line(p(x1, y1 - br)),
+    Segment::Cubic(p(x1, y1 - k(br)), p(x1 - k(br), y1), p(x1 - br, y1)),
+    Segment::Line(p(x0 + bl, y1)),
+    Segment::Cubic(p(x0 + k(bl), y1), p(x0, y1 - k(bl)), p(x0, y1 - bl)),
+    Segment::Line(p(x0, y0 + tl)),
+    Segment::Cubic(p(x0, y0 + k(tl)), p(x0 + k(tl), y0), p(x0 + tl, y0)),
     Segment::Close,
   ])
 }
@@ -297,15 +289,17 @@ impl PageCanvas {
     self.stroke(line_path(from, to), width, color);
   }
 
-  /// A box with corners rounded by `radius`, filled with `fill`, with a
-  /// border inside its edge when `border` gives one: its width and colour.
+  /// A box with corners rounded by `radius`, one for all or [`Corners`]
+  /// for each, filled with `fill`, with a border inside its edge when
+  /// `border` gives one: its width and colour.
   pub fn rounded_rect(
     &mut self,
     r: Rect,
-    radius: f32,
+    radius: impl Into<Corners>,
     fill: Color,
     border: Option<(f32, Color)>,
   ) {
+    let radius = radius.into();
     self.fill(rounded_rect_path(r, radius), fill);
     if let Some((width, color)) = border
       && width > 0.0
@@ -318,11 +312,7 @@ impl PageCanvas {
         (r.width - width).max(0.0),
         (r.height - width).max(0.0),
       );
-      self.stroke(
-        rounded_rect_path(inner, (radius - half).max(0.0)),
-        width,
-        color,
-      );
+      self.stroke(rounded_rect_path(inner, radius.grown(-half)), width, color);
     }
   }
 

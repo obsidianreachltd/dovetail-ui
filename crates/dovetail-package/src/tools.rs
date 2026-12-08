@@ -140,7 +140,8 @@ pub(crate) fn finish_mac(
     done.push("codesign --verify --strict passed".into());
   } else {
     done.push(
-      "not signed (--no-sign): it runs only on the Mac that built it".into(),
+      "not signed (--no-sign): it runs only on the Mac that built it, and macOS refuses its notifications"
+        .into(),
     );
   }
   let link = staging.join("Applications");

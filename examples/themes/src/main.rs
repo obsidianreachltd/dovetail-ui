@@ -5,6 +5,9 @@
 //!   the theme. "System" follows the system's light or dark mode, and its
 //!   high-contrast setting, while the example runs. One section overrides
 //!   part of the theme, and a badge uses a theme extension.
+//! - Three switches change the look (M35): compact density, docked panels
+//!   as islands, shown on a small dock, and the flat look, with no
+//!   shadows.
 //! - `cargo run -p example-themes -- --self-test` chooses each theme,
 //!   checks the colours of the window and its controls, checks that the
 //!   override changes only its own section, and switches the system mode
@@ -15,8 +18,13 @@ mod self_test;
 use std::cell::Cell;
 use std::process::ExitCode;
 
+use dovetail::docking::{
+  Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack, placeholder,
+};
 use dovetail::prelude::*;
-use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
+use dovetail::theme::{
+  Brightness, Density, Theme, ThemeData, ThemeMode, theme,
+};
 use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
 
 /// The themes the window can show.
@@ -38,9 +46,36 @@ pub(crate) struct Badge {
 /// The custom theme's seed: a green.
 pub(crate) const CUSTOM_SEED: Color = Color::hex(0x2e8b57);
 
-/// The theme for each choice: its data, its dark data, and its mode.
+/// How the switches change the look (M35).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Look {
+  /// Compact density.
+  pub(crate) compact: bool,
+  /// Docked panels as islands.
+  pub(crate) islands: bool,
+  /// The flat look: no shadows, and lines round raised things.
+  pub(crate) flat: bool,
+}
+
+impl Look {
+  fn apply(
+    self,
+    mut t: ThemeData,
+  ) -> ThemeData {
+    if self.compact {
+      t = t.with_density(Density::Compact);
+    }
+    t.dock.islands = self.islands;
+    t.elevation.flat |= self.flat;
+    t
+  }
+}
+
+/// The theme for each choice and look: its data, its dark data, and its
+/// mode.
 pub(crate) fn themes(
-  choice: Choice
+  choice: Choice,
+  look: Look,
 ) -> (ThemeData, Option<ThemeData>, ThemeMode) {
   let badge = |t: &ThemeData| Badge {
     background: t.colors.secondary_container,
@@ -48,7 +83,7 @@ pub(crate) fn themes(
   };
   let with_badge = |t: ThemeData| {
     let b = badge(&t);
-    t.with_extension(b)
+    look.apply(t.with_extension(b))
   };
   match choice {
     Choice::Light => (with_badge(ThemeData::light()), None, ThemeMode::Light),
@@ -71,6 +106,8 @@ pub(crate) fn themes(
 thread_local! {
   /// The choice, for the self-test.
   pub(crate) static CHOICE: Cell<Option<Signal<Choice>>> = const { Cell::new(None) };
+  /// The look, for the self-test.
+  pub(crate) static LOOK: Cell<Option<Signal<Look>>> = const { Cell::new(None) };
 }
 
 /// A small label in the theme extension's colours.
@@ -88,7 +125,7 @@ fn BadgeView(#[prop(into)] text: String) -> View {
   Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::xy(8.0, 2.0),
-      radius: 10.0,
+      radius: 10.0.into(),
       background: b.background,
       text_color: Some(b.text),
       font_size: Some(t.text.body_small.size),
@@ -126,8 +163,67 @@ fn Danger() -> View {
     Theme {
       data: data,
       Row {
-        Button { text: "Delete everything" }
+        Button { text: "Delete everything", kind: ButtonKind::Filled }
         Text { value: "This section overrides the primary colour." }
+      }
+    }
+  }
+}
+
+/// A small dock of two panels side by side, to show islands and the flat
+/// look.
+#[component]
+fn SmallDock() -> View {
+  let dock = use_state(|| {
+    Dock::new(
+      vec![
+        PanelInfo::new("files", "Files"),
+        PanelInfo::new("board", "Board"),
+        PanelInfo::new("layers", "Layers"),
+      ],
+      DockLayout::new(Node::split(
+        Axis::Horizontal,
+        vec![
+          (0.35, Node::Tabs(TabStack::of(&["files", "layers"]))),
+          (0.65, Node::Tabs(TabStack::one("board"))),
+        ],
+      )),
+      placeholder,
+    )
+  })
+  .get();
+  let area: View = ui! { DockArea { dock: dock } };
+  Element::new(ElementKind::Box)
+    .style(Style {
+      width: Length::Fill,
+      height: Length::Fixed(140.0),
+      align: dovetail::Align::Stretch,
+      ..Style::default()
+    })
+    .children([area])
+    .into()
+}
+
+/// Switches for density, islands and the flat look.
+#[component]
+fn LookSwitches(look: Signal<Look>) -> View {
+  let l = look.get();
+  ui! {
+    Row {
+      Toggle {
+        value: l.compact,
+        label: "Compact",
+        on_change: move |v| look.update(|l| l.compact = v),
+      }
+      Toggle {
+        value: l.islands,
+        label: "Islands",
+        on_change: move |v| look.update(|l| l.islands = v),
+      }
+      Toggle {
+        value: l.flat,
+        label: "Flat",
+        on_change: move |v| look.update(|l| l.flat = v),
       }
     }
   }
@@ -143,7 +239,7 @@ fn Sample() -> View {
       gap: t.spacing.of(3.0),
       padding: Edges::all(t.spacing.of(4.0)),
       background: t.colors.surface_container_low,
-      radius: t.shapes.large,
+      radius: t.shapes.large.into(),
       border: dovetail::Border { width: 1.0, color: t.colors.outline_variant },
       width: Length::Fill,
       ..Style::default()
@@ -153,7 +249,7 @@ fn Sample() -> View {
       ui! { Text { value: "Body text, in the theme's body style." } },
       ui! {
         Row {
-          Button { text: "Primary" }
+          Button { text: "Primary", kind: ButtonKind::Filled }
           Button { text: "Disabled", enabled: false }
           BadgeView { text: "Extension" }
         }
@@ -162,6 +258,7 @@ fn Sample() -> View {
       ui! { TextField { value: name.get(), label: "Name", on_change: move |v| name.set(v) } },
       ui! { dovetail::controls::ProgressBar { value: Some(0.6), label: "Progress" } },
       ui! { Danger {} },
+      ui! { SmallDock {} },
     ])
     .into();
   card
@@ -194,8 +291,10 @@ fn Chooser(choice: Signal<Choice>) -> View {
 #[component]
 fn App() -> View {
   let choice = use_state(|| Choice::Light);
+  let look = use_state(Look::default);
   CHOICE.set(Some(choice));
-  let (data, dark, mode) = themes(choice.get());
+  LOOK.set(Some(look));
+  let (data, dark, mode) = themes(choice.get(), look.get());
   let content: View = Element::new(ElementKind::Column)
     .style(Style {
       gap: 16.0,
@@ -205,6 +304,7 @@ fn App() -> View {
     })
     .children([
       ui! { Chooser { choice: choice } },
+      ui! { LookSwitches { look: look } },
       ui! { Sample {} },
     ])
     .into();

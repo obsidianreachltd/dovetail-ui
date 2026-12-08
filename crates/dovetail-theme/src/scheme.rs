@@ -16,8 +16,8 @@ pub enum Brightness {
   Dark,
 }
 
-/// Dovetail's own deep slate blue: the seed of the default themes.
-pub const DOVETAIL_SLATE: Color = Color::hex(0x33415c);
+/// Dovetail's own clear blue: the seed of the default themes (D0043).
+pub const DOVETAIL_BLUE: Color = Color::hex(0x2f6fdf);
 
 /// The least contrast text has with its background: WCAG AA.
 pub const TEXT_CONTRAST: f32 = 4.5;
@@ -173,9 +173,11 @@ impl ColorScheme {
       hue,
       chroma: (colourful * 0.3).min(0.045),
     };
+    // Neutrals take a little of the seed's hue, so greys are not dead
+    // (M35).
     let neutral = Palette {
       hue,
-      chroma: (colourful * 0.05).min(0.008),
+      chroma: (colourful * 0.15).min(0.008),
     };
     let variant = Palette {
       hue,
@@ -183,20 +185,22 @@ impl ColorScheme {
     };
     let red = Palette { hue: 27.0, chroma: 0.19 };
     let dark = brightness == Brightness::Dark;
-    // Tones of each role, light and dark, as in Material 3.
+    // Tones of each role, light and dark, as in Material 3. M35 made the
+    // light surfaces closer together, so bars and panels are quieter, and
+    // the dark ones less black, as in VS Code and the JetBrains IDEs.
     let pick =
       |light: f32, dark_tone: f32| if dark { dark_tone } else { light };
 
-    let surface = neutral.at(pick(98.0, 6.0));
+    let surface = neutral.at(pick(99.0, 11.0));
     let primary_c = primary.at(pick(40.0, 80.0));
     let primary_container = primary.at(pick(90.0, 30.0));
     let secondary_container = secondary.at(pick(90.0, 30.0));
     let error = red.at(pick(40.0, 80.0));
     let containers = [
-      neutral.at(pick(96.0, 10.0)),
-      neutral.at(pick(94.0, 12.0)),
-      neutral.at(pick(92.0, 17.0)),
-      neutral.at(pick(90.0, 22.0)),
+      neutral.at(pick(97.0, 13.0)),
+      neutral.at(pick(95.0, 16.0)),
+      neutral.at(pick(93.0, 19.0)),
+      neutral.at(pick(91.0, 23.0)),
     ];
     // Text is checked against the most raised surface it can sit on.
     let highest = containers[3];
@@ -235,8 +239,10 @@ impl ColorScheme {
       surface_container: containers[1],
       surface_container_high: containers[2],
       surface_container_highest: highest,
+      // Borders that must be seen keep 3 to 1 with the surface; lines
+      // that only separate are faint (M35).
       outline: variant.at(pick(50.0, 60.0)),
-      outline_variant: variant.at(pick(80.0, 30.0)),
+      outline_variant: variant.at(pick(88.0, 25.0)),
       error,
       on_error: readable(red, pick(100.0, 20.0), error, dark),
       selection: primary.at(pick(85.0, 35.0)),
@@ -356,7 +362,7 @@ mod tests {
   #[test]
   fn schemes_from_many_seeds_have_readable_text() {
     let mut seeds = vec![
-      DOVETAIL_SLATE,
+      DOVETAIL_BLUE,
       Color::BLACK,
       Color::WHITE,
     ];
@@ -394,20 +400,46 @@ mod tests {
     );
   }
 
+  /// M35 step 7: neutrals carry a little of the seed's hue, lines that
+  /// only separate are faint, and borders that must be seen have 3 to 1
+  /// with every surface, as WCAG asks of parts of controls.
+  #[test]
+  fn neutrals_are_tinted_lines_faint_and_borders_seen() {
+    for b in [Brightness::Light, Brightness::Dark] {
+      let s = ColorScheme::from_seed(DOVETAIL_BLUE, b);
+      let surface = Oklch::from_color(s.surface);
+      assert!(surface.c > 0.002 && surface.c < 0.02, "{b:?} {surface:?}");
+      let faint = contrast(s.outline_variant, s.surface);
+      assert!((1.1..2.0).contains(&faint), "{b:?} faint lines {faint:.2}");
+      for bg in [
+        s.surface,
+        s.surface_container_low,
+        s.surface_container,
+        s.surface_container_high,
+        s.surface_container_highest,
+      ] {
+        let seen = contrast(s.outline, bg);
+        assert!(seen >= 3.0, "{b:?} borders {seen:.2}");
+      }
+    }
+    let grey = ColorScheme::from_seed(Color::hex(0x808080), Brightness::Light);
+    assert!(Oklch::from_color(grey.surface).c < 0.002, "grey stays grey");
+  }
+
   #[test]
   fn the_default_light_scheme_keeps_its_seed() {
     let light =
-      ColorScheme::from_seed_fidelity(DOVETAIL_SLATE, Brightness::Light);
-    assert_eq!(light.primary, DOVETAIL_SLATE);
+      ColorScheme::from_seed_fidelity(DOVETAIL_BLUE, Brightness::Light);
+    assert_eq!(light.primary, DOVETAIL_BLUE);
     assert!(contrast(light.on_primary, light.primary) >= TEXT_CONTRAST);
   }
 
   #[test]
   fn the_seed_sets_the_hue_and_dark_schemes_are_dark() {
-    let light = ColorScheme::from_seed(DOVETAIL_SLATE, Brightness::Light);
-    let dark = ColorScheme::from_seed(DOVETAIL_SLATE, Brightness::Dark);
+    let light = ColorScheme::from_seed(DOVETAIL_BLUE, Brightness::Light);
+    let dark = ColorScheme::from_seed(DOVETAIL_BLUE, Brightness::Dark);
     let hue = |c| Oklch::from_color(c).h;
-    assert!((hue(light.primary) - hue(DOVETAIL_SLATE)).abs() < 3.0);
+    assert!((hue(light.primary) - hue(DOVETAIL_BLUE)).abs() < 3.0);
     assert!(crate::color::luminance(light.surface) > 0.8);
     assert!(crate::color::luminance(dark.surface) < 0.05);
     assert!(crate::color::luminance(dark.on_surface) > 0.6);

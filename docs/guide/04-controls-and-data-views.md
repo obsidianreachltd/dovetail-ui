@@ -92,6 +92,7 @@ Most controls that can be used have `enabled`, which is `true` unless you say ot
 ```rust
 Button {
     text: "Add",
+    kind: ButtonKind::Filled,
     icon: Some(icons::plus()),
     enabled: !name.get().trim().is_empty(),
     on_click: add,
@@ -200,6 +201,7 @@ fn PlantEditor(plant: Plant, plants: Signal<Vec<Plant>>) -> View {
                 data: danger(),
                 Button {
                     text: "Remove",
+                    kind: ButtonKind::Filled,
                     on_click: move |_| plants.update(|plants| plants.retain(|p| p.id != id)),
                 }
             }

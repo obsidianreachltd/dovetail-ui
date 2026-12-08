@@ -141,7 +141,7 @@ fn card(
       gap: t.spacing.of(3.0),
       padding: Edges::all(t.spacing.of(4.0)),
       background: t.colors.surface_container_low,
-      radius: t.shapes.large,
+      radius: t.shapes.large.into(),
       border: dovetail::Border {
         width: 1.0,
         color: t.colors.outline_variant,
@@ -218,7 +218,7 @@ fn Controls(state: State) -> View {
         Row {
           Tooltip {
             text: "Saves the settings",
-            Button { text: "Save", on_click: move |_| say("Saved".into()) }
+            Button { text: "Save", kind: ButtonKind::Filled, on_click: move |_| say("Saved".into()) }
           }
           Link { text: "Read the help", on_click: move |_| say("Help opened".into()) }
         }
@@ -310,7 +310,7 @@ fn Cursors() -> View {
         width: Length::Fixed(80.0),
         padding: Edges::all(t.spacing.of(1.0)),
         font_size: Some(t.text.label.size),
-        radius: t.shapes.small,
+        radius: t.shapes.small.into(),
         border: dovetail::Border {
           width: 1.0,
           color: t.colors.outline_variant,
@@ -380,7 +380,7 @@ fn Side(
         width: 1.0,
         color: theme().colors.outline_variant,
       },
-      radius: 6.0,
+      radius: 6.0.into(),
       ..Style::default()
     })
     .role(Role::Group)

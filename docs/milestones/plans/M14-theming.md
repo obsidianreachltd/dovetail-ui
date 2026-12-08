@@ -5,7 +5,7 @@
 | ID | M14 |
 | Status | In progress |
 | Overview | [M14 overview](../overviews/M14-theming.md) |
-| Last updated | 2026-11-23 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -80,12 +80,14 @@ Build `dovetail-theme`: a theme that holds an application's colours, text styles
 - **Colours change a little** from today's constants, because the default theme is made from a seed. Pictures in the docs may look slightly different.
 - **System settings on Linux** come from `gsettings`, which only GNOME and desktops like it have. Elsewhere, light is assumed.
 - **macOS and Linux code not run here:** it is type-checked, and must be run on those systems.
+  - 2026-12-08: it was run in the checks by hand on Linux and macOS, which passed.
 
 ## Testing
 
 - **Unit tests** for passing values down, colour conversion, schemes and contrast, and weights.
 - **`examples/themes --self-test`** for the themes in a real window, switching between them, and the window style.
-- **By hand, on each system:** switching the system between light and dark while the example runs. Not done yet.
+- **By hand, on each system:** switching the system between light and dark while the example runs. Not done yet on Windows.
+  - 2026-12-08: the checks by hand passed on Linux (GNOME) and macOS.
 - **Results on 2026-11-23**, Windows 11:
   - 256 workspace tests pass, every GPU test passes, and every example's self-test passes;
   - the real example, driven through UI Automation only, with no keys or mouse input: pictures of the light, dark, custom and system themes look right. The dark theme has a dark title bar. The system theme came out dark, because this machine is set to dark mode, so reading the system works. Headings use Segoe UI Semibold.

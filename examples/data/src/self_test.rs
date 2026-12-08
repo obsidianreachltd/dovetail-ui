@@ -569,7 +569,7 @@ impl Test {
         let header = boxes
           .iter()
           .filter_map(element)
-          .any(|e| e.style.background == look.header);
+          .any(|e| e.style.background == look.line);
         want(
           style == Some(window_style(&t)) && header,
           format!(

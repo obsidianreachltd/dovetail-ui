@@ -5,7 +5,7 @@
 | ID | M25 |
 | Status | In progress |
 | Overview | [M25 overview](../overviews/M25-pickers-and-tool-palettes.md) |
-| Last updated | 2026-11-27 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -48,6 +48,7 @@ Add the controls that tools and editors need beyond the everyday ones: date and 
 3. [x] **Platform:** the local date on Windows, Linux and macOS, in `crates/dovetail-desktop/src/platform/`, with a `// SAFETY:` comment on every `unsafe` block.
    - Done on 2026-11-27: `GetLocalTime` on Windows, and `time` and `localtime_r` from the C library on Linux and macOS (`platform/local_time.rs`). The desktop installs it as the date source when a loop starts, and takes it away at the end.
    - The time zone offset is not read: nothing in M25 needs it. The Linux and macOS calls are type-checked here, and need CI and a check by hand.
+   - 2026-12-08: the checks by hand passed on Linux and macOS, with today marked in the calendar.
 4. [x] **Command state:**
    - a command can be defined as on or off, or as one of a group of which one is on;
    - `set_on` and a rule like `enabled_when`, read where the command is shown, so every view follows it;
@@ -57,6 +58,7 @@ Add the controls that tools and editors need beyond the everyday ones: date and 
 5. [x] **Menus show the state:** a tick or a dot in `MenuBar`, `ContextMenu` and `CommandSearch`, and in macOS's own menu bar. Assistive tools read it as checked.
    - Done on 2026-11-27: a menu that has a command with state leaves room before every item for a tick (a toggle) or a dot (a choice). The items are `MenuItemCheckBox` or `MenuItemRadio`, toggled. Command search shows the tick, and its results say "On" or "Off" in their description, since a list option that is toggled reads as selected.
    - `MenuItemSpec::Command` has `checked`, and macOS sets the item's state with `setState:`. Type-checked only.
+   - 2026-12-08: the check by hand passed on macOS, with ticks in its own menu bar.
 6. [x] **`ToggleButton` and `ButtonGroup`** in `dovetail-controls`:
    - a toggle button with an icon, text, or both, pressed while on;
    - a button group across or down, with shared edges, and one choice, several, or none;
@@ -112,6 +114,7 @@ Add the controls that tools and editors need beyond the everyday ones: date and 
 13. [x] **Tests**, listed under Testing below.
     - Done on 2026-11-27: `crates/dovetail-controls/tests/pickers.rs` (10 tests), `crates/dovetail-commands/tests/state.rs` (9 tests), unit tests in core, theme, controls and commands, an AccessKit tree test in `crates/dovetail-desktop/src/access.rs`, and the B0015 test in `crates/dovetail-session/tests/session.rs`.
 14. [ ] **Checks by hand** on Windows, Linux and macOS, then the report.
+    - 2026-12-08: the checks by hand passed on Linux and macOS. Still to do: the checks on Windows, then the report.
 
 ## Prototypes and open decisions
 
@@ -155,6 +158,7 @@ All decided in [D0030](../../decisions/D0030-pickers-and-tool-palettes.md):
   - today marked in the calendar;
   - the palette in a floating panel;
   - ticks in macOS's own menu bar.
+  - 2026-12-08: passed on Linux and macOS. Windows is still to do.
 
 ## Done when
 

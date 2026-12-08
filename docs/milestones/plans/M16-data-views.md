@@ -5,7 +5,7 @@
 | ID | M16 |
 | Status | In progress |
 | Overview | [M16 overview](../overviews/M16-data-views.md) |
-| Last updated | 2026-11-24 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -87,7 +87,8 @@ Build `dovetail-data`: lists, trees and tables that show very many rows quickly 
 - **AccessKit tree tests** in the desktop: roles, the position of a row in the whole collection, selection, the current row, sorting and the table's size.
 - **`examples/data --self-test`** in a real window, using each view with the pointer and the keyboard.
 - **`examples/data --bench`** records the time to build each view and to scroll a frame.
-- **By hand, on each system:** that scrolling feels smooth, and that selection follows the system's habits.
+- **By hand, on each system:** that scrolling feels smooth, and that selection follows the system's habits. Not done yet on Windows.
+  - 2026-12-08: the checks by hand passed on Linux and macOS.
 - **Results on 2026-11-24**, Windows 11:
   - 297 workspace tests pass, every GPU test passes, and clippy is clean, including for macOS and Linux;
   - `examples/data --self-test` passes all 23 steps, and every other example's self-test passes, twice each;
