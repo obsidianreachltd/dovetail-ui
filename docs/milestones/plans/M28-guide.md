@@ -80,6 +80,16 @@ Write a guide that takes a developer who is new to Dovetail from `dovetail new` 
 7. [ ] **Checks by hand:** following the getting-started chapter on a clean machine of each system, from installing Rust to a running application. Then reading every chapter through once on GitHub, and then the report.
    - 2026-12-08: the getting-started chapter was followed by hand on a clean machine of macOS and of Linux, and passed.
    - Still to do: the same check on Windows, reading every chapter through once on GitHub, and then the report. Criterion 2 waits for the Windows check.
+8. [x] **Help for coding agents in new projects.** Developers often work with coding agents, such as Claude Code, Codex and Cursor. An agent needs the framework's rules that are not obvious from its API, and the commands to run, in a file it reads.
+   - `dovetail new` writes an `AGENTS.md`. It lists the project's files, points to the guide and the API documentation, and gives the rules from Dovetail's own `AGENTS.md` that apply to applications: state, windows, `History`, the theme, messages, accessibility, motion, canvases and the clock. It then gives the testing rules and the commands to run.
+   - It points to the guide in the same way as `src/main.rs`: by path for a command built from a copy of the repository, and online at the release's tag otherwise.
+   - Done on 2026-12-08. A test in `new.rs` checks that every placeholder is filled and that each rule and command is there. `new_project.rs` checks that the guide it names exists. Chapter 1's table of the project's files lists it.
+   - Three more files were agreed with the user the same day, so agents can check their work as the framework does:
+     - **`CLAUDE.md`**, which imports `AGENTS.md` with `@AGENTS.md`. Claude Code reads `CLAUDE.md`, not `AGENTS.md`. A file is used rather than a symlink, because symlinks are unreliable on Windows.
+     - **`rust-toolchain.toml`**, pinned to the Rust version Dovetail is tested with, so the agent, the developer and their CI build with the same Rust. A test checks that its channel is the same as the repository's.
+     - **A `--self-test`** in `src/main.rs`, which clicks the button in a real window with `TestWindows`, for agents to extend. So `dovetail-testing` moves from `[dev-dependencies]` to `[dependencies]`, with its `windows` feature.
+   - `examples/guide`'s `chapter-01.rs` is now the same as the program `dovetail new garden` makes, self-test included, and chapter 1 shows all of it. A test in `new.rs` checks that the two stay the same, so CI's run of every chapter's self-test also runs the new project's. Chapter 1 explains the new files and the self-test, and chapter 10 says that new projects have one.
+   - Left out, after weighing them: `rustfmt.toml` and clippy settings, since agents expect the defaults; a README, which people rewrite anyway; and a flag to leave `AGENTS.md` out, since it is easy to delete.
 
 ## Prototypes and open decisions
 

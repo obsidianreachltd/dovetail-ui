@@ -37,8 +37,8 @@ impl Source {
     }
   }
 
-  /// The lines in `[dependencies]` and `[dev-dependencies]` for the
-  /// framework and its testing package, each with a comment.
+  /// The lines in `[dependencies]` for the framework and its testing
+  /// package, each with a comment.
   fn dependencies(&self) -> (String, String) {
     let (comment, ui, testing) = match self {
       Source::Clone(root) => (
@@ -48,7 +48,7 @@ impl Source {
           toml_path(&root.join("crates").join("dovetail-ui"))
         ),
         format!(
-          "{{ path = {} }}",
+          "{{ path = {}, features = [\"windows\"] }}",
           toml_path(&root.join("crates").join("dovetail-testing"))
         ),
       ),
@@ -60,7 +60,7 @@ impl Source {
           toml_string(tag)
         ),
         format!(
-          "{{ git = {}, tag = {} }}",
+          "{{ git = {}, tag = {}, features = [\"windows\"] }}",
           toml_string(release::REPOSITORY),
           toml_string(tag)
         ),
@@ -71,7 +71,10 @@ impl Source {
           "{{ package = \"dovetail-ui\", version = {} }}",
           toml_string(version)
         ),
-        toml_string(version),
+        format!(
+          "{{ version = {}, features = [\"windows\"] }}",
+          toml_string(version)
+        ),
       ),
     };
     (
@@ -191,12 +194,92 @@ clicked = { $count ->
 click-me = Click me
 ";
 
+/// The Rust version a new project builds with: the one Dovetail itself is
+/// built and tested with, in the repository's `rust-toolchain.toml`. A
+/// test checks that the two are the same.
+const TOOLCHAIN: &str =
+  "# The Rust version this project builds with, which rustup installs on the
+# first build. It is the version Dovetail was tested with when the project
+# was made. New Rust versions bring new clippy lints, so upgrade it on
+# purpose.
+[toolchain]
+channel = \"1.100.0\"
+components = [\"clippy\", \"rustfmt\"]
+profile = \"minimal\"
+";
+
+/// A new project's file for Claude Code, which reads `CLAUDE.md` rather
+/// than `AGENTS.md`. It imports `AGENTS.md`, so there is one set of rules.
+const CLAUDE: &str = "<!-- Claude Code reads this file. The instructions are in AGENTS.md, which other coding agents read too. -->
+@AGENTS.md
+";
+
+/// A new project's instructions for coding agents, such as Claude Code,
+/// Codex and Cursor. `{title}` and `{guide}` are filled in by `files`.
+const AGENTS: &str = "# AGENTS.md
+
+Instructions for coding agents working in this project. People can follow them too.
+
+## The project
+
+{title} is a desktop application for Windows, Linux and macOS, built with Dovetail UI. The framework is the `dovetail-ui` package, used in code as `dovetail`.
+
+- `src/main.rs` is the application, with its tests and its `--self-test`.
+- `messages/` has the words the windows show: `en.ftl` in English, and a file for each other language.
+- `Cargo.toml` has the package and, in `[package.metadata.dovetail]`, who the application is. Never change its `id` once people have installed the application.
+- `icon.svg` is the application's icon.
+- `rust-toolchain.toml` pins the Rust version. Change it only on purpose.
+- `CLAUDE.md` points Claude Code to this file. Keep the instructions here.
+
+## Read before you write
+
+- The guide explains each part of Dovetail, with a worked example: {guide}
+- The API documentation is in `cargo doc --open`.
+- Read the guide's chapter on a part of the framework before you use it for the first time. Do not guess its API.
+
+## Writing the application
+
+- **State is made while a component builds,** with `use_state`. This includes framework objects such as `Commands`, `Dock`, `Document`, `Selection` and `Expansion`, for example `use_state(Commands::new)`.
+- **Keep state in signals, not in views.** Views are built again often. Docking builds a panel's content again when the panel moves.
+- **Top-level windows are `Window` components,** opened while shown and closed when they go. Keep their places in `SavedWindows`, by name.
+- **Edits go through `History`,** so they can be undone. Change a `Document` only with `edit`.
+- **Colours come from the theme,** through `theme()`. Do not write fixed colours, so that light, dark and high-contrast themes all work.
+- **Words come from `messages/`,** shown with `tr!`. Add each new message to `en.ftl`.
+- **Accessibility:** give every control a role and every text field a `label`. A picture has a label, or is decoration.
+- **Animate with `use_animated`,** not timers of your own, so that less motion and tests reach it. Take the `Transition` from `theme().motion`.
+- **Canvases use Dovetail's wgpu,** `dovetail::render::wgpu`, not a wgpu of their own.
+- **Code on the UI thread reads the time with `dovetail::now()`,** so that tests can move it.
+
+## Testing
+
+- **Test the user interface without a window first,** with `TestUi` from `dovetail-testing`. `src/main.rs` has an example.
+- **Find elements by role and label,** as a screen reader would, with `role`, `label` and `text`.
+- **Input goes through the window,** with `click`, `key` and `type_text`, never through the system.
+- **Move the test clock with `advance`.** Never sleep for timers.
+- **The `--self-test`** in `src/main.rs` drives the program in a real window with `TestWindows`. Run it with `cargo run -- --self-test`. Add to it only what a test without a window cannot check, such as drawing, dialogs and drags. The guide's chapter on testing shows how.
+- **Add or change a test with each change in behaviour.**
+
+## Commands
+
+Run these before you finish any change:
+
+```sh
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+- `dovetail dev` runs the application, and builds and starts it again on each save. It runs until it is stopped, so start it in the background, or use `dovetail build` only to check that the application builds.
+- `cargo run -- --self-test` runs the self-test. Run it after a change to what the windows show.
+- `dovetail build --package` makes an installer for this system.
+";
+
 /// The files of a new project called `name`.
 pub(crate) fn files(
   name: &str,
   source: &Source,
 ) -> Vec<(&'static str, String)> {
-  let (dependency, dev_dependency) = source.dependencies();
+  let (dependency, testing) = source.dependencies();
   let (guide_intro, guide) = source.guide();
   let cargo_toml = format!(
     r#"[package]
@@ -206,10 +289,10 @@ edition = "2024"
 
 [dependencies]
 {dependency}
-
-[dev-dependencies]
-# Tests that run the window's components with no window, in `cargo test`.
-{dev_dependency}
+# Tests: those that run the window's components with no window, in
+# `cargo test`, and the `--self-test`, which drives a real window. The
+# self-test is part of the program, so this is not a dev-dependency.
+{testing}
 
 # Who the application is, for `dovetail build --package` and for the
 # system while it runs. The id never changes once people have installed it.
@@ -273,6 +356,11 @@ fn App() -> View {{
 }}
 
 fn main() {{
+    // `--self-test` drives the program in a real window instead, below.
+    if std::env::args().any(|a| a == "--self-test") {{
+        self_test::run();
+        return;
+    }}
     // The name and id in Cargo.toml's [package.metadata.dovetail].
     dovetail::set_identity(dovetail::identity!());
     if let Err(error) = dovetail::run({title}, ui! {{ App {{}} }}) {{
@@ -297,6 +385,25 @@ mod tests {{
         ui.find(text("Clicked 1 time"));
     }}
 }}
+
+/// Run this with `cargo run -- --self-test`. It opens the window for real,
+/// as the program does, and clicks through the window's own input. Check
+/// here only what a test without a window cannot.
+mod self_test {{
+    use dovetail::prelude::*;
+    use dovetail_testing::windows::TestWindows;
+    use dovetail_testing::{{label, text}};
+
+    pub fn run() {{
+        let mut t = TestWindows::new();
+        let w = t.open({title}, (400.0, 300.0), ui! {{ super::App {{}} }});
+        t.find(w, text("Clicked 0 times"));
+        t.click(w, label("Click me"));
+        t.find(w, text("Clicked 1 time"));
+        println!("PASS  the button counts its clicks");
+        t.close(w);
+    }}
+}}
 "#,
     // Names are letters, digits, `-` and `_` (`check_name`), so this is a
     // valid Rust string literal too.
@@ -306,6 +413,14 @@ mod tests {{
     ("Cargo.toml", cargo_toml),
     ("src/main.rs", main_rs),
     ("messages/en.ftl", MESSAGES.to_owned()),
+    ("rust-toolchain.toml", TOOLCHAIN.to_owned()),
+    ("CLAUDE.md", CLAUDE.to_owned()),
+    (
+      "AGENTS.md",
+      AGENTS
+        .replace("{title}", &title_case(name))
+        .replace("{guide}", &guide),
+    ),
     (".gitignore", "/target\n".to_owned()),
     ("icon.svg", dovetail::package::DEFAULT_ICON.to_owned()),
   ]
@@ -501,17 +616,22 @@ mod tests {
     assert!(files.iter().any(
       |(f, c)| *f == "messages/en.ftl" && c.contains("click-me = Click me")
     ));
-    // A test comes with it, and what it needs: the testing package, next
-    // to dovetail-ui.
-    assert!(cargo.contains("\n[dev-dependencies]\n"), "{cargo}");
+    // A test and a self-test come with it, and what they need: the testing
+    // package, next to dovetail-ui, with its real windows. The self-test is
+    // part of the program, so the package is not a dev-dependency.
+    assert!(!cargo.contains("[dev-dependencies]"), "{cargo}");
     assert!(main.contains("fn clicking_the_button_counts()"));
+    assert!(main.contains("self_test::run();"));
+    assert!(main.contains(r#"t.open("my-app", "#), "{main}");
     // A path in this system's own form.
     let root = Path::new("src").join("dovetail");
     let native = super::files("my-app", &Source::Clone(root.clone()));
     let cargo = file(&native, "Cargo.toml");
     let testing = toml_path(&root.join("crates").join("dovetail-testing"));
     assert!(
-      cargo.contains(&format!("dovetail-testing = {{ path = {testing} }}")),
+      cargo.contains(&format!(
+        "dovetail-testing = {{ path = {testing}, features = [\"windows\"] }}"
+      )),
       "{cargo}"
     );
   }
@@ -529,7 +649,7 @@ mod tests {
     );
     assert!(
       cargo.contains(&format!(
-        "\ndovetail-testing = {{ git = {repo}, tag = \"v0.1.0\" }}\n"
+        "\ndovetail-testing = {{ git = {repo}, tag = \"v0.1.0\", features = [\"windows\"] }}\n"
       )),
       "{cargo}"
     );
@@ -545,10 +665,110 @@ mod tests {
       "{cargo}"
     );
     assert!(
-      cargo.contains("\ndovetail-testing = \"0.1.0\"\n"),
+      cargo.contains(
+        "\ndovetail-testing = { version = \"0.1.0\", features = [\"windows\"] }\n"
+      ),
       "{cargo}"
     );
     assert!(!cargo.contains("git ="), "{cargo}");
+  }
+
+  #[test]
+  fn the_project_has_instructions_for_coding_agents() {
+    let root = Path::new("src").join("dovetail");
+    let made = files("my-app", &Source::Clone(root.clone()));
+    let agents = file(&made, "AGENTS.md");
+    assert!(agents.starts_with("# AGENTS.md\n"), "{agents}");
+    // Every placeholder is filled: the name people see, and the guide.
+    assert!(!agents.contains("{title}") && !agents.contains("{guide}"));
+    assert!(
+      agents.contains("My App is a desktop application"),
+      "{agents}"
+    );
+    let guide = root.join("docs").join("guide").join("README.md");
+    assert!(
+      agents.contains(&format!("worked example: {}\n", guide.display())),
+      "{agents}"
+    );
+    // The framework's rules for applications, and the commands to run.
+    for rule in [
+      "`use_state`",
+      "signals, not in views",
+      "`Window` components",
+      "`History`",
+      "`theme()`",
+      "`use_animated`",
+      "`dovetail::render::wgpu`",
+      "`TestUi`",
+      "`advance`",
+      "`--self-test`",
+      "cargo fmt\n",
+      "cargo clippy --all-targets -- -D warnings\n",
+      "cargo test\n",
+      "`dovetail dev`",
+      "cargo run -- --self-test",
+      "`dovetail build --package`",
+      "`rust-toolchain.toml`",
+    ] {
+      assert!(agents.contains(rule), "no {rule} in {agents}");
+    }
+    // A released command points to the guide online.
+    let git = files("my-app", &Source::Git { tag: "v0.1.0".into() });
+    assert!(file(&git, "AGENTS.md").contains(&format!(
+      "{}/blob/v0.1.0/docs/guide/README.md",
+      release::REPOSITORY
+    )));
+  }
+
+  #[test]
+  fn claude_code_reads_the_same_instructions() {
+    let made = files("my-app", &Source::Git { tag: "v0.1.0".into() });
+    let claude = file(&made, "CLAUDE.md");
+    assert!(claude.lines().any(|l| l == "@AGENTS.md"), "{claude}");
+  }
+
+  /// The `channel = "..."` line of a `rust-toolchain.toml`.
+  fn channel(toolchain: &str) -> &str {
+    toolchain
+      .lines()
+      .find(|l| l.starts_with("channel = "))
+      .unwrap_or_else(|| panic!("no channel in {toolchain}"))
+  }
+
+  #[test]
+  fn the_project_builds_with_the_rust_dovetail_is_tested_with() {
+    let made = files("my-app", &Source::Git { tag: "v0.1.0".into() });
+    let ours = std::fs::read_to_string(
+      Path::new(env!("CARGO_MANIFEST_DIR")).join("../../rust-toolchain.toml"),
+    )
+    .unwrap();
+    assert_eq!(channel(file(&made, "rust-toolchain.toml")), channel(&ours));
+  }
+
+  /// `text` without the lines that start with `//!` or `// guide:`.
+  fn without_header_and_markers(text: &str) -> String {
+    text
+      .lines()
+      .filter(|l| {
+        !l.starts_with("//!") && !l.trim_start().starts_with("// guide:")
+      })
+      .collect::<Vec<_>>()
+      .join("\n")
+  }
+
+  /// Chapter 1 of the guide shows the program that `dovetail new garden`
+  /// makes. Its copy in the guide's example must stay the same.
+  #[test]
+  fn the_guide_shows_the_program_that_new_makes() {
+    let made = files("garden", &Source::Git { tag: "v0.1.0".into() });
+    let chapter = std::fs::read_to_string(
+      Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/guide/src/bin/chapter-01.rs"),
+    )
+    .unwrap();
+    let made = without_header_and_markers(file(&made, "src/main.rs"));
+    let chapter = without_header_and_markers(&chapter);
+    assert_eq!(made.trim(), chapter.trim());
   }
 
   #[test]
