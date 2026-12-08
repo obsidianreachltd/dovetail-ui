@@ -619,13 +619,52 @@ thread_local! {
 /// Whether the user allowed notifications: unknown (-1), no (0) or yes (1).
 static ALLOWED: AtomicI8 = AtomicI8::new(-1);
 
+/// The description of an `NSError`, or `None` for nil.
+///
+/// # Safety
+///
+/// `error` must be null or a live NSError.
+unsafe fn error_text(error: Id) -> Option<String> {
+  if error.is_null() {
+    return None;
+  }
+  // SAFETY: `-localizedDescription` returns an NSString, read at once.
+  Some(unsafe { read_string(send(error, c"localizedDescription")) })
+}
+
 /// The block for `requestAuthorizationWithOptions:completionHandler:`.
+/// macOS refuses an application it does not accept, such as an unsigned
+/// bundle, without asking the user, and says so only here.
 extern "C" fn authorized(
   _: *mut Block,
   granted: i8,
-  _: Id,
+  error: Id,
 ) {
   ALLOWED.store(i8::from(granted != 0), Ordering::Relaxed);
+  // SAFETY: the system passes a live NSError, or nil.
+  match unsafe { error_text(error) } {
+    Some(e) => eprintln!(
+      "dovetail: macOS refused notifications ({e}). The bundle must be \
+       signed, at least ad hoc: `dovetail build --package` without \
+       `--no-sign` does it."
+    ),
+    None if granted == 0 => eprintln!(
+      "dovetail: notifications are turned off for this application in \
+       System Settings."
+    ),
+    None => {},
+  }
+}
+
+/// The block for `addNotificationRequest:withCompletionHandler:`.
+extern "C" fn added(
+  _: *mut Block,
+  error: Id,
+) {
+  // SAFETY: the system passes a live NSError, or nil.
+  if let Some(e) = unsafe { error_text(error) } {
+    eprintln!("dovetail: macOS did not show a notification ({e}).");
+  }
 }
 
 /// `-userNotificationCenter:willPresentNotification:withCompletionHandler:`:
@@ -681,6 +720,8 @@ extern "C" fn did_receive(
 pub(crate) struct Notifier {
   center: Id,
   next: u64,
+  /// The completion block of each request, made once.
+  added: *mut Block,
 }
 
 impl Notifier {
@@ -692,7 +733,7 @@ impl Notifier {
     // which lives for the process. The delegate is a subclass of NSObject
     // made once with two methods whose type strings match `will_present`
     // and `did_receive`, kept for the process, as the center does not
-    // retain it. The authorization block is global.
+    // retain it. The authorization and request blocks are global.
     unsafe {
       let bundle = send(class(c"NSBundle"), c"mainBundle");
       if send(bundle, c"bundleIdentifier").is_null() {
@@ -735,7 +776,9 @@ impl Notifier {
         AUTHORIZE,
         global_block(done as *const c_void),
       );
-      Ok(Notifier { center, next: 0 })
+      let done: extern "C" fn(*mut Block, Id) = added;
+      let added = global_block(done as *const c_void);
+      Ok(Notifier { center, next: 0, added })
     }
   }
 
@@ -790,6 +833,8 @@ impl Notifier {
     // SAFETY: each object is made with its class's own constructors, given
     // to the next, and released once the next holds it. The arrays and
     // sets are autoreleased class constructors, held by what takes them.
+    // The completion block is global, made in `new`, and lives for the
+    // process.
     unsafe {
       let content = send(
         send(class(c"UNMutableNotificationContent"), c"alloc"),
@@ -878,7 +923,7 @@ impl Notifier {
         self.center,
         sel(c"addNotificationRequest:withCompletionHandler:"),
         request,
-        std::ptr::null_mut(),
+        self.added,
       );
     }
     CLICKS.with_borrow_mut(|c| c.push((id.clone(), on_click)));

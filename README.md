@@ -171,7 +171,7 @@ Dovetail is built in milestones. The [completion matrix](docs/milestones/README.
 - **Built and tested on Windows:** everything in [Features](#features). Some checks by hand on Windows are still to do; each milestone's plan says which.
 - **Tested in CI on Linux and macOS:** the workspace tests, the GPU painting tests, and some examples' self-tests.
 - **Checked by hand on Linux and macOS:** the checks in each milestone's plan, with real screen readers, input methods, X11 and Wayland, were finished on 2026-12-08.
-- **Before the first release:** system settings and animation, window management, testing tools for applications, files from the system, and localisation.
+- **Before the first release:** diagnostics ([M29](docs/milestones/overviews/M29-diagnostics.md)) and settings that last ([M34](docs/milestones/overviews/M34-settings.md)), which have not started; the checks by hand on Windows and the reports that finish the milestones in progress; and the first release of the `dovetail` command ([M31](docs/milestones/overviews/M31-cli-releases.md)).
 - **The first release** ([R01](docs/milestones/overviews/R01-first-release.md)): a validation editor that uses all of it, packages for each system, API documentation, and the crates published on crates.io.
 
 ## Documentation

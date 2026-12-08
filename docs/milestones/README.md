@@ -30,13 +30,13 @@ Use the `_template.md` file in each folder for a new document.
 | M16 | Data views | In progress | M15 | [Overview](overviews/M16-data-views.md) | [Plan](plans/M16-data-views.md) | — | 6/6 |
 | M17 | Icons and images | In progress | M14 | [Overview](overviews/M17-icons-and-images.md) | [Plan](plans/M17-icons-and-images.md) | — | 8/8 |
 | M18 | System settings and motion | In progress | M07, M14, M17 | [Overview](overviews/M18-system-settings-and-motion.md) | [Plan](plans/M18-system-settings-and-motion.md) | — | 4/5 |
-| M19 | Window management | In progress | M10, M11 | [Overview](overviews/M19-window-management.md) | [Plan](plans/M19-window-management.md) | — | 3/6 |
+| M19 | Window management | In progress | M10, M11 | [Overview](overviews/M19-window-management.md) | [Plan](plans/M19-window-management.md) | — | 6/6 |
 | M20 | Testing tools | Done | M07, M15 | [Overview](overviews/M20-testing-tools.md) | [Plan](plans/M20-testing-tools.md) | [Report](reports/M20-testing-tools.md) | 6/6 |
 | M21 | Files from the system | Done | M11, M19 | [Overview](overviews/M21-files-from-the-system.md) | [Plan](plans/M21-files-from-the-system.md) | [Report](reports/M21-files-from-the-system.md) | 5/5 |
 | M22 | Localisation | Done | M13, M15, M16 | [Overview](overviews/M22-localisation.md) | [Plan](plans/M22-localisation.md) | [Report](reports/M22-localisation.md) | 6/6 |
 | M25 | Pickers and tool palettes | In progress | M10, M15, M17 | [Overview](overviews/M25-pickers-and-tool-palettes.md) | [Plan](plans/M25-pickers-and-tool-palettes.md) | — | 7/7 |
 | M26 | Rich text | In progress | M08, M13, M15, M25 | [Overview](overviews/M26-rich-text.md) | [Plan](plans/M26-rich-text.md) | — | 4/6 |
-| M23 | Notifications and the tray | In progress | M08, M11, M17, M19 | [Overview](overviews/M23-notifications-and-tray.md) | [Plan](plans/M23-notifications-and-tray.md) | — | 1/5 |
+| M23 | Notifications and the tray | In progress | M08, M11, M17, M19 | [Overview](overviews/M23-notifications-and-tray.md) | [Plan](plans/M23-notifications-and-tray.md) | — | 4/5 |
 | M24 | Printing | Done | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | [Report](reports/M24-printing.md) | 6/6 |
 | M27 | Packaging | In progress | M05, M17, M21, M23 | [Overview](overviews/M27-packaging.md) | [Plan](plans/M27-packaging.md) | — | 4/6 |
 | M28 | Guide | In progress | M05, M11, M15, M20 | [Overview](overviews/M28-guide.md) | [Plan](plans/M28-guide.md) | — | 2/5 |

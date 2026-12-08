@@ -189,7 +189,7 @@ Read the system settings that shape how an application should behave, such as le
   - double-click time: a slow double-click selects a word only when the time allows it;
   - on macOS, "Show scroll bars": the bars follow.
   - 2026-12-08: the checks by hand passed on Linux (GNOME) and macOS. They have not been made on Windows.
-- **Where it stands, on 2026-11-26:** all twelve steps are done, and criteria 2 to 5 are met by tests that pass on Windows. Criterion 1 needs the checks by hand above, on each system. On 2026-12-08 they passed on Linux (GNOME) and macOS. They have not been made on Windows, where they would change this machine's settings. CI runs the example's self-test on all three systems (step 11). Its first run failed, and [B0009](../../bugs/B0009-timer-after-component-removed.md) fixed it. The self-test passed on macOS on 2026-12-04. The milestone stays In progress until the checks by hand on Windows are done.
+- **Where it stands, on 2026-11-26:** all twelve steps are done, and criteria 2 to 5 are met by tests that pass on Windows. Criterion 1 needs the checks by hand above, on each system. On 2026-12-08 they passed on Linux (GNOME) and macOS. They have not been made on Windows, where they would change this machine's settings. CI runs the example's self-test on all three systems (step 11). Its first run failed, and [B0009](../../bugs/B0009-timer-after-component-removed.md) fixed it. The self-test passed on macOS on 2026-12-04, and in CI on all three systems on commit `adab1d5` (2026-12-08). The milestone stays In progress until the checks by hand on Windows are done.
 
 ## Done when
 
