@@ -32,6 +32,7 @@ Commands:
   build --package     Build it in release mode and package it for installing:
                       --target <rust-target>  build for that target only
                       --no-sign               leave a macOS bundle unsigned
+                                              (macOS refuses its notifications)
   update [<version>]  Install the latest release of dovetail, or that one
                       --check  only say whether there is a newer one
   --version           Show the version, and the release it came from

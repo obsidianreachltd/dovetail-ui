@@ -5,7 +5,7 @@
 | ID | M08 |
 | Status | In progress |
 | Overview | [M08 overview](../overviews/M08-commands-and-undo.md) |
-| Last updated | 2026-11-22 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -63,7 +63,7 @@ Build the shared command system in `dovetail-commands`. It covers menus, toolbar
    - It builds `NSMenu`s through the Objective-C runtime, with an application menu that has Quit.
    - Shortcuts become key equivalents, including function and arrow keys.
    - A class made at run time (`DovetailMenuTarget`) turns a chosen item's tag back into its command.
-   - **Not yet run on a Mac.**
+   - 2026-12-08: checked by hand on a Mac, and passed.
 10. [x] **`examples/commands`**, done on 2026-11-22:
     - **The editor:** a list editor with Add item, Remove last item, Clear the list, Lock, Undo and Redo, all undoable where they edit. It has menus, a toolbar, a lock switch, command search, and a field that sets Add item's shortcut and reports conflicts.
     - **Its `--self-test`:**
@@ -71,14 +71,14 @@ Build the shared command system in `dovetail-commands`. It covers menus, toolbar
       - undoes twice and redoes once;
       - checks that locking disables the button and the shortcut;
       - checks that giving Add item Ctrl+Z is refused with the reason, and that Ctrl+J then works.
-11. [ ] **Tests and checks:**
+11. [x] **Tests and checks:**
     - **Done:** unit tests for shortcuts, commands and history (8); tests of the controls together through layout and key dispatch (2), with one command run from all four places and disabled in all of them; and the example's self-test.
     - **UI Automation on Windows** (`tools/access-check/check-menus.ps1`):
       - It reads the menu bar, the menus and the toolbar.
       - With an empty list, "Remove last item" is disabled in both the menu and the toolbar.
       - Choosing an item through UI Automation runs it.
       - Command search opens from the Edit menu.
-    - **Still to do:** the manual check on macOS.
+    - **macOS, by hand:** the checklist under Testing passed on 2026-12-08. The checks by hand on Linux passed on the same day.
 
 ## Prototypes and open decisions
 
@@ -103,7 +103,7 @@ Build the shared command system in `dovetail-commands`. It covers menus, toolbar
   - menus and command search, through the tree, layout and key dispatch, with no window.
 - **`examples/commands --self-test`** runs one command from a shortcut, a toolbar button, a menu and command search, disables it and checks every place it appears, undoes and redoes, and changes a shortcut and reports a conflict.
 - **Windows:** a UI Automation check reads the menu bar, the menus and the toolbar, and sees disabled items as disabled.
-- **macOS, by hand:**
+- **macOS, by hand** (passed on 2026-12-08):
   1. The menu bar shows the application's menus, with their shortcuts.
   2. Choosing a menu item runs its command.
   3. A disabled command is greyed out in the menu.

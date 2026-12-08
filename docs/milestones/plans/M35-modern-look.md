@@ -169,6 +169,8 @@ All three use surfaces and shadows to say what is above what, keep lines faint, 
 17. [x] **Pictures after:** the same screenshots as step 1, in the report, side by side.
     - **Done on 2026-12-08:** the controls, data, docking and commands examples, light and dark, are `M35-pictures/after-*.png`, beside the pictures before in the report. Every picture test still passed, so none was saved again.
 18. [ ] **Checks by hand** on Windows, Linux (X11 and Wayland) and macOS: the looks at scales 1, 1.5 and 2, light and dark, both densities, high contrast, and less motion.
+    - 2026-12-08: the checks by hand passed on macOS and on Linux (X11 and Wayland).
+    - Still to do: the checks by hand on Windows.
 
 ## Prototypes and open decisions
 

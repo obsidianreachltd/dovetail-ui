@@ -5,7 +5,7 @@
 | ID | M01 |
 | Status | In progress |
 | Overview | [M01 overview](../overviews/M01-window-and-gpu.md) |
-| Last updated | 2026-11-25 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -27,7 +27,8 @@ Open windows with winit and draw into them with wgpu on all three operating syst
 7. [x] Detect when the GPU device is lost, then recreate the device and surfaces and draw again. It is simulated with `device.destroy()` behind the `device-loss-testing` feature.
 8. [x] Support more than one window that shares one device.
 9. [x] Write `examples/window`, which opens a window and clears it to a colour. Keys: `N` opens a new window, `C` changes the colour, `L` simulates device loss, and `Esc` closes the window.
-10. [ ] Write a manual checklist for each operating system, and run it on Windows, Linux (X11 and Wayland) and macOS. The checklist is written below. Items 1, 2 and 4–7 are automated as `--self-test`, which passed in CI on Windows, Linux (X11, under Xvfb) and macOS on 2026-11-25. Still to run by hand: item 3 on every system, and the whole list under Wayland. On Windows it found [B0001](../../bugs/B0001-vulkan-close-hangs-after-device-loss.md) and [B0002](../../bugs/B0002-dx12-panic-after-device-loss.md).
+10. [ ] Write a manual checklist for each operating system, and run it on Windows, Linux (X11 and Wayland) and macOS. The checklist is written below. Items 1, 2 and 4–7 are automated as `--self-test`, which passed in CI on Windows, Linux (X11, under Xvfb) and macOS on 2026-11-25. On Windows it found [B0001](../../bugs/B0001-vulkan-close-hangs-after-device-loss.md) and [B0002](../../bugs/B0002-dx12-panic-after-device-loss.md). Still to run by hand: item 3 on Windows.
+    - 2026-12-08: the whole list passed by hand on Linux (X11 and Wayland) and macOS, item 3 included.
 11. [x] Fix B0001 and B0002, so device recovery works and the program exits on every backend. Recovery now replaces the surfaces as well as the device ([D0009](../../decisions/D0009-replace-surfaces-on-device-loss.md), which replaces D0007).
 
 ## Prototypes and open decisions
@@ -66,7 +67,7 @@ Self-test results in CI on 2026-11-25:
 
 On macOS, the restore step first timed out. A frame asked for straight after restoring was skipped, because the window still counted as hidden, and nothing asked again. Windows now draw again when they become visible, and the self-test asks for a frame every half second after restoring.
 
-Manual checklist. Run `cargo run -p example-window` on each operating system, and on Linux under both X11 and Wayland:
+Manual checklist. Run `cargo run -p example-window` on each operating system, and on Linux under both X11 and Wayland. Every item passed by hand on Linux (X11 and Wayland) and macOS on 2026-12-08:
 
 1. A window opens and fills with blue. The GPU name and backend are printed. (Windows: passed on 2026-11-20, Vulkan.)
 2. Dragging the window edges redraws it at the new size, with no stretching, flicker or crash. The printed physical size changes.

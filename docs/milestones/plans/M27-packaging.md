@@ -5,7 +5,7 @@
 | ID | M27 |
 | Status | In progress |
 | Overview | [M27 overview](../overviews/M27-packaging.md) |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -140,6 +140,8 @@ Make `dovetail build --package` package an application for installing on Windows
    - Before the report, three things wait:
      - criterion 2's notifications and criterion 4's click need M23's notifications. The prototype's toasts and balloons work on Windows (2026-12-01), but the installed example shows none until M23 is built;
      - criterion 3 needed M21. With M21 done, Board Editor opens the board it is given and keeps one running copy. On 2026-12-02 a double-clicked `.board` opened in the packaged Board Editor on Windows, Linux and macOS, before it ran and while it ran, which meets criterion 3.
+   - 2026-12-08: the checks by hand left on macOS and on Linux passed, including the name and icon in the task switcher and notifications, and, on macOS, a signed and notarised disk image. Criterion 2 now waits only for its check by hand on Windows, and criterion 4 for its check on Windows.
+   - Still to do: the checks by hand of criteria 2 and 4 on Windows, then the report.
    - Met so far: criteria 1, 3, 5 and 6.
 
 ## Prototypes and open decisions

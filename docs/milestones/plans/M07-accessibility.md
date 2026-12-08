@@ -5,7 +5,7 @@
 | ID | M07 |
 | Status | In progress |
 | Overview | [M07 overview](../overviews/M07-accessibility.md) |
-| Last updated | 2026-11-22 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -53,7 +53,8 @@ Build an AccessKit accessibility tree from the component tree, keep it in step w
      - **The text fields:** named Edit controls. Setting a value updates the greeting, and the text pattern reads the text and caret and selects a word.
      - **The form's switch:** flips from Off to On through the toggle pattern.
      - **Focus:** follows real Tab and Shift+Tab, each key sent only after checking the window is in front.
-10. [ ] **Manual checks** with Narrator, VoiceOver and Orca, with the checklist below.
+10. [ ] **Manual checks** with Narrator, VoiceOver and Orca, with the checklist below. Still to do: Narrator on Windows.
+    - 2026-12-08: the checklist passed by hand with VoiceOver on macOS and Orca on Linux.
 
 ## Prototypes and open decisions
 

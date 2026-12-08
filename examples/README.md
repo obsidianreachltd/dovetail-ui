@@ -204,7 +204,7 @@ A ten-second timer with an icon in the system tray, or the menu bar on macOS. Th
 Some systems need more before they show it all (D0033):
 
 - **Windows:** toasts need a Start menu shortcut with the application's ID. The installer makes one, and so does `dovetail dev`. Without it, a click on a toast may do nothing. When toasts cannot be shown at all, the tray icon shows a balloon instead.
-- **macOS:** notifications need an application bundle. Without one they are only written to the log.
+- **macOS:** notifications need an application bundle, signed at least ad hoc. Without one they are only written to the log. `dovetail build --package` signs the bundle ad hoc unless it is given `--no-sign`. macOS refuses notifications from an unsigned bundle, and only the system log says so.
 - **Linux:** GNOME shows tray icons only with the AppIndicator extension. The progress and count show in docks that read them, such as Ubuntu's.
 
 ### languages

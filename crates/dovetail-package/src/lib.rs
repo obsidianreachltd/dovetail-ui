@@ -113,6 +113,7 @@ pub enum Signing {
   #[default]
   Sign,
   /// Not signed, as for a bundle that is signed later by other tools.
+  /// macOS refuses notifications from it until it is signed.
   Unsigned,
 }
 

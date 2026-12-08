@@ -5,7 +5,7 @@
 | ID | M18 |
 | Status | In progress |
 | Overview | [M18 overview](../overviews/M18-system-settings-and-motion.md) |
-| Last updated | 2026-11-26 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -66,6 +66,7 @@ Read the system settings that shape how an application should behave, such as le
      - `lifecycle::refresh_appearance` sets the settings with the appearance: at start, on `ThemeChanged` and when a window comes to the front.
      - On this Windows machine they read: motion on, scale 1, a 530 ms blink, 500 ms and 2 pixels. Nothing uses them yet: the session follows them in step 4.
      - The fmt check, clippy for Windows, macOS and Linux, the workspace tests and all 12 examples' self-tests pass on Windows. The macOS and GNOME code has only been type-checked; the manual checks are in Testing.
+     - 2026-12-08: the macOS and GNOME code ran in the checks by hand, which passed.
 4. [x] **The session follows them.** The double-click time and distance move into `Settings`. A window's session gets new settings when they change, so the caret blink changes without a restart, and `blink_rate()`'s cache goes. `TestUi`'s `Options` can set them.
    - Done on 2026-11-26:
      - `dovetail_session::Settings` has the caret blink, `double_click_time`, `double_click_distance` and `overlay_scrollbars`, now a value instead of a function to call. It is made `From` a `SystemSettings`, and its default is theirs. The session's double-click constants are gone.
@@ -165,6 +166,7 @@ Read the system settings that shape how an application should behave, such as le
 - **Windows' text size setting** is meant for apps that ask for it, and many Win32 programs ignore it. Check by hand that reading `TextScaleFactor` gives the value the Settings app shows, and that it changes while the application runs.
 - **Reading GNOME's settings runs `gsettings` once for each setting**, now about ten times when a window comes to the front. If it is slow, read them with one `gsettings list-recursively` for each schema.
 - **macOS code that has never run.** The scroller style has only been type-checked, and the new settings will be the same. The manual checks below need a Mac.
+  - 2026-12-08: the checks by hand ran on macOS and passed.
 - **Animations can make tests slow or flaky.** Headless tests move the clock and never wait. The example's self-test uses short durations, and a time limit on each step.
 - **Settings a program sets can be overwritten.** The desktop reads the system's settings again when a window comes to the front. So a self-test that sets its own sees the system's again if its window loses focus and gets it back while it runs. The themes example's self-test has the same risk with the appearance.
 
@@ -186,7 +188,8 @@ Read the system settings that shape how an application should behave, such as le
   - caret blink rate, and blinking off: the caret follows;
   - double-click time: a slow double-click selects a word only when the time allows it;
   - on macOS, "Show scroll bars": the bars follow.
-- **Where it stands, on 2026-11-26:** all twelve steps are done, and criteria 2 to 5 are met by tests that pass on Windows. Criterion 1 needs the checks by hand above, on each system, and they have not been made. On Windows they would change this machine's settings, and macOS and GNOME need machines of their own. CI has not yet run the M18 work. The milestone stays In progress until both are done.
+  - 2026-12-08: the checks by hand passed on Linux (GNOME) and macOS. They have not been made on Windows.
+- **Where it stands, on 2026-11-26:** all twelve steps are done, and criteria 2 to 5 are met by tests that pass on Windows. Criterion 1 needs the checks by hand above, on each system. On 2026-12-08 they passed on Linux (GNOME) and macOS. They have not been made on Windows, where they would change this machine's settings. CI runs the example's self-test on all three systems (step 11). Its first run failed, and [B0009](../../bugs/B0009-timer-after-component-removed.md) fixed it. The self-test passed on macOS on 2026-12-04. The milestone stays In progress until the checks by hand on Windows are done.
 
 ## Done when
 

@@ -5,7 +5,7 @@
 | ID | M19 |
 | Status | In progress |
 | Overview | [M19 overview](../overviews/M19-window-management.md) |
-| Last updated | 2026-11-26 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -40,6 +40,7 @@ Give applications full control of their top-level windows: several of them, each
    - how a monitor change is found, since winit does not report one;
    - whether the application ends with its last window, and the default on each system.
    - Written on 2026-11-26 as Proposed: [D0029](../../decisions/D0029-window-management.md). It is accepted after the prototype below checks modal blocking and monitor changes on Windows and Linux.
+   - 2026-12-08: the prototype's checks by hand passed on Linux. Those on Windows are still to do, so D0029 stays Proposed.
 2. [x] **Window options in `dovetail-core`:**
    - a minimum and maximum size, whether it can be resized, and the state it opens in, in `WindowRequest` and in the desktop's `WindowOptions`;
    - `WindowState`: normal, maximised, minimised or full screen;
@@ -67,6 +68,7 @@ Give applications full control of their top-level windows: several of them, each
      - `run_windows` and `run_windows_with` in `crates/dovetail-desktop/src/app/root.rs`: the root is a session with no window, built before each wait. `Context::set_root` sets it, and `View::Empty` takes it away.
      - `ExitPolicy` in `crates/dovetail-desktop/src/app/manage.rs`, set with `Context::set_exit_policy`. Its default keeps running on macOS. Programs run with `run` keep ending after their last window, so no example changed (D0029 was updated for this before it was accepted).
      - On macOS a Dock click with no window open builds the root again, through a method added to the application's delegate in `platform/macos_windows.rs`. It has only been type-checked.
+       - 2026-12-08: the check by hand passed on macOS.
      - Bringing a window to the front ignores the Alt press winit's `focus_window` sends on Windows, for 250 ms, as the prototype found.
 5. [x] **Monitors:**
    - the list of monitors, with their position, size, work area and scale. The work area needs platform code: `GetMonitorInfoW` on Windows, `NSScreen`'s `visibleFrame` on macOS, and `_NET_WORKAREA` on X11. Where it cannot be read, it is the whole monitor;
@@ -75,6 +77,7 @@ Give applications full control of their top-level windows: several of them, each
    - Done on 2026-11-26:
      - `Monitor`, `ScreenRect`, `monitors()`, `set_monitors()` and `monitor_at()` in `crates/dovetail-core/src/screen.rs`. Places on the desktop are in physical pixels.
      - The work area: `work_area` in `platform/windows.rs`, `platform/macos_windows.rs` and `platform/x11_windows.rs`, each with `// SAFETY:` comments. X11 cuts the window manager's one work area down to each monitor. Only the Windows code has run.
+       - 2026-12-08: the macOS and X11 code passed the checks by hand.
      - The desktop reads the list at start, when a window opens, and on focus, moves and scale changes.
      - A window's logical position is turned into physical pixels with the scale of the monitor it lands on, as windows report their places.
 6. [x] **Saving and restoring:**
@@ -120,12 +123,14 @@ Give applications full control of their top-level windows: several of them, each
 - **Modal windows by the system or by Dovetail.** The system gives the right behaviour, such as the owner flashing when it is clicked on Windows and the sheet-like stacking on macOS, but each system does it differently, and Linux has only a hint to the window manager. Blocking input in Dovetail works everywhere the same, but the owner can still be brought to the front. A short prototype on Windows and Linux shows which is good enough before D0029 is accepted.
 - **Finding a monitor change.** winit has no event for it. The candidates are reading the list again when a window comes to the front or changes scale, and reading it on a timer while the application runs. The prototype checks what each system shows when a monitor is unplugged.
 - **The prototype:** `prototypes/window-modal`, with its [report](../../architecture/window-modal-prototype.md). Its automatic check passed on Windows on 2026-11-26. It found that winit's `focus_window` sends an Alt press on Windows, which the owner gets. The checks by hand on Windows and Linux, and with a second monitor, are still to do.
+  - 2026-12-08: the checks by hand passed on Linux. Those on Windows are still to do.
 
 - **Follow-ups, after M19's steps:**
   - D0029 is accepted once the prototype's checks by hand are done (its report has the table).
   - A modal window's owner marks its accessibility nodes as disabled while it is blocked, once assistive tools are checked by hand with modal windows.
   - Each system's own notice of a monitor change, such as `WM_DISPLAYCHANGE`, if reading the monitors on window events misses one that matters.
   - The macOS code (work area, child windows, the Dock click, the real full-screen state) and the X11 code (work area, `WM_TRANSIENT_FOR`) have only been type-checked. The checks by hand below cover them.
+    - 2026-12-08: the checks by hand passed on Linux and macOS.
   - CI found that a state asked for can be missed: under Openbox when a window opens maximised, and on macOS when a window leaves full screen just after entering it. The desktop now asks again, every 300 ms up to eight times, until the window shows the state. On macOS it reads the real full-screen state from the `NSWindow`, and leaves full screen itself when AppKit refused to.
   - [B0010](../../bugs/B0010-docking-float-window-stays-open.md), fixed: the docking self-test checked a step only at a frame it had asked for, and a floating window now closes just after the frame that docks its panel. It now looks again until the check passes.
   - [B0012](../../bugs/B0012-window-title-empty-on-x11.md), fixed: winit cannot read a window's title back on X11, so the desktop keeps each window's title itself.
@@ -157,6 +162,7 @@ Give applications full control of their top-level windows: several of them, each
   - open the modal window: the owner cannot be clicked, typed into or closed until it goes (criterion 4);
   - on macOS, close the last window: the application stays in the Dock, and a click on its icon opens the main window again (criterion 5);
   - full screen with the command and with the system's own button.
+  - 2026-12-08: the checks by hand passed on Linux (GNOME on X11 and Wayland) and macOS. Windows is still to do.
 
 ## Done when
 

@@ -5,7 +5,7 @@
 | ID | M26 |
 | Status | In progress |
 | Overview | [M26 overview](../overviews/M26-rich-text.md) |
-| Last updated | 2026-11-28 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -63,6 +63,7 @@ Add text with styles: a rich text view and editor, with bold, italic, sizes, col
    - Done on 2026-11-27: a read-only multi-line text input. Tab and Shift+Tab select the next and previous link, and focus moves on past the last. `on_link` is given a followed link; by default a web address opens in the browser.
 8. [x] **Platform:** opening a web address in the browser on Windows, Linux and macOS, in `crates/dovetail-desktop/src/platform/`, with a `// SAFETY:` comment on every `unsafe` block.
    - Done on 2026-11-28: `ShellExecuteW` on Windows, `NSWorkspace openURL:` on macOS, and `xdg-open` elsewhere, installed as core's `set_url_opener`. `open_url` opens only `http`, `https` and `mailto` addresses. Tests have no opener. macOS and Linux are type-checked only.
+   - 2026-12-08: the checks by hand passed on Linux and macOS.
 9. [x] **`RichTextEditor`:**
    - typing, deleting, moving by character, word, line and paragraph, and selecting, as in `TextField`;
    - input methods across runs: composed text takes the style at the caret;
@@ -90,6 +91,7 @@ Add text with styles: a rich text view and editor, with bold, italic, sizes, col
     - on paste, styles the model has are kept, and the rest are dropped. A plain paste command pastes text alone.
     - Done on 2026-11-28: `ClipFormat`, `Clipboard::format` and `set_formats` with defaults, `clipboard_format` and `set_clipboard_formats`. Windows writes `HTML Format` with its offset header (`cf_html.rs`, tested on every system) and `Rich Text Format`; macOS uses the pasteboard's HTML and RTF types; X11 offers and reads `text/html`, and UTF-16 HTML as some browsers give it. The editor pastes HTML first, then RTF, then text, and Mod+Shift+V pastes text in the style where it goes.
     - An ignored test round-trips text, HTML and RTF through the real clipboard, and passes on Windows. It found [B0016](../../bugs/B0016-windows-clipboard-two-threads.md), now fixed.
+    - 2026-12-08: copying and pasting with a browser and a word processor passed the checks by hand on Linux and macOS.
 13. [x] **Reading and writing:**
     - Dovetail's own format, which keeps every style, with a version number;
     - Markdown in and out, for headings, bold, italic, strikethrough, links and lists;
@@ -105,6 +107,7 @@ Add text with styles: a rich text view and editor, with bold, italic, sizes, col
     - Done on 2026-11-28: `crates/dovetail-text/tests/line_breaks.rs`, `crates/dovetail-layout/tests/lines.rs` (8), the model, show, format and editor unit tests in `dovetail-richtext` (21), `crates/dovetail-richtext/tests/controls.rs` (6), `History`'s joined edits, the clipboard and URL tests in core, `cf_html`'s, and an AccessKit test for styled runs.
     - `crates/dovetail-richtext/tests/large.rs`, ignored, measures a document of about 100,000 words in a release build: 109 ms to open and 15.6 ms a key, with fixed-pitch measuring. Before paragraphs were cached and spans grouped by paragraph, a key took 215 ms.
 18. [ ] **Checks by hand** on Windows, Linux and macOS, then the report.
+    - 2026-12-08: the checks by hand passed on Linux and macOS, with input methods, Orca and VoiceOver. Still to do: the checks on Windows, with Narrator and the Japanese input method, then the report.
 
 ## Prototypes and open decisions
 
@@ -157,6 +160,7 @@ All decided in [D0031](../../decisions/D0031-rich-text.md):
   - an input method typing into styled text;
   - links opening in the browser;
   - a screen reader reading the text, its styles and its links.
+  - 2026-12-08: passed on Linux and macOS. Windows is still to do.
 
 ## Done when
 

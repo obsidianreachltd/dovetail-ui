@@ -5,7 +5,7 @@
 | ID | M17 |
 | Status | In progress |
 | Overview | [M17 overview](../overviews/M17-icons-and-images.md) |
-| Last updated | 2026-11-24 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -89,7 +89,8 @@ Show pictures and icons: raster images from files and memory, and icons drawn fr
 14. [x] **Icons in the macOS menu bar**, done on 2026-11-24:
     - `MenuItemSpec::Command` carries a `MenuIcon`: pixels drawn at 32 for 16 points;
     - a one-colour icon is a template, so the system colours it;
-    - the macOS code makes it an `NSImage`. It is type-checked for macOS, but has not run on a Mac yet.
+    - the macOS code makes it an `NSImage`. It is type-checked for macOS.
+    - 2026-12-08: it ran on a Mac in the checks by hand, which passed.
 
 ## Prototypes and open decisions
 
@@ -133,7 +134,8 @@ Show pictures and icons: raster images from files and memory, and icons drawn fr
 - **Menu icons:** the model given to a stand-in for the system menu bar.
 - **AccessKit tree tests** in the desktop.
 - **`examples/images --self-test`** in a real window.
-- **By hand, on each system:** that images and icons look right in light and dark.
+- **By hand, on each system:** that images and icons look right in light and dark. Not done yet on Windows.
+  - 2026-12-08: the checks by hand passed on Linux and macOS.
 - **Results on 2026-11-24**, Windows 11:
   - 362 workspace tests and 22 GPU tests pass, and clippy is clean, including for macOS and Linux;
   - `examples/images --self-test` passes all 17 steps, and every other example's self-test passes, twice each;

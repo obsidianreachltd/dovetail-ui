@@ -5,7 +5,7 @@
 | ID | M06 |
 | Status | In progress |
 | Overview | [M06 overview](../overviews/M06-text-and-input.md) |
-| Last updated | 2026-11-22 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -84,14 +84,15 @@ Build full text handling in `dovetail-text`: real fonts, shaping, font fallback,
      - **Dragging after a double click selects whole words** (`TextBuffer::word_at` and `select_words`).
      - **The caret blinks**, at the Windows setting (`GetCaretBlinkTime`, which also allows no blinking) and 530 ms elsewhere. It shows again at once after any key, click or IME event, and is hidden while the window is in the background. The event loop sleeps until the next blink or the application's own timer. The `examples/text-field` self-test checks that it blinks; six screen captures 150 ms apart showed two alternating images.
    - Still to do: Up and Down in a multi-line field measure with the system fonts, so they assume the field's own `size` (16 by default) rather than one inherited from a parent. Dragging past the edge of a field scrolls only while the pointer moves.
-10. [ ] **IME:** built on 2026-11-22; the checks with real input methods are still to do.
+10. [ ] **IME:** built on 2026-11-22. The checks with real input methods passed on Linux (X11 and Wayland) and macOS on 2026-12-08; the check on Windows is still to do.
    - **Core:** `ImeEvent` (`Preedit` with the text and the input method's caret, and `Commit`), `Element::on_ime`, and `TextCursor::composing`, the byte range of text being composed.
    - **Desktop:** the window turns the input method on (`set_ime_allowed`) while the focused element has `on_ime`, and off otherwise. It tells the input method where the caret is (`set_ime_cursor_area`, from `Layout::caret_rect`) whenever the caret moves, so the candidate window sits by the text. winit's `Ime` events go to the focused element. `Context::ime` and `Context::ime_allowed` are there for self-tests.
    - **Painter:** text being composed is underlined in the text's colour.
    - **`TextField`:** shows the composed text at the caret without changing the value, shows the input method's caret or selection in it, and inserts committed text as one undo step. Composing replaces the selection; cancelling, or losing focus, leaves the text as it was.
    - **Checked on Windows (English keyboard only):** 3 field tests and the `examples/text-field` self-test send composing and committing as an input method would. Real key presses with the input method on still type exactly once (the clipboard check, which types "Copied from Dovetail"). A snapshot shows the underline.
-   - **Still to do:** the manual checklist under Testing, with a real Japanese and Chinese input method on each OS. This machine has no such input method, and adding one changes system settings, so it is left for a person to run.
-11. [x] **Clipboard:** done on 2026-11-22 for Windows; the macOS and X11 code is written and type-checked but not yet run.
+   - 2026-12-08: the manual checklist under Testing passed by hand on Linux (X11 and Wayland) and macOS.
+   - **Still to do:** the manual checklist under Testing, with a real Japanese and Chinese input method on Windows. This machine has no such input method, and adding one changes system settings, so it is left for a person to run.
+11. [x] **Clipboard:** done on 2026-11-22 for Windows. The macOS and X11 code was checked by hand on 2026-12-08.
    - **Core:** a `Clipboard` trait with `clipboard_text` and `set_clipboard_text`. Until the desktop crate installs the system clipboard, as in tests, it is a string inside the application (`MemoryClipboard`). Line breaks always read as `\n`.
    - **Platform modules** in `dovetail-desktop/src/platform/`, with our own declarations and no new dependencies ([D0013](../../decisions/D0013-scoped-unsafe-for-platform-code.md)):
      - Windows: `CF_UNICODETEXT` through `user32` and `kernel32`.
@@ -99,7 +100,8 @@ Build full text handling in `dovetail-text`: real fonts, shaping, font fallback,
      - X11: `libX11` loaded with `dlopen`. A thread with its own connection and a hidden window owns the `CLIPBOARD` selection and answers other programs. Most Wayland desktops pass this on through XWayland. Without a display or libX11, the clipboard stays inside the application.
    - **`TextField`:** Ctrl+C, Ctrl+X and Ctrl+V (Command on macOS). Cut and paste each undo in one step. On one line, pasted line breaks become spaces.
    - **Checked on Windows:** an ignored test round-trips text with "✓", Chinese and a line break through the real clipboard; the `examples/text-field` self-test copies the notes and pastes them into the name; and real key presses (SendKeys) copied text out to PowerShell's `Get-Clipboard` and pasted text in from `Set-Clipboard`.
-   - **Checked for macOS and Linux:** `cargo clippy -p dovetail-desktop --target aarch64-apple-darwin` and `--target x86_64-unknown-linux-gnu` pass. Nothing has run there yet.
+   - **Checked for macOS and Linux:** `cargo clippy -p dovetail-desktop --target aarch64-apple-darwin` and `--target x86_64-unknown-linux-gnu` pass.
+   - 2026-12-08: the checks by hand passed on Linux (X11 and Wayland) and macOS.
    - **Still to do:** a native Wayland clipboard (`wl_data_device`), which needs winit's Wayland connection; the X11 `INCR` protocol for very large text; handing copied text to a clipboard manager when an X11 application exits; and Insert-key shortcuts (Ctrl+Insert, Shift+Insert, Shift+Delete).
 12. [x] **Sharpness:** glyphs rasterised at the window's scale and placed on whole pixels. Checked by image tests at 100%, 150% and 200%. Done on 2026-11-22.
    - `crates/dovetail-render/tests/sharpness.rs` paints "Hamburg Sixty 日本" at 13 logical pixels, starting at an odd logical position, so at 150% the painter has to round half pixels. At each scale it compares every canvas pixel with the rasteriser's coverage at that scale, placed on whole pixels: every fully covered pixel must be solid ink, and every uncovered one pure background. Results: 31 of 31, 178 of 178 and 541 of 541 solid pixels, and no stray ink at all.
@@ -110,14 +112,15 @@ Build full text handling in `dovetail-text`: real fonts, shaping, font fallback,
      - `crates/dovetail-render/tests/text_weight.rs` checks five pairs: black on white, white on black, white on the accent blue, dark grey on light grey, and blue on white. Each shows 100% of the glyphs' true coverage, with the text in an element whose background differs from the canvas.
      - For comparison, GDI+ draws the same text with 618 pixels of ink at its default contrast and 699 with contrast off. Dovetail now draws 672, between the two, the same for light and dark text. The sharpness test still matches exactly, since fully covered and empty pixels do not change.
      - Not handled: text over an image or a translucent layer, where the painter cannot know the backdrop; it uses the element backgrounds it knows.
-13. [ ] **Tests and measurements:** shaping tests against known glyph sequences, image tests, focus and editing tests without a GPU, and manual IME checklists for each OS.
+13. [ ] **Tests and measurements:** shaping tests against known glyph sequences, image tests, focus and editing tests without a GPU, and manual IME checklists for each OS. Still to do: the IME checklist on Windows.
+    - 2026-12-08: the IME checklists passed by hand on Linux (X11 and Wayland) and macOS.
 
 ## Prototypes and open decisions
 
 - **Splitting the milestone:** decided. Complex scripts are [M13](../overviews/M13-complex-scripts.md).
 - **Clipboard and `unsafe`:** decided, our own code with scoped `unsafe` ([D0013](../../decisions/D0013-scoped-unsafe-for-platform-code.md)).
 - **Unicode data:** decided, generated from the Unicode Character Database, downloaded from unicode.org ([D0014](../../decisions/D0014-unicode-data.md)).
-- **CFF outlines:** done in step 3. They were checked with two downloaded Adobe fonts in place of a Linux machine; the Noto CJK fonts that Linux systems have are still to be tried there.
+- **CFF outlines:** done in step 3. They were checked with two downloaded Adobe fonts in place of a Linux machine; the Noto CJK fonts that Linux systems have were tried there by hand on 2026-12-08, and passed.
 - **Rasteriser approach:** a signed-area accumulation rasteriser, which is exact and has no hinting. It is prototyped against known glyph shapes before the D0012 font is replaced.
 
 ## Risks

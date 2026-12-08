@@ -5,7 +5,7 @@
 | ID | M31 |
 | Status | In progress |
 | Overview | [M31 overview](../overviews/M31-cli-releases.md) |
-| Last updated | 2026-12-04 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -129,7 +129,7 @@ Publish the `dovetail` command as a download for Windows, macOS and Linux, built
    - Done on 2026-12-04, with a run by hand (`workflow_dispatch`) on `main`. Every job passed: the tag check (`v0.1.0`), CI on all three systems, and the build of all five targets, Arm included, each tried with `try.sh --full`. `publish` was skipped, as it should be. Before it, the Windows x64 archive was built and tried the same way on a developer's machine: 2.2 MB, with `dovetail.exe` 0.7 MB and `dovetail-installer.exe` 4.0 MB.
    - A trial has no tag, so its new projects use the checkout (`--path`). A project made from the `v0.1.0` git tag is first tried by the real release, and by hand in step 14.
 11. [x] **Tests,** listed under Testing below.
-   - Done: unit tests in `dovetail-cli` (`release`, `new`, `update` and the arguments) and in `tools/release`, and the scripts in CI. The measurements wait for CI and the trial release.
+   - Done: unit tests in `dovetail-cli` (`release`, `new`, `update` and the arguments) and in `tools/release`, and the scripts in CI. The trial release passed on 2026-12-04, but did not record the sizes of the other archives or its time, so those measurements wait for the next run.
 12. [x] **Documentation:**
     - **The README's Getting started:** the two one-line installs first, then `dovetail new`, `cd`, `dovetail dev`. Building from a clone moves to CONTRIBUTING.
     - **The guide's first chapter** (`docs/guide/`), which is [M28](../overviews/M28-guide.md)'s, starts from the one-line install. Its samples come from `examples/guide`, so they are copied again if they change.
@@ -146,6 +146,8 @@ Publish the `dovetail` command as a download for Windows, macOS and Linux, built
     - `tools/release` signs each program with the hardened runtime and a timestamp, then sends both to Apple in one ZIP with `notarytool submit --wait`. If Apple does not accept them, it prints Apple's log and fails, so nothing unnotarised is published once the secrets are set. A bare program cannot be stapled, so Gatekeeper looks its ticket up online.
     - `shellcheck` checks the script in CI. It has not run on a Mac yet: that needs the secrets, and the trial release (step 10) tries it.
 14. [ ] **Checks by hand** on a clean machine or virtual machine of each system, then the report.
+    - 2026-12-08: the checks by hand passed on macOS and on Linux.
+    - Still to do: the checks by hand on Windows, including whether SmartScreen or Defender warn, and then the report. Criteria 2, 3 and 4 wait for them.
 
 ## Prototypes and open decisions
 

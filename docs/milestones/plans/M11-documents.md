@@ -5,7 +5,7 @@
 | ID | M11 |
 | Status | In progress |
 | Overview | [M11 overview](../overviews/M11-documents.md) |
-| Last updated | 2026-11-23 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -67,7 +67,7 @@ Build the document lifecycle in `dovetail-documents`: saving, reopening, trackin
 ## Risks
 
 - **Modal native dialogs inside the event loop:** the system dialogs run their own loop while they are open. winit holds back the events it gets meanwhile. If this goes wrong on a system, the dialog can be shown from the next turn of the event loop.
-- **macOS and Linux code not run:** it is type-checked here, but must be run on those systems.
+- **macOS and Linux code not run:** it is type-checked here, but must be run on those systems. It was checked by hand on both on 2026-12-08, and passed.
 - **Linux without `zenity` or `kdialog`:** the drawn dialog is plain, but works.
 - **Killing a process on purpose in a test:** it is a child process of the self-test, started and stopped by it, and only writes in a folder of its own in the temporary folder.
 
@@ -76,7 +76,7 @@ Build the document lifecycle in `dovetail-documents`: saving, reopening, trackin
 - **Unit tests** for tasks, the document model, saving, and recovery files and locks.
 - **`examples/documents --self-test`** for the whole lifecycle in a real window, with a test host for file dialogs so that nothing waits for a person.
 - **The crash check** in the self-test: the work comes back after the process is killed.
-- **By hand, on each system:** the real file dialogs, open and save, cancelled and chosen. Not done yet.
+- **By hand, on each system:** the real file dialogs, open and save, cancelled and chosen. Passed on Linux (X11 and Wayland) and macOS on 2026-12-08. Still to do on Windows.
 - **Results on 2026-11-23**, Windows 11:
   - 229 workspace tests pass, and every example's self-test passes, `examples/documents` included;
   - the real example, driven through UI Automation only, with no keys or mouse input: Save As opened the system's Save dialog, titled "Save Board", with the name Untitled and the filter "Board files (*.board)". Cancelling it saved nothing. Closing the window with unsaved changes showed the question, and Don't save closed it. A run that was stopped after an edit left its work, and the next start offered it back and recovered it. Pictures of the questions look right;

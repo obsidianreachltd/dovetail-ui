@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | ID | M35 |
-| Finished on | Not finished: step 18 is left |
+| Finished on | Not finished: step 18's checks by hand on Windows are left |
 | Commit or tag | Not committed yet |
 | Plan | [M35 plan](../plans/M35-modern-look.md) |
 
 ## Summary
 
-So far, elements can have a soft shadow and a different radius at each corner, and the painter draws them. The theme has the new values: elevation, rounder shapes, state layers, the focus ring and density. The default colours are quieter, with fainter lines, a less black dark theme and a clear blue accent. Shadows and corners cost little: on Windows, the 1,000-element scene's first frame takes about 4% longer with them on every cell. Five of the seven criteria are met. Floating things use elevation, and buttons, fields, tabs, docked panels, data views and scroll bars have their new look. The examples and the guide use it, a test checks contrast, and the pictures before and after are below. Left are the checks by hand on each system, and self-tests at both densities.
+So far, elements can have a soft shadow and a different radius at each corner, and the painter draws them. The theme has the new values: elevation, rounder shapes, state layers, the focus ring and density. The default colours are quieter, with fainter lines, a less black dark theme and a clear blue accent. Shadows and corners cost little: on Windows, the 1,000-element scene's first frame takes about 4% longer with them on every cell. Six of the seven criteria are met. Floating things use elevation, and buttons, fields, tabs, docked panels, data views and scroll bars have their new look. The examples and the guide use it, a test checks contrast, and the pictures before and after are below. The checks by hand passed on macOS and on Linux (X11 and Wayland) on 2026-12-08. Left are the checks by hand on Windows, and self-tests at both densities.
 
 ## What was delivered
 
@@ -67,9 +67,9 @@ So far, elements can have a soft shadow and a different radius at each corner, a
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
-| 1 | Shadows and a radius for each corner, the same on every system | Not met yet | Picture tests `corners_and_a_shadow_match_their_pictures_at_each_scale` and the painter's GPU tests pass on Windows. Not yet run on Linux and macOS |
+| 1 | Shadows and a radius for each corner, the same on every system | Met | Picture tests `corners_and_a_shadow_match_their_pictures_at_each_scale` and the painter's GPU tests pass on Windows. CI runs them on all three systems, where on 2026-12-08 they passed on Linux and macOS; they also passed on a Mac by hand that day. The looks were checked by hand on macOS and on Linux (X11 and Wayland) on 2026-12-08 (step 18) |
 | 2 | Theme values, checked by a scanning test | Met | The values are in the theme (step 6, `dovetail-theme/tests/modern.rs`). `control_packages_take_corners_and_heights_from_the_theme` and `control_packages_take_every_colour_from_the_theme` pass (step 8) |
-| 3 | Floating things stand out by elevation | Met | `dovetail-controls/tests/elevation.rs` and `an_open_menu_floats_with_a_shadow_and_no_line` (step 9). Checked on Windows only so far; looked at by hand in step 18 |
+| 3 | Floating things stand out by elevation | Met | `dovetail-controls/tests/elevation.rs` and `an_open_menu_floats_with_a_shadow_and_no_line` (step 9). Looked at by hand on macOS and on Linux (X11 and Wayland) on 2026-12-08 (step 18); the check by hand on Windows is still to do |
 | 4 | Pictures before and after | Met | In What was delivered, in light and dark (step 17). The docking and commands examples had no dark mode before step 15, so they have no dark picture before |
 | 5 | WCAG AA contrast, and high contrast keeps outlines | Met | `dovetail-theme/tests/contrast.rs` (step 16): text 4.5 to 1, the focus ring and control lines 3 to 1, on every surface, and lines with no shadows in high contrast |
 | 6 | Compact density | Not met yet | Heights by density: `dovetail-theme/tests/modern.rs`, `rows_are_as_tall_as_the_density_says`, and the themes self-test's compact step. The docking and themes examples run compact. The other examples' self-tests run only at comfortable density |

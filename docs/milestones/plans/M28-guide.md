@@ -5,7 +5,7 @@
 | ID | M28 |
 | Status | In progress |
 | Overview | [M28 overview](../overviews/M28-guide.md) |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-08 |
 
 ## Goal
 
@@ -78,6 +78,8 @@ Write a guide that takes a developer who is new to Dovetail from `dovetail new` 
      - **Simple shapes in a canvas:** chapter 8's pipeline for circles and boxes is about 150 lines of wgpu and a shader. A painter for simple shapes, filled and stroked, would let a canvas draw without a pipeline of its own; the chapter would then show both. This needs its own milestone or a step in M09's follow-ups.
      - **Packaging a package with several programs:** `dovetail build --package` builds every program in the package and packages the last one cargo reports. It needs a `--bin` option, or to use `default-run`. Until then the guide's package is not packaged in CI.
 7. [ ] **Checks by hand:** following the getting-started chapter on a clean machine of each system, from installing Rust to a running application. Then reading every chapter through once on GitHub, and then the report.
+   - 2026-12-08: the getting-started chapter was followed by hand on a clean machine of macOS and of Linux, and passed.
+   - Still to do: the same check on Windows, reading every chapter through once on GitHub, and then the report. Criterion 2 waits for the Windows check.
 
 ## Prototypes and open decisions
 

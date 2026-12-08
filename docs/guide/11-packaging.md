@@ -69,7 +69,7 @@ The package is `Garden Planner.app`, in a disk image (`.dmg`) with a link to App
 
 - **Both processors:** the program runs on Intel and Apple processors when both Rust targets are installed (`rustup target add x86_64-apple-darwin aarch64-apple-darwin`). Otherwise it is for the processor it was built on, and the command says so.
 - **Signing:** the bundle is always signed. With no identity it is signed *ad hoc*, which runs on your own Mac. To share it, set `DOVETAIL_SIGN_IDENTITY` to your Developer ID, and set `DOVETAIL_NOTARY_PROFILE` to a `notarytool` profile to have Apple notarise it. Without these, Gatekeeper refuses to open it on other Macs until the user allows it in System Settings.
-- `--no-sign` leaves signing out, and `--target` builds for one processor.
+- `--no-sign` leaves signing out, and `--target` builds for one processor. An unsigned bundle is for signing later with other tools: macOS refuses its notifications, so leave `--no-sign` out to try them.
 
 ### Linux
 
