@@ -105,19 +105,28 @@ fn pictures_are_painted_at_the_windows_scale() {
       ..Options::default()
     },
   );
-  let a = one.picture(&one.find(label("Increment")));
-  let b = two.picture(&two.find(label("Increment")));
-  // Twice the size, give or take the pixel an edge not on a whole pixel
-  // rounds to.
-  let near = |x: u32, y: u32| x.abs_diff(y) <= 1;
-  assert!(
-    near(b.width(), a.width() * 2) && near(b.height(), a.height() * 2),
-    "{} by {} at 2, {} by {} at 1",
-    b.width(),
-    b.height(),
-    a.width(),
-    a.height()
-  );
+  // Each picture is the element's size times the scale, give or take a
+  // pixel at each edge that is not on a whole pixel. An element at a
+  // half pixel, as here, takes one more pixel at 1 than half its size at
+  // 2, so the two pictures are compared with the element, not with each
+  // other.
+  for (ui, scale) in [(&one, 1.0), (&two, 2.0)] {
+    let button = ui.find(label("Increment"));
+    let r = button.rect();
+    let picture = ui.picture(&button);
+    let fits = |pixels: u32, length: f32| {
+      let exact = length * scale;
+      (exact.floor() as u32..=exact.ceil() as u32 + 1).contains(&pixels)
+    };
+    assert!(
+      fits(picture.width(), r.width) && fits(picture.height(), r.height),
+      "{} by {} at {scale}, for {} by {}",
+      picture.width(),
+      picture.height(),
+      r.width,
+      r.height
+    );
+  }
   let window = two.window_picture();
   assert_eq!((window.width(), window.height()), (480, 240));
 }
