@@ -10,7 +10,8 @@ use dovetail::{
   Color, CursorIcon, Modifiers, PointerButton, Role, View, use_state,
 };
 use dovetail_controls::{
-  Button, ColourPicker, Column, IconButton, Link, Tabs, Text, TextField,
+  Button, ButtonKind, ColourPicker, Column, IconButton, Link, Tabs, Text,
+  TextField,
 };
 use dovetail_image::icons;
 use dovetail_macros::{component, ui};
@@ -188,7 +189,8 @@ fn Themed() -> View {
     Theme {
       data: data,
       Column {
-        Button { text: "Save" }
+        Button { text: "Save", kind: ButtonKind::Filled }
+        Button { text: "Open" }
         IconButton { icon: icons::close(), label: "Close", tooltip: false }
       }
     }
@@ -200,6 +202,8 @@ fn buttons_take_their_hover_and_pressed_colours_from_the_theme() {
   let mut ui = TestUi::new(ui! { Themed {} });
   for (search, hover, pressed) in [
     (role(Role::Button).label("Save"), HOVER, PRESSED),
+    // Outlined, the default (M35): the plain button's colours.
+    (role(Role::Button).label("Open"), PLAIN_HOVER, PLAIN_PRESSED),
     (
       role(Role::Button).label("Close"),
       PLAIN_HOVER,

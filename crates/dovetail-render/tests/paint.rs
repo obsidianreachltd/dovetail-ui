@@ -9,8 +9,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use dovetail_core::{
-  Border, BuildContext, Callback, Color, Component, Edges, Element,
-  ElementKind, Length, Signal, Style, Tree, View,
+  Border, BuildContext, Callback, Color, Component, Corners, Edges, Element,
+  ElementKind, LayoutDirection, Length, Shadow, Signal, Style, Tree, View,
 };
 use dovetail_layout::Layout;
 use dovetail_render::{Canvas, Gpu, Painter, font_measure};
@@ -163,7 +163,7 @@ fn rectangles_borders_and_rounded_corners() {
       width: 4.0,
       color: Color::rgb(0.0, 0.0, 1.0),
     },
-    radius: 12.0,
+    radius: 12.0.into(),
     ..Style::default()
   };
   let f = Fixture::new(stack([placed(10.0, 10.0, style, [])]));
@@ -359,7 +359,7 @@ fn the_focus_ring_is_drawn_round_the_element() {
       region: Some(ring),
       scale: 1.0,
       background: Color::WHITE,
-      focus_ring: Some((ring, 3.0)),
+      focus_ring: Some((ring, 3.0.into())),
       caret_visible: true,
       colors: Default::default(),
       scrollbars: &[],
@@ -501,8 +501,9 @@ fn a_scrollbar_is_thin_until_the_pointer_is_over_it() {
     scrollbar_track: Color::rgb(0.0, 0.0, 1.0),
     ..Default::default()
   };
-  let mut paint = |wide: bool| {
-    let bars = [(bars[0].clone(), wide)];
+  let mut paint = |wide: f32, shown: f32| {
+    let bars =
+      [dovetail_layout::ShownScrollbar { bar: bars[0].clone(), wide, shown }];
     f.painter.paint(
       &f.gpu,
       &mut f.canvas,
@@ -521,15 +522,25 @@ fn a_scrollbar_is_thin_until_the_pointer_is_over_it() {
   };
   // Thin: 4 pixels wide, 2 in from the right edge (x 74 to 78), at the
   // top, with no track.
-  let p = paint(false);
+  let p = paint(0.0, 1.0);
   assert!(close(Fixture::at(&p, 76, 30), thumb_colour), "thin thumb");
   assert!(close(Fixture::at(&p, 71, 30), WHITE), "no track while thin");
   assert!(close(Fixture::at(&p, 76, 70), WHITE), "below the thumb");
   // Wide: the track and an 8-pixel thumb.
-  let p = paint(true);
+  let p = paint(1.0, 1.0);
   assert!(close(Fixture::at(&p, 71, 30), thumb_colour), "wide thumb");
   assert!(close(Fixture::at(&p, 71, 70), track_colour), "the track");
   assert!(close(Fixture::at(&p, 60, 30), WHITE), "left of the bar");
+  // Half way wide: a 6-pixel thumb, 2 in from the edge (x 72 to 78).
+  let p = paint(0.5, 1.0);
+  assert!(close(Fixture::at(&p, 73, 30), thumb_colour), "widening");
+  // Half faded in: the thumb is half way between white and red.
+  let p = paint(0.0, 0.5);
+  let half = Fixture::at(&p, 76, 30);
+  assert!(half[1] > 60 && half[1] < 200, "half shown: {half:?}");
+  // Hidden: nothing.
+  let p = paint(0.0, 0.0);
+  assert!(close(Fixture::at(&p, 76, 30), WHITE), "hidden");
 }
 
 /// M18: an offset moves a box and what is in it, leaving nothing behind,
@@ -660,4 +671,149 @@ fn opacity_fades_a_box_and_everything_in_it() {
   let p = f.pixels();
   assert!(close(Fixture::at(&p, 15, 15), WHITE));
   assert!(close(Fixture::at(&p, 40, 40), WHITE));
+}
+
+/// The red channel's distance from white, 0 to 255: how dark a grey
+/// pixel on white is.
+fn darkness(p: [u8; 4]) -> u8 {
+  255 - p[0]
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn each_corner_has_its_own_radius() {
+  // Round at the top, square at the bottom, as a tab (D0042).
+  let style = Style {
+    width: Length::Fixed(60.0),
+    height: Length::Fixed(40.0),
+    background: Color::rgb(1.0, 0.0, 0.0),
+    radius: Corners::top(16.0),
+    ..Style::default()
+  };
+  let f = Fixture::new(stack([placed(10.0, 10.0, style, [])]));
+  let p = f.pixels();
+  assert!(close(Fixture::at(&p, 11, 11), WHITE), "top left is rounded");
+  assert!(
+    close(Fixture::at(&p, 68, 11), WHITE),
+    "top right is rounded"
+  );
+  assert!(
+    close(Fixture::at(&p, 10, 49), RED),
+    "bottom left is square: {:?}",
+    Fixture::at(&p, 10, 49)
+  );
+  assert!(
+    close(Fixture::at(&p, 69, 49), RED),
+    "bottom right is square"
+  );
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn a_shadow_is_soft_and_drawn_outside_and_under_its_box() {
+  let card = Style {
+    width: Length::Fixed(40.0),
+    height: Length::Fixed(40.0),
+    background: Color::rgb(1.0, 0.0, 0.0),
+    radius: 4.0.into(),
+    shadow: Some(Shadow::new(Color::BLACK, 12.0).offset(0.0, 6.0)),
+    ..Style::default()
+  };
+  let f = Fixture::new(stack([placed(30.0, 20.0, card, [])]));
+  let p = f.pixels();
+  // The box covers its shadow.
+  assert!(close(Fixture::at(&p, 50, 40), RED), "the box is on top");
+  // Below the box the shadow is darkest near it and fades away.
+  let near = darkness(Fixture::at(&p, 50, 62));
+  let far = darkness(Fixture::at(&p, 50, 72));
+  let gone = darkness(Fixture::at(&p, 50, 90));
+  assert!(near > far && far > 0, "it fades: {near}, {far}");
+  assert!(near > 60, "it is dark near the box: {near}");
+  assert!(gone <= 2, "it is gone well past its reach: {gone}");
+  // Moved down, it shows more below the box than above it.
+  let above = darkness(Fixture::at(&p, 50, 17));
+  let below = darkness(Fixture::at(&p, 50, 63));
+  assert!(below > above, "offset down: {above} above, {below} below");
+  // The pixel is grey, not tinted.
+  let grey = Fixture::at(&p, 50, 64);
+  assert!(grey[0] == grey[1] && grey[1] == grey[2], "{grey:?}");
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn a_moved_shadow_leaves_nothing_behind() {
+  let card = |x: f32| {
+    placed(
+      x,
+      30.0,
+      Style {
+        width: Length::Fixed(20.0),
+        height: Length::Fixed(20.0),
+        background: Color::rgb(1.0, 0.0, 0.0),
+        shadow: Some(Shadow::new(Color::BLACK, 8.0).spread(2.0)),
+        ..Style::default()
+      },
+      [],
+    )
+  };
+  let mut f = Fixture::new(stack([card(10.0)]));
+  assert!(
+    darkness(Fixture::at(&f.pixels(), 20, 55)) > 10,
+    "shadow below"
+  );
+  f.scene.set(stack([card(60.0)]));
+  f.paint();
+  let p = f.pixels();
+  for (x, y) in [(20, 55), (5, 40), (35, 40), (20, 25)] {
+    assert!(
+      close(Fixture::at(&p, x, y), WHITE),
+      "the old shadow at ({x}, {y}) is painted over: {:?}",
+      Fixture::at(&p, x, y)
+    );
+  }
+  assert!(
+    darkness(Fixture::at(&p, 70, 55)) > 10,
+    "and drawn in its new place"
+  );
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn corners_are_mirrored_right_to_left() {
+  // Round on the left, as written; right to left, that is the right.
+  let style = Style {
+    width: Length::Fixed(60.0),
+    height: Length::Fixed(40.0),
+    background: Color::rgb(1.0, 0.0, 0.0),
+    radius: Corners::left(16.0),
+    ..Style::default()
+  };
+  let inner: View = Element::new(ElementKind::Box).style(style).into();
+  let outer: View = Element::new(ElementKind::Box)
+    .direction(LayoutDirection::RightToLeft)
+    .style(Style {
+      width: Length::Fixed(80.0),
+      padding: Edges {
+        left: 10.0,
+        top: 10.0,
+        right: 0.0,
+        bottom: 0.0,
+      },
+      ..Style::default()
+    })
+    .children([inner])
+    .into();
+  let f = Fixture::new(stack([outer]));
+  let p = f.pixels();
+  // Mirrored, the padding is on the right: the box runs from 10 to 70.
+  assert!(close(Fixture::at(&p, 11, 11), RED), "top left is square");
+  assert!(close(Fixture::at(&p, 11, 48), RED), "bottom left is square");
+  assert!(
+    close(Fixture::at(&p, 68, 11), WHITE),
+    "top right is rounded"
+  );
+  assert!(
+    close(Fixture::at(&p, 68, 48), WHITE),
+    "bottom right is rounded"
+  );
 }

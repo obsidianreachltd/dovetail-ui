@@ -111,7 +111,7 @@ fn ring(
     .style(Style {
       width: Length::Fixed(RING),
       height: Length::Fixed(RING),
-      radius: RING / 2.0,
+      radius: theme().shapes.full.into(),
       background: fill,
       border: Border { width: 2.0, color: ink },
       offset: (x - RING / 2.0, y - RING / 2.0).into(),
@@ -185,7 +185,7 @@ fn track(
         .style(Style {
           width: Length::Fixed(width),
           height: Length::Fixed(TRACK),
-          radius: TRACK / 2.0,
+          radius: theme().shapes.full.into(),
           clip: true,
           ..Style::default()
         })
@@ -236,7 +236,7 @@ fn swatch(
     .style(Style {
       width: Length::Fixed(size),
       height: Length::Fixed(size),
-      radius: 4.0,
+      radius: t.shapes.small.into(),
       clip: true,
       border: Border {
         width: 1.0,
@@ -414,7 +414,7 @@ pub fn ColourPicker(
         .style(Style {
           width: Length::Fixed(AREA.0),
           height: Length::Fixed(AREA.1),
-          radius: t.shapes.small,
+          radius: t.shapes.small.into(),
           clip: true,
           ..Style::default()
         })
@@ -705,11 +705,13 @@ pub fn ColourButton(
           layer: Some(Layer::Below),
           padding: Edges::all(t.spacing.of(3.0)),
           background,
-          border: Border {
-            width: 1.0,
-            color: t.colors.outline_variant,
-          },
-          radius,
+          border: t
+            .elevation_look(dovetail_theme::Elevation::Floating)
+            .border,
+          shadow: t
+            .elevation_look(dovetail_theme::Elevation::Floating)
+            .shadow,
+          radius: radius.into(),
           ..Style::default()
         })
         .on_press(Callback::new(|()| {}))
@@ -740,7 +742,7 @@ pub fn ColourButton(
   let button = Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::all(3.0),
-      radius: 6.0,
+      radius: t.shapes.medium.into(),
       border: Border { width: 1.0, color: t.colors.outline },
       ..Style::default()
     })

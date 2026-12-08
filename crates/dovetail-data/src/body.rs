@@ -390,6 +390,8 @@ pub(crate) fn body(p: BodyProps<'_>) -> Element {
       } else {
         Align::Stretch
       },
+      // Rows stand in from the sides, so a selected one is a pill (M35).
+      padding: Edges::xy(look.inset, 0.0),
       clip: true,
       scroll: true,
       ..Style::default()
@@ -500,11 +502,8 @@ fn row_element(
       align: Align::Center,
       background,
       border,
-      radius: if p.tight {
-        0.0
-      } else {
-        t.shapes.small.min(4.0)
-      },
+      // A pill, inset from the view's sides by the body's padding (M35).
+      radius: look.radius.into(),
       text_color,
       ..Style::default()
     })

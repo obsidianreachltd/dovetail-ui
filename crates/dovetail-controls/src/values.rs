@@ -135,7 +135,8 @@ pub fn NumberField(
   let t = theme();
   let numbers = NumberFormat::current();
   let range = ValueRange { min, max, step };
-  let field_height = crate::text_field::field_height(t.text.body.size);
+  let field_height =
+    crate::text_field::field_height(t.sizes().control, t.text.body.size);
   let text = use_state(|| format(value, decimals, numbers));
   // The value last shown, so a new value from the owner replaces the text.
   let shown = use_state(|| value);
@@ -185,7 +186,7 @@ pub fn NumberField(
         height: Length::Fixed(((field_height - 1.0) / 2.0).floor()),
         align: Align::Center,
         justify: dovetail::Justify::Center,
-        radius: 2.0,
+        radius: t.shapes.extra_small.into(),
         background: t.colors.surface_container_high,
         font_size: Some(8.0),
         text_color: Some(if enabled {
@@ -274,9 +275,6 @@ pub fn NumberField(
   }
 }
 
-/// The size of a slider's thumb.
-const THUMB: f32 = 16.0;
-
 /// A value from `min` to `max`, set by dragging the thumb along a track
 /// `width` pixels long, or by clicking the track.
 ///
@@ -295,6 +293,7 @@ pub fn Slider(
   #[prop(default = true)] enabled: bool,
 ) -> View {
   let t = theme();
+  let mark = t.sizes().mark;
   let range = ValueRange { min, max, step };
   let SliderLook { mut active, mut track, mut thumb } = t.slider_look();
   if !enabled {
@@ -303,14 +302,14 @@ pub fn Slider(
   }
   let span = (max - min).max(f32::EPSILON);
   let part = ((value - min) / span).clamp(0.0, 1.0);
-  let room = (width - THUMB).max(0.0);
+  let room = (width - mark).max(0.0);
   let at = part * room;
   let bar = |length: f32, colour| -> View {
     Element::new(ElementKind::Box)
       .style(Style {
         width: Length::Fixed(length),
-        height: Length::Fixed(4.0),
-        radius: 2.0,
+        height: Length::Fixed(t.sizes().track),
+        radius: t.shapes.full.into(),
         background: colour,
         ..Style::default()
       })
@@ -318,10 +317,14 @@ pub fn Slider(
   };
   let knob: View = Element::new(ElementKind::Box)
     .style(Style {
-      width: Length::Fixed(THUMB),
-      height: Length::Fixed(THUMB),
-      radius: THUMB / 2.0,
+      width: Length::Fixed(mark),
+      height: Length::Fixed(mark),
+      radius: t.shapes.full.into(),
       background: thumb,
+      // Raised a little off the track (M35).
+      shadow: t
+        .elevation_look(dovetail_theme::Elevation::Raised)
+        .shadow,
       ..Style::default()
     })
     .into();
@@ -335,7 +338,7 @@ pub fn Slider(
       if matches!(event.kind, PointerKind::Down | PointerKind::Move) {
         // Right to left, the slider fills from its right (M22).
         let from_start = if rtl { width - event.x } else { event.x };
-        let part = ((from_start - THUMB / 2.0) / room.max(1.0)).clamp(0.0, 1.0);
+        let part = ((from_start - mark / 2.0) / room.max(1.0)).clamp(0.0, 1.0);
         change(&on_change, value, snap(min + part * span, range));
       }
     })
@@ -357,7 +360,7 @@ pub fn Slider(
   let slider = Element::new(ElementKind::Row)
     .style(Style {
       width: Length::Fixed(width),
-      height: Length::Fixed(THUMB + 4.0),
+      height: Length::Fixed(mark + 4.0),
       padding: Edges::xy(0.0, 2.0),
       align: Align::Center,
       ..Style::default()

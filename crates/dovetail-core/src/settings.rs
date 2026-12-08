@@ -39,8 +39,8 @@ pub struct SystemSettings {
   /// How far, in logical pixels, the pointer may move between two clicks
   /// that make a double-click, across and down.
   pub double_click_distance: f32,
-  /// Scroll bars show only while scrolling, as macOS does with its usual
-  /// setting.
+  /// Scroll bars show only while scrolling or under the pointer, as
+  /// Windows, macOS and GNOME do with their usual settings (D0044).
   pub overlay_scrollbars: bool,
   /// The language the user reads the system in, for messages (M22).
   pub locale: Locale,

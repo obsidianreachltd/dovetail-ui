@@ -29,6 +29,7 @@ fn App() -> View {
 
             Button {
                 text: tr!("click-me"),
+                kind: ButtonKind::Filled,
                 on_click: move |_| count.update(|count| *count += 1),
             }
         }

@@ -26,6 +26,9 @@ pub(crate) struct WindowsValues {
   /// `SM_CXDOUBLECLK` and `SM_CYDOUBLECLK`: the width and height of the
   /// rectangle round the first click that the second must fall in.
   pub double_click_rect: (i32, i32),
+  /// `DynamicScrollbars` under `HKCU\Control Panel\Accessibility`, or
+  /// `None` when it is not there. 0 is "Always show scrollbars" (D0044).
+  pub dynamic_scrollbars: Option<u32>,
 }
 
 /// Windows' settings.
@@ -51,7 +54,8 @@ pub(crate) fn from_windows(v: &WindowsValues) -> SystemSettings {
       (w, h) if w > 0 && h > 0 => w.max(h) as f32 / 2.0,
       _ => default.double_click_distance,
     },
-    overlay_scrollbars: false,
+    // Windows hides scroll bars unless told always to show them (D0044).
+    overlay_scrollbars: v.dynamic_scrollbars != Some(0),
     ..default
   }
 }
@@ -104,18 +108,19 @@ fn value(printed: &str) -> &str {
 ///
 /// - `org.gnome.desktop.interface`: `enable-animations`,
 ///   `text-scaling-factor`, `cursor-blink` and `cursor-blink-time`, which
-///   is a whole blink, on and off;
+///   is a whole blink, on and off, and `overlay-scrolling` (D0044);
 /// - `org.gnome.desktop.peripherals.mouse`: `double-click`, in
 ///   milliseconds.
 ///
-/// GNOME has no double-click distance, and does not overlay scroll bars
-/// for other toolkits, so they keep their defaults.
+/// GNOME has no double-click distance, so it keeps its default. Where
+/// `overlay-scrolling` cannot be read, scroll bars stay shown.
 pub(crate) fn parse_gnome(
   enable_animations: Option<&str>,
   text_scaling_factor: Option<&str>,
   cursor_blink: Option<&str>,
   cursor_blink_time: Option<&str>,
   double_click: Option<&str>,
+  overlay_scrolling: Option<&str>,
 ) -> SystemSettings {
   let default = SystemSettings::default();
   let number = |printed: Option<&str>| {
@@ -137,6 +142,7 @@ pub(crate) fn parse_gnome(
       .map_or(default.double_click_time, |ms| {
         Duration::from_millis(ms as u64)
       }),
+    overlay_scrollbars: overlay_scrolling.map(value) == Some("true"),
     ..default
   }
 }
@@ -151,6 +157,7 @@ pub(crate) fn from_gsettings() -> SystemSettings {
     get(interface, "cursor-blink").as_deref(),
     get(interface, "cursor-blink-time").as_deref(),
     get("org.gnome.desktop.peripherals.mouse", "double-click").as_deref(),
+    get(interface, "overlay-scrolling").as_deref(),
   )
 }
 
@@ -170,6 +177,7 @@ mod tests {
       caret_blink_ms: 530,
       double_click_ms: 500,
       double_click_rect: (4, 4),
+      dynamic_scrollbars: Some(1),
     };
     let s = from_windows(&usual);
     assert!(!s.reduce_motion);
@@ -177,7 +185,7 @@ mod tests {
     assert_eq!(s.caret_blink, Some(ms(530)));
     assert_eq!(s.double_click_time, ms(500));
     assert_eq!(s.double_click_distance, 2.0);
-    assert!(!s.overlay_scrollbars);
+    assert!(s.overlay_scrollbars, "Windows hides them by default");
 
     let changed = from_windows(&WindowsValues {
       animation: Some(false),
@@ -185,12 +193,14 @@ mod tests {
       caret_blink_ms: u32::MAX,
       double_click_ms: 900,
       double_click_rect: (8, 6),
+      dynamic_scrollbars: Some(0),
     });
     assert!(changed.reduce_motion);
     assert_eq!(changed.text_scale, 1.5);
     assert_eq!(changed.caret_blink, None);
     assert_eq!(changed.double_click_time, ms(900));
     assert_eq!(changed.double_click_distance, 4.0);
+    assert!(!changed.overlay_scrollbars, "always shown");
 
     // What could not be read keeps the defaults.
     let failed = from_windows(&WindowsValues {
@@ -199,8 +209,16 @@ mod tests {
       caret_blink_ms: 0,
       double_click_ms: 0,
       double_click_rect: (0, 0),
+      dynamic_scrollbars: None,
     });
-    assert_eq!(failed, SystemSettings::default());
+    // As Windows does with no setting, bars hide.
+    assert_eq!(
+      failed,
+      SystemSettings {
+        overlay_scrollbars: true,
+        ..SystemSettings::default()
+      }
+    );
   }
 
   #[test]
@@ -233,28 +251,44 @@ mod tests {
       Some("true\n"),
       Some("1200\n"),
       Some("400\n"),
+      Some("true\n"),
     );
     assert!(s.reduce_motion);
+    assert!(s.overlay_scrollbars, "GNOME's overlay scrolling");
     assert_eq!(s.text_scale, 1.25);
     assert_eq!(s.caret_blink, Some(ms(600)), "half of a whole blink");
     assert_eq!(s.double_click_time, ms(400));
 
     // gsettings may print a type name before a number.
-    let typed = parse_gnome(None, None, None, None, Some("uint32 300\n"));
+    let typed = parse_gnome(None, None, None, None, Some("uint32 300\n"), None);
     assert_eq!(typed.double_click_time, ms(300));
 
-    let off =
-      parse_gnome(Some("true"), None, Some("false"), Some("1200"), None);
+    let off = parse_gnome(
+      Some("true"),
+      None,
+      Some("false"),
+      Some("1200"),
+      None,
+      Some("false"),
+    );
     assert!(!off.reduce_motion);
+    assert!(!off.overlay_scrollbars, "always shown");
     assert_eq!(off.caret_blink, None);
 
     // Without gsettings, or with nonsense, the defaults stay.
     assert_eq!(
-      parse_gnome(None, None, None, None, None),
+      parse_gnome(None, None, None, None, None, None),
       SystemSettings::default()
     );
     assert_eq!(
-      parse_gnome(Some("x"), Some("-2"), Some("x"), Some("x"), Some("0")),
+      parse_gnome(
+        Some("x"),
+        Some("-2"),
+        Some("x"),
+        Some("x"),
+        Some("0"),
+        Some("x")
+      ),
       SystemSettings::default()
     );
   }

@@ -127,7 +127,7 @@ fn page(
       align: Align::Stretch,
       background,
       border: Border { width: 2.0, color: border },
-      radius: 6.0,
+      radius: 6.0.into(),
       scroll: true,
       ..Style::default()
     })

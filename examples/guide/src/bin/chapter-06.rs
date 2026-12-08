@@ -238,7 +238,7 @@ fn panel(title: &str, width: Length, children: Vec<View>) -> View {
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(2.0),
             background: t.colors.surface_container_low,
-            radius: t.shapes.large,
+            radius: t.shapes.large.into(),
             ..Style::default()
         })
         .children(std::iter::once(heading).chain(children))

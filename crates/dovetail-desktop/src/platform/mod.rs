@@ -230,7 +230,35 @@ pub(crate) fn printer(
 /// The system's light or dark mode, accent colour and high contrast (M14):
 /// from the registry and `SystemParametersInfo` on Windows, AppKit on
 /// macOS, and GNOME's settings through `gsettings` elsewhere.
+///
+/// `DOVETAIL_APPEARANCE`, set to `light`, `dark` or `high-contrast`, takes
+/// the place of the system's light or dark mode and high contrast, so a
+/// developer can see an application in each without changing the
+/// system's. The accent colour is still the system's.
 pub(crate) fn appearance() -> dovetail_core::SystemAppearance {
+  let system = system_appearance();
+  chosen_appearance(
+    std::env::var("DOVETAIL_APPEARANCE")
+      .ok()
+      .as_deref(),
+  )
+  .map_or(system, |(dark, high_contrast)| {
+    dovetail_core::SystemAppearance { dark, high_contrast, ..system }
+  })
+}
+
+/// Dark mode and high contrast, as `DOVETAIL_APPEARANCE` chooses them, or
+/// `None` when it is not set or not known.
+fn chosen_appearance(chosen: Option<&str>) -> Option<(bool, bool)> {
+  match chosen?.trim() {
+    "light" => Some((false, false)),
+    "dark" => Some((true, false)),
+    "high-contrast" => Some((false, true)),
+    _ => None,
+  }
+}
+
+fn system_appearance() -> dovetail_core::SystemAppearance {
   #[cfg(windows)]
   {
     windows::appearance()
@@ -482,6 +510,19 @@ pub(crate) fn listen_for_open_files() {
 
 #[cfg(test)]
 mod tests {
+  #[test]
+  fn dovetail_appearance_chooses_light_dark_or_high_contrast() {
+    use super::chosen_appearance;
+    assert_eq!(chosen_appearance(Some("light")), Some((false, false)));
+    assert_eq!(chosen_appearance(Some("dark")), Some((true, false)));
+    assert_eq!(
+      chosen_appearance(Some("high-contrast")),
+      Some((false, true))
+    );
+    assert_eq!(chosen_appearance(Some("purple")), None);
+    assert_eq!(chosen_appearance(None), None);
+  }
+
   /// Reading the system's language and settings changes nothing, so it
   /// runs every time.
   #[test]

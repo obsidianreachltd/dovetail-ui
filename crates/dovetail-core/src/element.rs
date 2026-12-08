@@ -114,6 +114,199 @@ impl Edges {
   }
 }
 
+/// The radius of each corner, in logical pixels (D0042). Named as
+/// [`Edges`] names its sides: a right-to-left layout mirrors them, as it
+/// mirrors padding, so `top_left` is then the top right.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Corners {
+  /// The top left corner.
+  pub top_left: f32,
+  /// The top right corner.
+  pub top_right: f32,
+  /// The bottom right corner.
+  pub bottom_right: f32,
+  /// The bottom left corner.
+  pub bottom_left: f32,
+}
+
+impl Corners {
+  /// No rounding.
+  pub const ZERO: Corners = Corners::all(0.0);
+
+  /// The same radius at every corner.
+  pub const fn all(radius: f32) -> Self {
+    Self {
+      top_left: radius,
+      top_right: radius,
+      bottom_right: radius,
+      bottom_left: radius,
+    }
+  }
+
+  /// `radius` at the two top corners, and square at the bottom, as a tab.
+  pub const fn top(radius: f32) -> Self {
+    Self {
+      top_left: radius,
+      top_right: radius,
+      ..Self::ZERO
+    }
+  }
+
+  /// `radius` at the two bottom corners, and square at the top.
+  pub const fn bottom(radius: f32) -> Self {
+    Self {
+      bottom_left: radius,
+      bottom_right: radius,
+      ..Self::ZERO
+    }
+  }
+
+  /// `radius` at the two left corners, and square on the right.
+  pub const fn left(radius: f32) -> Self {
+    Self {
+      top_left: radius,
+      bottom_left: radius,
+      ..Self::ZERO
+    }
+  }
+
+  /// `radius` at the two right corners, and square on the left.
+  pub const fn right(radius: f32) -> Self {
+    Self {
+      top_right: radius,
+      bottom_right: radius,
+      ..Self::ZERO
+    }
+  }
+
+  /// The largest of the four.
+  pub fn max(self) -> f32 {
+    self
+      .top_left
+      .max(self.top_right)
+      .max(self.bottom_right)
+      .max(self.bottom_left)
+  }
+
+  /// Every corner is square.
+  pub fn is_square(self) -> bool {
+    self.max() <= 0.0
+  }
+
+  /// Left and right swapped, as a right-to-left layout shows them.
+  #[must_use]
+  pub fn mirrored(self) -> Self {
+    Self {
+      top_left: self.top_right,
+      top_right: self.top_left,
+      bottom_right: self.bottom_left,
+      bottom_left: self.bottom_right,
+    }
+  }
+
+  /// Each corner grown by `by`, and none below zero, as a shadow's
+  /// spread grows its shape.
+  #[must_use]
+  pub fn grown(
+    self,
+    by: f32,
+  ) -> Self {
+    let g = |r: f32| if r > 0.0 { (r + by).max(0.0) } else { 0.0 };
+    Self {
+      top_left: g(self.top_left),
+      top_right: g(self.top_right),
+      bottom_right: g(self.bottom_right),
+      bottom_left: g(self.bottom_left),
+    }
+  }
+
+  /// Each corner multiplied by `factor`, as for the display's scale.
+  #[must_use]
+  pub fn scaled(
+    self,
+    factor: f32,
+  ) -> Self {
+    Self {
+      top_left: self.top_left * factor,
+      top_right: self.top_right * factor,
+      bottom_right: self.bottom_right * factor,
+      bottom_left: self.bottom_left * factor,
+    }
+  }
+}
+
+impl From<f32> for Corners {
+  /// The same radius at every corner.
+  fn from(radius: f32) -> Self {
+    Corners::all(radius)
+  }
+}
+
+/// A soft shadow under an element, as a CSS box shadow (D0042). It is
+/// drawn under the element's background, outside its box, without moving
+/// anything or changing where the element is hit. A clipping parent clips
+/// it. It shows through an element whose background is not solid.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shadow {
+  /// The shadow's colour, usually black, mostly clear.
+  pub color: Color,
+  /// How far right the shadow is from the element, in logical pixels.
+  pub x: f32,
+  /// How far down the shadow is from the element, in logical pixels.
+  pub y: f32,
+  /// How soft its edge is, in logical pixels, as CSS's blur radius: the
+  /// edge fades over about this distance each way.
+  pub blur: f32,
+  /// How much bigger than the element the shadow is on every side, in
+  /// logical pixels. Less than zero makes it smaller.
+  pub spread: f32,
+}
+
+impl Shadow {
+  /// A shadow straight under the element, with this colour and blur.
+  pub const fn new(
+    color: Color,
+    blur: f32,
+  ) -> Self {
+    Self { color, x: 0.0, y: 0.0, blur, spread: 0.0 }
+  }
+
+  /// The shadow moved `x` right and `y` down.
+  #[must_use]
+  pub const fn offset(
+    self,
+    x: f32,
+    y: f32,
+  ) -> Self {
+    Self { x, y, ..self }
+  }
+
+  /// The shadow grown by `spread` on every side.
+  #[must_use]
+  pub const fn spread(
+    self,
+    spread: f32,
+  ) -> Self {
+    Self { spread, ..self }
+  }
+
+  /// How far past the element's box the shadow can paint, on each side:
+  /// above, right, below and left, in logical pixels. The blur fades out
+  /// within three standard deviations, half the blur radius each.
+  pub fn reach(self) -> Edges {
+    if self.color.a <= 0.0 {
+      return Edges::default();
+    }
+    let out = self.spread + 1.5 * self.blur.max(0.0);
+    Edges {
+      top: (out - self.y).max(0.0),
+      right: (out + self.x).max(0.0),
+      bottom: (out + self.y).max(0.0),
+      left: (out - self.x).max(0.0),
+    }
+  }
+}
+
 /// How big an element wants to be along one axis.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Length {
@@ -216,8 +409,11 @@ pub struct Style {
   pub background: Color,
   /// A line inside the element's edge.
   pub border: Border,
-  /// Radius of the corners, in logical pixels.
-  pub radius: f32,
+  /// Radius of each corner, in logical pixels (D0042). A number rounds
+  /// all four the same: `radius: 4.0.into()` or `Corners::all(4.0)`.
+  pub radius: Corners,
+  /// A soft shadow under the element (D0042).
+  pub shadow: Option<Shadow>,
   /// Children are not drawn outside the element's box.
   pub clip: bool,
   /// Shows the element as a layer above the window's content.
@@ -300,7 +496,8 @@ impl Default for Style {
       grow: 0.0,
       background: Color::TRANSPARENT,
       border: Border::default(),
-      radius: 0.0,
+      radius: Corners::ZERO,
+      shadow: None,
       clip: false,
       scroll: false,
       scrollbars: true,
@@ -742,6 +939,11 @@ pub struct WindowStyle {
   pub background: Color,
   /// The keyboard focus ring.
   pub focus_ring: Color,
+  /// How thick the focus ring is, in logical pixels (M35).
+  pub focus_ring_width: f32,
+  /// How far outside the focused element the ring is, in logical pixels
+  /// (M35).
+  pub focus_ring_gap: f32,
   /// Selected text in the window in front.
   pub selection: Color,
   /// Selected text in a window in the background.
@@ -757,12 +959,14 @@ pub struct WindowStyle {
 }
 
 impl Default for WindowStyle {
-  /// White, with Dovetail's slate for focus and selection: the look
+  /// White, with Dovetail's blue for focus and selection: the look
   /// without a theme.
   fn default() -> Self {
     WindowStyle {
       background: Color::WHITE,
-      focus_ring: Color::hex(0x33415c),
+      focus_ring: Color::hex(0x2f6fdf),
+      focus_ring_width: 2.0,
+      focus_ring_gap: 2.0,
       selection: Color::hex(0xc5cee0),
       selection_idle: Color::hex(0xdce0e8),
       dark: false,

@@ -24,7 +24,7 @@ These are the `Style` fields you will use most:
 | `gap` | Space between children. |
 | `align` | Where children go across the element: `Align::Start`, `Center`, `End` or `Stretch`. |
 | `justify` | Where children go along the element when they do not fill it: at the start, the centre or the end, or spread out. |
-| `background`, `radius`, `border` | How the element looks. |
+| `background`, `radius`, `border`, `shadow` | How the element looks. `radius` rounds the corners: `n.into()` rounds all four by `n`, and `Corners` rounds each by its own, such as `Corners::top(n)` for a tab. `shadow` puts a soft `Shadow` under it. |
 | `font_size`, `text_color`, `font_weight`, `italic`, `wrap` | Text inside, unless the text says otherwise. `wrap: Some(true)` breaks long lines to the width. |
 | `clip`, `scroll` | Hide what is outside the element, and let it scroll. See [Scrolling](#scrolling). |
 
@@ -61,7 +61,7 @@ fn panel(title: &str, width: Length, children: Vec<View>) -> View {
             padding: Edges::all(t.spacing.of(4.0)),
             gap: t.spacing.of(2.0),
             background: t.colors.surface_container_low,
-            radius: t.shapes.large,
+            radius: t.shapes.large.into(),
             ..Style::default()
         })
         .children(std::iter::once(heading).chain(children))
@@ -160,7 +160,7 @@ fn PlantRow(#[prop(into)] name: String, chosen: bool, on_choose: Callback<()>) -
             width: Length::Fill,
             padding: Edges::xy(t.spacing.of(2.0), t.spacing.of(1.0)),
             background,
-            radius: t.shapes.small,
+            radius: t.shapes.small.into(),
             text_color: Some(color),
             ..Style::default()
         })
@@ -241,7 +241,7 @@ ui! {
 
 ### A theme from a colour
 
-`ThemeData::light()` and `ThemeData::dark()` are Dovetail's own themes, in slate blue. Garden Planner makes its own from one colour, its leaf green:
+`ThemeData::light()` and `ThemeData::dark()` are Dovetail's own themes, in a clear blue. Garden Planner makes its own from one colour, its leaf green:
 
 <!-- sample: src/bin/chapter-03.rs#leaf -->
 ```rust
@@ -270,7 +270,7 @@ fn danger() -> ThemeData {
 }
 ```
 
-A filled button takes its colours from the theme's `primary` and `on_primary`, so `danger` swaps those for `error` and `on_error`. The details panel puts the button inside `Theme { data: danger(), ... }`. Build an inner theme from `theme()`, as here, so it keeps everything else, such as high contrast when the system asks for it.
+A filled button takes its colours from the theme's `primary` and `on_primary`, so `danger` swaps those for `error` and `on_error`. The details panel puts the button inside `Theme { data: danger(), ... }`, and makes it `kind: ButtonKind::Filled`, as an outlined button shows the primary colour only in its focus ring. Build an inner theme from `theme()`, as here, so it keeps everything else, such as high contrast when the system asks for it.
 
 ## Sharing state with context
 
@@ -317,6 +317,7 @@ let details = match chosen.get().and_then(|i| plants.get().get(i).cloned()) {
                 data: danger(),
                 Button {
                     text: "Remove",
+                    kind: ButtonKind::Filled,
                     on_click: move |_| {
                         if let Some(i) = chosen.get() {
                             plants.update(|plants| {

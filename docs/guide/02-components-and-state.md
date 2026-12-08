@@ -66,7 +66,7 @@ ui! {
                 label: "Plant name",
                 on_change: move |text| name.set(text),
             }
-            Button { text: "Add", on_click: add }
+            Button { text: "Add", kind: ButtonKind::Filled, on_click: add }
         }
 
         if plants.map(Vec::is_empty) {
@@ -232,7 +232,7 @@ fn App() -> View {
                     label: "Plant name",
                     on_change: move |text| name.set(text),
                 }
-                Button { text: "Add", on_click: add }
+                Button { text: "Add", kind: ButtonKind::Filled, on_click: add }
             }
 
             if plants.map(Vec::is_empty) {

@@ -596,8 +596,8 @@ pub fn appearance() -> dovetail_core::SystemAppearance {
   }
 }
 
-/// Less motion, the text scale, the caret blink and double-clicks, as set
-/// in Windows (M18).
+/// Less motion, the text scale, the caret blink, double-clicks and whether
+/// scroll bars hide, as set in Windows (M18, D0044).
 pub fn settings() -> dovetail_core::SystemSettings {
   let mut animation: i32 = 0;
   // SAFETY: SPI_GETCLIENTAREAANIMATION writes a BOOL (i32) to the
@@ -628,6 +628,10 @@ pub fn settings() -> dovetail_core::SystemSettings {
     caret_blink_ms,
     double_click_ms,
     double_click_rect: (width, height),
+    dynamic_scrollbars: user_dword(
+      r"Control Panel\Accessibility",
+      "DynamicScrollbars",
+    ),
   })
 }
 

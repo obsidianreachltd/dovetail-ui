@@ -238,6 +238,19 @@ pub struct Scrollbar {
   pub page: f32,
 }
 
+/// A scrollbar as a window draws it now (M35, D0044): how far it has
+/// widened under the pointer, and how far it has faded in, each from 0 to
+/// 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShownScrollbar {
+  /// Where it is.
+  pub bar: Scrollbar,
+  /// 0 while thin, 1 while wide, as under the pointer or dragged.
+  pub wide: f32,
+  /// 0 while hidden, 1 while fully shown.
+  pub shown: f32,
+}
+
 impl Scrollbar {
   /// The scroll offset that puts the thumb's start at `start`, measured
   /// along the track from its start, given the largest offset `max`.
@@ -445,6 +458,57 @@ impl Layout {
       }
     }
     false
+  }
+
+  /// Scrolls each scrolling element around the element `key`, the
+  /// innermost first, just enough to show it whole, or its start when it
+  /// is larger than the room (M35, B0021). Windows do this when focus
+  /// moves, so a focused tab or row is never out of sight. Returns true
+  /// when something moved; it shows after the next [`Layout::update`].
+  pub fn reveal(
+    &mut self,
+    key: &BoxKey,
+  ) -> bool {
+    let Some(i) = self.index_of(key) else {
+      return false;
+    };
+    let target = self.boxes[i].rect;
+    // How far the moves so far have shifted the target.
+    let (mut sx, mut sy) = (0.0f32, 0.0f32);
+    let mut moved = false;
+    let mut at = self.parents[i];
+    while let Some(p) = at {
+      at = self.parents[p];
+      let b = &self.boxes[p];
+      if !matches!(&b.content, Content::Element(e) if e.style.scroll) {
+        continue;
+      }
+      let room = content_box(b);
+      let key = b.key.clone();
+      let Some((from, _)) = self.scroll_extent(&key) else {
+        continue;
+      };
+      let need = |start: f32, size: f32, lo: f32, len: f32| {
+        if start < lo || size > len {
+          start - lo
+        } else if start + size > lo + len {
+          start + size - (lo + len)
+        } else {
+          0.0
+        }
+      };
+      let dx = need(target.x - sx, target.width, room.x, room.width);
+      let dy = need(target.y - sy, target.height, room.y, room.height);
+      if (dx != 0.0 || dy != 0.0)
+        && self.scroll_to(&key, Some(from.x + dx), Some(from.y + dy))
+      {
+        moved = true;
+        let (now, _) = self.scroll_extent(&key).unwrap_or((from, from));
+        sx += now.x - from.x;
+        sy += now.y - from.y;
+      }
+    }
+    moved
   }
 
   /// How far the scrolling element `key` is scrolled, and the largest

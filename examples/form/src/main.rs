@@ -175,6 +175,7 @@ fn ContactForm() -> View {
         Row {
           Button {
             text: "Submit",
+            kind: ButtonKind::Filled,
             on_click: move |_| status.set(check(
               &name.get(),
               &email.get(),

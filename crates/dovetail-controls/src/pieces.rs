@@ -234,7 +234,7 @@ pub fn Tabs(
             width: if on { 1.0 } else { 0.0 },
             color: line,
           },
-          radius: 4.0,
+          radius: t.shapes.small.into(),
           text_color: Some(if on {
             t.colors.on_surface
           } else {
@@ -295,7 +295,12 @@ pub fn Tabs(
       gap: 2.0,
       padding: Edges::all(3.0),
       background: bar,
-      radius: 6.0,
+      radius: t.shapes.medium.into(),
+      // Tabs that do not fit stay inside the bar, which scrolls to the
+      // focused one (B0021).
+      clip: true,
+      scroll: true,
+      scrollbars: false,
       ..Style::default()
     })
     .role(Role::TabList)

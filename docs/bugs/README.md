@@ -26,6 +26,9 @@ Each bug has its own file, `B0001-short-name.md`, written from the [template](_t
 | [B0018](B0018-large-images-print-from-a-smaller-copy.md) | Large images print from a smaller copy | Open | Low | M24 | All |
 | [B0019](B0019-update-check-with-version-says-latest.md) | `dovetail update <version> --check` always says this is the latest | Fixed | Low | M31 | All |
 | [B0020](B0020-window-builds-after-its-component-went.md) | A window's content builds after its `Window` component went, and loses its context | Fixed | Medium | M33 | All |
+| [B0021](B0021-tab-runs-past-its-tab-bar.md) | A tab runs past the end of its tab bar when the bar is too narrow | Fixed | Low | M35 | All |
+| [B0022](B0022-gpu-setup-hangs-on-several-threads.md) | Setting up the GPU on several threads at once can hang with NVIDIA's Vulkan driver | Fixed | Medium | M35 | Windows |
+| [B0023](B0023-guide-chapter-9-panics-on-close.md) | The guide's chapter 9 self-test can panic as its windows close | Open | Medium | M35 | Windows |
 
 ## Status words
 

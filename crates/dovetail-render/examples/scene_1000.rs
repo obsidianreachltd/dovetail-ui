@@ -6,14 +6,17 @@
 //! the grid's rows. A frame is: build the changed components, lay out,
 //! paint into the canvas, and wait for the GPU to finish. It is drawn
 //! headless, without copying to a window.
+//!
+//! It runs twice: once as M04 measured it, and once with a soft shadow and
+//! a different radius at each corner on every cell (M35 step 5).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use dovetail_core::{
-  Border, BuildContext, Callback, Color, Component, Edges, Element,
-  ElementKind, Length, Signal, Style, Tree, View,
+  Border, BuildContext, Callback, Color, Component, Corners, Edges, Element,
+  ElementKind, Length, Shadow, Signal, Style, Tree, View,
 };
 use dovetail_layout::Layout;
 use dovetail_render::{Canvas, Gpu, Painter, font_measure};
@@ -30,10 +33,11 @@ type Cells = Vec<(String, u32)>;
 struct Grid;
 
 impl Component for Grid {
-  type Props = Callback<Signal<Cells>>;
+  /// Where to send the cells, and whether cells have shadows.
+  type Props = (Callback<Signal<Cells>>, bool);
 
   fn build(
-    share: &Self::Props,
+    (share, shadows): &Self::Props,
     cx: &mut BuildContext<'_>,
   ) -> View {
     let cells = cx.use_state(|| {
@@ -43,6 +47,21 @@ impl Component for Grid {
     });
     share.call(cells);
     let cells = cells.get();
+    let (radius, shadow) = if *shadows {
+      (
+        Corners {
+          top_left: 8.0,
+          top_right: 8.0,
+          bottom_right: 3.0,
+          bottom_left: 3.0,
+        },
+        Some(
+          Shadow::new(Color { a: 0.25, ..Color::BLACK }, 8.0).offset(0.0, 2.0),
+        ),
+      )
+    } else {
+      (Corners::all(4.0), None)
+    };
     let rows = cells.chunks(COLUMNS).map(|row| {
       let row = row.iter().map(|(text, colour)| {
         Element::new(ElementKind::Box)
@@ -51,7 +70,8 @@ impl Component for Grid {
             padding: Edges::all(6.0),
             background: Color::hex(*colour),
             border: Border { width: 1.0, color: Color::hex(0x8c8fa1) },
-            radius: 4.0,
+            radius,
+            shadow,
             font_size: Some(12.0),
             ..Style::default()
           })
@@ -91,15 +111,19 @@ struct Frame {
 }
 
 impl Scene {
-  fn new(gpu: Gpu) -> Self {
+  fn new(
+    gpu: Gpu,
+    shadows: bool,
+  ) -> Self {
     let painter = Painter::new(&gpu);
     let canvas = painter.canvas(&gpu, WIDTH as u32, HEIGHT as u32);
     let shared = Rc::new(RefCell::new(None));
     let slot = shared.clone();
     let mut tree = Tree::new();
-    tree.mount(View::component::<Grid>(Callback::new(move |s| {
-      *slot.borrow_mut() = Some(s)
-    })));
+    tree.mount(View::component::<Grid>((
+      Callback::new(move |s| *slot.borrow_mut() = Some(s)),
+      shadows,
+    )));
     let cells = shared.borrow().expect("cells");
     Self {
       gpu,
@@ -158,10 +182,11 @@ fn median(mut frames: Vec<Frame>) -> Frame {
   frames.swap_remove(frames.len() / 2)
 }
 
-fn main() {
+/// The four frames' medians for one scene.
+fn measure(shadows: bool) -> (String, [Frame; 4]) {
   let gpu = Gpu::headless().expect("a GPU adapter");
   let info = gpu.adapter_info();
-  let mut scene = Scene::new(gpu);
+  let mut scene = Scene::new(gpu, shadows);
 
   let first = median(
     (0..RUNS)
@@ -197,25 +222,38 @@ fn main() {
       .collect(),
   );
   let idle = median((0..RUNS).map(|_| scene.frame()).collect());
+  (
+    format!("{} ({:?})", info.name, info.backend),
+    [first, colour, text, idle],
+  )
+}
 
+fn main() {
+  let (gpu, plain) = measure(false);
+  let (_, shadows) = measure(true);
+
+  println!("GPU: {gpu}, {WIDTH} x {HEIGHT} pixels, median of {RUNS}");
   println!(
-    "GPU: {} ({:?}), {} x {} pixels, median of {RUNS}",
-    info.name, info.backend, WIDTH, HEIGHT
+    "| Frame | Time | With shadows | Boxes laid out | Pixels painted | With shadows |"
   );
-  println!("| Frame | Time | Boxes laid out | Pixels painted |");
-  println!("|---|---|---|---|");
-  for (name, f) in [
-    ("First frame (everything)", &first),
-    ("One cell's colour changed", &colour),
-    ("One cell's text changed", &text),
-    ("Nothing changed", &idle),
-  ] {
+  println!("|---|---|---|---|---|---|");
+  for (name, (p, s)) in [
+    "First frame (everything)",
+    "One cell's colour changed",
+    "One cell's text changed",
+    "Nothing changed",
+  ]
+  .into_iter()
+  .zip(plain.iter().zip(shadows.iter()))
+  {
     println!(
-      "| {name} | {:.2} ms | {} of {} | {} |",
-      f.time.as_secs_f64() * 1e3,
-      f.laid_out,
-      f.boxes,
-      f.pixels
+      "| {name} | {:.2} ms | {:.2} ms | {} of {} | {} | {} |",
+      p.time.as_secs_f64() * 1e3,
+      s.time.as_secs_f64() * 1e3,
+      p.laid_out,
+      p.boxes,
+      p.pixels,
+      s.pixels
     );
   }
 }

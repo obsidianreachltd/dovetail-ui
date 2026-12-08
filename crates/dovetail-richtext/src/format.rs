@@ -1,8 +1,8 @@
 //! Formatting commands and the formatting toolbar (M26).
 
 use dovetail::{
-  Align, Border, Callback, CheckState, Edges, Element, ElementKind, KeyHandler,
-  Layer, NamedKey, Role, Style, TextAlign, View, use_state,
+  Align, Callback, CheckState, Edges, Element, ElementKind, KeyHandler, Layer,
+  NamedKey, Role, Style, TextAlign, View, use_state,
 };
 use dovetail_commands::{CommandButton, CommandGroup, Commands, Toolbar};
 use dovetail_controls::{Button, ColourButton, TextField};
@@ -284,8 +284,9 @@ pub fn FormattingToolbar(
           gap: t.spacing.of(1.5),
           align: Align::Center,
           background,
-          radius,
-          border: Border { width: 1.0, color: t.colors.outline_variant },
+          radius: radius.into(),
+          border: t.elevation_look(dovetail_theme::Elevation::Floating).border,
+          shadow: t.elevation_look(dovetail_theme::Elevation::Floating).shadow,
           ..Style::default()
         })
         .role(Role::Group)

@@ -554,12 +554,16 @@ fn rows_fix_the_height_and_the_rest_scrolls() {
   let (field, text) = field_and_text(&w);
   let line = 1.25 * SIZE;
   assert!(text.height > field.height, "six lines in a two-line field");
+  // The padding, which the theme's control height sets (M35), and the
+  // line.
+  let inset = text.y - field.y;
+  assert!(inset >= 3.0, "{inset}");
   w.focus();
   let (field, text) = field_and_text(&w);
   // The caret is on the last line, which shows at the bottom.
   let last_line_bottom = text.y + 6.0 * line;
-  assert!(last_line_bottom <= field.y + field.height - 6.0 + 0.01);
-  assert!(last_line_bottom > field.y + field.height - 6.0 - line);
+  assert!(last_line_bottom <= field.y + field.height - inset + 0.01);
+  assert!(last_line_bottom > field.y + field.height - inset - line);
   // The wheel scrolls back up to the first line.
   assert!(
     w.layout
@@ -567,7 +571,7 @@ fn rows_fix_the_height_and_the_rest_scrolls() {
   );
   w.refresh();
   let (field, text) = field_and_text(&w);
-  assert_eq!(text.y, field.y + 6.0);
+  assert_eq!(text.y, field.y + inset);
 }
 
 #[test]

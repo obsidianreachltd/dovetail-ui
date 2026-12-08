@@ -24,6 +24,7 @@ use dovetail::docking::{
   Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack, placeholder,
 };
 use dovetail::prelude::*;
+use dovetail::theme::{Density, Theme, ThemeData};
 use dovetail::{Align, Edges, Element, ElementKind, Length, Style};
 
 thread_local! {
@@ -121,7 +122,7 @@ fn panel_view(
         .iter()
         .map(|f| {
           let f = f.to_string();
-          ui! { Button { text: f.clone(), on_click: move |_| log(format!("Opened {f}")) } }
+          ui! { Button { text: f.clone(), kind: ButtonKind::Quiet, on_click: move |_| log(format!("Opened {f}")) } }
         })
         .collect(),
     ),
@@ -216,7 +217,7 @@ fn App(#[prop(default)] file: Option<PathBuf>) -> View {
       ui! { Button { text: "Reset layout", on_click: move |_| dock.set_layout(default_layout()) } },
     ])
     .into();
-  Element::new(ElementKind::Column)
+  let window: View = Element::new(ElementKind::Column)
     .style(Style {
       width: Length::Fill,
       height: Length::Fill,
@@ -235,7 +236,17 @@ fn App(#[prop(default)] file: Option<PathBuf>) -> View {
         .children([ui! { DockArea { dock: dock } }])
         .into(),
     ])
-    .into()
+    .into();
+  // Light or dark as the system is, at the compact density that suits a
+  // window of tools (M35).
+  let compact = |data: ThemeData| data.with_density(Density::Compact);
+  ui! {
+    Theme {
+      data: compact(ThemeData::light()),
+      dark: Some(compact(ThemeData::dark())),
+      { window }
+    }
+  }
 }
 
 fn main() -> ExitCode {

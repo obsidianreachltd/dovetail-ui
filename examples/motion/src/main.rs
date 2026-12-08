@@ -84,7 +84,7 @@ fn Mover() -> View {
     .style(Style {
       width: Length::Fixed(24.0),
       height: Length::Fixed(24.0),
-      radius: 4.0,
+      radius: 4.0.into(),
       background: Color::hex(0x1e66f5),
       offset: (at, 0.0).into(),
       ..Style::default()

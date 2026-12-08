@@ -46,7 +46,8 @@ pub fn Icon(
 /// keyboard focus, unless `tooltip` is false (M32).
 ///
 /// It has no fill until the pointer comes onto it, and a deeper one while
-/// pressed, in the theme's colours (M32).
+/// pressed, in the theme's colours (M32). It is a square as tall as other
+/// controls, with the icon at the theme's icon size (M35).
 #[component]
 pub fn IconButton(
   icon: IconData,
@@ -56,28 +57,29 @@ pub fn IconButton(
   #[prop(default = true)] tooltip: bool,
 ) -> View {
   let t = theme();
-  let DisabledLook {
-    background: off_background,
-    text: off_foreground,
-  } = t.disabled_look();
+  let DisabledLook { text: off_foreground, .. } = t.disabled_look();
   let PlainButtonLook { text, hover, pressed } = t.plain_button_look();
   let state = crate::press::use_button_state(enabled);
-  let pad = t.spacing.of(1.5);
+  let sizes = t.sizes();
   let button = Element::new(ElementKind::Box)
     .style(Style {
-      padding: Edges::all(pad),
-      radius: 4.0,
+      padding: Edges::all((sizes.control - sizes.icon) / 2.0),
+      radius: t.shapes.small.into(),
       background: if enabled {
         state.fill(Color::TRANSPARENT, hover, pressed)
       } else {
-        off_background
+        Color::TRANSPARENT
       },
       text_color: Some(if enabled { text } else { off_foreground }),
       ..Style::default()
     })
     .role(Role::Button)
     .label(label.clone())
-    .children([icon.picture().label(label.clone()).into()]);
+    .children([icon
+      .picture()
+      .size(sizes.icon)
+      .label(label.clone())
+      .into()]);
   let button: View = if enabled {
     state
       .watch(button)
@@ -512,7 +514,7 @@ pub fn Image(
           text_color: Some(t.colors.on_surface_variant),
           align: Align::Center,
           justify: dovetail::Justify::Center,
-          radius: 4.0,
+          radius: t.shapes.small.into(),
           ..Style::default()
         })
         .children([mark.picture().size((side / 3.0).round()).into()]);

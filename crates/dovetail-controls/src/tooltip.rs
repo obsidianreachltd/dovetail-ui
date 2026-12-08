@@ -74,7 +74,10 @@ pub fn Tooltip(
       .style(Style {
         padding: Edges::xy(t.spacing.of(2.0), t.spacing.of(1.0)),
         background,
-        radius,
+        radius: radius.into(),
+        shadow: t
+          .elevation_look(dovetail_theme::Elevation::Floating)
+          .shadow,
         text_color: Some(foreground),
         font_size: Some(t.text.body_small.size),
         font_weight: Some(t.text.body_small.weight),

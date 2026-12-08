@@ -121,3 +121,59 @@ fn pictures_are_painted_at_the_windows_scale() {
   let window = two.window_picture();
   assert_eq!((window.width(), window.height()), (480, 240));
 }
+
+/// A card round at the top and square at the bottom, with a soft shadow,
+/// in a box with room for the shadow (D0042).
+fn card(scale: f32) -> TestUi {
+  use dovetail_core::{
+    Corners, Edges, Element, ElementKind, Length, Shadow, Style,
+  };
+  let card: View = Element::new(ElementKind::Box)
+    .style(Style {
+      width: Length::Fixed(80.0),
+      height: Length::Fixed(48.0),
+      background: Color::WHITE,
+      radius: Corners {
+        bottom_left: 0.0,
+        bottom_right: 0.0,
+        ..Corners::all(12.0)
+      },
+      shadow: Some(
+        Shadow::new(Color { a: 0.35, ..Color::BLACK }, 16.0).offset(0.0, 4.0),
+      ),
+      ..Style::default()
+    })
+    .into();
+  let around: View = Element::new(ElementKind::Box)
+    .role(Role::Group)
+    .label("card")
+    .style(Style {
+      padding: Edges::all(24.0),
+      background: Color::rgb(0.94, 0.95, 0.97),
+      ..Style::default()
+    })
+    .children([card])
+    .into();
+  TestUi::with_options(
+    around,
+    Options {
+      size: (160.0, 120.0).into(),
+      scale,
+      ..Options::default()
+    },
+  )
+}
+
+#[test]
+#[ignore = "needs a GPU adapter"]
+fn corners_and_a_shadow_match_their_pictures_at_each_scale() {
+  for (scale, name) in [
+    (1.0, "card-1x"),
+    (1.5, "card-1_5x"),
+    (2.0, "card-2x"),
+  ] {
+    let ui = card(scale);
+    let around = ui.find(role(Role::Group).label("card"));
+    ui.assert_picture(&around, name);
+  }
+}

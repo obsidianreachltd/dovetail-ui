@@ -209,7 +209,7 @@ pub fn Calendar(
             .style(Style {
               width: Length::Fixed(DAY),
               height: Length::Fixed(DAY),
-              radius: DAY / 2.0,
+              radius: t.shapes.full.into(),
               align: Align::Center,
               justify: Justify::Center,
               background: if chosen {
@@ -288,7 +288,7 @@ pub fn Calendar(
   };
   let grid: View = Element::new(ElementKind::Column)
     .style(Style {
-      radius: t.shapes.small,
+      radius: t.shapes.small.into(),
       ..Style::default()
     })
     .role(Role::Grid)
@@ -426,8 +426,9 @@ pub fn DateField(
           layer: Some(Layer::Below),
           padding: Edges::all(t.spacing.of(2.0)),
           background,
-          border: Border { width: 1.0, color: t.colors.outline_variant },
-          radius,
+          border: t.elevation_look(dovetail_theme::Elevation::Floating).border,
+          shadow: t.elevation_look(dovetail_theme::Elevation::Floating).shadow,
+          radius: radius.into(),
           ..Style::default()
         })
         .on_press(Callback::new(|()| {}))
@@ -662,7 +663,7 @@ pub fn TimeField(
       Element::new(ElementKind::Box)
         .style(Style {
           padding: Edges::xy(1.0, 0.0),
-          radius: 2.0,
+          radius: t.shapes.extra_small.into(),
           background: if focused.get() && i == at {
             lit
           } else {
@@ -764,7 +765,9 @@ pub fn TimeField(
   let group_label = label.clone();
   let field = Element::new(ElementKind::Row)
     .style(Style {
-      padding: Edges::xy(8.0, 5.0),
+      // As tall as other controls at the theme's density (M35).
+      padding: Edges::xy(t.spacing.of(2.0), 0.0),
+      min_height: t.sizes().control,
       align: Align::Center,
       background: if enabled { background } else { off_fill },
       border: Border {
@@ -775,7 +778,7 @@ pub fn TimeField(
           border
         },
       },
-      radius,
+      radius: radius.into(),
       text_color: Some(if enabled {
         t.colors.on_surface
       } else {

@@ -8,13 +8,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use dovetail::{
-  AccessAction, Align, Animate, Border, Callback, Color, CursorIcon, DragData,
-  DragEnd, DragMove, DropEvent, DropHandler, DropKind, Edges, Element,
-  ElementKind, FocusTarget, KeyCode, KeyEvent, KeyHandler, Layer, Length,
-  NamedKey, PointerButton, PointerHandler, PointerKind, Role, SavedWindow,
-  Signal, Style, ValueRange, View, Window, WindowLimits, WindowPlace,
-  WindowProps, WindowState, create_signal, start_drag_watched, use_animated,
-  use_state,
+  AccessAction, Align, Animate, Callback, Color, CursorIcon, DragData, DragEnd,
+  DragMove, DropEvent, DropHandler, DropKind, Edges, Element, ElementKind,
+  FocusTarget, KeyCode, KeyEvent, KeyHandler, Layer, Length, NamedKey,
+  PointerButton, PointerHandler, PointerKind, Role, SavedWindow, Signal, Style,
+  ValueRange, View, Window, WindowLimits, WindowPlace, WindowProps,
+  WindowState, create_signal, start_drag_watched, use_animated, use_state,
 };
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
@@ -27,27 +26,24 @@ use crate::text::{LayoutReadError, PanelId};
 use dovetail::{KeepFileError, Point, Size};
 use std::sync::Arc;
 
-/// The tab bar's background.
-/// Colours from the nearest theme (M14), named for what they are here.
+// Colours from the nearest theme (M14), named for what they are here.
 /// Tab bars.
 fn bar_colour() -> Color {
   theme().tab_look().bar
 }
-/// Tabs that are not chosen, and panel headers.
-fn tab() -> Color {
-  theme().tab_look().tab
-}
-/// The chosen tab.
+/// The chosen tab, on the panel's own fill (M35).
 fn shown_tab() -> Color {
-  theme().colors.surface
+  theme().dock_look().panel
 }
-/// A tab under the pointer (M32): half way to a chosen tab.
+/// A tab under the pointer, or a highlighted menu item (M32, M35): the
+/// theme's hover layer over the tab bar.
 fn hover_tab() -> Color {
-  tab().animate(&shown_tab(), 0.5)
+  let t = theme();
+  t.state_layer(bar_colour(), ink(), dovetail_theme::Interaction::Hover)
 }
-/// Lines between panels.
-fn line() -> Color {
-  theme().tab_look().line
+/// The text of tabs that are not chosen: quieter than the chosen one's.
+fn quiet_ink() -> Color {
+  theme().colors.on_surface_variant
 }
 /// Where a dragged panel will go.
 fn preview_colour() -> Color {
@@ -61,8 +57,13 @@ fn accent() -> Color {
 fn ink() -> Color {
   theme().colors.on_surface
 }
-/// How thick splitters and the dock's edges are, in logical pixels.
-const SPLITTER: f32 = 6.0;
+/// How thick splitters and the dock's edges are, in logical pixels: the
+/// gap between panels (M35).
+fn splitter() -> f32 {
+  theme().dock_look().gap
+}
+/// How thick the accent line on the focused panel's chosen tab is.
+const TAB_LINE: f32 = 2.0;
 /// The least a part of a split shrinks to, in logical pixels.
 const MIN_PART: f32 = 48.0;
 /// How far an arrow key moves a splitter, in logical pixels (M32).
@@ -777,14 +778,14 @@ pub fn DockArea(dock: Dock) -> View {
   let edge = |side: Side| -> View {
     let lit = preview == Some(Preview::Edge(side));
     let (width, height) = match side.axis() {
-      Axis::Horizontal => (Length::Fixed(SPLITTER), Length::Fill),
-      Axis::Vertical => (Length::Fill, Length::Fixed(SPLITTER)),
+      Axis::Horizontal => (Length::Fixed(splitter()), Length::Fill),
+      Axis::Vertical => (Length::Fill, Length::Fixed(splitter())),
     };
     Element::new(ElementKind::Box)
       .style(Style {
         width,
         height,
-        background: if lit { accent() } else { bar_colour() },
+        background: if lit { accent() } else { Color::TRANSPARENT },
         ..Style::default()
       })
       .on_drop(dock.drop_handler(format!("edge:{side:?}"), move |_| {
@@ -824,8 +825,12 @@ pub fn DockArea(dock: Dock) -> View {
       edge(Side::Right),
     ])
     .into();
+  // Islands sit on the dock's background, which shows in the gaps.
   let area: View = Element::new(ElementKind::Column)
-    .style(fill())
+    .style(Style {
+      background: theme().dock_look().background,
+      ..fill()
+    })
     .on_key(unfocused_keys(dock))
     .children([edge(Side::Top), row, edge(Side::Bottom)])
     .into();
@@ -931,7 +936,7 @@ fn DockSplitter(
   let shares: Vec<f32> = parts.iter().map(|p| p.0).collect();
   let (w, h) = size.get();
   // The room the parts share, without the splitters.
-  let free = (if row { w } else { h }) - SPLITTER * (shares.len() - 1) as f32;
+  let free = (if row { w } else { h }) - splitter() * (shares.len() - 1) as f32;
   let pair = (shares[left] + shares[left + 1]) * free.max(0.0);
   let low = MIN_PART.min(pair / 2.0);
   let first = shares[left] * free.max(0.0);
@@ -1025,41 +1030,75 @@ fn DockSplitter(
     first_title(dock, &parts[left].1),
     first_title(dock, &parts[left + 1].1),
   );
-  Element::new(ElementKind::Box)
-    .style(Style {
-      width: if row {
-        Length::Fixed(SPLITTER)
-      } else {
-        Length::Fill
-      },
-      height: if row {
-        Length::Fill
-      } else {
-        Length::Fixed(SPLITTER)
-      },
-      background: line().animate(&accent(), lit),
-      ..Style::default()
-    })
-    .role(Role::Splitter)
-    .label(tr!("resize-between", first = names.0, second = names.1))
-    // A bar between columns runs up and down.
-    .orientation(if row {
-      dovetail::Axis::Vertical
+  // Between islands the splitter is the gap, and shows only while the
+  // pointer is over it or it is dragged. In the flat look it draws a
+  // faint line down its middle (M35).
+  let look = t.dock_look();
+  let lit_colour = Color { a: accent().a * lit, ..accent() };
+  let flat_line: Vec<View> = if look.islands {
+    Vec::new()
+  } else {
+    vec![
+      Element::new(ElementKind::Box)
+        .style(Style {
+          width: if row {
+            Length::Fixed(1.0)
+          } else {
+            Length::Fill
+          },
+          height: if row {
+            Length::Fill
+          } else {
+            Length::Fixed(1.0)
+          },
+          background: look.line.animate(&accent(), lit),
+          ..Style::default()
+        })
+        .into(),
+    ]
+  };
+  Element::new(if row {
+    ElementKind::Row
+  } else {
+    ElementKind::Column
+  })
+  .style(Style {
+    width: if row {
+      Length::Fixed(look.gap)
     } else {
-      dovetail::Axis::Horizontal
-    })
-    .cursor(if row {
-      CursorIcon::ColResize
+      Length::Fill
+    },
+    height: if row {
+      Length::Fill
     } else {
-      CursorIcon::RowResize
-    })
-    .focusable(true)
-    .value_in(percent(first), range)
-    .on_key(keys)
-    .on_access(access)
-    .on_pointer(pointer)
-    .on_hover(Callback::new(move |over| hovered.set(over)))
-    .into()
+      Length::Fixed(look.gap)
+    },
+    align: Align::Stretch,
+    justify: dovetail::Justify::Center,
+    background: lit_colour,
+    ..Style::default()
+  })
+  .children(flat_line)
+  .role(Role::Splitter)
+  .label(tr!("resize-between", first = names.0, second = names.1))
+  // A bar between columns runs up and down.
+  .orientation(if row {
+    dovetail::Axis::Vertical
+  } else {
+    dovetail::Axis::Horizontal
+  })
+  .cursor(if row {
+    CursorIcon::ColResize
+  } else {
+    CursorIcon::RowResize
+  })
+  .focusable(true)
+  .value_in(percent(first), range)
+  .on_key(keys)
+  .on_access(access)
+  .on_pointer(pointer)
+  .on_hover(Callback::new(move |over| hovered.set(over)))
+  .into()
 }
 
 /// A split: its parts, with a splitter between each two that resizes them
@@ -1200,13 +1239,20 @@ fn DockStack(
   let content = dock.shown.map(|s| Rc::clone(&s.content));
   let active = tabs.active_panel().to_string();
   let floating = matches!(at, StackAt::Floating(_));
+  // Whether focus is in this stack: only the focused stack's chosen tab
+  // has the accent line (M35).
+  let focused = use_state(|| false);
+  let t = theme();
+  let look = t.dock_look();
+  // A docked stack is an island; a floating one fills its own window.
+  let island = look.islands && !floating;
 
   // The tab bar: tabs, and a marker where a dropped tab would go.
   let marker = || -> View {
     Element::new(ElementKind::Box)
       .style(Style {
         width: Length::Fixed(3.0),
-        height: Length::Fixed(22.0),
+        height: Length::Fixed(theme().sizes().control),
         background: accent(),
         ..Style::default()
       })
@@ -1225,19 +1271,42 @@ fn DockStack(
       (panel.clone(), panel.clone(), panel.clone(), panel.clone());
     let drag_at = at.clone();
     let drop_at = at.clone();
-    let tab = Element::new(ElementKind::Box)
+    // The chosen tab is on the panel's fill, joined to the panel below
+    // it; the others are quiet, with no fill or lines (M35).
+    let line: View = Element::new(ElementKind::Box)
       .style(Style {
-        padding: Edges::xy(12.0, 5.0),
-        radius: 4.0,
+        height: Length::Fixed(TAB_LINE),
+        radius: dovetail::Corners::top(t.shapes.extra_small),
+        background: if shown && focused.get() {
+          accent()
+        } else {
+          Color::TRANSPARENT
+        },
+        ..Style::default()
+      })
+      .into();
+    let title: View = Element::new(ElementKind::Box)
+      .style(Style {
+        min_height: t.sizes().control - TAB_LINE,
+        align: Align::Center,
+        padding: Edges::xy(t.spacing.of(3.0), 0.0),
+        ..Style::default()
+      })
+      .children([View::text(dock.title(panel))])
+      .into();
+    let tab = Element::new(ElementKind::Column)
+      .style(Style {
+        align: Align::Stretch,
+        radius: dovetail::Corners::top(t.shapes.small),
         background: if shown {
           shown_tab()
         } else if hover.get().as_ref() == Some(panel) {
           hover_tab()
         } else {
-          tab()
+          Color::TRANSPARENT
         },
-        text_color: Some(ink()),
-        font_size: Some(13.0),
+        text_color: Some(if shown { ink() } else { quiet_ink() }),
+        font_size: Some(t.text.ui.size),
         ..Style::default()
       })
       .role(Role::Tab)
@@ -1302,7 +1371,7 @@ fn DockStack(
           Place::Tabs { stack: drop_at.clone(), index },
         ))
       }))
-      .children([View::text(dock.title(panel))]);
+      .children([line, title]);
     bar.push(tab.into());
   }
   if preview == Some(Preview::Tab(at.clone(), count)) {
@@ -1317,10 +1386,21 @@ fn DockStack(
   let bar: View = Element::new(ElementKind::Row)
     .style(Style {
       width: Length::Fill,
-      gap: 2.0,
-      padding: Edges::xy(4.0, 3.0),
-      align: Align::Center,
+      gap: t.spacing.of(0.5),
+      // No room below the tabs, so the chosen one joins its panel.
+      padding: Edges {
+        top: t.spacing.of(1.0),
+        right: t.spacing.of(1.0),
+        bottom: 0.0,
+        left: t.spacing.of(1.0),
+      },
+      align: Align::End,
       background: bar_colour(),
+      radius: if island {
+        dovetail::Corners::top(look.radius)
+      } else {
+        dovetail::Corners::ZERO
+      },
       ..Style::default()
     })
     .role(Role::TabList)
@@ -1377,8 +1457,24 @@ fn DockStack(
     parts.extend(tab_menu(dock, panel, at, floating, menu));
   }
   Element::new(ElementKind::Column)
-    .style(Style { gap: 0.0, ..fill() })
+    .style(Style {
+      gap: 0.0,
+      background: look.panel,
+      radius: if island {
+        dovetail::Corners::all(look.radius)
+      } else {
+        dovetail::Corners::ZERO
+      },
+      border: if island {
+        look.border
+      } else {
+        Default::default()
+      },
+      clip: true,
+      ..fill()
+    })
     .on_key(dock.stack_keys(active))
+    .on_focus_within(Callback::new(move |within| focused.set(within)))
     .children(parts)
     .into()
 }
@@ -1403,7 +1499,7 @@ fn tab_menu(
   let item: View = Element::new(ElementKind::Box)
     .style(Style {
       padding: Edges::xy(10.0, 5.0),
-      radius: 4.0,
+      radius: theme().shapes.small.into(),
       background: hover_tab(),
       ..Style::default()
     })
@@ -1433,9 +1529,14 @@ fn tab_menu(
       min_width: 140.0,
       padding: Edges::all(4.0),
       align: Align::Stretch,
-      background: shown_tab(),
-      border: Border { width: 1.0, color: line() },
-      radius: 6.0,
+      background: theme().menu_look().background,
+      border: theme()
+        .elevation_look(dovetail_theme::Elevation::Floating)
+        .border,
+      shadow: theme()
+        .elevation_look(dovetail_theme::Elevation::Floating)
+        .shadow,
+      radius: theme().shapes.medium.into(),
       text_color: Some(ink()),
       font_size: Some(13.0),
       ..Style::default()

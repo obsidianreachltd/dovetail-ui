@@ -7,7 +7,9 @@
 //! - that the overriding section's button has the error colour while the
 //!   button outside it keeps the primary colour;
 //! - that the system mode follows dark, light and high contrast while the
-//!   window is open.
+//!   window is open;
+//! - that the switches make controls compact, docked panels islands, and
+//!   the look flat (M35).
 //!
 //! The system's appearance is changed from inside the program, so the
 //! user's settings are not touched.
@@ -23,11 +25,13 @@ use dovetail::prelude::*;
 use dovetail::theme::{ThemeData, choose, window_style};
 use dovetail::{Role, SystemAppearance, set_system_appearance};
 
-use crate::{Badge, CHOICE, Choice, themes};
+use crate::{Badge, CHOICE, Choice, LOOK, Look, themes};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
   Show(Choice),
+  /// The light theme with every switch on.
+  Switched,
   SystemDark,
   SystemLight,
   SystemHighContrast,
@@ -96,19 +100,20 @@ fn check(
     find(boxes, Role::Button, "Primary").ok_or("no Primary button")?;
   if primary.style.background != fill
     || primary.style.text_color != Some(ink)
-    || primary.style.radius != radius
+    || primary.style.radius != radius.into()
   {
     return Err(format!("the Primary button: {:?}", primary.style));
   }
   let DisabledLook { background: off, text: off_ink } = t.disabled_look();
   let disabled =
     find(boxes, Role::Button, "Disabled").ok_or("no Disabled button")?;
-  if disabled.style.background != off
+  // Outlined, as buttons are by default: the line, not a fill, is greyed.
+  if disabled.style.border.color != off
     || disabled.style.text_color != Some(off_ink)
   {
     return Err("the Disabled button".into());
   }
-  let switch = find(boxes, Role::Switch, "").ok_or("no switch")?;
+  let switch = find(boxes, Role::Switch, "A switch").ok_or("no switch")?;
   let track = boxes
     .iter()
     .filter_map(element)
@@ -163,6 +168,37 @@ fn check(
   if c.error == c.primary {
     return Err("error and primary are the same".into());
   }
+  // As tall as the density says, and the small dock's tab bars rounded
+  // as islands or square when flat (M35).
+  let primary_height = (0..boxes.len())
+    .find(|&i| {
+      element(&boxes[i]).is_some_and(|e| e.role == Role::Button)
+        && text_of(boxes, i).starts_with("Primary")
+    })
+    .map(|i| boxes[i].rect.height);
+  match primary_height {
+    Some(h) if (h - t.sizes().control).abs() < 0.5 => {},
+    h => {
+      return Err(format!(
+        "the Primary button is {h:?} high, for {}",
+        t.sizes().control
+      ));
+    },
+  }
+  let corners = t.dock_look().radius;
+  let bars: Vec<_> = boxes
+    .iter()
+    .filter_map(element)
+    .filter(|e| e.role == Role::TabList)
+    .map(|e| e.style.radius)
+    .collect();
+  if bars.is_empty()
+    || bars
+      .iter()
+      .any(|r| *r != dovetail::Corners::top(corners))
+  {
+    return Err(format!("tab bars {bars:?}, want corners of {corners}"));
+  }
   Ok(())
 }
 
@@ -171,6 +207,10 @@ impl Step {
     match self {
       Step::Show(c) => {
         format!("the {c:?} theme reaches the window and every control")
+      },
+      Step::Switched => {
+        "the switches make controls compact, panels islands, and the look flat"
+          .into()
       },
       Step::SystemDark => {
         "the System theme turns dark when the system does".into()
@@ -182,10 +222,21 @@ impl Step {
     }
   }
 
+  /// The switches at this step: all on for `Switched`, otherwise off.
+  fn look(self) -> Look {
+    if self == Step::Switched {
+      Look { compact: true, islands: true, flat: true }
+    } else {
+      Look::default()
+    }
+  }
+
   /// What the window should show at this step.
   fn wanted(self) -> ThemeData {
     let appearance = match self {
-      Step::Show(_) | Step::SystemLight => SystemAppearance::default(),
+      Step::Show(_) | Step::Switched | Step::SystemLight => {
+        SystemAppearance::default()
+      },
       Step::SystemDark => SystemAppearance { dark: true, ..Default::default() },
       Step::SystemHighContrast => SystemAppearance {
         high_contrast: true,
@@ -194,10 +245,11 @@ impl Step {
     };
     let choice = match self {
       Step::Show(c) => c,
+      Step::Switched => Choice::Light,
       _ => Choice::System,
     };
     set_system_appearance(appearance);
-    let (data, dark, mode) = themes(choice);
+    let (data, dark, mode) = themes(choice, self.look());
     choose(&data, dark.as_ref(), mode)
   }
 }
@@ -242,7 +294,9 @@ impl Application for Test {
     cx: &mut Context<'_>,
     _: WindowId,
   ) {
-    let (Some(main), Some(choice)) = (self.main, CHOICE.get()) else {
+    let (Some(main), Some(choice), Some(look)) =
+      (self.main, CHOICE.get(), LOOK.get())
+    else {
       return;
     };
     let Some(&step) = self.steps.get(self.at) else {
@@ -254,8 +308,10 @@ impl Application for Test {
       let _ = wanted;
       choice.set(match step {
         Step::Show(c) => c,
+        Step::Switched => Choice::Light,
         _ => Choice::System,
       });
+      look.set(step.look());
       self.acted = true;
       cx.request_redraw(main);
       return;
@@ -316,6 +372,7 @@ pub fn run() -> ExitCode {
     main: None,
     steps: vec![
       Step::Show(Choice::Light),
+      Step::Switched,
       Step::Show(Choice::Dark),
       Step::Show(Choice::Custom),
       Step::Show(Choice::System),

@@ -160,11 +160,24 @@ fn tab(
 ) -> Option<Rect> {
   boxes.iter().find_map(|b| {
     let e = element(b)?;
-    let first = boxes.get(*b.children.first()?)?;
-    let text =
-      matches!(&first.content, Content::Text { text, .. } if &**text == title);
-    (e.role == Role::Tab && text).then_some(b.rect)
+    (e.role == Role::Tab && has_text(boxes, b, title)).then_some(b.rect)
   })
+}
+
+/// Whether `title` is text inside `b`, at any depth: a tab's title sits
+/// in a box under its accent line (M35).
+fn has_text(
+  boxes: &[LayoutBox],
+  b: &LayoutBox,
+  title: &str,
+) -> bool {
+  b.children
+    .iter()
+    .filter_map(|&i| boxes.get(i))
+    .any(|c| {
+      matches!(&c.content, Content::Text { text, .. } if &**text == title)
+        || has_text(boxes, c, title)
+    })
 }
 
 /// The content of the panel called `title`.

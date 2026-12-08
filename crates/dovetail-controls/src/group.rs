@@ -97,7 +97,7 @@ pub fn ToggleButton(
       } else {
         Edges::xy(t.spacing.of(2.5), pad)
       },
-      radius: look.radius,
+      radius: look.radius.into(),
       background: fill,
       border: Border { width: 1.0, color: look.border },
       text_color: Some(ink),
@@ -336,7 +336,7 @@ pub fn ButtonGroup(
     align: Align::Stretch,
     background: look.background,
     border: Border { width: 1.0, color: look.border },
-    radius: look.radius,
+    radius: look.radius.into(),
     ..Style::default()
   })
   .role(if choose == Choose::One {
@@ -388,7 +388,7 @@ fn GroupSegment(
       } else {
         Edges::xy(t.spacing.of(2.5), pad)
       },
-      radius,
+      radius: radius.into(),
       align: Align::Center,
       justify: Justify::Center,
       background: fill,

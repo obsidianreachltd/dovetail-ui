@@ -118,6 +118,7 @@ fn Shop(chosen: Signal<Option<Locale>>) -> View {
         }
         Button {
           text: tr!("add-packet"),
+          kind: ButtonKind::Filled,
           on_click: move |_| packets.update(|n| *n += 1.0),
         }
       }

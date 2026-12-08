@@ -5,19 +5,19 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use dovetail::{
-  Align, Border, Callback, CheckState, Color, Edges, Element, ElementKind,
-  FocusTarget, Justify, KeyCode, KeyHandler, Layer, Length, NamedKey,
-  PointerButton, PointerHandler, PointerKind, Role, Size, Style, Task, View,
+  Align, Callback, CheckState, Color, Edges, Element, ElementKind, FocusTarget,
+  Justify, KeyCode, KeyHandler, Layer, Length, NamedKey, PointerButton,
+  PointerHandler, PointerKind, Role, Size, Style, Task, View,
   current_component, use_state,
 };
 use dovetail_controls::Tooltip;
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
-use dovetail_theme::theme;
+use dovetail_theme::{Elevation, theme};
 
 use crate::commands::{CommandInfo, Commands};
 use crate::shortcut::{Shortcut, ShortcutKey};
-use crate::views::{edge, menu_background};
+use crate::views::{menu_background, raised};
 
 /// How long a press on a grouped tool is held before its group opens.
 pub const LONG_PRESS: Duration = Duration::from_millis(500);
@@ -202,9 +202,9 @@ pub fn ToolPalette(
       inside.push(
         Element::new(ElementKind::Box)
           .style(Style {
-            width: Length::Fixed(4.0),
-            height: Length::Fixed(4.0),
-            radius: 1.0,
+            width: Length::Fixed(t.sizes().track),
+            height: Length::Fixed(t.sizes().track),
+            radius: t.shapes.extra_small.into(),
             background: ink,
             offset: (PAD - 2.0, PAD - 2.0).into(),
             ..Style::default()
@@ -228,7 +228,7 @@ pub fn ToolPalette(
     let mut button = Element::new(ElementKind::Box)
       .style(Style {
         padding: Edges::all(PAD),
-        radius: look.radius,
+        radius: look.radius.into(),
         background: fill,
         text_color: Some(ink),
         ..Style::default()
@@ -424,7 +424,7 @@ fn group_layer(
         .style(Style {
           padding: Edges::xy(8.0, 4.0),
           gap: 8.0,
-          radius: 4.0,
+          radius: t.shapes.small.into(),
           align: Align::Center,
           background: if lit.get() == i {
             highlight
@@ -510,8 +510,9 @@ fn group_layer(
       gap: 2.0,
       align: Align::Stretch,
       background: menu_background(),
-      border: Border { width: 1.0, color: edge() },
-      radius: 6.0,
+      border: raised(Elevation::Floating).border,
+      shadow: raised(Elevation::Floating).shadow,
+      radius: t.shapes.medium.into(),
       ..Style::default()
     })
     .role(Role::Menu)

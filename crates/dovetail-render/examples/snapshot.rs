@@ -31,7 +31,7 @@ impl Component for Sample {
       .style(Style {
         padding: Edges::xy(12.0, 6.0),
         background: Color::hex(0x1e66f5),
-        radius: 8.0,
+        radius: 8.0.into(),
         text_color: Some(Color::WHITE),
         ..Style::default()
       })
@@ -44,7 +44,7 @@ impl Component for Sample {
         width: Length::Fixed(220.0),
         background: Color::WHITE,
         border: Border { width: 1.0, color: Color::hex(0x1e66f5) },
-        radius: 4.0,
+        radius: 4.0.into(),
         clip: true,
         ..Style::default()
       })
@@ -65,7 +65,7 @@ A second line",
         gap: 10.0,
         background: Color::WHITE,
         border: Border { width: 2.0, color: Color::hex(0x9ca0b0) },
-        radius: 12.0,
+        radius: 12.0.into(),
         align: Align::Start,
         ..Style::default()
       })

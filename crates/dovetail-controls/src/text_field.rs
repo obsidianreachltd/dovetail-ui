@@ -123,12 +123,16 @@ pub fn TextField(
     ),
   };
 
+  let t = theme();
   let TextFieldLook {
     background,
     border,
     focused_border,
     radius,
-  } = theme().text_field_look();
+  } = t.text_field_look();
+  // As tall as other controls at the theme's density (M35).
+  let control = t.sizes().control;
+  let padding_y = padding_y(control, font_size);
   // The hint goes over the empty text, which stays first, so the caret,
   // the pointer and screen readers still find the field's own text.
   let content: View = if text.is_empty() && !placeholder.is_empty() {
@@ -146,11 +150,11 @@ pub fn TextField(
   };
   let field = Element::new(ElementKind::Box)
     .style(Style {
-      padding: Edges::xy(PADDING_X, PADDING_Y),
+      padding: Edges::xy(t.spacing.of(2.0), padding_y),
       width,
       height: match rows {
         Some(rows) if multiline => Length::Fixed(
-          rows.max(1) as f32 * line_height(font_size) + 2.0 * (PADDING_Y + 1.0),
+          rows.max(1) as f32 * line_height(font_size) + 2.0 * (padding_y + 1.0),
         ),
         _ => Length::Fit,
       },
@@ -159,7 +163,7 @@ pub fn TextField(
         width: 1.0,
         color: if is_focused { focused_border } else { border },
       },
-      radius,
+      radius: radius.into(),
       // Measured as regular text, whatever is around the field.
       font_weight: Some(dovetail::FontWeight::REGULAR),
       clip: true,
@@ -203,13 +207,22 @@ pub fn TextField(
   }
 }
 
-/// Space inside the border, across and up and down.
-const PADDING_X: f32 = 8.0;
-const PADDING_Y: f32 = 5.0;
+/// The space above and below the text inside the border that makes a
+/// one-line field `control` high, or at least 2.
+fn padding_y(
+  control: f32,
+  font_size: f32,
+) -> f32 {
+  ((control - line_height(font_size)) / 2.0 - 1.0).max(2.0)
+}
 
-/// The height of a one-line field with text of `font_size`.
-pub(crate) fn field_height(font_size: f32) -> f32 {
-  line_height(font_size) + 2.0 * (PADDING_Y + 1.0)
+/// The height of a one-line field with text of `font_size`, among
+/// controls `control` high.
+pub(crate) fn field_height(
+  control: f32,
+  font_size: f32,
+) -> f32 {
+  line_height(font_size) + 2.0 * (padding_y(control, font_size) + 1.0)
 }
 
 /// The height of a line at `font_size`, as the painter draws it.

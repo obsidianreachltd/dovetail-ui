@@ -3,9 +3,9 @@
 
 use dovetail::host::native_menus;
 use dovetail::{
-  Align, Animate, Axis, Border, Callback, CheckState, Children, Color, Edges,
-  Element, ElementKind, KeyCode, KeyHandler, Layer, Length, MenuItemSpec,
-  MenuModel, MenuSpec, NamedKey, Role, Signal, Size, Style, View, use_state,
+  Align, Animate, Axis, Callback, CheckState, Children, Color, Edges, Element,
+  ElementKind, KeyCode, KeyHandler, Layer, Length, MenuItemSpec, MenuModel,
+  MenuSpec, NamedKey, Role, Signal, Size, Style, View, use_state,
 };
 use dovetail_controls::{
   Button, ButtonGroup, Choose, GroupButton, IconButton, TextField,
@@ -13,8 +13,8 @@ use dovetail_controls::{
 };
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
-use dovetail_theme::DisabledLook;
 use dovetail_theme::theme;
+use dovetail_theme::{DisabledLook, Elevation, ElevationLook};
 use std::rc::Rc;
 
 use crate::commands::{CommandInfo, Commands};
@@ -45,9 +45,10 @@ fn quiet() -> Color {
 pub(crate) fn menu_background() -> Color {
   theme().menu_look().background
 }
-/// Menu borders.
-pub(crate) fn edge() -> Color {
-  theme().colors.outline_variant
+/// How an open menu, or command search, stands out (M35): a shadow, or a
+/// line in a flat theme.
+pub(crate) fn raised(level: Elevation) -> ElevationLook {
+  theme().elevation_look(level)
 }
 
 /// Runs commands from their shortcuts, for everything inside it. Put it
@@ -298,8 +299,9 @@ pub fn Toolbar(
             gap: TOOLBAR_GAP,
             align: Align::Start,
             background: menu_background(),
-            border: Border { width: 1.0, color: edge() },
-            radius: 6.0,
+            border: raised(Elevation::Floating).border,
+            shadow: raised(Elevation::Floating).shadow,
+            radius: theme().shapes.medium.into(),
             ..Style::default()
           })
           .role(Role::Toolbar)
@@ -322,7 +324,7 @@ pub fn Toolbar(
       Element::new(ElementKind::Box)
         .style(Style {
           padding: Edges::all(t.spacing.of(1.5)),
-          radius: 4.0,
+          radius: t.shapes.small.into(),
           text_color: Some(ink()),
           ..Style::default()
         })
@@ -866,7 +868,7 @@ pub fn MenuBar(
     bar.push(
       Element::new(ElementKind::Column)
         .style(Style {
-          radius: 4.0,
+          radius: theme().shapes.small.into(),
           background: if is_open {
             highlight_colour()
           } else if hot.get() == Some(i) {
@@ -963,8 +965,9 @@ fn drop_down(
       gap: 2.0,
       align: Align::Stretch,
       background: menu_background(),
-      border: Border { width: 1.0, color: edge() },
-      radius: 6.0,
+      border: raised(Elevation::Floating).border,
+      shadow: raised(Elevation::Floating).shadow,
+      radius: theme().shapes.medium.into(),
       ..Style::default()
     })
     .role(Role::Menu)
@@ -1006,13 +1009,14 @@ fn mark(
     (Some(CheckState::Mixed), None) => Some(dovetail_image::icons::minus()),
     _ => None,
   };
+  let size = theme().sizes().mark;
   Element::new(ElementKind::Box)
     .style(Style {
-      width: Length::Fixed(16.0),
-      height: Length::Fixed(16.0),
+      width: Length::Fixed(size),
+      height: Length::Fixed(size),
       ..Style::default()
     })
-    .children(icon.map(|i| View::from(i.picture().size(16.0))))
+    .children(icon.map(|i| View::from(i.picture().size(size))))
     .into()
 }
 
@@ -1042,7 +1046,7 @@ pub(crate) fn menu_row(
     .style(Style {
       padding: Edges::xy(10.0, 5.0),
       gap: 24.0,
-      radius: 4.0,
+      radius: theme().shapes.small.into(),
       justify: dovetail::Justify::SpaceBetween,
       background: if lit {
         highlight_colour()
@@ -1301,8 +1305,9 @@ pub fn CommandSearch(commands: Commands) -> View {
       gap: 6.0,
       align: Align::Stretch,
       background: menu_background(),
-      border: Border { width: 1.0, color: edge() },
-      radius: 8.0,
+      border: raised(Elevation::Dialog).border,
+      shadow: raised(Elevation::Dialog).shadow,
+      radius: theme().shapes.large.into(),
       ..Style::default()
     })
     .role(Role::Group)

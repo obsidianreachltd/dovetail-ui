@@ -26,6 +26,7 @@ fn Counter() -> View {
 
       Button {
         text: "Increment",
+        kind: ButtonKind::Filled,
         on_click: move |_| count.update(|value| *value += 1),
       }
     }

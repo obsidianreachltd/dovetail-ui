@@ -73,9 +73,9 @@ pub use drag::{
   mark_drag_followed, start_drag, start_drag_watched,
 };
 pub use element::{
-  Align, Border, Color, Edges, Element, ElementKind, FontWeight, ItemPlace,
-  Justify, Layer, Length, Role, ScrollRequest, SortOrder, Style, TextCursor,
-  ValueRange, Viewport, WindowStyle,
+  Align, Border, Color, Corners, Edges, Element, ElementKind, FontWeight,
+  ItemPlace, Justify, Layer, Length, Role, ScrollRequest, Shadow, SortOrder,
+  Style, TextCursor, ValueRange, Viewport, WindowStyle,
 };
 pub use files::{
   Args, DroppedFiles, KeepFileError, add_to_system_recent, args, on_open_files,

@@ -236,3 +236,47 @@ fn an_element_that_takes_the_wheel_is_found_before_scrolling() {
     "not elsewhere"
   );
 }
+
+/// Five boxes, 40 wide, side by side: 200 wide in all.
+fn five() -> View {
+  let cell = || -> View {
+    Element::new(ElementKind::Box)
+      .style(Style {
+        width: Length::Fixed(40.0),
+        height: Length::Fixed(20.0),
+        ..Style::default()
+      })
+      .into()
+  };
+  Element::new(ElementKind::Row)
+    .children([cell(), cell(), cell(), cell(), cell()])
+    .into()
+}
+
+#[test]
+fn reveal_scrolls_just_enough_to_show_an_element() {
+  // M35, B0021: windows reveal what takes focus, such as a tab past the
+  // end of its bar.
+  let mut w = Window::new(scroller(five(), None));
+  let cell = |w: &Window, n: usize| {
+    let boxes = w.layout.boxes();
+    let outer = boxes
+      .iter()
+      .position(|b| matches!(&b.content, Content::Element(e) if e.style.scroll))
+      .unwrap();
+    let row = boxes[outer].children[0];
+    boxes[boxes[row].children[n]].clone()
+  };
+  // The room is 92 wide, from 4 to 96: the third box ends at 124.
+  assert!(!w.layout.reveal(&cell(&w, 1).key), "already in view");
+  assert!(w.layout.reveal(&cell(&w, 2).key));
+  w.update();
+  let third = cell(&w, 2).rect;
+  assert_eq!(third.x + third.width, 96.0, "just enough to show it");
+  assert!(w.layout.reveal(&cell(&w, 4).key));
+  w.update();
+  assert_eq!(cell(&w, 4).rect.x + 40.0, 96.0);
+  assert!(w.layout.reveal(&cell(&w, 0).key));
+  w.update();
+  assert_eq!(cell(&w, 0).rect.x, 4.0, "and back to the start");
+}

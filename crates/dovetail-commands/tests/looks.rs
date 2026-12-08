@@ -154,3 +154,23 @@ fn toggle_and_group_buttons_light_and_deepen() {
   ui.advance(Duration::from_secs(1));
   assert_ne!(fill(&ui), dim, "the toggle button is lit");
 }
+
+#[test]
+fn an_open_menu_floats_with_a_shadow_and_no_line() {
+  // M35 step 9: elevation in place of a border.
+  let mut ui = app();
+  ui.click(title("File"));
+  let key = ui
+    .find(role(Role::Menu).label("File"))
+    .node()
+    .key
+    .clone()
+    .expect("an element");
+  let style = &ui.layout().element(&key).expect("laid out").style;
+  let theme = dovetail_theme::ThemeData::light();
+  let floating = theme.elevation_look(dovetail_theme::Elevation::Floating);
+  assert_eq!(style.shadow, floating.shadow);
+  assert!(style.shadow.is_some());
+  assert_eq!(style.border.width, 0.0);
+  assert_eq!(style.background, theme.menu_look().background);
+}

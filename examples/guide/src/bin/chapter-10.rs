@@ -927,7 +927,7 @@ fn Settings(commands: Commands, kept: Signal<Kept>, on_done: Callback<()>) -> Vi
                 },
             }
             ShortcutEditor { commands: commands, kept: kept }
-            Button { text: tr!("done"), on_click: move |_| on_done.call(()) }
+            Button { text: tr!("done"), kind: ButtonKind::Filled, on_click: move |_| on_done.call(()) }
         }
     })
 }

@@ -30,7 +30,7 @@ pub use dovetail_core::{FontFamily, FontWeight, Picture, Rect};
 pub use lines::{
   Marker, Piece, PieceLook, TextLine, TextLines, lay_out, paragraphs,
 };
-pub use scroll::{SCROLLBAR_THIN, SCROLLBAR_WIDTH, Scrollbar};
+pub use scroll::{SCROLLBAR_THIN, SCROLLBAR_WIDTH, Scrollbar, ShownScrollbar};
 pub use text::{CursorGeometry, LineMove, cursor_geometry, first_text};
 
 pub use dovetail_core::LayoutDirection;
@@ -330,6 +330,28 @@ pub struct LayoutBox {
   pub direction: LayoutDirection,
 }
 
+impl LayoutBox {
+  /// Where it paints: its box, and as far past it as its shadow reaches
+  /// (D0042), before clipping.
+  pub fn painted(&self) -> Rect {
+    let shadow = match &self.content {
+      Content::Element(e) => e.style.shadow,
+      Content::Text { .. } | Content::Picture { .. } => None,
+    };
+    let Some(shadow) = shadow else {
+      return self.rect;
+    };
+    let reach = shadow.reach();
+    let r = self.rect;
+    Rect::new(
+      r.x - reach.left,
+      r.y - reach.top,
+      r.width + reach.horizontal(),
+      r.height + reach.vertical(),
+    )
+  }
+}
+
 /// Counts from one [`Layout::update`], to check that only changed parts are
 /// laid out again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -585,7 +607,7 @@ impl Layout {
     for b in &boxes {
       let look =
         look_of(&b.content) ^ u64::from(b.opacity.to_bits()).rotate_left(32);
-      let visible = b.rect.intersect(&b.clip);
+      let visible = b.painted().intersect(&b.clip);
       match self.painted.get(&b.key) {
         Some((old, old_look)) if *old == visible && *old_look == look => {},
         Some((old, _)) => damage.extend([*old, visible]),
@@ -1105,9 +1127,20 @@ fn look_of(content: &Content) -> u64 {
         s.border.color.g,
         s.border.color.b,
         s.border.color.a,
-        s.radius,
+        s.radius.top_left,
+        s.radius.top_right,
+        s.radius.bottom_right,
+        s.radius.bottom_left,
       ] {
         v.to_bits().hash(&mut h);
+      }
+      if let Some(d) = s.shadow {
+        for v in [
+          d.color.r, d.color.g, d.color.b, d.color.a, d.x, d.y, d.blur,
+          d.spread,
+        ] {
+          v.to_bits().hash(&mut h);
+        }
       }
       s.clip.hash(&mut h);
       e.text_cursor.hash(&mut h);

@@ -5,16 +5,12 @@ use std::any::{Any, TypeId};
 use std::rc::Rc;
 use std::time::Duration;
 
-use dovetail::{Animate, Color, Curve, Edges, FontWeight, Transition};
+use dovetail::{
+  Animate, Border, Color, Curve, Edges, FontWeight, Shadow, Transition,
+};
 
 use crate::color::with_alpha;
-use crate::scheme::{Brightness, ColorScheme, DOVETAIL_SLATE};
-
-/// How much of a control's text colour shows over it while the pointer is
-/// over it (M32).
-const HOVER_LAYER: f32 = 0.08;
-/// How much shows while it is pressed (M32).
-const PRESSED_LAYER: f32 = 0.16;
+use crate::scheme::{Brightness, ColorScheme, DOVETAIL_BLUE};
 
 /// The size and weight of one kind of text.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,6 +44,9 @@ pub struct TextTheme {
   pub body_small: TextStyle,
   /// Text on buttons, tabs and menus.
   pub label: TextStyle,
+  /// Text inside controls, such as fields, menu items and rows (M35):
+  /// 14 pixels, or 13 in compact density.
+  pub ui: TextStyle,
 }
 
 impl TextTheme {
@@ -65,6 +64,7 @@ impl TextTheme {
       body: s(self.body),
       body_small: s(self.body_small),
       label: s(self.label),
+      ui: s(self.ui),
     }
   }
 }
@@ -76,8 +76,9 @@ impl Default for TextTheme {
       title: TextStyle::new(15.0, FontWeight::SEMIBOLD),
       body: TextStyle::new(14.0, FontWeight::REGULAR),
       body_small: TextStyle::new(12.0, FontWeight::REGULAR),
-      // Bold, so buttons stand out.
-      label: TextStyle::new(14.0, FontWeight::BOLD),
+      // Semibold: buttons stand out by their fill, not heavy text (M35).
+      label: TextStyle::new(14.0, FontWeight::SEMIBOLD),
+      ui: TextStyle::new(14.0, FontWeight::REGULAR),
     }
   }
 }
@@ -85,18 +86,155 @@ impl Default for TextTheme {
 /// Corner radii.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shapes {
+  /// The smallest marks (M35): slider and progress ends, steppers' halves.
+  pub extra_small: f32,
   /// Small things: text fields, tabs, menu items.
   pub small: f32,
   /// Buttons and menus.
   pub medium: f32,
   /// Dialogs and cards.
   pub large: f32,
+  /// Pills and round knobs (M35): larger than any control, so the painter
+  /// makes the ends round, at half the height.
+  pub full: f32,
 }
 
 impl Default for Shapes {
   fn default() -> Self {
-    Shapes { small: 4.0, medium: 6.0, large: 8.0 }
+    Shapes {
+      extra_small: 2.0,
+      small: 4.0,
+      medium: 8.0,
+      large: 12.0,
+      full: 9999.0,
+    }
   }
+}
+
+/// How far something is raised above the window (M35), from level 0 to 3.
+/// Each level has a surface and a shadow, which
+/// [`ThemeData::elevation_look`] gives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Elevation {
+  /// Level 0: the window itself. No shadow.
+  #[default]
+  Window,
+  /// Level 1: a raised panel or a card.
+  Raised,
+  /// Level 2: a menu, a tooltip or a pop-up.
+  Floating,
+  /// Level 3: a dialog, or a dragged tab's preview.
+  Dialog,
+}
+
+/// Shadows for each level of [`Elevation`], where the theme overrides the
+/// usual (M35).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ElevationTheme {
+  /// A raised panel or card.
+  pub raised: Option<Shadow>,
+  /// Menus, tooltips and pop-ups.
+  pub floating: Option<Shadow>,
+  /// Dialogs and dragged previews.
+  pub dialog: Option<Shadow>,
+  /// No shadows at all: raised things stand out by their surface and
+  /// outline. The high contrast theme sets it.
+  pub flat: bool,
+}
+
+/// One level of [`Elevation`], as [`ThemeData::elevation_look`] gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ElevationLook {
+  /// The fill. In a dark theme, higher levels are lighter, as shadows
+  /// show less on dark colours.
+  pub surface: Color,
+  /// The shadow under it, if it has one.
+  pub shadow: Option<Shadow>,
+  /// The line round it: none when it has a shadow, and a faint one when
+  /// the theme is flat, so it still stands apart from what is under it.
+  pub border: Border,
+}
+
+/// How much of a control's text colour is laid over it while the pointer
+/// is over it and while it is pressed (M32, M35).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StateLayers {
+  /// While the pointer is over it: 8%.
+  pub hover: f32,
+  /// While it is pressed: 12%.
+  pub pressed: f32,
+}
+
+impl Default for StateLayers {
+  fn default() -> Self {
+    StateLayers { hover: 0.08, pressed: 0.12 }
+  }
+}
+
+/// What a control is doing, for [`ThemeData::state_layer`] (M35).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Interaction {
+  /// The pointer is over it.
+  Hover,
+  /// It is pressed.
+  Pressed,
+}
+
+/// The keyboard focus ring (M35).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FocusRingTheme {
+  /// Its colour. By default, the primary colour.
+  pub color: Option<Color>,
+  /// How thick it is, in logical pixels.
+  pub width: f32,
+  /// How far outside the control it is drawn, in logical pixels.
+  pub gap: f32,
+}
+
+impl Default for FocusRingTheme {
+  fn default() -> Self {
+    FocusRingTheme { color: None, width: 2.0, gap: 2.0 }
+  }
+}
+
+/// How much room controls take (M35).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Density {
+  /// The usual room, for forms and dialogs.
+  #[default]
+  Comfortable,
+  /// Smaller controls, rows and icons, for tool-heavy windows such as an
+  /// editor with docked panels, as in VS Code and the JetBrains IDEs.
+  Compact,
+}
+
+impl Density {
+  /// The [`Spacing::density`] this density sets: 1, or 0.75 for compact.
+  pub fn spacing(self) -> f32 {
+    match self {
+      Density::Comfortable => 1.0,
+      Density::Compact => 0.75,
+    }
+  }
+}
+
+/// The sizes of controls at the theme's density, as [`ThemeData::sizes`]
+/// gives them (M35).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sizes {
+  /// How tall a button, field or select is: 32, or 24 in compact density.
+  pub control: f32,
+  /// How tall a row in a list, tree or table is: 26, or 20 in compact.
+  pub row: f32,
+  /// How big an icon in a control is: 20, or 16 in compact.
+  pub icon: f32,
+  /// Room round the text inside a control.
+  pub padding: Edges,
+  /// How big a check box, a radio button, a switch's knob or a slider's
+  /// thumb is: 16, or 14 in compact.
+  pub mark: f32,
+  /// How thick a slider's or progress bar's track is: 4.
+  pub track: f32,
 }
 
 /// How long controls take to move (M18), as Material's and Fluent's
@@ -142,7 +280,8 @@ impl Motion {
   }
 }
 
-/// Space between and inside things, in logical pixels.
+/// Space between and inside things, in logical pixels. [`Density`] sets
+/// its `density`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spacing {
   /// The step every other size is a multiple of.
@@ -180,10 +319,10 @@ pub struct ButtonTheme {
   /// Room around the text.
   pub padding: Option<Edges>,
   /// The fill while the pointer is over it (M32). By default, the fill
-  /// with 8% of the text's colour mixed in.
+  /// with the theme's hover layer of the text's colour mixed in.
   pub hover: Option<Color>,
-  /// The fill while it is pressed (M32). By default, the fill with 16% of
-  /// the text's colour mixed in.
+  /// The fill while it is pressed (M32). By default, the fill with the
+  /// pressed layer mixed in.
   pub pressed: Option<Color>,
 }
 
@@ -195,9 +334,10 @@ pub struct PlainButtonTheme {
   /// The text and icons.
   pub text: Option<Color>,
   /// The fill while the pointer is over it, laid over what is behind. By
-  /// default, the text's colour at 8%.
+  /// default, the text's colour at the theme's hover layer.
   pub hover: Option<Color>,
-  /// The fill while it is pressed. By default, the text's colour at 16%.
+  /// The fill while it is pressed. By default, the text's colour at the
+  /// pressed layer.
   pub pressed: Option<Color>,
 }
 
@@ -223,6 +363,10 @@ pub struct TextFieldTheme {
   pub focused_border: Option<Color>,
   /// The corner radius.
   pub radius: Option<f32>,
+  /// Filled with a container colour and no line, rather than a line on
+  /// the surface (M35). A focused field still gets a line in its
+  /// focused colour.
+  pub filled: bool,
 }
 
 /// How menus and the menu bar look.
@@ -245,6 +389,19 @@ pub struct TabTheme {
   pub tab: Option<Color>,
   /// Lines between panels.
   pub line: Option<Color>,
+}
+
+/// How docked panels sit in their window (M35).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DockTheme {
+  /// Panels as islands: rounded, with gaps between them on a darker
+  /// background, as in the JetBrains IDEs. Off by default: panels meet
+  /// at faint lines, as in VS Code, the flat look.
+  pub islands: bool,
+  /// What shows between islands.
+  pub background: Option<Color>,
+  /// A panel's fill.
+  pub panel: Option<Color>,
 }
 
 /// How dialogs look.
@@ -302,12 +459,15 @@ pub struct RowTheme {
   pub hover: Option<Color>,
   /// The line around the row the keyboard is on.
   pub current: Option<Color>,
-  /// Table headers.
+  /// Table headers. By default they have no fill, and a faint line
+  /// under them (M35).
   pub header: Option<Color>,
   /// Lines between headers, and where dragged rows will go.
   pub line: Option<Color>,
   /// How tall a row is, in logical pixels.
   pub height: Option<f32>,
+  /// Lines between a table's rows and columns (M35). Off by default.
+  pub grid: bool,
 }
 
 /// The colours and height of rows, as [`ThemeData::row_look`] gives them
@@ -330,6 +490,14 @@ pub struct RowLook {
   pub line: Color,
   /// How tall a row is.
   pub height: f32,
+  /// The colour of lines between a table's rows and columns, when the
+  /// theme has them (M35).
+  pub grid: Option<Color>,
+  /// How far a row's fill is inset from the view's sides, so a selected
+  /// row is a pill (M35).
+  pub inset: f32,
+  /// A row's corners.
+  pub radius: f32,
 }
 
 /// Values an application adds to a theme for its own widgets, by type,
@@ -425,7 +593,21 @@ pub struct ColourPickerTheme {
   pub check_dark: Option<Color>,
 }
 
-/// A filled button, as [`ThemeData::button_look`] gives it.
+/// How much a button stands out (M35).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ButtonKind {
+  /// Filled with the accent: the main action, at most one in a place.
+  Filled,
+  /// A line round it, on the surface: most buttons.
+  #[default]
+  Outlined,
+  /// No fill and no line until the pointer is over it: actions in a
+  /// toolbar, a list or a panel's header.
+  Quiet,
+}
+
+/// A button of one [`ButtonKind`], as [`ThemeData::button_look_of`] gives
+/// it. [`ThemeData::button_look`] gives a filled one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ButtonLook {
   /// The fill.
@@ -440,6 +622,8 @@ pub struct ButtonLook {
   pub hover: Color,
   /// The fill while it is pressed (M32).
   pub pressed: Color,
+  /// The line round it (M35): clear on a filled or quiet button.
+  pub border: Color,
 }
 
 /// A button with no fill, such as an icon button or a toolbar button, as
@@ -506,6 +690,26 @@ pub struct TabLook {
   /// Tabs that are not chosen.
   pub tab: Color,
   /// Lines between panels.
+  pub line: Color,
+}
+
+/// Docked panels, as [`ThemeData::dock_look`] gives them (M35).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DockLook {
+  /// Panels are islands, rather than flat.
+  pub islands: bool,
+  /// What shows between panels and round the dock's edge.
+  pub background: Color,
+  /// A panel's fill, and its chosen tab's.
+  pub panel: Color,
+  /// The room between panels and round the edge, where splitters are.
+  pub gap: f32,
+  /// A panel's corners: none when flat.
+  pub radius: f32,
+  /// The line round a panel: none, unless the theme is flat and has
+  /// islands, so they stand apart without shadows.
+  pub border: Border,
+  /// The line a splitter draws in the flat look.
   pub line: Color,
 }
 
@@ -638,6 +842,16 @@ pub struct ThemeData {
   pub spacing: Spacing,
   /// How long controls take to move (M18).
   pub motion: Motion,
+  /// How much room controls take (M35). Set it with
+  /// [`ThemeData::with_density`], which also sets the spacing and text.
+  pub density: Density,
+  /// Shadows for each level of [`Elevation`] (M35).
+  pub elevation: ElevationTheme,
+  /// How much of the text colour hover and pressed lay over a control
+  /// (M35).
+  pub states: StateLayers,
+  /// The keyboard focus ring (M35).
+  pub focus_ring: FocusRingTheme,
   /// Buttons.
   pub button: ButtonTheme,
   /// Buttons with no fill (M32).
@@ -650,6 +864,8 @@ pub struct ThemeData {
   pub menu: MenuTheme,
   /// Tabs and docking panels.
   pub tabs: TabTheme,
+  /// Docked panels (M35).
+  pub dock: DockTheme,
   /// Dialogs.
   pub dialog: DialogTheme,
   /// Check boxes and radio buttons (M15).
@@ -696,12 +912,17 @@ impl ThemeData {
       shapes: Shapes::default(),
       spacing: Spacing::default(),
       motion: Motion::default(),
+      density: Density::default(),
+      elevation: ElevationTheme::default(),
+      states: StateLayers::default(),
+      focus_ring: FocusRingTheme::default(),
       button: ButtonTheme::default(),
       plain_button: PlainButtonTheme::default(),
       toggle: ToggleTheme::default(),
       text_field: TextFieldTheme::default(),
       menu: MenuTheme::default(),
       tabs: TabTheme::default(),
+      dock: DockTheme::default(),
       dialog: DialogTheme::default(),
       check: CheckTheme::default(),
       slider: SliderTheme::default(),
@@ -715,30 +936,53 @@ impl ThemeData {
     }
   }
 
-  /// Dovetail's light theme, from its own deep slate blue, which it keeps
+  /// Dovetail's light theme, from its own clear blue, which it keeps
   /// as the primary colour. Made once per thread.
   pub fn light() -> ThemeData {
     thread_local! {
       static LIGHT: ThemeData = ThemeData::from_scheme(ColorScheme::from_seed_fidelity(
-        DOVETAIL_SLATE,
+        DOVETAIL_BLUE,
         Brightness::Light,
       ));
     }
     LIGHT.with(Clone::clone)
   }
 
-  /// Dovetail's dark theme, from its own deep slate blue.
+  /// Dovetail's dark theme, from its own clear blue.
   pub fn dark() -> ThemeData {
     thread_local! {
-      static DARK: ThemeData = ThemeData::from_seed(DOVETAIL_SLATE, Brightness::Dark);
+      static DARK: ThemeData = ThemeData::from_seed(DOVETAIL_BLUE, Brightness::Dark);
     }
     DARK.with(Clone::clone)
   }
 
   /// This theme with as much contrast as it can have (see
-  /// [`ColorScheme::high_contrast`]).
+  /// [`ColorScheme::high_contrast`]), and no shadows: raised things stand
+  /// out by their outline.
   pub fn high_contrast(mut self) -> ThemeData {
     self.colors = self.colors.high_contrast();
+    self.elevation.flat = true;
+    self
+  }
+
+  /// This theme at `density` (M35): it sets [`Spacing::density`], and the
+  /// `ui` text's size, 13 pixels in compact density and 14 otherwise,
+  /// times any text scale already applied.
+  pub fn with_density(
+    mut self,
+    density: Density,
+  ) -> ThemeData {
+    let size = |d: Density| match d {
+      Density::Comfortable => 14.0,
+      Density::Compact => 13.0,
+    };
+    // Multiplied before dividing, so going back gives the size exactly.
+    // Labels shrink with the UI text, so buttons fit compact controls.
+    let (to, from) = (size(density), size(self.density));
+    self.text.ui.size = self.text.ui.size * to / from;
+    self.text.label.size = self.text.label.size * to / from;
+    self.spacing.density = density.spacing();
+    self.density = density;
     self
   }
 
@@ -758,6 +1002,107 @@ impl ThemeData {
 
   // --- Resolved looks, for controls --------------------------------------
 
+  /// `surface` with the theme's layer of `content` over it, for a control
+  /// under the pointer or pressed (M35). Controls share it, in place of
+  /// each mixing its own.
+  ///
+  /// On a surface with a colour, the content is mixed in. On a clear
+  /// surface, as for a button with no fill, the layer is the content at
+  /// the layer's opacity, to lay over what is behind.
+  pub fn state_layer(
+    &self,
+    surface: Color,
+    content: Color,
+    state: Interaction,
+  ) -> Color {
+    let amount = match state {
+      Interaction::Hover => self.states.hover,
+      Interaction::Pressed => self.states.pressed,
+    };
+    if surface.a <= 0.0 {
+      with_alpha(content, amount)
+    } else {
+      surface.animate(&content, amount)
+    }
+  }
+
+  /// The surface and shadow of a level of [`Elevation`] (M35).
+  ///
+  /// Shadows are black, stronger in a dark theme, where they show less.
+  /// In a dark theme, higher levels are also lighter surfaces. A flat
+  /// theme, such as high contrast, has no shadows.
+  pub fn elevation_look(
+    &self,
+    level: Elevation,
+  ) -> ElevationLook {
+    let c = &self.colors;
+    let dark = self.is_dark();
+    let surface = if dark {
+      match level {
+        Elevation::Window => c.surface,
+        Elevation::Raised => c.surface_container_low,
+        Elevation::Floating => c.surface_container_high,
+        Elevation::Dialog => c.surface_container_highest,
+      }
+    } else {
+      c.surface
+    };
+    // Opacity in a light theme and a dark one, blur, and how far down.
+    let usual = |light: f32, dark_alpha: f32, blur: f32, down: f32| {
+      let a = if dark { dark_alpha } else { light };
+      Shadow::new(Color { a, ..Color::BLACK }, blur).offset(0.0, down)
+    };
+    let e = &self.elevation;
+    let shadow = match level {
+      Elevation::Window => None,
+      Elevation::Raised => Some(
+        e.raised
+          .unwrap_or_else(|| usual(0.10, 0.30, 4.0, 1.0)),
+      ),
+      Elevation::Floating => Some(
+        e.floating
+          .unwrap_or_else(|| usual(0.16, 0.40, 16.0, 4.0)),
+      ),
+      Elevation::Dialog => Some(
+        e.dialog
+          .unwrap_or_else(|| usual(0.24, 0.50, 32.0, 8.0)),
+      ),
+    };
+    let shadow = if e.flat { None } else { shadow };
+    let border = if shadow.is_none() && level != Elevation::Window {
+      Border { width: 1.0, color: c.outline_variant }
+    } else {
+      Border::default()
+    };
+    ElevationLook { surface, shadow, border }
+  }
+
+  /// The sizes of controls at the theme's density (M35). They are made
+  /// from the spacing, so [`Spacing::density`] scales them too.
+  pub fn sizes(&self) -> Sizes {
+    let s = &self.spacing;
+    Sizes {
+      control: s.of(8.0),
+      row: s.of(6.5),
+      icon: match self.density {
+        Density::Comfortable => 20.0,
+        Density::Compact => 16.0,
+      },
+      padding: Edges::xy(s.of(3.0), s.of(1.5)),
+      mark: match self.density {
+        Density::Comfortable => 16.0,
+        Density::Compact => 14.0,
+      },
+      track: 4.0,
+    }
+  }
+
+  /// The focus ring's colour, width and gap (M35).
+  pub fn focus_ring_look(&self) -> (Color, f32, f32) {
+    let f = &self.focus_ring;
+    (f.color.unwrap_or(self.colors.primary), f.width, f.gap)
+  }
+
   /// A filled button's fill, text, radius and padding.
   pub fn button_look(&self) -> ButtonLook {
     let c = &self.colors;
@@ -770,16 +1115,44 @@ impl ThemeData {
       padding: self
         .button
         .padding
-        .unwrap_or(Edges::xy(self.spacing.of(3.5), self.spacing.of(1.75))),
+        // Buttons are as tall as other controls (M35), and grow with
+        // larger text.
+        .unwrap_or(Edges::xy(self.spacing.of(3.5), self.spacing.of(0.5))),
       // The text mixed into the fill, as a layer over it would be.
-      hover: self
-        .button
-        .hover
-        .unwrap_or_else(|| background.animate(&text, HOVER_LAYER)),
-      pressed: self
-        .button
-        .pressed
-        .unwrap_or_else(|| background.animate(&text, PRESSED_LAYER)),
+      hover: self.button.hover.unwrap_or_else(|| {
+        self.state_layer(background, text, Interaction::Hover)
+      }),
+      pressed: self.button.pressed.unwrap_or_else(|| {
+        self.state_layer(background, text, Interaction::Pressed)
+      }),
+      border: Color::TRANSPARENT,
+    }
+  }
+
+  /// A button of `kind` (M35). A filled one is [`ThemeData::button_look`];
+  /// outlined and quiet ones have the plain button's text, hover and
+  /// pressed colours, and an outlined one a line in `outline`, which is
+  /// seen against every surface.
+  pub fn button_look_of(
+    &self,
+    kind: ButtonKind,
+  ) -> ButtonLook {
+    let filled = self.button_look();
+    if kind == ButtonKind::Filled {
+      return filled;
+    }
+    let plain = self.plain_button_look();
+    ButtonLook {
+      background: Color::TRANSPARENT,
+      text: plain.text,
+      hover: plain.hover,
+      pressed: plain.pressed,
+      border: if kind == ButtonKind::Outlined {
+        self.colors.outline
+      } else {
+        Color::TRANSPARENT
+      },
+      ..filled
     }
   }
 
@@ -790,12 +1163,12 @@ impl ThemeData {
     let text = plain.text.unwrap_or(self.colors.on_surface);
     PlainButtonLook {
       text,
-      hover: plain
-        .hover
-        .unwrap_or_else(|| with_alpha(text, HOVER_LAYER)),
-      pressed: plain
-        .pressed
-        .unwrap_or_else(|| with_alpha(text, PRESSED_LAYER)),
+      hover: plain.hover.unwrap_or_else(|| {
+        self.state_layer(Color::TRANSPARENT, text, Interaction::Hover)
+      }),
+      pressed: plain.pressed.unwrap_or_else(|| {
+        self.state_layer(Color::TRANSPARENT, text, Interaction::Pressed)
+      }),
     }
   }
 
@@ -804,7 +1177,18 @@ impl ThemeData {
     let c = &self.colors;
     DisabledLook {
       background: with_alpha(c.on_surface, 0.12),
-      text: with_alpha(c.on_surface, 0.38),
+      // A solid mix, 42% of the way from the surface to the text in
+      // sRGB, which is close to even steps of lightness. Mixed as the
+      // painter blends, in linear light, a share is too faint on a light
+      // surface and too strong on a dark one (M35).
+      text: {
+        let mix = |from: f32, to: f32| from + (to - from) * 0.42;
+        Color::rgb(
+          mix(c.surface.r, c.on_surface.r),
+          mix(c.surface.g, c.on_surface.g),
+          mix(c.surface.b, c.on_surface.b),
+        )
+      },
     }
   }
 
@@ -821,9 +1205,18 @@ impl ThemeData {
   /// A text field's fill, border, border with focus, and radius.
   pub fn text_field_look(&self) -> TextFieldLook {
     let c = &self.colors;
+    let filled = self.text_field.filled;
     TextFieldLook {
-      background: self.text_field.background.unwrap_or(c.surface),
-      border: self.text_field.border.unwrap_or(c.outline),
+      background: self.text_field.background.unwrap_or(if filled {
+        c.surface_container_highest
+      } else {
+        c.surface
+      }),
+      border: self.text_field.border.unwrap_or(if filled {
+        Color::TRANSPARENT
+      } else {
+        c.outline
+      }),
       focused_border: self
         .text_field
         .focused_border
@@ -843,7 +1236,7 @@ impl ThemeData {
       background: self
         .menu
         .background
-        .unwrap_or(c.surface_container_low),
+        .unwrap_or_else(|| self.elevation_look(Elevation::Floating).surface),
       highlight: self.menu.highlight.unwrap_or(c.primary_container),
     }
   }
@@ -858,6 +1251,47 @@ impl ThemeData {
         .tab
         .unwrap_or(c.surface_container_highest),
       line: self.tabs.line.unwrap_or(c.outline_variant),
+    }
+  }
+
+  /// Docked panels (M35). Islands sit on a background darker than they
+  /// are: in a light theme the panels are the surface, on the most raised
+  /// container colour; in a dark one they are a step lighter than the
+  /// surface, which is the background, as raised things are. The gap between them is 1.5
+  /// spacing steps, wide enough to take hold of the splitter in it. The
+  /// flat look has no gap colour, corners or border: a splitter draws a
+  /// faint line.
+  pub fn dock_look(&self) -> DockLook {
+    let c = &self.colors;
+    let d = &self.dock;
+    let panel = d.panel.unwrap_or_else(|| {
+      if self.is_dark() {
+        c.surface_container_low
+      } else {
+        c.surface
+      }
+    });
+    let islands = d.islands;
+    let background = d.background.unwrap_or(if !islands {
+      panel
+    } else if self.is_dark() {
+      c.surface
+    } else {
+      c.surface_container_highest
+    });
+    let border = if islands && self.elevation.flat {
+      Border { width: 1.0, color: c.outline_variant }
+    } else {
+      Border::default()
+    };
+    DockLook {
+      islands,
+      background,
+      panel,
+      gap: self.spacing.of(1.5),
+      radius: if islands { self.shapes.medium } else { 0.0 },
+      border,
+      line: self.tab_look().line,
     }
   }
 
@@ -910,9 +1344,14 @@ impl ThemeData {
         .unwrap_or(c.surface_container_highest),
       hover: r.hover.unwrap_or(c.surface_container),
       current: r.current.unwrap_or(c.primary),
-      header: r.header.unwrap_or(c.surface_container_low),
+      header: r.header.unwrap_or(Color::TRANSPARENT),
       line: r.line.unwrap_or(c.outline_variant),
-      height: r.height.unwrap_or(self.spacing.of(6.5)),
+      height: r.height.unwrap_or(self.sizes().row),
+      grid: r
+        .grid
+        .then(|| r.line.unwrap_or(c.outline_variant)),
+      inset: self.spacing.of(1.0),
+      radius: self.shapes.small,
     }
   }
 
@@ -985,7 +1424,7 @@ impl ThemeData {
       background: self
         .dialog
         .background
-        .unwrap_or(c.surface_container_high),
+        .unwrap_or_else(|| self.elevation_look(Elevation::Dialog).surface),
       scrim: self.dialog.scrim.unwrap_or(c.scrim),
       radius: self.dialog.radius.unwrap_or(self.shapes.large),
     }
@@ -1003,15 +1442,12 @@ mod tests {
   fn hover_and_pressed_are_made_from_the_fill_and_text_unless_set() {
     let mut theme = ThemeData::light();
     let look = theme.button_look();
-    assert_eq!(look.hover, look.background.animate(&look.text, HOVER_LAYER));
-    assert_eq!(
-      look.pressed,
-      look.background.animate(&look.text, PRESSED_LAYER)
-    );
+    assert_eq!(look.hover, look.background.animate(&look.text, 0.08));
+    assert_eq!(look.pressed, look.background.animate(&look.text, 0.12));
     // A theme that sets only the fill gets layers made from it.
     theme.button.background = Some(RED);
     let look = theme.button_look();
-    assert_eq!(look.hover, RED.animate(&look.text, HOVER_LAYER));
+    assert_eq!(look.hover, RED.animate(&look.text, 0.08));
     theme.button.hover = Some(GREEN);
     theme.button.pressed = Some(RED);
     let look = theme.button_look();
@@ -1023,10 +1459,10 @@ mod tests {
     let mut theme = ThemeData::dark();
     let look = theme.plain_button_look();
     assert_eq!(look.text, theme.colors.on_surface);
-    assert_eq!(look.hover, with_alpha(look.text, HOVER_LAYER));
+    assert_eq!(look.hover, with_alpha(look.text, 0.08));
     theme.plain_button.text = Some(RED);
     let look = theme.plain_button_look();
-    assert_eq!(look.pressed, with_alpha(RED, PRESSED_LAYER));
+    assert_eq!(look.pressed, with_alpha(RED, 0.12));
     theme.plain_button.hover = Some(GREEN);
     theme.plain_button.pressed = Some(GREEN);
     let look = theme.plain_button_look();
