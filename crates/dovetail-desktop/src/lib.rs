@@ -40,6 +40,7 @@ mod geometry;
 pub mod install;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod linux_shell;
+mod logging;
 mod platform;
 // The pieces the prototypes use, only with the `prototypes` feature.
 #[cfg(feature = "prototypes")]

@@ -153,7 +153,7 @@ Drag tabs to dock panels beside others, into other stacks, or along the edges. A
 
 `cargo run -p example-documents`
 
-Add, move, rename and delete parts. Every edit can be undone. Save, Save As and Open use the system's file dialogs. The title shows `*` while there are unsaved changes, and closing asks first. Unsaved work is kept in the user's settings folder, or in the folder named by `DOVETAIL_RECOVERY_DIR`, and is offered back if the program stops without saving. "Check board" is a long task with progress and Cancel.
+Add, move, rename and delete parts. Every edit can be undone. Save, Save As and Open use the system's file dialogs. The title shows `*` while there are unsaved changes, and closing asks first. Unsaved work is kept in the user's settings folder, or in the folder named by `DOVETAIL_RECOVERY_DIR`, and is offered back if the program stops without saving. A panic saves it too, and writes a report beside the log. "Check board" is a long task with progress and Cancel.
 
 ### multi-window
 
@@ -225,7 +225,8 @@ The [guide](../docs/guide/README.md) explains each one. Its samples are copied f
 |---|---|---|
 | `DOVETAIL_DOCK_FILE` | docking | The file the dock layout is kept in. |
 | `DOVETAIL_RECOVERY_DIR` | documents | The folder unsaved work is kept in. |
-| `DOVETAIL_LOG_INPUT=1` | all | Logs every key, input-method and focus event to stderr ([B0004](../docs/bugs/B0004-doubled-letter-when-typing.md)). |
+| `DOVETAIL_LOG` | all | Chooses what the log keeps, such as `warning` or `info,gpu=detail`, and writes it to stderr too ([D0045](../docs/decisions/D0045-log-and-panic-reports.md)). |
+| `DOVETAIL_LOG_INPUT=1` | all | Logs every key, input-method and focus event, the same as `DOVETAIL_LOG=input=detail` ([B0004](../docs/bugs/B0004-doubled-letter-when-typing.md)). |
 
 ## Adding an example
 

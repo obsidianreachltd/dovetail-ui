@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use dovetail_commands::Commands;
 use dovetail_core::host::{
-  FileDialogs, run_task_messages, set_file_dialogs, take_close_requests,
+  FileDialogs, run_rescues, run_task_messages, set_file_dialogs,
+  take_close_requests,
 };
 use dovetail_core::{Callback, FileDialog, NoDialog};
 use dovetail_documents::{
@@ -370,6 +371,71 @@ fn unsaved_work_is_recovered_after_the_program_stops() {
     "saved line\nunsaved line"
   );
   let _ = Path::new(&dir);
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A panic writes a recovery copy at once, without waiting for the
+/// edits to stop (M29), and the next start offers it.
+#[test]
+fn a_panic_writes_a_recovery_copy_of_unsaved_work() {
+  let dir = folder("rescue");
+  // Snapshots wait long, so only the rescue writes one.
+  let recovery = Recovery::new(dir.join("recovery"))
+    .with_delays(Duration::from_secs(600), Duration::from_secs(600));
+  let (tree, doc) = {
+    let recovery = recovery.clone();
+    owned(move || {
+      let doc = Document::new(kind());
+      doc.file().keep_recovery(recovery);
+      doc
+    })
+  };
+  assert!(run_rescues().is_empty(), "nothing unsaved, nothing to say");
+  add(doc, "unsaved line");
+  assert_eq!(doc.file().snapshot_file(), None);
+  assert_eq!(run_rescues(), ["a recovery copy of a List was written"]);
+  // The program ends without dropping anything; here its state goes.
+  drop(tree);
+  assert!(
+    run_rescues().is_empty(),
+    "the rescue went with the document"
+  );
+  let found = recovery.found();
+  assert_eq!(found.len(), 1);
+  assert_eq!(found[0].bytes, b"unsaved line");
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Recent files are written safely (M34): a write that fails leaves the
+/// old list whole, and the next change writes it.
+#[test]
+fn a_recent_list_that_cannot_be_written_is_left_whole() {
+  use dovetail_documents::RecentFiles;
+
+  let dir = folder("recent-whole");
+  let list = dir.join("recent.txt");
+  let (_tree, recent) = owned({
+    let list = list.clone();
+    move || RecentFiles::kept_in(Some(list), 3)
+  });
+  let (a, b) = (dir.join("a.list"), dir.join("b.list"));
+  recent.add(&a);
+  let old = std::fs::read_to_string(&list).expect("the list");
+
+  // A folder where the fresh file would go stops the write part way.
+  std::fs::create_dir_all(dir.join("recent.txt.saving")).unwrap();
+  recent.add(&b);
+  assert_eq!(
+    recent.files(),
+    [b.clone(), a.clone()],
+    "right while it runs"
+  );
+  assert_eq!(std::fs::read_to_string(&list).unwrap(), old, "left whole");
+
+  std::fs::remove_dir(dir.join("recent.txt.saving")).unwrap();
+  recent.remove(&a);
+  let (_tree, again) = owned(move || RecentFiles::kept_in(Some(list), 3));
+  assert_eq!(again.files(), [b], "written when it next changes");
   let _ = std::fs::remove_dir_all(&dir);
 }
 

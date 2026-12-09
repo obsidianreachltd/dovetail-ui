@@ -30,3 +30,12 @@ increase = Erhöhen
 decrease = Verringern
 progress = Fortschritt
 status = Status
+
+crash-title = { $app } wurde unerwartet beendet
+crash-message = Vor dem Beenden wurde gesichert, was möglich war. Der Bericht unten beschreibt, was schiefging. Damit der Fehler behoben werden kann, kopieren Sie den Bericht und senden Sie ihn an die Entwickler von { $app }.
+crash-the-program = Das Programm
+crash-report = Bericht
+crash-close = Schließen
+crash-copy = Kopieren
+crash-copied = Kopiert
+crash-open-folder = Ordner öffnen

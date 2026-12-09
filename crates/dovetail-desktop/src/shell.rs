@@ -241,7 +241,7 @@ fn tell_once(
 ) {
   if !*told {
     *told = true;
-    eprintln!("dovetail: {what}: {why}");
+    dovetail_core::warning!("shell", "{what}: {why}");
   }
 }
 
@@ -461,7 +461,10 @@ mod system {
       if under_dev()
         && let Err(e) = win::ensure_shortcut(&id, &name, &activator)
       {
-        eprintln!("dovetail: the Start menu shortcut for toasts: {e}");
+        dovetail_core::warning!(
+          "shell",
+          "the Start menu shortcut for toasts: {e}"
+        );
       }
       win::set_on_activate(Some(Arc::new(|arguments: String| {
         if let Some((id, button)) = toast_clicked(&arguments) {
@@ -705,9 +708,11 @@ mod system {
       },
       Err(e) => {
         // Without a bundle, as with `cargo run`, notifications are logged.
-        eprintln!(
-          "dovetail: notification not shown ({e}): {}: {}",
-          n.title, n.text
+        dovetail_core::info!(
+          "shell",
+          "notification not shown ({e}): {}: {}",
+          n.title,
+          n.text
         );
         tell_once(&mut i.told, "notifications", &e);
         false

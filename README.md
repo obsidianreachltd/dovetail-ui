@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - **Data views:** lists, trees and tables that make only the rows in sight, so 100,000 rows scroll smoothly, and a property grid.
 - **Commands and undo:** define a command once and use it from menus (native ones on macOS), toolbars, shortcuts, context menus and command search, with undo and redo.
 - **Themes:** colours, text styles, shapes and spacing from a theme, made from one seed colour, with light, dark and high contrast that follow the system.
+- **Settings that last:** the user's choices, windows' places and recent files are kept between runs, in files written so that a crash never leaves half of one.
 - **Icons and images:** PNG, JPEG and GIF, animated GIF and APNG, and a built-in icon set drawn from vector outlines in the theme's colours.
 - **For large editors**, in packages of their own:
   - a GPU canvas that draws with your own wgpu pipeline, with pan, zoom and selection;
@@ -171,7 +172,7 @@ Dovetail is built in milestones. The [completion matrix](docs/milestones/README.
 - **Built and tested on Windows:** everything in [Features](#features). Some checks by hand on Windows are still to do; each milestone's plan says which.
 - **Tested in CI on Linux and macOS:** the workspace tests, the GPU painting tests, and some examples' self-tests.
 - **Checked by hand on Linux and macOS:** the checks in each milestone's plan, with real screen readers, input methods, X11 and Wayland, were finished on 2026-12-08.
-- **Before the first release:** diagnostics ([M29](docs/milestones/overviews/M29-diagnostics.md)) and settings that last ([M34](docs/milestones/overviews/M34-settings.md)), which have not started; the checks by hand on Windows and the reports that finish the milestones in progress; and the first release of the `dovetail` command ([M31](docs/milestones/overviews/M31-cli-releases.md)).
+- **Before the first release:** diagnostics ([M29](docs/milestones/overviews/M29-diagnostics.md)), in progress; the checks by hand on Windows and the reports that finish the milestones in progress; and the first release of the `dovetail` command ([M31](docs/milestones/overviews/M31-cli-releases.md)).
 - **The first release** ([R01](docs/milestones/overviews/R01-first-release.md)): a validation editor that uses all of it, packages for each system, API documentation, and the crates published on crates.io.
 
 ## Documentation

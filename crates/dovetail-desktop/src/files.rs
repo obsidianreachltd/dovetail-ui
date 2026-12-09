@@ -137,7 +137,10 @@ impl WindowDrops {
       {
         Ok(target) => Some(WindowDrops { _target: target, answer }),
         Err(e) => {
-          eprintln!("dovetail: files cannot be dropped here: {e:#x}");
+          dovetail_core::warning!(
+            "files",
+            "files cannot be dropped here: {e:#x}"
+          );
           None
         },
       }
@@ -551,12 +554,12 @@ pub fn single_instance(name: Option<&str>) -> Instance {
           }
         });
       if let Err(e) = spawned {
-        eprintln!("dovetail: cannot listen for other copies: {e}");
+        dovetail_core::warning!("files", "cannot listen for other copies: {e}");
       }
       Instance::First
     },
     Err(e) => {
-      eprintln!("dovetail: running as a copy of its own: {e}");
+      dovetail_core::warning!("files", "running as a copy of its own: {e}");
       Instance::First
     },
   }

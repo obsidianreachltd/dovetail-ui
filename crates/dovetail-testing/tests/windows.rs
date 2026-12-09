@@ -95,6 +95,28 @@ fn a_click_in_a_real_window_changes_the_text(t: &mut TestWindows) {
   t.close(w);
 }
 
+#[component]
+fn Logger() -> View {
+  dovetail::info!("app", "the logger was built");
+  ui! { Text { value: "Logged" } }
+}
+
+/// M29: a window test reads what its windows' components logged.
+fn what_a_real_window_logs_is_seen(t: &mut TestWindows) {
+  let w = t.open("Logger", (300.0, 200.0), ui! { Logger {} });
+  t.find(w, text("Logged"));
+  let logged: Vec<String> = t
+    .logged(dovetail::log::Level::Info)
+    .into_iter()
+    .map(|r| format!("{} {}", r.part, r.message))
+    .collect();
+  assert!(
+    logged.contains(&"app the logger was built".to_owned()),
+    "{logged:?}"
+  );
+  t.close(w);
+}
+
 fn typing_and_pasting_go_to_the_window(t: &mut TestWindows) {
   let w = t.open("Form", (400.0, 240.0), ui! { Form {} });
   let name = role(Role::TextInput).label("Name");
@@ -359,6 +381,10 @@ fn main() -> ExitCode {
       typing_and_pasting_go_to_the_window,
     ),
     ("two_windows_work_at_once", two_windows_work_at_once),
+    (
+      "what_a_real_window_logs_is_seen",
+      what_a_real_window_logs_is_seen,
+    ),
     (
       "a_real_window_chooses_the_cursor_under_the_pointer",
       a_real_window_chooses_the_cursor_under_the_pointer,

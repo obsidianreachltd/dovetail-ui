@@ -51,7 +51,7 @@ In eight later runs the text was right every time. In four, "Grace Hopper Missis
   - So an extra letter needs an extra key event. The failing run was the only one without a log, so it cannot show whether one arrived.
   - `keys_that_arrive_between_frames_go_in_once_each` in `dovetail-controls/tests/text_field.rs` now checks that keys reaching a field between frames, with the form rebuilt at different points, each go in once.
 - **Closed on 2026-11-22 as cannot be reproduced**, after the 32 logged runs above. Open it again if the fault comes back with a log.
-- **If it happens again:** run with `DOVETAIL_LOG_INPUT=1` and keep stderr. Two presses of the letter in the log would point to the input source; one press would point to Dovetail.
+- **If it happens again:** run with `DOVETAIL_LOG_INPUT=1` and keep stderr, or the log's file. Since M29 these lines are the log's `input` details, so `DOVETAIL_LOG=input=detail` turns them on too, and each line's time is the log's. Two presses of the letter in the log would point to the input source; one press would point to Dovetail.
 - **Testing with sent keys is risky.** In a ninth run the form window did not come to the front. The keys, including Ctrl+A and Ctrl+C, went to another program's window, so that run was not counted. A test that sends keys must check, before every key, that the window in front is the one under test, and stop if it is not.
 
 ## Fix

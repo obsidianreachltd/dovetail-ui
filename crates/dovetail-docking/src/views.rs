@@ -433,7 +433,7 @@ impl Dock {
     if let Some(dir) = path.parent() {
       let _ = std::fs::create_dir_all(dir);
     }
-    match std::fs::write(&path, &text) {
+    match dovetail::write_whole(&path, text.as_bytes()) {
       Ok(()) => self.quiet.update(|q| {
         q.file = Some((path, text));
         q.write_error = None;

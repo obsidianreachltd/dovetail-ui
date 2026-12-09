@@ -10,12 +10,14 @@
 
 use std::sync::{Arc, LazyLock};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dovetail::commands::{
     CommandButton, CommandScope, CommandSearch, Commands, Menu, MenuBar, Toolbar,
 };
-use dovetail::controls::{CheckBox, Image, ImageSource, NumberField, Select, StatusBar, Tooltip};
+use dovetail::controls::{
+    CheckBox, CrashReportDialog, Image, ImageSource, NumberField, Select, StatusBar, Tooltip,
+};
 use dovetail::data::{
     DataTable, RowState, RowsDropped, Selection, SelectionMode, Sort, TableColumn,
 };
@@ -28,7 +30,7 @@ use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles, Re
 use dovetail::image::{Icon, icons};
 use dovetail::prelude::*;
 use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Length, SavedWindows, SortOrder, Style};
+use dovetail::{Edges, Element, ElementKind, Length, SavedWindows, Setting, SortOrder, Style};
 use dovetail::{clipboard_text, set_clipboard_text};
 use dovetail::{provide_context, use_context};
 // guide: shortcut-imports
@@ -220,63 +222,23 @@ fn spacing_text(cm: f32, inches: bool) -> String {
 /// Garden Planner's own green, which its themes are made from.
 const LEAF: Color = Color::hex(0x3a7d44);
 
-/// The theme the user chose, as an index into `MODES`. `App` provides it,
-/// and the components inside it read it with `use_context`.
+/// The theme the user chose, kept between runs. `App` provides it, and
+/// the components inside it read it with `use_context`.
 #[derive(Clone, Copy)]
-struct ThemeChoice(Signal<usize>);
+struct ThemeChoice(Setting<ThemeMode>);
 
 // guide: kept
-/// What the settings window keeps between runs: the theme, and the
-/// shortcuts the user gave commands.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Kept {
-    /// The settings folder, or `None` to keep nothing, as in a test.
-    dir: Option<PathBuf>,
-    /// An index into `MODES`.
-    theme: usize,
-    /// Command ids, each with its shortcut as `Shortcut::portable` writes
-    /// it, which every system reads back.
-    shortcuts: Vec<(String, String)>,
-}
-
-impl Kept {
-    /// Reads `settings.txt` in `dir`: a line for each setting, such as
-    /// `theme 2` or `shortcut plant.add Mod+Shift+G`. A line it does not
-    /// know is skipped, so a later version can add its own.
-    fn read(dir: Option<PathBuf>) -> Kept {
-        let text = dir
-            .as_ref()
-            .and_then(|d| std::fs::read_to_string(d.join("settings.txt")).ok())
-            .unwrap_or_default();
-        let mut kept = Kept {
-            dir,
-            ..Kept::default()
-        };
-        for line in text.lines() {
-            match line.split_once(' ') {
-                Some(("theme", n)) => kept.theme = n.parse().unwrap_or(0).min(MODES.len() - 1),
-                Some(("shortcut", rest)) => {
-                    if let Some((id, keys)) = rest.split_once(' ') {
-                        kept.shortcuts.push((id.to_string(), keys.to_string()));
-                    }
-                }
-                _ => {}
-            }
-        }
-        kept
+/// The settings the user chose, kept in `settings.txt` in `dir`, such as
+/// `theme = dark` or `shortcut.plant.add = Mod+Shift+G`. With no folder,
+/// as in a test that gives none, they last only while it runs.
+fn kept_settings(dir: Option<&Path>) -> dovetail::Settings {
+    let kept = dovetail::Settings::new();
+    if let Some(dir) = dir
+        && let Err(e) = kept.keep_in_file(dir.join("settings.txt"))
+    {
+        eprintln!("garden: some settings could not be read: {e}");
     }
-
-    /// Writes `settings.txt` again, whole.
-    fn write(&self) {
-        let Some(dir) = &self.dir else { return };
-        let mut text = format!("theme {}\n", self.theme);
-        for (id, keys) in &self.shortcuts {
-            text += &format!("shortcut {id} {keys}\n");
-        }
-        if let Err(e) = std::fs::write(dir.join("settings.txt"), text) {
-            eprintln!("garden: the settings could not be saved: {e}");
-        }
-    }
+    kept
 }
 // guide: end
 
@@ -672,23 +634,17 @@ fn padded(view: View) -> View {
 /// The settings window's content: the theme, and the commands'
 /// shortcuts. Each change is kept at once.
 #[component]
-fn Settings(commands: Commands, kept: Signal<Kept>, on_done: Callback<()>) -> View {
+fn Settings(commands: Commands, kept: dovetail::Settings, on_done: Callback<()>) -> View {
     let ThemeChoice(mode) = use_context().expect("App provides the theme choice");
     padded(ui! {
         Column {
             gap: 12.0,
             Select {
                 options: MODES.iter().map(|(name, _)| name.to_string()).collect(),
-                selected: Some(mode.get()),
+                selected: MODES.iter().position(|(_, m)| *m == mode.get()),
                 label: "Theme",
                 width: 160.0,
-                on_change: move |i| {
-                    mode.set(i);
-                    kept.update(|k| {
-                        k.theme = i;
-                        k.write();
-                    });
-                },
+                on_change: move |i: usize| mode.set(MODES[i].1),
             }
             ShortcutEditor { commands: commands, kept: kept }
             Button { text: "Done", kind: ButtonKind::Filled, on_click: move |_| on_done.call(()) }
@@ -700,7 +656,7 @@ fn Settings(commands: Commands, kept: Signal<Kept>, on_done: Callback<()>) -> Vi
 // guide: shortcuts
 /// Chooses a command and changes its shortcut.
 #[component]
-fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
+fn ShortcutEditor(commands: Commands, kept: dovetail::Settings) -> View {
     let chosen = use_state(|| 0usize);
     let typed = use_state(String::new);
     let problem = use_state(|| None::<String>);
@@ -728,11 +684,7 @@ fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
         let keys = shortcut.portable();
         match commands.set_shortcut(&set_id, Some(shortcut)) {
             Ok(()) => {
-                kept.update(|k| {
-                    k.shortcuts.retain(|(i, _)| *i != set_id);
-                    k.shortcuts.push((set_id.clone(), keys));
-                    k.write();
-                });
+                kept.set(&format!("shortcut.{set_id}"), keys);
                 typed.set(String::new());
                 problem.set(None);
             }
@@ -742,10 +694,7 @@ fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
     };
     let reset = move |_| match commands.reset_shortcut(&id) {
         Ok(()) => {
-            kept.update(|k| {
-                k.shortcuts.retain(|(i, _)| *i != id);
-                k.write();
-            });
+            kept.remove(&format!("shortcut.{id}"));
             problem.set(None);
         }
         Err(conflict) => problem.set(Some(taken(conflict))),
@@ -784,7 +733,7 @@ fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
 // guide: end
 
 #[component]
-fn Planner(settings: Option<PathBuf>, kept: Signal<Kept>) -> View {
+fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
     let doc = use_state(|| Document::new(kind())).get();
     let recent = use_state(|| {
         let file = settings.as_ref().map(|dir| dir.join("recent.txt"));
@@ -796,11 +745,24 @@ fn Planner(settings: Option<PathBuf>, kept: Signal<Kept>) -> View {
     // shows `App` on its own.
     let saved = use_context::<SavedWindows>().unwrap_or_default();
     // guide: end
-    use_state(|| {
-        doc.file().use_recent(recent);
-        if let Some(dir) = &settings {
-            doc.file()
-                .keep_recovery(Recovery::new(dir.join("recovery")));
+    // A report left by a run that panicked shows first, and the offer to
+    // recover unsaved work waits until it is closed.
+    let crash = use_state(|| dovetail::crash_reports().into_iter().next());
+    let recovery = settings
+        .as_ref()
+        .map(|dir| Recovery::new(dir.join("recovery")));
+    let keep = move || {
+        if let Some(recovery) = recovery.clone() {
+            doc.file().keep_recovery(recovery);
+        }
+    };
+    use_state({
+        let keep = keep.clone();
+        move || {
+            doc.file().use_recent(recent);
+            if crash.map(Option::is_none) {
+                keep();
+            }
         }
     });
     // guide: open
@@ -818,11 +780,13 @@ fn Planner(settings: Option<PathBuf>, kept: Signal<Kept>) -> View {
     let commands = use_state(move || define_commands(parts)).get();
     let parts = Parts { commands, ..parts };
     // guide: apply-shortcuts
-    // The shortcuts the user gave commands in an earlier run.
+    // The shortcuts the user gave commands in an earlier run, each kept as
+    // `shortcut.` and the command's id.
     use_state(|| {
-        for (id, keys) in kept.get().shortcuts {
-            if let Ok(shortcut) = Shortcut::parse(&keys) {
-                let _ = commands.set_shortcut(&id, Some(shortcut));
+        for name in kept.names("shortcut.") {
+            let id = name.trim_start_matches("shortcut.");
+            if let Some(shortcut) = kept.get::<Shortcut>(&name) {
+                let _ = commands.set_shortcut(id, Some(shortcut));
             }
         }
     });
@@ -862,6 +826,7 @@ fn Planner(settings: Option<PathBuf>, kept: Signal<Kept>) -> View {
             .into_iter()
             .find(|f| f.extension().is_some_and(|e| e == "garden"));
         if let Some(file) = garden {
+            dovetail::info!("files", "opening {} from the system", file.display());
             doc.file().open_file(file);
         }
     });
@@ -929,6 +894,18 @@ fn Planner(settings: Option<PathBuf>, kept: Signal<Kept>) -> View {
         // guide: end
         .into();
     // guide: end
+    // The report, while it is shown. Closing it marks it seen.
+    let report = View::fragment(crash.get().map(|report| {
+        ui! {
+            CrashReportDialog {
+                report: report,
+                on_close: move |()| {
+                    crash.set(None);
+                    keep();
+                },
+            }
+        }
+    }));
     // guide: window
     ui! {
         DocumentFrame {
@@ -949,6 +926,7 @@ fn Planner(settings: Option<PathBuf>, kept: Signal<Kept>) -> View {
                     }
                 }
                 CommandSearch { commands: commands }
+                { report }
             }
             if settings_open.get() {
                 Window {
@@ -977,8 +955,8 @@ fn Planner(settings: Option<PathBuf>, kept: Signal<Kept>) -> View {
 #[component]
 fn App(#[prop(default)] settings: Option<PathBuf>) -> View {
     // guide: kept-read
-    let kept = use_state(|| Kept::read(settings.clone()));
-    let mode = use_state(|| kept.get().theme);
+    let kept = use_state(|| kept_settings(settings.as_deref())).get();
+    let mode = kept.setting("theme", ThemeMode::System);
     // guide: end
     // Everything inside `App` can read the choice with `use_context`.
     provide_context(ThemeChoice(mode));
@@ -986,7 +964,7 @@ fn App(#[prop(default)] settings: Option<PathBuf>) -> View {
         Theme {
             data: ThemeData::from_seed(LEAF, Brightness::Light),
             dark: Some(ThemeData::from_seed(LEAF, Brightness::Dark)),
-            mode: MODES[mode.get()].1,
+            mode: mode.get(),
             Planner { settings: settings, kept: kept }
         }
     }
@@ -1136,7 +1114,10 @@ mod self_test {
         t.press(w, press);
         t.find(w, role(Role::Cell).label("New plant"));
         let kept = std::fs::read_to_string(dir.join("settings.txt")).expect("kept settings");
-        assert_eq!(kept, "theme 2\nshortcut plant.add Mod+Shift+G\n");
+        assert_eq!(
+            kept,
+            "dovetail-settings 1\nshortcut.plant.add = Mod+Shift+G\ntheme = dark\n"
+        );
         println!("PASS  a new shortcut works at once, and is kept with the theme");
 
         t.request_close(w);
@@ -1145,6 +1126,22 @@ mod self_test {
         let saved = std::fs::read_to_string(dir.join("windows.txt")).expect("saved windows");
         assert!(saved.contains("main"), "{saved}");
         println!("PASS  the main window asks about unsaved changes, closes, and keeps its place");
+        t.set_root(View::Empty);
+
+        // The next run, on the same folder: the theme and the shortcut
+        // come back.
+        let settings = Some(dir.clone());
+        t.set_root(ui! { super::MainWindow { settings: settings } });
+        let w = t.windows()[0];
+        t.click(w, role(Role::Button).label("Settings..."));
+        let s = t.window_titled("Settings");
+        t.find(s, text("Dark"));
+        t.click(s, role(Role::ComboBox).label("Command"));
+        t.click(s, role(Role::ListBoxOption).label("Add plant"));
+        t.find(s, text(format!("Shortcut: {new}")));
+        t.click(s, role(Role::Button).label("Done"));
+        t.wait_until("the settings window closes", |t| !t.is_open(s));
+        println!("PASS  the theme and the shortcut are kept between runs");
         t.set_root(View::Empty);
         let _ = std::fs::remove_dir_all(&dir);
     }

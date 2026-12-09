@@ -60,6 +60,8 @@ pub struct TestWindow(WindowId);
 #[derive(Debug)]
 pub struct TestWindows {
   pumped: Pumped,
+  /// What is logged on the test's thread while it runs (M29).
+  log: dovetail_core::log::Capture,
 }
 
 /// A window test: it gets the windows, and panics to fail.
@@ -75,9 +77,10 @@ impl TestWindows {
   /// When the system has no windows to give, or one was made already in
   /// this process.
   pub fn new() -> Self {
+    let log = dovetail_core::log::capture();
     let pumped = Pumped::new()
       .unwrap_or_else(|e| panic!("could not start the windows: {e}"));
-    let mut windows = Self { pumped };
+    let mut windows = Self { pumped, log };
     windows.set_locale(dovetail_core::Locale::ENGLISH);
     windows
   }
@@ -96,6 +99,18 @@ impl TestWindows {
       .pumped
       .with(work)
       .unwrap_or_else(|e| panic!("the windows stopped: {e}"))
+  }
+
+  /// The messages logged on the test's thread since it began, at `level`
+  /// or more important, oldest first (M29). `Level::Warning` gives
+  /// warnings and errors. Every level is collected, whatever
+  /// `DOVETAIL_LOG` keeps. Messages from other threads, such as a task's
+  /// work, are not.
+  pub fn logged(
+    &self,
+    level: dovetail_core::log::Level,
+  ) -> Vec<dovetail_core::log::Record> {
+    self.log.at_least(level)
   }
 
   /// Makes `locale` the system's language and formats for the windows'

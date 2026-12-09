@@ -35,6 +35,10 @@ use dovetail_theme::theme;
 /// the mouse wheel. A multi-line field grows with its text, or with `rows`
 /// shows that many lines and scrolls the rest.
 ///
+/// With `read_only`, the text can be selected, moved through and copied,
+/// but not changed, and screen readers say so (M29). Keys that would edit
+/// are left to the parents, so Enter can still pick a dialog's button.
+///
 /// `label` names the field for screen readers, such as "Email"; give every
 /// field one, as it usually matches the label shown next to it. With
 /// `autofocus`, the field takes focus when it appears. `placeholder` is a
@@ -52,6 +56,7 @@ pub fn TextField(
   #[prop(into, default = "")] label: String,
   #[prop(default)] autofocus: bool,
   #[prop(into, default = "")] placeholder: String,
+  #[prop(default)] read_only: bool,
 ) -> View {
   let buffer = use_state(|| TextBuffer::new(&value, multiline));
   let focused = use_state(|| false);
@@ -78,6 +83,9 @@ pub fn TextField(
   let keys = {
     let on_change = on_change.clone();
     KeyHandler::new(move |event| {
+      if read_only && edits(event, multiline) {
+        return false;
+      }
       edit_with_key(buffer, goal, event, multiline, font_size, &on_change)
     })
   };
@@ -91,7 +99,9 @@ pub fn TextField(
   let ime = {
     let on_change = on_change.clone();
     Callback::new(move |event| {
-      edit_with_ime(buffer, composing, event, &on_change)
+      if !read_only {
+        edit_with_ime(buffer, composing, event, &on_change);
+      }
     })
   };
 
@@ -180,6 +190,7 @@ pub fn TextField(
     })
     .focusable(true)
     .autofocus(autofocus)
+    .read_only(read_only)
     .label(label)
     // Disabled, it shows the arrow all the same (M32).
     .cursor(dovetail::CursorIcon::Text)
@@ -189,7 +200,10 @@ pub fn TextField(
     .on_access({
       let on_change = on_change.clone();
       Callback::new(move |action| {
-        edit_for_tool(buffer, composing, action, &on_change)
+        let selects = matches!(action, AccessAction::SetSelection { .. });
+        if !read_only || selects {
+          edit_for_tool(buffer, composing, action, &on_change);
+        }
       })
     })
     .on_focus(Callback::new(move |f| {
@@ -307,6 +321,26 @@ fn edit_with_ime(
   let after = buffer.map(|b| b.text().to_owned());
   if after != before {
     on_change.call(after);
+  }
+}
+
+/// True for a key that would change the text: one that types, deletes,
+/// starts a line, cuts, pastes, undoes or redoes.
+fn edits(
+  event: &KeyEvent,
+  multiline: bool,
+) -> bool {
+  let command = event.modifiers.command();
+  match &event.key {
+    KeyCode::Named(NamedKey::Backspace | NamedKey::Delete) => true,
+    KeyCode::Named(NamedKey::Enter) => multiline && !command,
+    KeyCode::Character(c) if command => {
+      matches!(c.to_lowercase().as_str(), "x" | "v" | "z" | "y")
+    },
+    _ => {
+      types_character(event)
+        || event.text.as_ref().is_some_and(|t| !t.is_empty())
+    },
   }
 }
 

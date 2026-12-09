@@ -435,8 +435,9 @@ fn draw_box(
         );
       }
       if e.canvas.is_some() && cfg!(debug_assertions) && !WARNED.replace(true) {
-        eprintln!(
-          "dovetail-print: a GPU canvas cannot be printed and is left blank; \
+        dovetail::warning!(
+          "print",
+          "a GPU canvas cannot be printed and is left blank; \
            draw its pages with a PageCanvas instead"
         );
       }

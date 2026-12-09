@@ -32,7 +32,9 @@ Before you change anything, read the [goals](docs/vision/goals.md), the [princip
 - **State is made while a component builds**, with `use_state`. This includes framework objects such as `Commands`, `Dock`, `Document`, `Selection` and `Expansion`, for example `use_state(Commands::new)` or `use_state(|| Dock::new(..)).get()`.
 - **Keep state in signals, not in views.** Views are built again often. Docking builds a panel's content again when the panel moves.
 - **Top-level windows are `Window` components**, opened while shown and closed when they go. Keep their places in `SavedWindows` by name, not in files of your own. Bring a window to the front through the desktop's `bring_to_front`, which ignores the Alt press winit sends to do it on Windows.
+- **Keep the user's choices in `Settings`** ([D0041](docs/decisions/D0041-settings-store.md)), not in files of your own. A file the framework keeps is written with `write_whole`, so a crash never leaves half of it.
 - **Edits go through `History`**, so they can be undone. Change a `Document` only with `edit`.
+- **Keep the user's work through a panic.** Code that holds unsaved work registers a rescue with `on_panic`, as documents and `Settings` do. It runs only while its `Rescue` is kept, and its note says what it saved.
 - **Colours come from the theme.** Controls read `theme()`. Never add a fixed colour to the control packages: a test scans them.
 - **Accessibility:** give every control a role and every text field a `label`. A picture has a label, or is decoration.
 - **Pointer shapes:** a control that is dragged, typed in or followed asks for a cursor, from the table on `CursorIcon` ([D0040](docs/decisions/D0040-pointer-cursors.md)). A disabled control does not, so it shows the arrow.
@@ -47,7 +49,7 @@ Before you change anything, read the [goals](docs/vision/goals.md), the [princip
 - **Test UIs with `dovetail-testing`** ([testing](docs/architecture/testing.md)): headless with `TestUi` first, finding elements by role and label. Move its clock with `advance`; never sleep for timers. UI-thread code reads the time with `dovetail_core::now()`.
 - **Input in tests goes through the window** (`TestUi`, `TestWindows`, `Context::click`, `Context::key`), not through the system. A test that must send real key presses checks, before every key, that the window under test is in front, and stops if it is not.
 - **The guide** (`docs/guide/`) copies its samples from `examples/guide`. A change to the framework's API updates that example, then `GUIDE_SAMPLES=write cargo test -p example-guide --test samples` copies the samples again; check the text around each changed one.
-- `DOVETAIL_LOG_INPUT=1` makes windows log every key, input-method and focus event to stderr ([B0004](docs/bugs/B0004-doubled-letter-when-typing.md)).
+- **The framework logs; it does not print** ([D0045](docs/decisions/D0045-log-and-panic-reports.md)). Write with `error!`, `warning!`, `info!` or `detail!` and a part, never `eprintln!`: a test scans for prints. `DOVETAIL_LOG` chooses what is kept, and `DOVETAIL_LOG_INPUT=1` logs every key, input-method and focus event ([B0004](docs/bugs/B0004-doubled-letter-when-typing.md)).
 - The other test commands, and the test data that is not committed, are in [CONTRIBUTING.md](CONTRIBUTING.md#other-tests-and-tools).
 
 ## Repository layout

@@ -110,9 +110,18 @@ impl Inner {
     if self.fonts[i].is_none() {
       let source = &self.sources[i];
       let loaded = std::fs::read(&source.path)
-        .ok()
-        .and_then(|data| Font::from_data(data, source.index).ok());
-      self.fonts[i] = Some(loaded);
+        .map_err(|e| e.to_string())
+        .and_then(|data| {
+          Font::from_data(data, source.index).map_err(|e| e.to_string())
+        });
+      if let Err(why) = &loaded {
+        crate::problems::tell(crate::TextProblem::FontUnreadable {
+          path: source.path.clone(),
+          index: source.index,
+          why: why.clone(),
+        });
+      }
+      self.fonts[i] = Some(loaded.ok());
     }
     self.fonts[i].clone().flatten()
   }
@@ -154,7 +163,13 @@ impl Inner {
     };
     let chosen = match found {
       Some(found) => found,
-      None => (self.main()?.0, 0),
+      None => {
+        let main = self.main()?.0;
+        if !c.is_control() && !c.is_whitespace() {
+          crate::problems::tell(crate::TextProblem::NoFont { character: c });
+        }
+        (main, 0)
+      },
     };
     self.chosen.insert((c, language), chosen);
     Some(chosen)

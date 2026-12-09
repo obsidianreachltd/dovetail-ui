@@ -390,6 +390,24 @@ impl<T: 'static> Signal<T> {
       .unwrap_or_else(|e| panic!("{e}"))
   }
 
+  /// A copy of the value, without making the component that builds a
+  /// reader. Core's own objects, such as `Settings`, keep their readers
+  /// themselves.
+  ///
+  /// # Panics
+  ///
+  /// As [`Signal::map`].
+  pub(crate) fn get_untracked(self) -> T
+  where
+    T: Clone,
+  {
+    let (cell, _) = self.cell(false).unwrap_or_else(|e| panic!("{e}"));
+    let value = cell
+      .try_borrow()
+      .unwrap_or_else(|_| panic!("{}", StateError::InUse));
+    value.clone()
+  }
+
   /// A copy of the value.
   ///
   /// # Panics

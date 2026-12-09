@@ -28,7 +28,9 @@ Each bug has its own file, `B0001-short-name.md`, written from the [template](_t
 | [B0020](B0020-window-builds-after-its-component-went.md) | A window's content builds after its `Window` component went, and loses its context | Fixed | Medium | M33 | All |
 | [B0021](B0021-tab-runs-past-its-tab-bar.md) | A tab runs past the end of its tab bar when the bar is too narrow | Fixed | Low | M35 | All |
 | [B0022](B0022-gpu-setup-hangs-on-several-threads.md) | Setting up the GPU on several threads at once can hang with NVIDIA's Vulkan driver | Fixed | Medium | M35 | Windows |
-| [B0023](B0023-guide-chapter-9-panics-on-close.md) | The guide's chapter 9 self-test can panic as its windows close | Open | Medium | M35 | Windows |
+| [B0023](B0023-guide-chapter-9-panics-on-close.md) | The guide's chapter 9 self-test can panic as its windows close | Fixed | Medium | M35 | Windows |
+| [B0024](B0024-panic-in-a-timer-hangs-on-windows.md) | A panic in a timer or a task's result can hang the application on Windows | Fixed | High | M29 | Windows |
+| [B0025](B0025-gpu-dropped-before-first-frame-ends-process.md) | Dropping a window's GPU before its first frame can end the process on Windows | Open | Low | M29 | Windows |
 
 ## Status words
 

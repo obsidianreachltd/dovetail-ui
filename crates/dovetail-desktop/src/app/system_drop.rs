@@ -421,7 +421,7 @@ impl Shell {
       Ok(DragOutEnd::Taken) => DragEnd::Dropped,
       Ok(DragOutEnd::Refused | DragOutEnd::Cancelled) => DragEnd::Cancelled,
       Err(e) => {
-        eprintln!("dovetail: {e}");
+        dovetail_core::warning!("files", "files could not be dragged out: {e}");
         DragEnd::Cancelled
       },
     };

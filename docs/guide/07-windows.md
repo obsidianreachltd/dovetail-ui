@@ -207,6 +207,7 @@ ui! {
                 }
             }
             CommandSearch { commands: commands }
+            { report }
         }
         if settings_open.get() {
             Window {
@@ -228,6 +229,7 @@ ui! {
 }
 ```
 
+- **`{ report }`** is the report of a crash from [chapter 6](06-documents.md#showing-the-report).
 - **`modal: true`** blocks the main window until the Settings window closes, as a dialog does.
 - **`on_close`** is called when the user closes the window from its title bar. The window stays until the component stops being shown, so set the state that shows it.
 - **`resizable: false`** keeps it the size it is given.
@@ -254,23 +256,17 @@ The window's content is an ordinary component:
 /// The settings window's content: the theme, and the commands'
 /// shortcuts. Each change is kept at once.
 #[component]
-fn Settings(commands: Commands, kept: Signal<Kept>, on_done: Callback<()>) -> View {
+fn Settings(commands: Commands, kept: dovetail::Settings, on_done: Callback<()>) -> View {
     let ThemeChoice(mode) = use_context().expect("App provides the theme choice");
     padded(ui! {
         Column {
             gap: 12.0,
             Select {
                 options: MODES.iter().map(|(name, _)| name.to_string()).collect(),
-                selected: Some(mode.get()),
+                selected: MODES.iter().position(|(_, m)| *m == mode.get()),
                 label: "Theme",
                 width: 160.0,
-                on_change: move |i| {
-                    mode.set(i);
-                    kept.update(|k| {
-                        k.theme = i;
-                        k.write();
-                    });
-                },
+                on_change: move |i: usize| mode.set(MODES[i].1),
             }
             ShortcutEditor { commands: commands, kept: kept }
             Button { text: "Done", kind: ButtonKind::Filled, on_click: move |_| on_done.call(()) }
@@ -279,83 +275,50 @@ fn Settings(commands: Commands, kept: Signal<Kept>, on_done: Callback<()>) -> Vi
 }
 ```
 
-It reads the theme choice from context, as `Planner` did in [chapter 3](03-layout-text-and-theming.md#sharing-state-with-context). The window's content is built in a window of its own, but it sees the context and the theme of the component that declares the `Window`, so the menu here changes the main window's theme too.
+It reads the theme choice from context, as `Planner` did in [chapter 3](03-layout-text-and-theming.md#sharing-state-with-context). The window's content is built in a window of its own, but it sees the context and the theme of the component that declares the `Window`, so the menu here changes the main window's theme too. The choice is now kept between runs, as the next section shows, so `ThemeChoice` holds a `Setting<ThemeMode>` rather than a signal of an index.
 
 ### Settings that last
 
-Until now the theme was lost when Garden Planner closed. Dovetail will keep an application's settings for it once [M34](../milestones/overviews/M34-settings.md) is done. Until then, keep them in a plain text file in the settings folder that `settings_dir` gives, next to the recent files and the windows' places.
-
-`Kept` is what the settings window keeps: the theme, and shortcuts the user changed, which the next section adds. It reads and writes `settings.txt`, a line for each setting:
+Until now the theme was lost when Garden Planner closed. Dovetail keeps an application's settings with `Settings`: named values in a text file, read when the application starts and written whenever one changes. Garden Planner keeps the theme, and the shortcuts the user changed, which the next section adds. `kept_settings` keeps them in `settings.txt`, in the settings folder that `settings_dir` gives, next to the recent files and the windows' places:
 
 <!-- sample: src/bin/chapter-07.rs#kept -->
 ```rust
-/// What the settings window keeps between runs: the theme, and the
-/// shortcuts the user gave commands.
-#[derive(Clone, Debug, Default, PartialEq)]
-struct Kept {
-    /// The settings folder, or `None` to keep nothing, as in a test.
-    dir: Option<PathBuf>,
-    /// An index into `MODES`.
-    theme: usize,
-    /// Command ids, each with its shortcut as `Shortcut::portable` writes
-    /// it, which every system reads back.
-    shortcuts: Vec<(String, String)>,
-}
-
-impl Kept {
-    /// Reads `settings.txt` in `dir`: a line for each setting, such as
-    /// `theme 2` or `shortcut plant.add Mod+Shift+G`. A line it does not
-    /// know is skipped, so a later version can add its own.
-    fn read(dir: Option<PathBuf>) -> Kept {
-        let text = dir
-            .as_ref()
-            .and_then(|d| std::fs::read_to_string(d.join("settings.txt")).ok())
-            .unwrap_or_default();
-        let mut kept = Kept {
-            dir,
-            ..Kept::default()
-        };
-        for line in text.lines() {
-            match line.split_once(' ') {
-                Some(("theme", n)) => kept.theme = n.parse().unwrap_or(0).min(MODES.len() - 1),
-                Some(("shortcut", rest)) => {
-                    if let Some((id, keys)) = rest.split_once(' ') {
-                        kept.shortcuts.push((id.to_string(), keys.to_string()));
-                    }
-                }
-                _ => {}
-            }
-        }
-        kept
+/// The settings the user chose, kept in `settings.txt` in `dir`, such as
+/// `theme = dark` or `shortcut.plant.add = Mod+Shift+G`. With no folder,
+/// as in a test that gives none, they last only while it runs.
+fn kept_settings(dir: Option<&Path>) -> dovetail::Settings {
+    let kept = dovetail::Settings::new();
+    if let Some(dir) = dir
+        && let Err(e) = kept.keep_in_file(dir.join("settings.txt"))
+    {
+        eprintln!("garden: some settings could not be read: {e}");
     }
-
-    /// Writes `settings.txt` again, whole.
-    fn write(&self) {
-        let Some(dir) = &self.dir else { return };
-        let mut text = format!("theme {}\n", self.theme);
-        for (id, keys) in &self.shortcuts {
-            text += &format!("shortcut {id} {keys}\n");
-        }
-        if let Err(e) = std::fs::write(dir.join("settings.txt"), text) {
-            eprintln!("garden: the settings could not be saved: {e}");
-        }
-    }
+    kept
 }
 ```
 
-- **A line it does not know is skipped,** so a later version of Garden Planner can add settings, and an older one still reads the file.
-- **It writes the whole file** each time something changes. The file is small, and the user changes settings rarely.
-- **With no folder,** as in a test that gives none, nothing is read or written.
+- **The file is plain text,** so a person can read and mend it: a version line, then a line for each setting, in order of name:
 
-`App` reads it once, before the theme is made, so the window opens in the theme chosen last time. It passes `kept` to `Planner`, which gives it to the settings window:
+  ```text
+  dovetail-settings 1
+  shortcut.plant.add = Mod+Shift+G
+  theme = dark
+  ```
+
+- **A line that is wrong is skipped,** and the others are kept. `keep_in_file` returns an error that says which lines were wrong.
+- **It is written safely:** a fresh file replaces the old one, so a crash while writing never leaves half a file. The changes made while one event is handled are written together, and a change still waiting is written when the window closes.
+- **With no folder,** as in a test that gives none, the settings last only while Garden Planner runs.
+- **`Settings` is a small handle,** like a signal, that can be copied into closures. Make it while a component builds, with `use_state`. The settings window's component is called `Settings` too, so Garden Planner writes the type as `dovetail::Settings`.
+
+`App` makes them once, before the theme is made, so the window opens in the theme chosen last time. It passes `kept` to `Planner`, which gives it to the settings window:
 
 <!-- sample: src/bin/chapter-07.rs#kept-read -->
 ```rust
-let kept = use_state(|| Kept::read(settings.clone()));
-let mode = use_state(|| kept.get().theme);
+let kept = use_state(|| kept_settings(settings.as_deref())).get();
+let mode = kept.setting("theme", ThemeMode::System);
 ```
 
-The theme's `Select` sets the choice and writes the file, in the `Settings` sample above.
+`setting` gives a handle to one value, with a default for when nothing is kept. Its `get` gives the value, and its `set` keeps a new one. A value is kept as text, so its type needs `Display` and `FromStr`: `ThemeMode` is written as `system`, `light` or `dark`. A component that reads a setting while it builds is built again when that setting changes, and not when another does. So the theme's `Select`, in the `Settings` sample above, keeps the choice just by setting it, and the window takes the new theme.
 
 ### Shortcuts of your own
 
@@ -370,7 +333,7 @@ use dovetail::commands::{Shortcut, ShortcutConflict};
 ```rust
 /// Chooses a command and changes its shortcut.
 #[component]
-fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
+fn ShortcutEditor(commands: Commands, kept: dovetail::Settings) -> View {
     let chosen = use_state(|| 0usize);
     let typed = use_state(String::new);
     let problem = use_state(|| None::<String>);
@@ -398,11 +361,7 @@ fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
         let keys = shortcut.portable();
         match commands.set_shortcut(&set_id, Some(shortcut)) {
             Ok(()) => {
-                kept.update(|k| {
-                    k.shortcuts.retain(|(i, _)| *i != set_id);
-                    k.shortcuts.push((set_id.clone(), keys));
-                    k.write();
-                });
+                kept.set(&format!("shortcut.{set_id}"), keys);
                 typed.set(String::new());
                 problem.set(None);
             }
@@ -412,10 +371,7 @@ fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
     };
     let reset = move |_| match commands.reset_shortcut(&id) {
         Ok(()) => {
-            kept.update(|k| {
-                k.shortcuts.retain(|(i, _)| *i != id);
-                k.write();
-            });
+            kept.remove(&format!("shortcut.{id}"));
             problem.set(None);
         }
         Err(conflict) => problem.set(Some(taken(conflict))),
@@ -455,19 +411,21 @@ fn ShortcutEditor(commands: Commands, kept: Signal<Kept>) -> View {
 
 - **`commands.list()`** gives every command, in the order they were defined, with its name and its shortcut now.
 - **`Shortcut::parse`** reads text such as `Mod+Shift+G`, as `define` does. `Mod` is Command on macOS and Ctrl elsewhere, and it also reads `Ctrl`, `Cmd` and lower case.
-- **`portable`** writes a shortcut back as text that every system reads, such as `Mod+Shift+G`, however it was typed. Garden Planner keeps that. A shortcut is *shown* the way the system writes it, such as `Ctrl+Shift+G` on Windows and `⇧⌘G` on macOS, which `parse` does not read.
+- **`portable`** writes a shortcut back as text that every system reads, such as `Mod+Shift+G`, however it was typed. Garden Planner keeps that, as `shortcut.` and the command's id, and **Reset** takes it away with `remove`. A shortcut is *shown* the way the system writes it, such as `Ctrl+Shift+G` on Windows and `⇧⌘G` on macOS, which `parse` does not read.
 - **`set_shortcut`** gives the command the shortcut. It refuses one another command has, and returns a `ShortcutConflict` naming both. Nothing changes then.
 - **`reset_shortcut`** gives it back the shortcut it was defined with. That can clash too, if another command took it meanwhile.
 
-The change works at once, and the menus and command search show the new shortcut. It is kept with the theme, and given back when Garden Planner starts again, just after the commands are defined:
+The change works at once, and the menus and command search show the new shortcut. It is kept with the theme, and given back when Garden Planner starts again, just after the commands are defined. `names` lists the kept names that start with `shortcut.`, and `get` reads each one as a `Shortcut`:
 
 <!-- sample: src/bin/chapter-07.rs#apply-shortcuts -->
 ```rust
-// The shortcuts the user gave commands in an earlier run.
+// The shortcuts the user gave commands in an earlier run, each kept as
+// `shortcut.` and the command's id.
 use_state(|| {
-    for (id, keys) in kept.get().shortcuts {
-        if let Ok(shortcut) = Shortcut::parse(&keys) {
-            let _ = commands.set_shortcut(&id, Some(shortcut));
+    for name in kept.names("shortcut.") {
+        let id = name.trim_start_matches("shortcut.");
+        if let Some(shortcut) = kept.get::<Shortcut>(&name) {
+            let _ = commands.set_shortcut(id, Some(shortcut));
         }
     }
 });

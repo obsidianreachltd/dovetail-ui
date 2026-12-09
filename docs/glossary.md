@@ -29,10 +29,13 @@ Plain meanings of the terms used in these documents.
 | Length | How big an element wants to be along one axis: just big enough for its content, a fixed number of logical pixels, or all the space its parent offers (`Length`, M30; before M30 it was called `Size`). |
 | Less motion | A system setting for people whom movement on screen troubles. With it set, Dovetail's transitions jump to their end and animated images stay still (`reduce_motion()`, M18). |
 | Locale | A language, and maybe a script and a region, written as a BCP 47 tag such as `en-GB` or `ar-EG`. It decides an application's words, and how numbers and dates are written (`Locale`, M22). |
+| Log | The messages the framework and the application write as they run, each with a level (error, warning, information or detail) and a part, kept in a file for each run in the settings folder's `logs` folder (`error!`, `info!` and the others, M29, D0045). |
 | Message | One piece of an application's text, kept by name in a file for each language and looked up with `tr!`, so it can be translated (M22). |
 | Mirroring | Laying a window out from the right for a language written right to left, such as Arabic or Hebrew: rows, alignment, scroll bars and pointing icons change sides (M22). |
 | Modal window | A window that blocks input to the window it belongs to until it closes, such as a settings window (M19). |
 | Monitor | One screen the system shows windows on. It has a place on the desktop, a size, a scale and a work area (M19). |
+| Panic report | A file the framework writes when code on the user interface's thread panics: what happened and where, what was saved, and the program, system and GPU. The next start can show it (`CrashReport`, `CrashReportDialog`, M29, D0045). |
+| Part (of the log) | A short name for what a log message is about, such as `files` or `gpu`, so `DOVETAIL_LOG` can choose what is kept for each (M29). |
 | Plural form | Which form of a word a number takes in a language, such as "1 file" and "2 files". English has two forms, and Arabic six (`PluralCategory`, M22). |
 | Point | A place in logical pixels, across from the left and down from the top (`Point`, M30). |
 | Procedural macro | Rust code that runs at compile time and writes other Rust code. `ui!` and `#[component]` are procedural macros. |
@@ -41,10 +44,12 @@ Plain meanings of the terms used in these documents.
 | Reactive state | A value that, when it changes, makes the parts of the UI that use it update. |
 | Rect | A rectangle in logical pixels: a point and a size (`Rect`, M30). |
 | Render pass | One step of GPU drawing into a frame. |
+| Rescue | Code an application registers with `on_panic`, which runs after a panic and before the program ends, to save what it can: a document's recovery copy, or settings still waiting to be written (`Rescue`, M29). |
 | Root | An application's component tree with no window of its own, whose `Window`s are the application's windows (`run_windows`, M19). |
 | Saved picture | A PNG kept beside a package's tests, which a picture test compares what is painted with (M20). |
 | Saved windows | Each window's place, size and state, kept as text under its name between runs, and fitted onto the monitors there are when it opens again (`SavedWindows`, M19). |
 | Session | One window's component tree, layout, focus and input state, with no window (`dovetail-session`, D0027). Tests run one directly. |
+| Settings | The user's choices, such as a theme or a shortcut, kept between runs as named values in a text file in the settings folder (`Settings`, M34, D0041). Not the system's settings, such as less motion, which the application reads but does not keep (`SystemSettings`, M18). |
 | Shaping | Turning text into the right glyphs and positions. Needed for scripts such as Arabic. |
 | Size | A width and height in logical pixels (`Size`, M30). Not the layout rule, which is a length. |
 | Surface | The area of a window that the GPU draws into. |

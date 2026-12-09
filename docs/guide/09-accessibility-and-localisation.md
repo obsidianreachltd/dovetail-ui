@@ -358,8 +358,8 @@ fn App(
     #[prop(default)] settings: Option<PathBuf>,
     #[prop(default)] locale: Option<Locale>,
 ) -> View {
-    let kept = use_state(|| Kept::read(settings.clone()));
-    let mode = use_state(|| kept.get().theme);
+    let kept = use_state(|| kept_settings(settings.as_deref())).get();
+    let mode = kept.setting("theme", ThemeMode::System);
     // Everything inside `App` can read the choice with `use_context`.
     provide_context(ThemeChoice(mode));
     // Made once: a theme with extensions is the same theme only while it
@@ -377,7 +377,7 @@ fn App(
             Theme {
                 data: light,
                 dark: Some(dark),
-                mode: MODES[mode.get()],
+                mode: mode.get(),
                 Planner { settings: settings, kept: kept }
             }
         }

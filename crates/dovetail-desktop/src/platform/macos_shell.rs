@@ -643,13 +643,15 @@ extern "C" fn authorized(
   ALLOWED.store(i8::from(granted != 0), Ordering::Relaxed);
   // SAFETY: the system passes a live NSError, or nil.
   match unsafe { error_text(error) } {
-    Some(e) => eprintln!(
-      "dovetail: macOS refused notifications ({e}). The bundle must be \
+    Some(e) => dovetail_core::warning!(
+      "shell",
+      "macOS refused notifications ({e}). The bundle must be \
        signed, at least ad hoc: `dovetail build --package` without \
        `--no-sign` does it."
     ),
-    None if granted == 0 => eprintln!(
-      "dovetail: notifications are turned off for this application in \
+    None if granted == 0 => dovetail_core::warning!(
+      "shell",
+      "notifications are turned off for this application in \
        System Settings."
     ),
     None => {},
@@ -663,7 +665,7 @@ extern "C" fn added(
 ) {
   // SAFETY: the system passes a live NSError, or nil.
   if let Some(e) = unsafe { error_text(error) } {
-    eprintln!("dovetail: macOS did not show a notification ({e}).");
+    dovetail_core::warning!("shell", "macOS did not show a notification ({e})");
   }
 }
 

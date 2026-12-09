@@ -283,10 +283,25 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
       doc.file().open_file(board);
     }
   });
-  use_state(move || {
-    define_commands(parts);
-    if let Some(r) = recovery {
-      doc.file().keep_recovery(r);
+  // A report the last run left when it panicked comes first (M29); the
+  // offer to recover its work waits until it is closed.
+  let crash = use_state(|| dovetail::crash_reports().into_iter().next());
+  let waiting = crash.map(Option::is_some);
+  let keep = {
+    let recovery = recovery.clone();
+    move || {
+      if let Some(r) = recovery.clone() {
+        doc.file().keep_recovery(r);
+      }
+    }
+  };
+  use_state({
+    let keep = keep.clone();
+    move || {
+      define_commands(parts);
+      if !waiting {
+        keep();
+      }
     }
   });
   PARTS.set(Some(parts));
@@ -367,6 +382,17 @@ fn App(#[prop(default)] recovery: Option<Recovery>) -> View {
     .children([status_line])
     .into();
   let mut content = vec![toolbar, board_tools, main, footer];
+  if let Some(report) = crash.get() {
+    content.push(ui! {
+      dovetail::controls::CrashReportDialog {
+        report: report,
+        on_close: move |()| {
+          crash.set(None);
+          keep();
+        },
+      }
+    });
+  }
   let busy = check.get().is_some();
   if let Some((task, progress)) = check.get() {
     content.push(ui! {

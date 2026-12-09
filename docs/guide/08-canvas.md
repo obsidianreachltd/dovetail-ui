@@ -656,19 +656,24 @@ fn check_spacing(p: Parts) {
             }
             Ok::<_, Cancelled>(crowded)
         },
+        // These come later, on the UI thread. The window may have closed
+        // by then, taking `p.check` with it, so `try_update` changes it
+        // only if it is still there.
         Some(Callback::new(move |now: Progress| {
-            p.check.update(|check| {
+            let _ = p.check.try_update(|check| {
                 if let Check::Running { progress, .. } = check {
                     *progress = Some(now);
                 }
-            })
+            });
         })),
         Callback::new(move |end: TaskEnd<Vec<(String, String)>, Cancelled>| {
-            p.check.set(match end {
-                TaskEnd::Done(crowded) => Check::Found(crowded),
-                TaskEnd::Cancelled => Check::Idle,
-                TaskEnd::Failed(_) | TaskEnd::Panicked(_) => Check::Failed,
-            })
+            let _ = p.check.try_update(|check| {
+                *check = match end {
+                    TaskEnd::Done(crowded) => Check::Found(crowded),
+                    TaskEnd::Cancelled => Check::Idle,
+                    TaskEnd::Failed(_) | TaskEnd::Panicked(_) => Check::Failed,
+                };
+            });
         }),
     );
     p.check.set(Check::Running {
@@ -681,11 +686,11 @@ fn check_spacing(p: Parts) {
     Task::after(
         Duration::from_millis(300),
         Callback::new(move |()| {
-            p.check.update(|check| {
+            let _ = p.check.try_update(|check| {
                 if let Check::Running { shown, .. } = check {
                     *shown = true;
                 }
-            })
+            });
         }),
     );
 }
@@ -696,6 +701,7 @@ fn check_spacing(p: Parts) {
 - **`cx.check()?`** returns `Cancelled` once the task has been cancelled, so the work stops soon after Cancel is pressed.
 - **The two callbacks** run on the user interface's thread: the first with each progress report, the second once with how the task ended. `TaskEnd` says whether it was `Done`, `Cancelled`, `Failed` or `Panicked`.
 - **`Task::after`** is a timer: it calls its callback once the time has passed, on the user interface's thread. Here it shows the progress only once the check has run for 300 milliseconds, so a quick check does not flash a box on the screen. Use it for anything that should happen later, rather than a thread that sleeps.
+- **`try_update`** changes the state only if it is still there. These callbacks run later, and by then the window may have closed, taking the component and its state with it. `update` would panic then, so anything a callback changes later uses `try_update`, and a change that has nowhere to go is dropped.
 
 The `Task` that `spawn_task` and `Task::after` give can be copied into closures. `task.cancel()` stops it.
 

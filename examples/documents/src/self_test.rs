@@ -11,6 +11,11 @@
 //! work is kept, and is killed; a second copy finds the work and recovers
 //! it.
 //!
+//! Last it checks a panic (M29): a copy edits a board and panics in a
+//! timer, before its work is kept. It must end with code 101 rather than
+//! hang (B0024), write a report that holds nothing of the board, and save
+//! the work, which a second copy recovers.
+//!
 //! File dialogs are answered by the test, and every pointer and key event
 //! is sent to the window by the program, not through the system, so
 //! nothing reaches other windows.
@@ -35,6 +40,9 @@ use dovetail::{CursorIcon, FileDialog, NoDialog, PointerKind, Role};
 
 use crate::{Board, PARTS, Part, Parts};
 
+/// The title of the dialog that shows a panic's report (M29).
+const CRASH_TITLE: &str = "Board Editor stopped unexpectedly";
+
 /// What a copy of the program is for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
@@ -44,6 +52,11 @@ enum Mode {
   Crash,
   /// Finds the work the killed copy left, and recovers it.
   Recover,
+  /// Edits, and panics in a timer before the work is kept.
+  Panic,
+  /// Shows the report the panicking copy left, closes it, and then
+  /// recovers the work.
+  ReportThenRecover,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,6 +75,11 @@ enum Step {
   SaveAndClose,
   // The crashing copy.
   EditForCrash,
+  // The panicking copy.
+  EditForPanic,
+  // The copy after a panic.
+  ReportShown,
+  ReportClosed,
   // The recovering copy.
   Offered,
   Recovered,
@@ -89,6 +107,11 @@ impl Step {
       Step::EscapeKeepsOpen => "Escape cancels, and the window stays open",
       Step::SaveAndClose => "Save saves the board, and the window closes",
       Step::EditForCrash => "the edits are kept for recovery",
+      Step::EditForPanic => "the edits are made, and a timer will panic",
+      Step::ReportShown => "the report of the panic is shown on start, first",
+      Step::ReportClosed => {
+        "Close marks the report seen, and recovery is offered next"
+      },
       Step::Offered => "the work of the killed copy is offered back",
       Step::Recovered => "Recover gives back the board as it was edited",
     }
@@ -244,8 +267,17 @@ impl Test {
     let boxes = cx.ui_boxes(main).to_vec();
     let c = p.commands;
     match step {
-      Step::Start | Step::Offered => true,
-      Step::Edit | Step::EditForCrash => {
+      Step::Start | Step::Offered | Step::ReportShown => true,
+      Step::ReportClosed => match dialog(&boxes, CRASH_TITLE)
+        .and_then(|d| button_in(&boxes, d, "Close"))
+      {
+        Some(r) => {
+          click(cx, main, r);
+          true
+        },
+        None => false,
+      },
+      Step::Edit | Step::EditForCrash | Step::EditForPanic => {
         c.run("board.add");
         c.run("board.add");
         if step == Step::Edit {
@@ -255,6 +287,15 @@ impl Test {
         p.name.set("C7".into());
         c.run("board.rename");
         c.run("board.move");
+        if step == Step::EditForPanic {
+          // In a timer, which winit on Windows once left hanging (B0024).
+          let _ = dovetail::Task::after(
+            Duration::from_millis(100),
+            dovetail::Callback::new(|()| {
+              panic!("--panic-after-edit: the self-test panics on purpose")
+            }),
+          );
+        }
         true
       },
       Step::UndoRedo => {
@@ -402,6 +443,17 @@ impl Test {
         println!("SNAPSHOT-WRITTEN");
         true
       },
+      // Snapshots wait long in this copy: only the panic's rescue keeps it.
+      Step::EditForPanic => file.is_dirty() && file.snapshot_file().is_none(),
+      Step::ReportShown => {
+        dialog(boxes, CRASH_TITLE)
+          .is_some_and(|d| text_of(boxes, d).contains("--panic-after-edit"))
+          && dialog(boxes, "Recover unsaved work").is_none()
+      },
+      Step::ReportClosed => {
+        dialog(boxes, CRASH_TITLE).is_none()
+          && dovetail::crash_reports().is_empty()
+      },
       Step::Offered => dialog(boxes, "Recover unsaved work").is_some(),
       Step::Recovered => {
         board.parts == [part("C7", 15, 10), part("R2", 20, 20)]
@@ -467,9 +519,9 @@ impl Application for Test {
       self.acted = false;
       if self.at == self.steps.len() {
         match self.mode {
-          // Waits to be killed.
-          Mode::Crash => return,
-          Mode::Recover => {
+          // Waits to be killed, or for the timer to panic.
+          Mode::Crash | Mode::Panic => return,
+          Mode::Recover | Mode::ReportThenRecover => {
             PASSED.store(true, Ordering::Relaxed);
             cx.exit();
             return;
@@ -520,6 +572,13 @@ fn run_window(
       Step::SaveAndClose,
     ],
     Mode::Crash => vec![Step::Start, Step::EditForCrash],
+    Mode::Panic => vec![Step::Start, Step::EditForPanic],
+    Mode::ReportThenRecover => vec![
+      Step::ReportShown,
+      Step::ReportClosed,
+      Step::Offered,
+      Step::Recovered,
+    ],
     Mode::Recover => vec![Step::Offered, Step::Recovered],
   };
   let test = Test {
@@ -609,6 +668,138 @@ fn crash_check(dir: &Path) -> bool {
   recovered
 }
 
+/// The variable that names the user's settings folder on this system, so
+/// a copy writes its log and report into a folder of the test's own.
+fn settings_variable() -> &'static str {
+  if cfg!(windows) {
+    "APPDATA"
+  } else if cfg!(target_os = "macos") {
+    "HOME"
+  } else {
+    "XDG_CONFIG_HOME"
+  }
+}
+
+/// Every file in `dir` and the folders in it whose name ends with
+/// `ending`.
+fn files_ending(
+  dir: &Path,
+  ending: &str,
+) -> Vec<PathBuf> {
+  let mut found = Vec::new();
+  for entry in std::fs::read_dir(dir)
+    .into_iter()
+    .flatten()
+    .flatten()
+  {
+    let path = entry.path();
+    if path.is_dir() {
+      found.extend(files_ending(&path, ending));
+    } else if path.to_string_lossy().ends_with(ending) {
+      found.push(path);
+    }
+  }
+  found
+}
+
+/// Starts a copy that edits and panics in a timer, checks how it ended
+/// and its report, and starts a copy that recovers the work (M29).
+fn panic_check(dir: &Path) -> bool {
+  let _ = std::fs::remove_dir_all(dir);
+  let Ok(exe) = std::env::current_exe() else {
+    println!("FAIL  the program's own path is not known");
+    return false;
+  };
+  let home = dir.join("home");
+  let recovery = dir.join("recovery");
+  let mut child = match Command::new(&exe)
+    .arg("--panic-after-edit")
+    .arg(&recovery)
+    .env(settings_variable(), &home)
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn()
+  {
+    Ok(c) => c,
+    Err(e) => {
+      println!("FAIL  the copy to panic did not start: {e}");
+      return false;
+    },
+  };
+  let stdout = child.stdout.take().expect("piped");
+  std::thread::spawn(move || {
+    for line in BufReader::new(stdout)
+      .lines()
+      .map_while(Result::ok)
+    {
+      if line.starts_with("PASS") || line.starts_with("FAIL") {
+        println!("      copy: {line}");
+      }
+    }
+  });
+  let start = Instant::now();
+  let status = loop {
+    match child.try_wait() {
+      Ok(Some(status)) => break Some(status),
+      Ok(None) if start.elapsed() < Duration::from_secs(90) => {
+        std::thread::sleep(Duration::from_millis(50));
+      },
+      _ => {
+        let _ = child.kill();
+        let _ = child.wait();
+        break None;
+      },
+    }
+  };
+  match status.map(|s| s.code()) {
+    Some(Some(101)) => {
+      println!("PASS  the copy that panicked ended with code 101");
+    },
+    Some(code) => {
+      println!("FAIL  the copy that panicked ended with {code:?}, not 101");
+      return false;
+    },
+    None => {
+      println!("FAIL  the copy that panicked did not end (B0024)");
+      return false;
+    },
+  }
+  let reports = files_ending(&home, ".crash.txt");
+  let [report] = reports.as_slice() else {
+    println!("FAIL  one report was expected, and {} found", reports.len());
+    return false;
+  };
+  let text = std::fs::read_to_string(report).unwrap_or_default();
+  let says = |what: &str| text.contains(what);
+  if says("--panic-after-edit")
+    && says("a recovery copy of a Board was written")
+    && says("Board Editor")
+    && !says("C7")
+  {
+    println!("PASS  the report says what happened, and nothing of the board");
+  } else {
+    println!("FAIL  the report is not as expected:\n{text}");
+    return false;
+  }
+  // The next start, with the same settings folder, shows the report
+  // first, then offers the work back.
+  let status = Command::new(&exe)
+    .arg("--report-child")
+    .arg(&recovery)
+    .env(settings_variable(), &home)
+    .status();
+  let recovered = status.is_ok_and(|s| s.success());
+  if recovered {
+    println!("PASS  the next start showed the report, then recovered the work");
+  } else {
+    println!(
+      "FAIL  the next start did not recover the work saved after the panic"
+    );
+  }
+  let _ = std::fs::remove_dir_all(dir);
+  recovered
+}
+
 /// Runs the self-test, or one of its copies, when the arguments ask for
 /// it.
 pub fn run(args: &[String]) -> Option<ExitCode> {
@@ -639,9 +830,11 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
       let dir =
         temp.join(format!("dovetail-documents-self-test-{id}-recovery"));
       ok = crash_check(&dir) && ok;
+      let dir = temp.join(format!("dovetail-documents-self-test-{id}-panic"));
+      ok = panic_check(&dir) && ok;
       if ok {
         println!(
-          "PASS  editing, saving, opening, closing, recovery and the long check work"
+          "PASS  editing, saving, opening, closing, recovery, a panic and the long check work"
         );
       }
       Some(code(ok))
@@ -655,6 +848,23 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
       };
       let file = dir.join("unused.board");
       Some(code(run_window(mode, file, Some(quick(&dir)))))
+    },
+    Some("--report-child") => {
+      let dir = PathBuf::from(args.get(2)?);
+      let file = dir.join("unused.board");
+      Some(code(run_window(
+        Mode::ReportThenRecover,
+        file,
+        Some(quick(&dir)),
+      )))
+    },
+    // Hidden: edits and panics, for the self-test (M29).
+    Some("--panic-after-edit") => {
+      let dir = PathBuf::from(args.get(2)?);
+      let slow = Recovery::new(&dir)
+        .with_delays(Duration::from_secs(600), Duration::from_secs(600));
+      let file = dir.join("unused.board");
+      Some(code(run_window(Mode::Panic, file, Some(slow))))
     },
     _ => None,
   }
