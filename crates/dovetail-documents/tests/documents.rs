@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use dovetail_commands::Commands;
 use dovetail_core::host::{
-  FileDialogs, run_task_messages, set_file_dialogs, take_close_requests,
+  FileDialogs, run_rescues, run_task_messages, set_file_dialogs,
+  take_close_requests,
 };
 use dovetail_core::{Callback, FileDialog, NoDialog};
 use dovetail_documents::{
@@ -370,6 +371,38 @@ fn unsaved_work_is_recovered_after_the_program_stops() {
     "saved line\nunsaved line"
   );
   let _ = Path::new(&dir);
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A panic writes a recovery copy at once, without waiting for the
+/// edits to stop (M29), and the next start offers it.
+#[test]
+fn a_panic_writes_a_recovery_copy_of_unsaved_work() {
+  let dir = folder("rescue");
+  // Snapshots wait long, so only the rescue writes one.
+  let recovery = Recovery::new(dir.join("recovery"))
+    .with_delays(Duration::from_secs(600), Duration::from_secs(600));
+  let (tree, doc) = {
+    let recovery = recovery.clone();
+    owned(move || {
+      let doc = Document::new(kind());
+      doc.file().keep_recovery(recovery);
+      doc
+    })
+  };
+  assert!(run_rescues().is_empty(), "nothing unsaved, nothing to say");
+  add(doc, "unsaved line");
+  assert_eq!(doc.file().snapshot_file(), None);
+  assert_eq!(run_rescues(), ["a recovery copy of a List was written"]);
+  // The program ends without dropping anything; here its state goes.
+  drop(tree);
+  assert!(
+    run_rescues().is_empty(),
+    "the rescue went with the document"
+  );
+  let found = recovery.found();
+  assert_eq!(found.len(), 1);
+  assert_eq!(found[0].bytes, b"unsaved line");
   let _ = std::fs::remove_dir_all(&dir);
 }
 

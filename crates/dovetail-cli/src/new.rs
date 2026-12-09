@@ -250,6 +250,7 @@ Instructions for coding agents working in this project. People can follow them t
 - **Animate with `use_animated`,** not timers of your own, so that less motion and tests reach it. Take the `Transition` from `theme().motion`.
 - **Canvases use Dovetail's wgpu,** `dovetail::render::wgpu`, not a wgpu of their own.
 - **Code on the UI thread reads the time with `dovetail::now()`,** so that tests can move it.
+- **Log with `dovetail::info!` and the others,** not `println!`: `error!`, `warning!`, `info!` and `detail!` take a part, such as `\"files\"`, then the text. The log goes to a file in the settings folder, which a user can send you. Show a crash's report on start with `CrashReportDialog`, from `dovetail::crash_reports()`.
 
 ## Testing
 
@@ -697,6 +698,8 @@ mod tests {
       "signals, not in views",
       "`Window` components",
       "`Settings`",
+      "`dovetail::info!`",
+      "`CrashReportDialog`",
       "`History`",
       "`theme()`",
       "`use_animated`",

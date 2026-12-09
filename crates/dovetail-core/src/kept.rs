@@ -200,6 +200,8 @@ struct Inner {
   write_error: Option<Arc<std::io::Error>>,
   /// The timer that writes the file, while a change waits to be written.
   pending: Option<Task>,
+  /// Writes a change still waiting if the program panics (M29).
+  rescue: Option<crate::Rescue>,
 }
 
 impl Inner {
@@ -334,6 +336,21 @@ impl Settings {
         differing(&old, &inner.values)
       });
       inner.file = Some((path, written));
+      if inner.rescue.is_none() {
+        let weak = Rc::downgrade(&shared);
+        inner.rescue = Some(crate::on_panic(move || {
+          let shared = weak.upgrade()?;
+          let mut inner = shared.try_borrow_mut().ok()?;
+          inner.pending.take()?;
+          inner.write();
+          Some(match &inner.write_error {
+            None => "a change to the settings was written".to_owned(),
+            Some(e) => {
+              format!("a change to the settings could not be written: {e}")
+            },
+          })
+        }));
+      }
       changed
     };
     self.mark_readers(&shared, &changed);

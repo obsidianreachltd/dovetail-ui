@@ -107,6 +107,27 @@ pub fn settings_dir(app: &str) -> Option<PathBuf> {
   Some(base?.join(app))
 }
 
+/// Shows a folder in the system's file manager (M29).
+pub type FolderOpener = Rc<dyn Fn(&Path) -> bool>;
+
+thread_local! {
+  static FOLDER_OPENER: RefCell<Option<FolderOpener>> = const { RefCell::new(None) };
+}
+
+/// Installs what shows folders in the file manager, or removes it with
+/// `None`. The desktop crate installs the system's, except in tests.
+pub fn set_folder_opener(opener: Option<FolderOpener>) {
+  FOLDER_OPENER.with_borrow_mut(|o| *o = opener);
+}
+
+/// Shows `folder` in the system's file manager, such as Explorer or the
+/// Finder. True when it was asked to; false with nothing to ask, as in
+/// tests, or when the system refused.
+pub fn open_folder(folder: &Path) -> bool {
+  let opener = FOLDER_OPENER.with_borrow(Clone::clone);
+  opener.is_some_and(|o| o(folder))
+}
+
 /// Adds a file to the system's list of recent files.
 pub type SystemRecent = Rc<dyn Fn(&Path)>;
 

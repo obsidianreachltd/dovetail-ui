@@ -24,6 +24,7 @@ mod kern;
 mod language;
 mod otl;
 mod outline;
+mod problems;
 mod raster;
 mod read;
 mod shaping;
@@ -40,6 +41,7 @@ pub use fonts::{
 };
 pub use language::Language;
 pub use outline::{Outline, Point, Segment};
+pub use problems::{ProblemReporter, TextProblem, set_problem_reporter};
 pub use raster::{GlyphBitmap, embolden, rasterize};
 pub use unicode::{
   BidiClass, JoiningType, LineBreakClass, UNICODE_VERSION, bidi_class,

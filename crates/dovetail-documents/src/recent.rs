@@ -149,7 +149,10 @@ impl RecentFiles {
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| dovetail::write_whole(&file, text.as_bytes()));
       if let Err(e) = written {
-        eprintln!("dovetail: the recent files could not be kept: {e}");
+        dovetail::warning!(
+          "documents",
+          "the recent files could not be kept: {e}"
+        );
       }
     }
   }

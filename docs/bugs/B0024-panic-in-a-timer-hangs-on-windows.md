@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | B0024 |
-| Status | Open |
+| Status | Fixed |
 | Severity | High |
 | Milestone | M29 |
 | Found on | 2026-12-09 |
@@ -37,4 +37,12 @@ The panic hook runs at once, and then nothing happens. In 2 runs of 3 the progra
 
 ## Fix
 
-Empty until fixed. [D0045](../decisions/D0045-log-and-panic-reports.md) has the desktop catch a panic in each of its handler methods itself and end the loop, so it does not rely on winit. The prototype's `--guarded` mode does this and catches the timer case every time. M29's step 6 builds it into `dovetail-desktop`.
+The desktop no longer relies on winit to carry a panic out of its loop, as [D0045](../decisions/D0045-log-and-panic-reports.md) decided. M29's step 6 added `app/caught.rs` to `dovetail-desktop`:
+
+1. winit calls `Caught`, which runs each of the `Runner`'s methods inside `catch_unwind`. No unwinding reaches winit.
+2. A panic is kept, and the loop is told to exit. After that, no more of the application's code runs, and each call only asks the loop to exit again.
+3. Once `run_app` returns, the rescues run, the report is written, and the process ends with code 101.
+
+The end uses `TerminateProcess` on Windows and `_exit` on Unix, not `std::process::exit`. On Windows, `exit` ran the main thread's thread-local destructors, and one of them panicked while dropping, so the process aborted with `0xC0000409` instead of 101.
+
+Checked on 2026-12-09 on Windows: the documents example's self-test starts a copy that edits a board and panics in a `Task::after` callback, which runs from `new_events`. The copy ends with code 101, its report is written, and the next copy recovers its work. The self-test runs in CI on Windows, Linux and macOS. The commit is not made yet.

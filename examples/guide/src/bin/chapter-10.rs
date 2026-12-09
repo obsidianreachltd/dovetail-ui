@@ -19,8 +19,8 @@ use dovetail::commands::{
 use dovetail::commands::{ContextMenu, MenuItem};
 use dovetail::commands::{Shortcut, ShortcutConflict};
 use dovetail::controls::{
-    Camera, CheckBox, Dialog, DialogButton, Image, ImageSource, NumberField, Select, StatusBar,
-    Tooltip,
+    Camera, CheckBox, CrashReportDialog, Dialog, DialogButton, Image, ImageSource, NumberField,
+    Select, StatusBar, Tooltip,
 };
 use dovetail::data::{
     DataTable, RowState, RowsDropped, Selection, SelectionMode, Sort, TableColumn,
@@ -705,19 +705,24 @@ fn check_spacing(p: Parts) {
             }
             Ok::<_, Cancelled>(crowded)
         },
+        // These come later, on the UI thread. The window may have closed
+        // by then, taking `p.check` with it, so `try_update` changes it
+        // only if it is still there.
         Some(Callback::new(move |now: Progress| {
-            p.check.update(|check| {
+            let _ = p.check.try_update(|check| {
                 if let Check::Running { progress, .. } = check {
                     *progress = Some(now);
                 }
-            })
+            });
         })),
         Callback::new(move |end: TaskEnd<Vec<(String, String)>, Cancelled>| {
-            p.check.set(match end {
-                TaskEnd::Done(crowded) => Check::Found(crowded),
-                TaskEnd::Cancelled => Check::Idle,
-                TaskEnd::Failed(_) | TaskEnd::Panicked(_) => Check::Failed,
-            })
+            let _ = p.check.try_update(|check| {
+                *check = match end {
+                    TaskEnd::Done(crowded) => Check::Found(crowded),
+                    TaskEnd::Cancelled => Check::Idle,
+                    TaskEnd::Failed(_) | TaskEnd::Panicked(_) => Check::Failed,
+                };
+            });
         }),
     );
     p.check.set(Check::Running {
@@ -730,11 +735,11 @@ fn check_spacing(p: Parts) {
     Task::after(
         Duration::from_millis(300),
         Callback::new(move |()| {
-            p.check.update(|check| {
+            let _ = p.check.try_update(|check| {
                 if let Check::Running { shown, .. } = check {
                     *shown = true;
                 }
-            })
+            });
         }),
     );
 }
@@ -1351,11 +1356,24 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
     // The windows' places, which `MainWindow` keeps, or none in a test that
     // shows `App` on its own.
     let saved = use_context::<SavedWindows>().unwrap_or_default();
-    use_state(|| {
-        doc.file().use_recent(recent);
-        if let Some(dir) = &settings {
-            doc.file()
-                .keep_recovery(Recovery::new(dir.join("recovery")));
+    // A report left by a run that panicked shows first, and the offer to
+    // recover unsaved work waits until it is closed.
+    let crash = use_state(|| dovetail::crash_reports().into_iter().next());
+    let recovery = settings
+        .as_ref()
+        .map(|dir| Recovery::new(dir.join("recovery")));
+    let keep = move || {
+        if let Some(recovery) = recovery.clone() {
+            doc.file().keep_recovery(recovery);
+        }
+    };
+    use_state({
+        let keep = keep.clone();
+        move || {
+            doc.file().use_recent(recent);
+            if crash.map(Option::is_none) {
+                keep();
+            }
         }
     });
     let settings_open = use_state(|| false);
@@ -1416,6 +1434,7 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
             .into_iter()
             .find(|f| f.extension().is_some_and(|e| e == "garden"));
         if let Some(file) = garden {
+            dovetail::info!("files", "opening {} from the system", file.display());
             doc.file().open_file(file);
         }
     });
@@ -1484,6 +1503,18 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
         }))
         // guide: end
         .into();
+    // The report, while it is shown. Closing it marks it seen.
+    let report = View::fragment(crash.get().map(|report| {
+        ui! {
+            CrashReportDialog {
+                report: report,
+                on_close: move |()| {
+                    crash.set(None);
+                    keep();
+                },
+            }
+        }
+    }));
     ui! {
         DocumentFrame {
             file: doc.file(),
@@ -1503,6 +1534,7 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
                     }
                 }
                 CommandSearch { commands: commands }
+                { report }
             }
             if settings_open.get() {
                 Window {

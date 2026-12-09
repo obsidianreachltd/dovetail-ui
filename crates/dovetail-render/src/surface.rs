@@ -186,16 +186,28 @@ impl WindowSurface {
       wgpu::CurrentSurfaceTexture::Success(frame) => (frame, false),
       // Suboptimal still works; set it up again after this frame.
       wgpu::CurrentSurfaceTexture::Suboptimal(frame) => (frame, true),
-      wgpu::CurrentSurfaceTexture::Timeout
-      | wgpu::CurrentSurfaceTexture::Occluded => {
+      wgpu::CurrentSurfaceTexture::Timeout => {
+        dovetail_core::detail!("gpu", "the window's next image timed out");
         return FrameOutcome::Skipped;
       },
-      wgpu::CurrentSurfaceTexture::Outdated
-      | wgpu::CurrentSurfaceTexture::Lost => {
+      wgpu::CurrentSurfaceTexture::Occluded => {
+        return FrameOutcome::Skipped;
+      },
+      wgpu::CurrentSurfaceTexture::Outdated => {
+        dovetail_core::detail!("gpu", "the surface was out of date");
+        self.reconfigure(gpu);
+        return FrameOutcome::Retry;
+      },
+      wgpu::CurrentSurfaceTexture::Lost => {
+        dovetail_core::warning!(
+          "gpu",
+          "the surface was lost, and is made again"
+        );
         self.reconfigure(gpu);
         return FrameOutcome::Retry;
       },
       wgpu::CurrentSurfaceTexture::Validation => {
+        dovetail_core::warning!("gpu", "the window's next image was refused");
         return if gpu.is_lost() {
           FrameOutcome::DeviceLost
         } else {

@@ -261,7 +261,7 @@ impl Messages {
         .get_or_insert_default()
         .insert(what.clone())
       {
-        eprintln!("dovetail-locale: {what}");
+        dovetail::warning!("locale", "{what}");
       }
     }
   }

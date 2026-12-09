@@ -30,3 +30,12 @@ increase = زيادة
 decrease = إنقاص
 progress = التقدم
 status = الحالة
+
+crash-title = توقف { $app } بشكل غير متوقع
+crash-message = حفظ ما أمكنه قبل أن يتوقف. يوضح التقرير أدناه ما الذي حدث. للمساعدة في إصلاح المشكلة، انسخ التقرير وأرسله إلى مطوري { $app }.
+crash-the-program = البرنامج
+crash-report = التقرير
+crash-close = إغلاق
+crash-copy = نسخ
+crash-copied = تم النسخ
+crash-open-folder = فتح المجلد

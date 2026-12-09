@@ -124,6 +124,9 @@ pub struct FileState {
   question: Option<Question>,
   recovery: Option<Recovery>,
   snapshots: Option<Snapshots>,
+  /// Writes a snapshot if the program panics, while there is recovery
+  /// (M29).
+  rescue: Option<dovetail::Rescue>,
   /// Where files opened and saved are listed (M21).
   recent: Option<RecentFiles>,
 }
@@ -219,6 +222,7 @@ impl<T: Clone + 'static> Document<T> {
       question: None,
       recovery: None,
       snapshots: None,
+      rescue: None,
       recent: None,
     }));
     Document { data, file }
@@ -660,8 +664,10 @@ impl DocumentFile {
       .into_iter()
       .filter(|r| r.kind == kind)
       .collect();
+    let rescue = dovetail::on_panic(move || self.rescue());
     self.0.update(|s| {
       s.recovery = Some(recovery);
+      s.rescue = Some(rescue);
       if !found.is_empty() {
         s.question = Some(Question::Recover(found));
       }
@@ -719,7 +725,7 @@ impl DocumentFile {
         match Snapshots::start(&recovery) {
           Ok(snapshots) => s.snapshots = Some(snapshots),
           Err(e) => {
-            eprintln!("documents: unsaved work cannot be kept: {e}");
+            dovetail::warning!("documents", "unsaved work cannot be kept: {e}");
             return;
           },
         }
@@ -762,9 +768,52 @@ impl DocumentFile {
       if let Some(snaps) = s.snapshots.as_mut()
         && let Err(e) = snaps.write(&kind, path.as_deref(), &bytes)
       {
-        eprintln!("documents: unsaved work could not be kept: {e}");
+        dovetail::warning!("documents", "unsaved work could not be kept: {e}");
       }
     });
+  }
+
+  /// Writes a snapshot after a panic, if there are unsaved changes, and
+  /// says so for the panic's report (M29). The document's state may have
+  /// been in the middle of a change, so it gives up if the state is in use
+  /// or gone.
+  fn rescue(self) -> Option<String> {
+    let (dirty, bytes, kind, path) = self
+      .0
+      .try_map(|s| {
+        (
+          s.version != s.saved && s.recovery.is_some(),
+          Rc::clone(&s.ops.bytes),
+          s.kind.clone(),
+          s.path.clone(),
+        )
+      })
+      .ok()?;
+    if !dirty {
+      return None;
+    }
+    let bytes = bytes();
+    let mut written = Err("the document was in use".to_owned());
+    let _ = self.0.try_update(|s| {
+      let Some(recovery) = &s.recovery else {
+        return;
+      };
+      if s.snapshots.is_none() {
+        s.snapshots = Snapshots::start(recovery).ok();
+      }
+      written = match s.snapshots.as_mut() {
+        Some(snaps) => snaps
+          .write(&kind, path.as_deref(), &bytes)
+          .map_err(|e| e.to_string()),
+        None => Err("the recovery folder could not be made".to_owned()),
+      };
+    });
+    Some(match written {
+      Ok(()) => format!("a recovery copy of a {kind} was written"),
+      Err(why) => {
+        format!("a recovery copy of a {kind} could not be written: {why}")
+      },
+    })
   }
 
   /// The snapshot file, while there is one.

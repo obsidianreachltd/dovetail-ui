@@ -24,6 +24,7 @@ mod appearance;
 mod check;
 mod clipboard;
 mod clock;
+mod crash;
 mod cursor;
 mod date;
 mod dialogs;
@@ -37,7 +38,10 @@ mod identity;
 mod input;
 mod kept;
 mod locale;
+pub mod log;
+mod log_file;
 mod menu;
+mod panics;
 mod picture;
 mod reactive;
 mod rich;
@@ -61,6 +65,7 @@ pub use clipboard::{
   set_clipboard_formats, set_clipboard_text,
 };
 pub use clock::now;
+pub use crash::{CrashReport, crash_reports, crash_reports_in};
 pub use cursor::{CursorHandler, CursorIcon, CursorQuery};
 pub use date::{
   Date, MAX_YEAR, MIN_YEAR, Meridiem, ParseDateError, Time, Weekday,
@@ -80,7 +85,7 @@ pub use element::{
 };
 pub use files::{
   Args, DroppedFiles, KeepFileError, add_to_system_recent, args, on_open_files,
-  queue_open_files, settings_dir, write_whole,
+  open_folder, queue_open_files, settings_dir, write_whole,
 };
 pub use focus::FocusTarget;
 pub use frame::{frame_requested, request_frame};
@@ -94,6 +99,7 @@ pub use input::{
 pub use kept::{Setting, Settings, SettingsReadError, WrongLine};
 pub use locale::{LayoutDirection, Locale, LocaleError};
 pub use menu::{MenuIcon, MenuItemSpec, MenuKey, MenuModel, MenuSpec};
+pub use panics::{PanicReport, Rescue, on_panic};
 pub use picture::{Fit, ICON_SCALE, Picture, PictureKind};
 pub use reactive::{ComponentId, Signal, StateError, create_signal};
 pub use rich::{
@@ -148,12 +154,16 @@ pub mod host {
   };
   pub use crate::element::CanvasSource;
   pub use crate::files::{
-    SystemRecent, clear_open_files_handler, deliver_open_files,
-    set_system_recent,
+    FolderOpener, SystemRecent, clear_open_files_handler, deliver_open_files,
+    set_folder_opener, set_system_recent,
   };
   pub use crate::focus::{focus_done, pending_focus};
   pub use crate::frame::start_frame;
+  pub use crate::log::{Sink as LogSink, set_sink as set_log_sink};
   pub use crate::menu::{NativeMenus, native_menus, set_native_menus};
+  pub use crate::panics::{
+    install_panic_hook, payload_text, run_rescues, take_panic_report,
+  };
   pub use crate::reactive::{RuntimeStats, runtime_stats, set_on_change};
   pub use crate::screen::set_monitors;
   pub use crate::shell::{

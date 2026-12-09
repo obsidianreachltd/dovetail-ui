@@ -179,6 +179,8 @@ pub struct TestUi {
   /// When the last frame for animation started, or when a component
   /// first asked for one; `None` while none is asked for.
   last_frame: Option<Instant>,
+  /// What is logged on the test's thread while it runs (M29).
+  log: dovetail_core::log::Capture,
 }
 
 impl std::fmt::Debug for TestUi {
@@ -222,6 +224,8 @@ impl TestUi {
     root: View,
     options: Options,
   ) -> Self {
+    // First, so what the first build logs is kept.
+    let log = dovetail_core::log::capture();
     dovetail_core::host::set_clipboard(None);
     let clock = TestClock::install();
     dovetail_core::set_system_settings(options.settings);
@@ -253,6 +257,7 @@ impl TestUi {
       drag_end: None,
       files_over: None,
       last_frame: None,
+      log,
     };
     ui.update();
     ui
@@ -1145,6 +1150,25 @@ impl TestUi {
   /// The time on the test's clock.
   pub fn now(&self) -> Instant {
     dovetail_core::now()
+  }
+
+  /// Runs the rescues registered with `on_panic`, as the desktop does
+  /// after a panic, and returns their notes for the report (M29). A test
+  /// checks with it what its state saves, without panicking. Nothing ends.
+  pub fn rescue(&self) -> Vec<String> {
+    dovetail_core::host::run_rescues()
+  }
+
+  /// The messages logged on the test's thread since it began, at `level`
+  /// or more important, oldest first (M29). `Level::Warning` gives
+  /// warnings and errors. Every level is collected, whatever
+  /// `DOVETAIL_LOG` keeps. Messages from other threads, such as a task's
+  /// work, are not.
+  pub fn logged(
+    &self,
+    level: dovetail_core::log::Level,
+  ) -> Vec<dovetail_core::log::Record> {
+    self.log.at_least(level)
   }
 
   /// Moves the clock forward by `time`. On the way, in order:

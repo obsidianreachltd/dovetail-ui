@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use dovetail_core::host::Clipboard;
 
+mod end;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) mod linux_fd;
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -113,6 +114,32 @@ pub(crate) fn locales() -> (dovetail_core::Locale, dovetail_core::Locale) {
   (language, formats)
 }
 
+/// Shows a folder in the file manager (M29): Explorer through
+/// `ShellExecuteW` on Windows, the Finder through `open` on macOS, and
+/// the one `xdg-open` chooses elsewhere.
+pub(crate) fn open_folder(folder: &std::path::Path) -> bool {
+  #[cfg(windows)]
+  {
+    // Explorer opens a folder given in place of a web address.
+    folder.to_str().is_some_and(windows::open_url)
+  }
+  #[cfg(not(windows))]
+  {
+    let program = if cfg!(target_os = "macos") {
+      "open"
+    } else {
+      "xdg-open"
+    };
+    std::process::Command::new(program)
+      .arg(folder)
+      .stdin(std::process::Stdio::null())
+      .stdout(std::process::Stdio::null())
+      .stderr(std::process::Stdio::null())
+      .spawn()
+      .is_ok()
+  }
+}
+
 /// Opens a web address in the user's browser (M26, D0031): with
 /// `ShellExecuteW` on Windows, `NSWorkspace` on macOS, and `xdg-open`
 /// elsewhere.
@@ -136,6 +163,8 @@ pub(crate) fn open_url(url: &str) -> bool {
       .is_ok()
   }
 }
+
+pub(crate) use end::end_now;
 
 /// Today's date in the user's time zone (M25, D0030): `GetLocalTime` on
 /// Windows, and the C library's `localtime_r` elsewhere.
@@ -487,7 +516,10 @@ pub(crate) fn add_to_recent(path: &std::path::Path) {
   #[cfg(all(unix, not(target_os = "macos")))]
   {
     if let Err(e) = crate::xbel::add(path) {
-      eprintln!("dovetail: the file could not be added to recent files: {e}");
+      dovetail_core::warning!(
+        "files",
+        "the file could not be added to recent files: {e}"
+      );
     }
   }
 }

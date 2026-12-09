@@ -25,6 +25,7 @@ use winit::event_loop::{
 use winit::keyboard::{Key as WinitKey, NamedKey as WinitNamedKey};
 use winit::window::{Window, WindowAttributes};
 
+mod caught;
 mod cursor;
 mod lifecycle;
 mod manage;
@@ -1230,37 +1231,60 @@ struct UiWindow {
   painted_bars: Vec<dovetail_layout::ShownScrollbar>,
 }
 
-/// When input logging started, if the environment variable
-/// `DOVETAIL_LOG_INPUT` is set. Logging writes every key, input method and
-/// focus event to stderr, to look into input bugs such as B0004.
-fn input_log() -> Option<Instant> {
+/// Whether input is logged: the `input` part's details, which
+/// `DOVETAIL_LOG=input=detail` or `DOVETAIL_LOG_INPUT` turn on. They have
+/// every key, input method and focus event, to look into input bugs such
+/// as B0004.
+fn input_log() -> bool {
+  dovetail_core::log::enabled(dovetail_core::log::Level::Detail, "input")
+}
+
+/// A frame that takes longer than this is logged as slow (M29).
+const SLOW_FRAME: Duration = Duration::from_millis(100);
+
+/// Logs a frame that took longer than [`SLOW_FRAME`], at most once a
+/// second, so a window that is always slow does not fill the log.
+fn note_slow_frame(took: Duration) {
   thread_local! {
-    static START: Option<Instant> =
-      // real time: the input log times what really happened.
-      std::env::var_os("DOVETAIL_LOG_INPUT").map(|_| Instant::now());
+    static LAST: std::cell::Cell<Option<Instant>> =
+      const { std::cell::Cell::new(None) };
   }
-  START.with(|s| *s)
+  if took < SLOW_FRAME {
+    return;
+  }
+  // real time: at most one line a second, really.
+  let now = Instant::now();
+  if LAST
+    .get()
+    .is_some_and(|at| now - at < Duration::from_secs(1))
+  {
+    return;
+  }
+  LAST.set(Some(now));
+  dovetail_core::warning!("frames", "a frame took {took:.0?} to draw");
 }
 
 /// Logs a key, input method or focus event, when input logging is on.
 fn log_input(event: &WindowEvent) {
-  let Some(start) = input_log() else {
+  if !input_log() {
     return;
-  };
-  let ms = start.elapsed().as_secs_f64() * 1000.0;
+  }
   match event {
-    WindowEvent::KeyboardInput { event, is_synthetic, .. } => eprintln!(
-      "input {ms:>10.3} key {:?} {:?} text={:?} repeat={} synthetic={}",
-      event.state,
-      event.logical_key,
-      event.text.as_deref(),
-      event.repeat,
-      is_synthetic
-    ),
-    WindowEvent::Ime(ime) => eprintln!("input {ms:>10.3} ime {ime:?}"),
-    WindowEvent::Focused(f) => eprintln!("input {ms:>10.3} focused {f}"),
+    WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
+      dovetail_core::detail!(
+        "input",
+        "key {:?} {:?} text={:?} repeat={} synthetic={}",
+        event.state,
+        event.logical_key,
+        event.text.as_deref(),
+        event.repeat,
+        is_synthetic
+      )
+    },
+    WindowEvent::Ime(ime) => dovetail_core::detail!("input", "ime {ime:?}"),
+    WindowEvent::Focused(f) => dovetail_core::detail!("input", "focused {f}"),
     WindowEvent::ModifiersChanged(m) => {
-      eprintln!("input {ms:>10.3} modifiers {:?}", m.state())
+      dovetail_core::detail!("input", "modifiers {:?}", m.state())
     },
     _ => {},
   }
@@ -1641,8 +1665,9 @@ impl Shell {
         },
         // Without a surface the window cannot be drawn, so it is closed.
         Err(e) => {
-          eprintln!(
-            "dovetail: closed a window that could not be set up after GPU loss: {e}"
+          dovetail_core::error!(
+            "gpu",
+            "closed a window that could not be set up after GPU loss: {e}"
           )
         },
       }
@@ -1652,13 +1677,14 @@ impl Shell {
     match new_gpu {
       Some(gpu) => {
         let gpu = gpu.replacing(lost_generation);
-        eprintln!(
-          "dovetail: GPU device recreated (generation {})",
+        dovetail_core::info!(
+          "gpu",
+          "the GPU device was made again (generation {})",
           gpu.generation().replacements()
         );
         self.gpu = Some(gpu);
       },
-      None => eprintln!("dovetail: GPU recovery failed"),
+      None => dovetail_core::error!("gpu", "the GPU could not be set up again"),
     }
   }
 }
@@ -1795,6 +1821,8 @@ struct Runner<A: Application> {
   /// Work a test queued, run with a `Context` before the loop waits
   /// (`Pumped`).
   queued: Vec<Queued>,
+  /// A panic caught in one of the methods winit calls (M29).
+  panicked: Option<caught::Payload>,
 }
 
 impl<A: Application> Runner<A> {
@@ -2304,7 +2332,10 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
         if let Some(entry) = self.shell.windows.get_mut(&id) {
           entry.stats.redraws += 1;
         }
-        self.draw(event_loop, id)
+        // real time: how long drawing really took (M29).
+        let began = Instant::now();
+        self.draw(event_loop, id);
+        note_slow_frame(began.elapsed());
       },
       WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
         self.resized(event_loop, id);
@@ -2459,9 +2490,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
         {
           Some(ui) => {
             let used = ui.session.key(&key);
-            if input_log().is_some() {
-              eprintln!("input            used by the window: {used}");
-            }
+            dovetail_core::detail!("input", "used by the window: {used}");
             if used {
               // Focus may have moved; state changes redraw by themselves.
               self.shell.windows[&id].window.request_redraw();
@@ -2550,10 +2579,15 @@ pub fn run(app: impl Application) -> Result<(), Error> {
     shell,
     started: false,
     queued: Vec::new(),
+    panicked: None,
   };
   let result = event_loop
-    .run_app(&mut runner)
+    .run_app(&mut caught::Caught(&mut runner))
     .map_err(Error::from);
+  // A panic on the UI thread ends the program here (M29).
+  if let Some(payload) = runner.panicked.take() {
+    caught::end_after_panic(&mut runner, &payload);
+  }
   finish(&mut runner);
   result
 }
@@ -2571,6 +2605,12 @@ fn start(
     flag.set(true)
   })));
   let dialog_owner = Rc::new(Cell::new(0));
+  // The log goes to a file in the settings folder, and a panic is
+  // reported beside it, except in tests (M29).
+  if !pumped {
+    crate::logging::start();
+    dovetail_core::host::install_panic_hook();
+  }
   // The application's id names it to the system (M27).
   if let Some(identity) = dovetail_core::identity() {
     crate::platform::use_identity(&identity);
@@ -2582,6 +2622,10 @@ fn start(
   // Links open in the user's browser (M26), except in tests.
   dovetail_core::host::set_url_opener((!pumped).then(|| {
     Rc::new(crate::platform::open_url) as dovetail_core::host::UrlOpener
+  }));
+  // Folders show in the file manager (M29), except in tests.
+  dovetail_core::host::set_folder_opener((!pumped).then(|| {
+    Rc::new(crate::platform::open_folder) as dovetail_core::host::FolderOpener
   }));
   if pumped {
     dovetail_core::host::set_clipboard(None);
@@ -2683,11 +2727,13 @@ fn start(
 
 /// Takes the hooks away again, and closes the windows before the GPU.
 fn finish<A: Application>(runner: &mut Runner<A>) {
+  crate::logging::finish();
   dovetail_core::host::set_on_change(None);
   dovetail_core::host::set_clipboard(None);
   dovetail_core::host::set_native_menus(None);
   dovetail_core::host::set_date_source(None);
   dovetail_core::host::set_url_opener(None);
+  dovetail_core::host::set_folder_opener(None);
   dovetail_core::host::set_window_host(None);
   crate::files::set_waker(None);
   dovetail_core::host::set_system_recent(None);

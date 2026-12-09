@@ -6,7 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
-use dovetail_core::host::run_task_messages;
+use dovetail_core::host::{run_rescues, run_task_messages};
 use dovetail_core::{
   BuildContext, Component, KeepFileError, Settings, Tree, View, use_state,
 };
@@ -162,6 +162,28 @@ fn a_change_waiting_to_be_written_is_written_when_the_settings_go() {
   assert!(!path.exists());
   drop(tree);
   assert_eq!(read(&path), "dovetail-settings 1\ntheme = light\n");
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A panic writes a change still waiting (M29); with none waiting, the
+/// rescue has nothing to say.
+#[test]
+fn a_change_waiting_to_be_written_is_written_after_a_panic() {
+  let dir = test_dir("rescue");
+  let path = dir.join("settings.txt");
+  let (_tree, settings) = mount(false);
+  settings.keep_in_file(&path).unwrap();
+  assert!(run_rescues().is_empty());
+  settings.set("theme", "light");
+  assert!(!path.exists());
+  assert_eq!(run_rescues(), ["a change to the settings was written"]);
+  assert_eq!(
+    read(&path),
+    "dovetail-settings 1
+theme = light
+"
+  );
+  assert!(run_rescues().is_empty(), "written once");
   let _ = std::fs::remove_dir_all(&dir);
 }
 

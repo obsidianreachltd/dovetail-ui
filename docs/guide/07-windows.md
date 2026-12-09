@@ -207,6 +207,7 @@ ui! {
                 }
             }
             CommandSearch { commands: commands }
+            { report }
         }
         if settings_open.get() {
             Window {
@@ -228,6 +229,7 @@ ui! {
 }
 ```
 
+- **`{ report }`** is the report of a crash from [chapter 6](06-documents.md#showing-the-report).
 - **`modal: true`** blocks the main window until the Settings window closes, as a dialog does.
 - **`on_close`** is called when the user closes the window from its title bar. The window stays until the component stops being shown, so set the state that shows it.
 - **`resizable: false`** keeps it the size it is given.

@@ -6,7 +6,7 @@
 | Status | In progress |
 | Depends on | M11, M15, M19 |
 | Plan | [M29 plan](../plans/M29-diagnostics.md) |
-| Report | — |
+| Report | [M29 report](../reports/M29-diagnostics.md) |
 
 ## Summary
 

@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 use dovetail::commands::{
     CommandButton, CommandScope, CommandSearch, Commands, Menu, MenuBar, Toolbar,
 };
-use dovetail::controls::{CheckBox, Image, ImageSource, NumberField, Select, StatusBar, Tooltip};
+use dovetail::controls::{
+    CheckBox, CrashReportDialog, Image, ImageSource, NumberField, Select, StatusBar, Tooltip,
+};
 use dovetail::data::{
     DataTable, RowState, RowsDropped, Selection, SelectionMode, Sort, TableColumn,
 };
@@ -743,11 +745,24 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
     // shows `App` on its own.
     let saved = use_context::<SavedWindows>().unwrap_or_default();
     // guide: end
-    use_state(|| {
-        doc.file().use_recent(recent);
-        if let Some(dir) = &settings {
-            doc.file()
-                .keep_recovery(Recovery::new(dir.join("recovery")));
+    // A report left by a run that panicked shows first, and the offer to
+    // recover unsaved work waits until it is closed.
+    let crash = use_state(|| dovetail::crash_reports().into_iter().next());
+    let recovery = settings
+        .as_ref()
+        .map(|dir| Recovery::new(dir.join("recovery")));
+    let keep = move || {
+        if let Some(recovery) = recovery.clone() {
+            doc.file().keep_recovery(recovery);
+        }
+    };
+    use_state({
+        let keep = keep.clone();
+        move || {
+            doc.file().use_recent(recent);
+            if crash.map(Option::is_none) {
+                keep();
+            }
         }
     });
     // guide: open
@@ -811,6 +826,7 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
             .into_iter()
             .find(|f| f.extension().is_some_and(|e| e == "garden"));
         if let Some(file) = garden {
+            dovetail::info!("files", "opening {} from the system", file.display());
             doc.file().open_file(file);
         }
     });
@@ -878,6 +894,18 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
         // guide: end
         .into();
     // guide: end
+    // The report, while it is shown. Closing it marks it seen.
+    let report = View::fragment(crash.get().map(|report| {
+        ui! {
+            CrashReportDialog {
+                report: report,
+                on_close: move |()| {
+                    crash.set(None);
+                    keep();
+                },
+            }
+        }
+    }));
     // guide: window
     ui! {
         DocumentFrame {
@@ -898,6 +926,7 @@ fn Planner(settings: Option<PathBuf>, kept: dovetail::Settings) -> View {
                     }
                 }
                 CommandSearch { commands: commands }
+                { report }
             }
             if settings_open.get() {
                 Window {

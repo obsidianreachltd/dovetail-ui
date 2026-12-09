@@ -272,7 +272,10 @@ fn request_device(
   let lost = Arc::new(AtomicBool::new(false));
   let flag = Arc::clone(&lost);
   device.set_device_lost_callback(move |reason, message| {
-    eprintln!("dovetail: GPU device lost ({reason:?}): {message}");
+    dovetail_core::warning!(
+      "gpu",
+      "the device was lost ({reason:?}): {message}"
+    );
     flag.store(true, Ordering::Release);
   });
 
@@ -281,7 +284,7 @@ fn request_device(
   let flag = Arc::clone(&lost);
   device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
     if !flag.load(Ordering::Acquire) {
-      eprintln!("dovetail: GPU error: {error}");
+      dovetail_core::error!("gpu", "{error}");
     }
   }));
 

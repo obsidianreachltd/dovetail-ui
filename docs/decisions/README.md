@@ -50,7 +50,7 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0042](D0042-shadows-and-corners.md) | Shadows and corners: one soft shadow and four corner radii in an element's style, drawn in the shader | Accepted | 2026-12-07 |
 | [D0043](D0043-default-accent-blue.md) | The default accent: a clear blue, #2F6FDF, in place of the slate | Accepted | 2026-12-07 |
 | [D0044](D0044-scroll-bars-follow-the-system.md) | Scroll bars hide as each system's setting says, and fade and widen smoothly | Accepted | 2026-12-08 |
-| [D0045](D0045-log-and-panic-reports.md) | A log of our own, and reports of panics caught where the event loop returns | Proposed | 2026-12-09 |
+| [D0045](D0045-log-and-panic-reports.md) | A log of our own, and reports of panics caught by the desktop | Accepted | 2026-12-09 |
 
 ## Status words
 

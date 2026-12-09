@@ -417,7 +417,9 @@ impl Shell {
                   self.bring_to_front(window.0);
                 }
               },
-              Err(e) => eprintln!("dovetail: could not open a window: {e}"),
+              Err(e) => {
+                dovetail_core::error!("window", "could not open a window: {e}")
+              },
             }
           },
           HostRequest::Close(id) => {

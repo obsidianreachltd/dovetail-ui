@@ -86,7 +86,7 @@ pub fn run(
     ) {
       let root = self.root.take().expect("started once");
       if let Err(e) = cx.open_ui_window(self.options.clone(), root) {
-        eprintln!("dovetail: {e}");
+        dovetail_core::error!("window", "{e}");
       }
     }
 

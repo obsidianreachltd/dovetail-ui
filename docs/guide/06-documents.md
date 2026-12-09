@@ -121,14 +121,29 @@ let recent = use_state(|| {
     RecentFiles::kept_in(file, 10)
 })
 .get();
-use_state(|| {
-    doc.file().use_recent(recent);
-    if let Some(dir) = &settings {
-        doc.file()
-            .keep_recovery(Recovery::new(dir.join("recovery")));
+// A report left by a run that panicked shows first, and the offer to
+// recover unsaved work waits until it is closed.
+let crash = use_state(|| dovetail::crash_reports().into_iter().next());
+let recovery = settings
+    .as_ref()
+    .map(|dir| Recovery::new(dir.join("recovery")));
+let keep = move || {
+    if let Some(recovery) = recovery.clone() {
+        doc.file().keep_recovery(recovery);
+    }
+};
+use_state({
+    let keep = keep.clone();
+    move || {
+        doc.file().use_recent(recent);
+        if crash.map(Option::is_none) {
+            keep();
+        }
     }
 });
 ```
+
+The `crash` and `keep` lines show a report of a crash before the offer to recover unsaved work. [When something goes wrong](#when-something-goes-wrong) explains them.
 
 A `Document` holds the data and knows its file:
 
@@ -342,6 +357,7 @@ ui! {
                 }
             }
             CommandSearch { commands: commands }
+            { report }
         }
     }
 }
@@ -362,6 +378,55 @@ Keep the list in a file in the application's settings folder, so it lasts betwee
 ## Recovery after a crash
 
 `keep_recovery` keeps a copy of unsaved work in a folder, a moment after each change. When the document is saved or closed properly, the copy goes. If the program stops before then, because of a crash or a power cut, the copy is still there. The next time it starts, `DocumentFrame` offers to recover it.
+
+## When something goes wrong
+
+Dovetail keeps a log, and writes a report when the program panics, so you can find out what happened on someone else's computer.
+
+### The log
+
+Write to the log with `error!`, `warning!`, `info!` and `detail!`, not `println!`. Each takes a part first, a short name for what the message is about, then the text, as `format!` does. Garden Planner logs each garden the system asks it to open, with `dovetail::info!("files", "opening {} from the system", file.display())`, as [Files from the system](#files-from-the-system) shows.
+
+Dovetail's own messages use parts such as `gpu`, `fonts`, `files` and `window`. Choose parts of your own for your application's messages.
+
+Once `set_identity` has run, each run writes its own file in the `logs` folder of the application's settings folder. On Windows that is `%APPDATA%\<id>\logs`. The newest 10 files are kept. The file keeps information, warnings and errors. Details, the fourth level, are left out unless asked for.
+
+The `DOVETAIL_LOG` environment variable chooses what is kept: a level for every part, then a level for each part named. For example, `DOVETAIL_LOG=warning,files=detail` keeps only warnings and errors, apart from every message about files. With `DOVETAIL_LOG` set, or under `dovetail dev`, the messages go to the terminal too.
+
+In a test, `TestUi::logged(level)` returns what was logged at that level or above, so a test can check that a message was written ([chapter 10](10-testing.md) covers tests).
+
+### A panic
+
+A panic is a bug, but the user's work should survive it. When code on the user interface's thread panics, Dovetail:
+
+1. stops running the application's code;
+2. runs the *rescues*. A document with recovery writes a copy of its unsaved changes at once, and `Settings` writes a change that is still waiting;
+3. writes a report beside the log, in a file ending `.crash.txt`. It says what panicked and where, and what was saved. It holds nothing from the documents, but a panic's own message may quote anything;
+4. ends the program with exit code 101.
+
+To save something of your own, register a rescue with `dovetail::on_panic`. It returns a guard: the rescue runs only while the guard is kept.
+
+### Showing the report
+
+On the next start, `dovetail::crash_reports()` lists the reports the user has not seen, newest first. `CrashReportDialog` shows one. Its **Copy** button puts the report on the clipboard, ready to send to you, and **Open folder** shows its folder. **Close** marks it seen, so it does not show again:
+
+<!-- sample: src/bin/chapter-06.rs#crash-report -->
+```rust
+// The report, while it is shown. Closing it marks it seen.
+let report = View::fragment(crash.get().map(|report| {
+    ui! {
+        CrashReportDialog {
+            report: report,
+            on_close: move |()| {
+                crash.set(None);
+                keep();
+            },
+        }
+    }
+}));
+```
+
+Garden Planner shows the report before `DocumentFrame` offers to recover unsaved work. The work is offered once the report is closed, which is what `keep` is for in [the document's state](#the-document).
 
 ## Files from the system
 
@@ -395,6 +460,7 @@ dovetail::on_open_files(move |files: Vec<PathBuf>| {
         .into_iter()
         .find(|f| f.extension().is_some_and(|e| e == "garden"));
     if let Some(file) = garden {
+        dovetail::info!("files", "opening {} from the system", file.display());
         doc.file().open_file(file);
     }
 });
@@ -505,6 +571,6 @@ Files from the system arrive as `DroppedFiles`, a list of paths, in `e.data`. A 
 
 ## What you have
 
-Gardens that are saved, opened, recovered, exported, and opened from the system or by a drop, with Undo and Redo and a question before unsaved changes are lost. The program is [`chapter-06.rs`](../../examples/guide/src/bin/chapter-06.rs).
+Gardens that are saved, opened, recovered, exported, and opened from the system or by a drop, with Undo and Redo and a question before unsaved changes are lost. A log, and a report after a crash. The program is [`chapter-06.rs`](../../examples/guide/src/bin/chapter-06.rs).
 
 Next: [Windows](07-windows.md), where the panels become panels you can move, and settings get a window of their own.

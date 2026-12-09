@@ -40,7 +40,7 @@ Use the `_template.md` file in each folder for a new document.
 | M24 | Printing | Done | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | [Report](reports/M24-printing.md) | 6/6 |
 | M27 | Packaging | In progress | M05, M17, M21, M23 | [Overview](overviews/M27-packaging.md) | [Plan](plans/M27-packaging.md) | — | 4/6 |
 | M28 | Guide | In progress | M05, M11, M15, M20 | [Overview](overviews/M28-guide.md) | [Plan](plans/M28-guide.md) | — | 2/5 |
-| M29 | Diagnostics | In progress | M11, M15, M19 | [Overview](overviews/M29-diagnostics.md) | [Plan](plans/M29-diagnostics.md) | — | 0/5 |
+| M29 | Diagnostics | In progress | M11, M15, M19 | [Overview](overviews/M29-diagnostics.md) | [Plan](plans/M29-diagnostics.md) | [Report](reports/M29-diagnostics.md) | 3/5 |
 | M30 | API review | Done | M28 | [Overview](overviews/M30-api-review.md) | [Plan](plans/M30-api-review.md) | [Report](reports/M30-api-review.md) | 6/6 |
 | M31 | CLI releases | In progress | M05, M27 | [Overview](overviews/M31-cli-releases.md) | [Plan](plans/M31-cli-releases.md) | [Report](reports/M31-cli-releases.md) | 2/6 |
 | M32 | Pointer cursors and polish | Done | M04, M10, M15, M16, M20 | [Overview](overviews/M32-pointer-cursors-and-polish.md) | [Plan](plans/M32-pointer-cursors-and-polish.md) | [Report](reports/M32-pointer-cursors-and-polish.md) | 7/7 |

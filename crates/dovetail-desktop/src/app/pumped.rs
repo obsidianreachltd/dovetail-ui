@@ -16,7 +16,8 @@ use winit::event_loop::EventLoop;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 
 use super::{
-  Application, Context, Error, Runner, UserEvent, finish, lifecycle, start,
+  Application, Context, Error, Runner, UserEvent, caught::Caught, finish,
+  lifecycle, start,
 };
 
 /// How long one step of the loop may wait for events.
@@ -79,6 +80,7 @@ impl Pumped {
       shell,
       started: false,
       queued: Vec::new(),
+      panicked: None,
     };
     Ok(Self { event_loop, runner, _tasks: tasks })
   }
@@ -90,10 +92,15 @@ impl Pumped {
   ///
   /// [`Error::Ended`] when the event loop has ended.
   pub fn pump(&mut self) -> Result<(), Error> {
-    match self
+    let status = self
       .event_loop
-      .pump_app_events(Some(STEP), &mut self.runner)
-    {
+      .pump_app_events(Some(STEP), &mut Caught(&mut self.runner));
+    // A panic caught in the loop goes on in the test, which then fails as
+    // it would have without the loop (M29).
+    if let Some(payload) = self.runner.panicked.take() {
+      std::panic::resume_unwind(payload);
+    }
+    match status {
       PumpStatus::Continue => Ok(()),
       PumpStatus::Exit(code) => Err(Error::Ended(code)),
     }

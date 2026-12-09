@@ -63,3 +63,19 @@ decrease = Decrease
 progress = Progress
 # The status bar at the bottom of a window, as assistive tools name it.
 status = Status
+
+# The dialog shown at start when the application stopped unexpectedly the
+# last time it ran (M29). $app is the application's name, such as "Board
+# Editor".
+crash-title = { $app } stopped unexpectedly
+crash-message = It saved what it could before it stopped. The report below says what went wrong. To help fix it, copy the report and send it to the people who make { $app }.
+# Used for $app when the application has no name.
+crash-the-program = The program
+# The read-only box that holds the report, as assistive tools name it.
+crash-report = Report
+crash-close = Close
+crash-copy = Copy
+# The Copy button, once the report is on the clipboard.
+crash-copied = Copied
+# Shows the folder the report is in, in the file manager.
+crash-open-folder = Open folder

@@ -59,7 +59,7 @@ In every caught case the hook ran first, on the main thread, with a backtrace of
 
 ### Linux and macOS
 
-To come from CI's "Panic prototype (M29)" step, which runs `--check` on Linux under `xvfb-run` (X11) and on macOS. Wayland is checked by hand.
+CI's "Panic prototype (M29)" step passed on Linux under `xvfb-run` (X11) and on macOS, on commit `2f040ab` on 2026-12-09. `--check` fails unless every guarded case is caught with the hook first, a backtrace, the `RefCell` free and a file written, so the guarded way works on both. The lines that are not a pass or fail, what winit alone does and what dropping does, are in that run's log and are not yet copied here. Wayland is checked by hand.
 
 ### A panic in a timer, on Windows
 
@@ -86,7 +86,7 @@ Dropping the `Gpu` and its `WindowSurface` after the loop ends the process with 
 
 ## What decides
 
-- **Whether the guarded way catches every case on Linux and macOS,** as on Windows. Nothing in it depends on the system, so it is expected to.
+- **Whether the guarded way catches every case on Linux and macOS,** as on Windows. It does, on X11 and macOS; Wayland is still to check by hand.
 - **Whether winit alone carries the panic out on Linux and macOS.** It does not change the decision, since the guarded way does not rely on it, but it says whether B0024 is only on Windows.
 
 ## Recommendation
@@ -97,4 +97,4 @@ Change D0045 before it is accepted, as it now says:
 - **End the program with `process::exit(101)`** after the rescues and the report, without dropping windows or the GPU.
 - **Fix B0024 with the same change** in M29's step 6.
 
-Accept D0045 once CI shows the guarded cases caught on Linux and macOS.
+CI has shown the guarded cases caught on Linux (X11) and macOS, so D0045 can be accepted. Wayland and the cases for a person are checked by hand in M29's checks, and do not hold the decision back: nothing in the guarded way depends on the system.
