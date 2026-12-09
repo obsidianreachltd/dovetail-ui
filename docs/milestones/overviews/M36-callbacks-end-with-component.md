@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M36 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M29 |
 | Plan | [M36 plan](../plans/M36-callbacks-end-with-component.md) |
 | Report | [M36 report](../reports/M36-callbacks-end-with-component.md) |

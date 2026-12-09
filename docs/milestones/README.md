@@ -47,7 +47,7 @@ Use the `_template.md` file in each folder for a new document.
 | M33 | Guide gaps | Done | M28, M32 | [Overview](overviews/M33-guide-gaps.md) | [Plan](plans/M33-guide-gaps.md) | [Report](reports/M33-guide-gaps.md) | 5/5 |
 | M34 | Settings that last | Done | M10, M11, M19 | [Overview](overviews/M34-settings.md) | [Plan](plans/M34-settings.md) | [Report](reports/M34-settings.md) | 5/5 |
 | M35 | Modern look | In progress | M10, M14, M15, M16, M32 | [Overview](overviews/M35-modern-look.md) | [Plan](plans/M35-modern-look.md) | [Report](reports/M35-modern-look.md) | 6/7 |
-| M36 | Callbacks that end with their component | In progress | M29 | [Overview](overviews/M36-callbacks-end-with-component.md) | [Plan](plans/M36-callbacks-end-with-component.md) | [Report](reports/M36-callbacks-end-with-component.md) | 4/5 |
+| M36 | Callbacks that end with their component | Done | M29 | [Overview](overviews/M36-callbacks-end-with-component.md) | [Plan](plans/M36-callbacks-end-with-component.md) | [Report](reports/M36-callbacks-end-with-component.md) | 5/5 |
 | R01 | First release | Not started | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36 | [Overview](overviews/R01-first-release.md) | — | — | 0/7 |
 
 There are two kinds of milestone:
