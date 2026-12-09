@@ -22,7 +22,7 @@ Brought the public API of every framework crate in line with the [Rust API Guide
 - **In:** a decision that wgpu is a public dependency; the checklist in CONTRIBUTING.md.
 - **Out:** documentation examples for every crate: [R01](R01-first-release.md).
 - **Out:** making `text::Fonts` usable on other threads: a follow-up of [M06](M06-text-and-input.md).
-- **Out:** large images printing from a smaller copy ([B0018](../bugs/B0018-large-images-print-from-a-smaller-copy.md)): [M24](M24-printing.md).
+- **Out:** large images printing from a smaller copy ([#33](https://github.com/obsidianreachltd/dovetail-ui/issues/33)): [M24](M24-printing.md).
 - **Out:** the compatibility policy and the order of publishing: [R01](R01-first-release.md).
 
 ## Done when

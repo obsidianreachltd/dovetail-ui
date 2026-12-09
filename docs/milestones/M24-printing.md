@@ -87,7 +87,7 @@ Nothing.
 - GDI through "Microsoft Print to PDF": glyph indices give a PDF with text about a fifth of the size of outlines (97 KB against 455 KB).
 - Windows has 524 TrueType font files, none forbidding embedding, and no CFF fonts.
 - Unsure until checked further: the portal's page-setup keys, and GTK's name for Tabloid paper.
-- Open bug: images larger than 8192 pixels print from a halved copy ([B0018](../bugs/B0018-large-images-print-from-a-smaller-copy.md)).
+- Open bug: images larger than 8192 pixels print from a halved copy ([#33](https://github.com/obsidianreachltd/dovetail-ui/issues/33)).
 
 ## Follow-up
 

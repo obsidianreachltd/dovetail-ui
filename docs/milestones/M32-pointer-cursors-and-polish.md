@@ -104,7 +104,7 @@ Nothing.
 - **Use `ColResize`/`RowResize`, not `EwResize`/`NsResize`, for splitters.** They differ on macOS and Linux.
 - **A drop finds its stack again by a panel in it,** because a tear-off may have moved the stacks since the target was built.
 - **Splitters are Tab stops,** as ARIA's window splitter is: core cannot make an element focusable outside the Tab order.
-- **The motion self-test** sometimes sees an extra frame: [B0011](../bugs/B0011-motion-still-spinner-extra-frame.md).
+- **The motion self-test** sometimes sees an extra frame: [#32](https://github.com/obsidianreachltd/dovetail-ui/issues/32).
 
 ## Follow-up
 

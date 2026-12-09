@@ -91,7 +91,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Caught<'_, A> {
 /// writes the report beside the log, and exits with code 101, as a panic
 /// does. Windows, the GPU and the application are not dropped: their state
 /// is not to be trusted, and dropping a GPU that never drew can end the
-/// process on Windows (B0025).
+/// process on Windows (issue #34).
 pub(super) fn end_after_panic<A: Application>(
   runner: &mut Runner<A>,
   payload: &Payload,

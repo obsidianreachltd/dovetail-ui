@@ -131,10 +131,10 @@ Nothing.
 - **`Context::pointer_leave`** does what a real pointer leaving does, so it also ends a scroll bar's highlight.
 - **The session gives a text field's text as its value;** the desktop used to add it.
 - **A test clock can hide timing bugs;** the examples' self-tests keep real time for that.
-- Lavapipe on Linux CI crashes in parallel GPU tests ([B0007](../bugs/B0007-gpu-tests-crash-on-linux-ci.md)), so picture tests run one at a time there.
+- Lavapipe on Linux CI crashes in parallel GPU tests ([#30](https://github.com/obsidianreachltd/dovetail-ui/issues/30)), so picture tests run one at a time there.
 
 ## Follow-up
 
 - Move the remaining low-level tests in `dovetail-data`, `dovetail-commands`, `everyday.rs` and `text_field.rs` onto `TestUi` where it makes them shorter.
 - Move the self-tests of `window`, `text-field`, `controls`, `themes`, `commands`, `data`, `images`, `gpu-canvas`, `docking` and `documents` onto `TestWindows`, one at a time, adding what each needs: input methods, reading pixels, scroll bars and stepped wheels, window places, drags between windows, file dialogs, resizing, minimising and device loss.
-- [B0008](../bugs/B0008-controls-tooltip-step-flaky.md): the controls self-test's tooltip step times out now and then.
+- [#31](https://github.com/obsidianreachltd/dovetail-ui/issues/31): the controls self-test's tooltip step times out now and then.

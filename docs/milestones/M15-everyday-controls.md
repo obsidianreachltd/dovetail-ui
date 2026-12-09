@@ -86,4 +86,4 @@ When bars are shown was replaced by [D0044](M35-modern-look.md): bars follow eac
 - `Align::Stretch` overrides fixed sizes across, unlike CSS. Changing that touches every layout.
 - An underline for links, which needs text decoration in the painter.
 - Draw the check mark as a shape rather than the "✓" character, with [M17](M17-icons-and-images.md)'s icons.
-- [B0006](../bugs/B0006-text-field-right-walk-flaky.md): the text field self-test's Right walk sometimes ends early.
+- [#29](https://github.com/obsidianreachltd/dovetail-ui/issues/29): the text field self-test's Right walk sometimes ends early.

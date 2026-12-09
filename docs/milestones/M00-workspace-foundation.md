@@ -110,10 +110,10 @@ Nothing.
 - On Windows, rustup's default host must be MSVC for the toolchain pin to work.
 - winit loads the X11 and keyboard libraries at start, so Linux CI must install them.
 - macOS runners have no `timeout` command; CI steps use `timeout-minutes`.
-- GPU tests run one at a time on Linux CI because of [B0007](../bugs/B0007-gpu-tests-crash-on-linux-ci.md).
+- GPU tests run one at a time on Linux CI because of [#30](https://github.com/obsidianreachltd/dovetail-ui/issues/30).
 - Tests must not depend on font hinting: the sharpness test sees 57 solid pixels at 100% on Windows and Linux but only 18 on macOS.
 
 ## Follow-up
 
-- Find the cause of [B0007](../bugs/B0007-gpu-tests-crash-on-linux-ci.md), then run the Linux GPU tests in parallel again.
+- Find the cause of [#30](https://github.com/obsidianreachltd/dovetail-ui/issues/30), then run the Linux GPU tests in parallel again.
 - Upgrade the pinned Rust version only as a planned step ([CONTRIBUTING.md](../../CONTRIBUTING.md#setup)).

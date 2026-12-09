@@ -26,7 +26,7 @@ Keep the file short. It says what exists and what is left, not how the work went
 
 ## Making a change
 
-1. Create a branch from `main`, named after the milestone or bug, such as `m01-device-loss` or `b0003-ime-crash`.
+1. Create a branch from `main`, named after the milestone or bug, such as `m01-device-loss` or `issue-36-macos-undo`.
 2. Keep each commit to one change, with a short first line in the present tense ("Add surface resize handling").
 3. Before you open a pull request, run:
 
@@ -142,7 +142,23 @@ Every word a package shows is a message, so it can be translated ([localisation]
 
 ## Reporting a bug
 
-Follow the steps in the [bug list](docs/bugs/README.md#reporting-a-bug). If you are not working on the code, open an issue on GitHub with the Bug report form instead, and a maintainer makes the bug record. Ask for a new feature with the Feature request form.
+Bugs are tracked as [GitHub issues](https://github.com/obsidianreachltd/dovetail-ui/issues?q=is%3Aissue+is%3Aopen+label%3Abug) labelled `bug`.
+
+1. Check the open issues for the same bug.
+2. Open an issue with the Bug report form, or with `gh issue create --label bug`. Give its summary, the smallest steps to reproduce it, what you expected, what happened, the platform, and the milestone it belongs to if you know it.
+3. Say how severe it is, with one of the words below.
+4. If a milestone file mentions the bug, link the issue there.
+
+| Severity | Meaning |
+|---|---|
+| Critical | Crash, lost data, or a broken build on a supported platform. |
+| High | A main feature does not work, and there is no workaround. |
+| Medium | A feature works badly, or there is a workaround. |
+| Low | A small or cosmetic problem. |
+
+When a bug is fixed, add a test that fails without the fix, and put `Fixes #nn` in the pull request so the issue closes when it reaches `main`. A bug closed without a fix (it cannot be reproduced, or works as intended) is closed with a comment that says why. Do not leave an issue number in code comments for a fixed bug: say what the code guards against.
+
+Ask for a new feature with the Feature request form.
 
 ## Proposing a decision
 

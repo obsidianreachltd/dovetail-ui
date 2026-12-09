@@ -180,7 +180,7 @@ Dovetail is built in milestones. The [completion matrix](docs/milestones/README.
 - [The guide](docs/guide/README.md): build a desktop application with Dovetail, step by step
 - [Goals](docs/vision/goals.md) and [principles](docs/vision/principles.md)
 - [Architecture](docs/architecture/overview.md) and [syntax](docs/architecture/syntax.md)
-- [Milestones](docs/milestones/README.md), [decisions](docs/milestones/README.md) and [bugs](docs/bugs/README.md)
+- [Milestones](docs/milestones/README.md), [decisions](docs/milestones/README.md) and [bugs](https://github.com/obsidianreachltd/dovetail-ui/issues?q=is%3Aissue+is%3Aopen+label%3Abug)
 - [Glossary](docs/glossary.md)
 - [All documentation](docs/README.md)
 

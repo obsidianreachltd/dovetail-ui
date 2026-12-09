@@ -13,7 +13,7 @@ Before you change anything, read the [goals](docs/vision/goals.md), the [princip
 - The [completion matrix](docs/milestones/README.md) shows each milestone's status. Work on the milestones that are In progress or Planned.
 - Each milestone has one file in `docs/milestones/`. It says what is built, what is left, its decisions (`Dnnnn`) and its follow-ups. Read it before you work on that milestone. When code names a decision, `grep -rl D0041 docs/milestones` finds it.
 - Most work was built on Windows. CI runs the tests on Windows, Linux and macOS. The checks by hand have been made on Linux and macOS. Some checks by hand on Windows are still to do: each milestone's "Left to do" says which.
-- [Open bugs](docs/bugs/README.md) are the only bugs recorded. A fixed bug's record is deleted; `git log --all -- 'docs/bugs/B0001-*'` finds it.
+- Bugs are [GitHub issues](https://github.com/obsidianreachltd/dovetail-ui/issues?q=is%3Aissue+is%3Aopen+label%3Abug) labelled `bug`. `gh issue list --label bug` lists the open ones.
 
 ## Decisions you must respect
 
@@ -68,7 +68,6 @@ docs/
   vision/           goals and principles
   architecture/     design documents
   milestones/       completion matrix; one file per milestone (Mnn, Rnn), with its decisions (Dnnnn)
-  bugs/             open bug records (Bnnnn)
   glossary.md
 ```
 
@@ -94,10 +93,10 @@ cargo clippy -p dovetail-desktop --target x86_64-unknown-linux-gnu -- -D warning
 ## Rules
 
 1. **Work through milestones.** Only do work that belongs to the current milestone's plan. If you find other work, record it in the plan's Follow-up section or as a bug.
-2. **Follow the templates.** A new milestone or bug starts as a copy of its `_template.md`. Keep every heading and its order.
+2. **Follow the templates.** A new milestone starts as a copy of its `_template.md`. Keep every heading and its order.
 3. **Keep milestone files current and short.** When a step is finished, move it from "Left to do" to "Built" as a line that says what exists, and update the criteria and the [matrix](docs/milestones/README.md) together. Do not log how the work went: git keeps that.
 4. **Record decisions** in the milestone's "Decisions" section, with the next `Dnnnn` number (see [CONTRIBUTING.md](CONTRIBUTING.md#proposing-a-decision)). Any change to a decision, or any new dependency beyond winit, wgpu and AccessKit, needs one first. Do not edit an Accepted decision. Replace it with a new one.
-5. **Record bugs** that you do not fix at once, from the [bug template](docs/bugs/_template.md), in the [bug list](docs/bugs/README.md). When one is fixed, delete its file and row, and do not leave its ID in code comments.
+5. **Report bugs** that you do not fix at once as GitHub issues, as [reporting a bug](CONTRIBUTING.md#reporting-a-bug) says. Link a bug from a milestone file by its issue. When one is fixed, close its issue with the fix, and do not leave its number in code comments.
 6. **Write plainly.** Use British English, short sentences, and technical terms only when they are needed. See the [writing style](docs/README.md#writing-style).
 7. **Test on all three systems.** Changes must pass CI on Windows, Linux and macOS. Platform-specific work needs the manual checks from its plan.
 8. **Do not commit generated code.** Code from macros is a build output.

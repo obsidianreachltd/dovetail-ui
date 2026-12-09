@@ -64,8 +64,8 @@ Nothing.
 ## Notes
 
 - Menu and command search pop-ups are clipped to the window, because they are layers, not windows.
-- macOS trap: menu key equivalents are handled by the system before the window gets the key, unlike the other systems where a focused text field gets keys first. So Command+Z in a text field undoes the document: [B0027](../bugs/B0027-macos-menu-undo-skips-text-field.md).
+- macOS trap: menu key equivalents are handled by the system before the window gets the key, unlike the other systems where a focused text field gets keys first. So Command+Z in a text field undoes the document: [#36](https://github.com/obsidianreachltd/dovetail-ui/issues/36).
 
 ## Follow-up
 
-- Send menu shortcuts to a focused text field first on macOS: [B0027](../bugs/B0027-macos-menu-undo-skips-text-field.md).
+- Send menu shortcuts to a focused text field first on macOS: [#36](https://github.com/obsidianreachltd/dovetail-ui/issues/36).

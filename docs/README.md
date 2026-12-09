@@ -15,7 +15,6 @@ This folder holds all project documents. To build an application with Dovetail, 
 | [architecture/testing.md](architecture/testing.md) | How to test a user interface with `dovetail-testing`: headless, pictures and real windows |
 | [architecture/localisation.md](architecture/localisation.md) | Messages, numbers and dates in the user's language, and mirroring for right-to-left languages |
 | [milestones/](milestones/README.md) | The completion matrix, and one file per milestone: what it built, what is left, and its decisions (`Dnnnn`) |
-| [bugs/](bugs/README.md) | Open bug records |
 | [glossary.md](glossary.md) | Plain meanings of terms |
 
 ## Document kinds
@@ -25,9 +24,8 @@ Every document of one kind follows its template exactly. It has the same heading
 | Kind | Template | File name |
 |---|---|---|
 | Milestone | [template](milestones/_template.md) | `M00-short-name.md` |
-| Bug | [template](bugs/_template.md) | `B0001-short-name.md` |
 
-Decisions have no file of their own: each is a section of the milestone that made it, with an ID such as `D0041`.
+Bugs are GitHub issues, not documents: see [reporting a bug](../CONTRIBUTING.md#reporting-a-bug). Decisions have no file of their own: each is a section of the milestone that made it, with an ID such as `D0041`.
 
 ## Writing style
 
