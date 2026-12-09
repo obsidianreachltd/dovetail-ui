@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | D0046 |
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-12-09 |
 
 ## Context

@@ -46,6 +46,7 @@ The exit code was 101.
 - Chapter 9 failed the same way in M29's step 8, in 1 of 4 runs, and its backtrace showed the same timer in `chapter_09::check_spacing`.
 - The same code is in chapter 9, and the guide teaches it in [chapter 8](../guide/08-canvas.md), so applications that copy it can panic too.
 - Two ways to fix it, to be chosen: the sample uses `try_update` and drops a change whose component has gone; or the framework ends a component's timers when it is removed, such as with a `use_timer`, so callbacks never outlive their state.
+- **The framework fix, [M36](../milestones/overviews/M36-callbacks-end-with-component.md), 2026-12-09:** a component's timers and task callbacks now end when it is removed ([D0046](../decisions/D0046-callbacks-belong-to-a-component.md)), and a late `update` logs a warning rather than panicking. The guide's `check_spacing` uses `update` again in chapters 8 to 10.
 
 ## Fix
 

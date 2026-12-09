@@ -51,7 +51,7 @@ A decision record explains one important choice: why it was made, and what it me
 | [D0043](D0043-default-accent-blue.md) | The default accent: a clear blue, #2F6FDF, in place of the slate | Accepted | 2026-12-07 |
 | [D0044](D0044-scroll-bars-follow-the-system.md) | Scroll bars hide as each system's setting says, and fade and widen smoothly | Accepted | 2026-12-08 |
 | [D0045](D0045-log-and-panic-reports.md) | A log of our own, and reports of panics caught by the desktop | Accepted | 2026-12-09 |
-| [D0046](D0046-callbacks-belong-to-a-component.md) | Timers and tasks belong to a component, and a late change to state that has gone is logged | Proposed | 2026-12-09 |
+| [D0046](D0046-callbacks-belong-to-a-component.md) | Timers and tasks belong to a component, and a late change to state that has gone is logged | Accepted | 2026-12-09 |
 
 ## Status words
 

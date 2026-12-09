@@ -614,3 +614,71 @@ fn questions_are_asked_in_the_users_language() {
     offered.message
   );
 }
+
+/// M36: an edit made from a panel that then goes still gets its recovery
+/// copy. The timer belongs to the component that made the document.
+#[test]
+fn a_recovery_copy_is_written_when_the_editing_panel_goes() {
+  let dir = folder("panel-goes");
+  let recovery = Recovery::new(dir.join("recovery"))
+    .with_delays(Duration::from_millis(30), Duration::from_secs(5));
+  let (_tree, doc) = {
+    let recovery = recovery.clone();
+    owned(move || {
+      let doc = Document::new(kind());
+      doc.file().keep_recovery(recovery);
+      doc
+    })
+  };
+  let (panel, panel_id) = owned(dovetail_core::owner);
+  assert!(panel_id.is_some());
+  // As the panel's click handler would, running as the panel.
+  dovetail_core::with_owner(panel_id, || add(doc, "unsaved line"));
+  // A docked panel that moves is removed and made again.
+  drop(panel);
+  wait_until("a snapshot", || doc.file().snapshot_file().is_some());
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A file dialog that answers through a task, as the Linux one does.
+struct AnswerLater(PathBuf);
+
+impl FileDialogs for AnswerLater {
+  fn show(
+    &self,
+    _: FileDialog,
+    done: Callback<Option<PathBuf>>,
+  ) -> Result<(), NoDialog> {
+    let path = self.0.clone();
+    dovetail_core::spawn_task(
+      move |_| Ok::<_, dovetail_core::Cancelled>(path),
+      None,
+      Callback::new(move |end| {
+        if let dovetail_core::TaskEnd::Done(path) = end {
+          done.call(Some(path));
+        }
+      }),
+    );
+    Ok(())
+  }
+}
+
+/// M36: Save As from a question's button, which closes at once, still
+/// saves. The file dialog belongs to the component that made the document.
+#[test]
+fn save_as_from_a_question_that_closes_still_saves() {
+  let dir = folder("question-closes");
+  let path = dir.join("saved.list");
+  let (_tree, doc) = owned(|| Document::new(kind()));
+  add(doc, "line");
+  set_file_dialogs(Some(Rc::new(AnswerLater(path.clone()))));
+  let (question, question_id) = owned(dovetail_core::owner);
+  // As the question's Save button would, running as the question.
+  dovetail_core::with_owner(question_id, || doc.file().save_as(None));
+  drop(question);
+  wait_until("the save", || path.exists());
+  assert_eq!(std::fs::read_to_string(&path).unwrap(), "line");
+  assert!(!doc.file().is_dirty());
+  set_file_dialogs(None);
+  let _ = std::fs::remove_dir_all(&dir);
+}

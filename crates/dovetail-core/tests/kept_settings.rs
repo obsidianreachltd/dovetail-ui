@@ -322,3 +322,43 @@ fn a_name_that_is_not_allowed_is_a_mistake() {
   let (_tree, settings) = mount(false);
   settings.set("two words", 1);
 }
+
+thread_local! {
+  static PANEL: Cell<Option<dovetail_core::ComponentId>> = const { Cell::new(None) };
+}
+
+/// A panel that changes the settings from its handlers.
+struct Panel;
+
+impl Component for Panel {
+  type Props = ();
+
+  fn build(
+    (): &(),
+    cx: &mut BuildContext<'_>,
+  ) -> View {
+    PANEL.set(Some(cx.id()));
+    View::text("panel")
+  }
+}
+
+/// M36: a change made by a component that is then removed is still
+/// written, and so are later changes. The write's timer has no owner.
+#[test]
+fn a_change_from_a_component_that_goes_is_still_written() {
+  let dir = test_dir("owner-goes");
+  let path = dir.join("settings.txt");
+  let (_tree, settings) = mount(false);
+  settings.keep_in_file(&path).unwrap();
+  let mut panel = Tree::new();
+  panel.mount(View::component::<Panel>(()));
+  // As the panel's click handler would, running as the panel.
+  dovetail_core::with_owner(PANEL.get(), || settings.set("theme", "dark"));
+  drop(panel);
+  run_task_messages();
+  assert_eq!(read(&path), "dovetail-settings 1\ntheme = dark\n");
+  settings.set("theme", "light");
+  run_task_messages();
+  assert_eq!(read(&path), "dovetail-settings 1\ntheme = light\n");
+  let _ = std::fs::remove_dir_all(&dir);
+}

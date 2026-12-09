@@ -30,6 +30,7 @@ Before you change anything, read the [goals](docs/vision/goals.md), the [princip
 
 - **Generated code** from `#[component]` and `ui!` refers to `::dovetail`. A crate that uses `dovetail-core` directly adds `extern crate dovetail_core as dovetail;`.
 - **State is made while a component builds**, with `use_state`. This includes framework objects such as `Commands`, `Dock`, `Document`, `Selection` and `Expansion`, for example `use_state(Commands::new)` or `use_state(|| Dock::new(..)).get()`.
+- **Timers and tasks end with their component** ([D0046](docs/decisions/D0046-callbacks-belong-to-a-component.md)): the one that started them owns them, so their callbacks may use `update`. Framework work that must outlive that component, such as a save, starts with `with_owner(None, ..)` or with the owner of the object it serves.
 - **Keep state in signals, not in views.** Views are built again often. Docking builds a panel's content again when the panel moves.
 - **Top-level windows are `Window` components**, opened while shown and closed when they go. Keep their places in `SavedWindows` by name, not in files of your own. Bring a window to the front through the desktop's `bring_to_front`, which ignores the Alt press winit sends to do it on Windows.
 - **Keep the user's choices in `Settings`** ([D0041](docs/decisions/D0041-settings-store.md)), not in files of your own. A file the framework keeps is written with `write_whole`, so a crash never leaves half of it.

@@ -11,7 +11,13 @@
 //! [`run_task_messages`] fires the timers that are due. The desktop wakes at
 //! [`next_timer`]; a test moves a [`TestClock`](crate::host::TestClock) instead.
 //!
+//! Each timer and task belongs to the component that was the [`owner`]
+//! when it started (D0046). When that component is removed, its timers and
+//! tasks end at once: their callbacks are dropped without being called, and
+//! a task's work is cancelled. Work started with no owner runs to its end.
+//!
 //! [`now`]: crate::now
+//! [`owner`]: crate::owner
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -20,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::reactive;
+use crate::reactive::{self, ComponentId};
 use crate::view::Callback;
 
 /// How far a task has got.
@@ -202,6 +208,8 @@ struct Entry {
   on_end: Box<dyn Fn(Outcome)>,
   /// For a timer: when it is due on the UI thread's clock.
   due: Option<Instant>,
+  /// The component it ends with, if any (D0046).
+  owner: Option<ComponentId>,
 }
 
 thread_local! {
@@ -230,7 +238,8 @@ impl Task {
     }
   }
 
-  /// True until the task's end has been given to its callback.
+  /// True until the task's end has been given to its callback, or until
+  /// the component that owns it is removed.
   pub fn is_running(self) -> bool {
     TASKS.with_borrow(|t| t.contains_key(&self.0))
   }
@@ -240,6 +249,61 @@ impl Task {
   ///
   /// The time is on the UI thread's clock ([`now`](crate::now)), and the
   /// callback comes from [`run_task_messages`] once it is due.
+  ///
+  /// The timer belongs to the component that is the [`owner`](crate::owner)
+  /// when it starts: the one building, or the one whose event handler or
+  /// callback is running. If that component is removed first, as when its
+  /// window closes, the timer ends and `then` is never called. So `then` may
+  /// change the component's state with `update` (D0046).
+  ///
+  /// ```
+  /// use std::time::Duration;
+  /// use dovetail_core::{BuildContext, Callback, Component, Task, Tree, View};
+  /// use dovetail_core::host::{TestClock, run_task_messages, timers_waiting};
+  ///
+  /// struct Notice;
+  ///
+  /// impl Component for Notice {
+  ///   type Props = ();
+  ///
+  ///   fn build(_: &(), cx: &mut BuildContext<'_>) -> View {
+  ///     let shown = cx.use_state(|| true);
+  ///     // Hides the notice after five seconds. Started once, in the first
+  ///     // build, so it belongs to `Notice`.
+  ///     cx.use_state(|| {
+  ///       Task::after(
+  ///         Duration::from_secs(5),
+  ///         Callback::new(move |()| shown.set(false)),
+  ///       )
+  ///     });
+  ///     View::Empty
+  ///   }
+  /// }
+  ///
+  /// let clock = TestClock::install();
+  /// let mut tree = Tree::new();
+  /// tree.mount(View::component::<Notice>(()));
+  /// assert_eq!(timers_waiting(), 1);
+  /// // The notice goes before its timer is due, and its timer goes with it.
+  /// tree.unmount();
+  /// assert_eq!(timers_waiting(), 0);
+  /// clock.advance(Duration::from_secs(10));
+  /// run_task_messages();
+  /// # dovetail_core::host::set_clock(None);
+  /// ```
+  ///
+  /// A timer that must fire even after its component has gone, such as
+  /// one that saves, starts with no owner:
+  ///
+  /// ```
+  /// # use std::time::Duration;
+  /// # use dovetail_core::{Callback, Task, with_owner};
+  /// # fn save() {}
+  /// let task = with_owner(None, || {
+  ///   Task::after(Duration::from_secs(1), Callback::new(|()| save()))
+  /// });
+  /// # task.cancel();
+  /// ```
   pub fn after(
     delay: Duration,
     then: Callback<()>,
@@ -255,6 +319,7 @@ impl Task {
         }
       }),
       due: Some(crate::clock::now() + delay),
+      owner: reactive::owner(),
     };
     TASKS.with_borrow_mut(|t| t.insert(id, entry));
     // The new timer is shown as running.
@@ -270,6 +335,40 @@ impl Task {
 ///
 /// Work that is cancelled should return an error soon after; the task
 /// then ends as [`TaskEnd::Cancelled`]. [`TaskContext::check`] gives one.
+///
+/// The task belongs to the component that is the [`owner`](crate::owner)
+/// when it starts: the one building, or the one whose event handler or
+/// callback is running. If that component is removed first, as when its
+/// window closes, the task is cancelled, so [`TaskContext::check`] stops
+/// its work, and neither `on_progress` nor `on_end` is called again. So
+/// both may change the component's state with `update` (D0046).
+///
+/// ```
+/// use dovetail_core::{Callback, Cancelled, TaskEnd, spawn_task};
+///
+/// let task = spawn_task(
+///   |cx| {
+///     let mut total = 0u64;
+///     for n in 0..1_000u64 {
+///       // Stops here once the task is cancelled, or its owner removed.
+///       cx.check()?;
+///       total += n;
+///     }
+///     Ok::<_, Cancelled>(total)
+///   },
+///   None,
+///   Callback::new(|end: TaskEnd<u64, Cancelled>| {
+///     // Here a component would show `end` with `update`.
+///     let _ = end;
+///   }),
+/// );
+/// # task.cancel();
+/// ```
+///
+/// Work that must go on after its component has gone, such as saving a
+/// file the user asked to save, starts with no owner, through
+/// [`with_owner(None, ..)`](crate::with_owner). Its callbacks then must
+/// not assume the component is still there.
 pub fn spawn_task<T: Send + 'static, E: Send + 'static>(
   work: impl FnOnce(&TaskContext) -> Result<T, E> + Send + 'static,
   on_progress: Option<Callback<Progress>>,
@@ -299,6 +398,7 @@ pub fn spawn_task<T: Send + 'static, E: Send + 'static>(
       on_end.call(end);
     }),
     due: None,
+    owner: reactive::owner(),
   };
   TASKS.with_borrow_mut(|t| t.insert(id, entry));
   let cx = TaskContext(shared);
@@ -367,6 +467,37 @@ pub fn run_task_messages() -> usize {
       }
     }
   }
+  count
+}
+
+/// Ends the timers and tasks owned by component `id`, which is being
+/// removed (D0046). A task's work is told it was cancelled. Their callbacks
+/// are dropped without being called. Returns how many ended.
+pub(crate) fn end_owned_by(id: ComponentId) -> usize {
+  let ended: Vec<Entry> = TASKS.with_borrow_mut(|t| {
+    if t.is_empty() {
+      return Vec::new();
+    }
+    let ids: Vec<u64> = t
+      .iter()
+      .filter(|(_, e)| e.owner == Some(id))
+      .map(|(task, _)| *task)
+      .collect();
+    ids
+      .into_iter()
+      .filter_map(|task| t.remove(&task))
+      .collect()
+  });
+  for entry in &ended {
+    entry
+      .shared
+      .cancelled
+      .store(true, Ordering::Relaxed);
+  }
+  let count = ended.len();
+  // The callbacks drop here, with the list released, so their `Drop` may
+  // start or end other tasks.
+  drop(ended);
   count
 }
 
@@ -552,6 +683,47 @@ mod tests {
     wait_for(kept);
     wait_for(dropped);
     assert_eq!(calls.get(), 1);
+  }
+
+  #[test]
+  fn removing_a_component_ends_only_its_own_timers_and_tasks() {
+    let (mine, other) = (reactive::new_component(), reactive::new_component());
+    let calls = Rc::new(std::cell::Cell::new(0));
+    let timer = |owner| {
+      let c = Rc::clone(&calls);
+      reactive::with_owner(owner, || {
+        Task::after(
+          Duration::from_secs(60),
+          Callback::new(move |()| c.set(c.get() + 1)),
+        )
+      })
+    };
+    let (a, b, free) = (timer(Some(mine)), timer(Some(other)), timer(None));
+    let work = reactive::with_owner(Some(mine), || {
+      spawn_task(
+        |cx| -> Result<(), Cancelled> {
+          loop {
+            cx.check()?;
+            std::thread::sleep(Duration::from_millis(2));
+          }
+        },
+        None,
+        Callback::new(|_: TaskEnd<(), Cancelled>| panic!("never called")),
+      )
+    });
+    assert_eq!(end_owned_by(mine), 2);
+    assert!(!a.is_running() && !work.is_running());
+    assert!(b.is_running() && free.is_running());
+    // Its work stops, and its end is dropped.
+    std::thread::sleep(Duration::from_millis(30));
+    run_task_messages();
+    assert_eq!(end_owned_by(mine), 0);
+    reactive::dispose(other);
+    assert!(!b.is_running());
+    free.cancel();
+    wait_for(free);
+    assert_eq!(calls.get(), 0);
+    reactive::dispose(mine);
   }
 
   #[test]

@@ -31,6 +31,7 @@ Each bug has its own file, `B0001-short-name.md`, written from the [template](_t
 | [B0023](B0023-guide-chapter-9-panics-on-close.md) | The guide's chapter 9 self-test can panic as its windows close | Fixed | Medium | M35 | Windows |
 | [B0024](B0024-panic-in-a-timer-hangs-on-windows.md) | A panic in a timer or a task's result can hang the application on Windows | Fixed | High | M29 | Windows |
 | [B0025](B0025-gpu-dropped-before-first-frame-ends-process.md) | Dropping a window's GPU before its first frame can end the process on Windows | Open | Low | M29 | Windows |
+| [B0026](B0026-guide-chapter-8-drag-step-flaky.md) | The guide's chapter 8 self-test sometimes times out waiting for a dragged plant to move | Open | Low | M36 | Windows |
 
 ## Status words
 

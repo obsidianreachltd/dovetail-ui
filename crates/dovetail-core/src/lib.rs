@@ -101,7 +101,9 @@ pub use locale::{LayoutDirection, Locale, LocaleError};
 pub use menu::{MenuIcon, MenuItemSpec, MenuKey, MenuModel, MenuSpec};
 pub use panics::{PanicReport, Rescue, on_panic};
 pub use picture::{Fit, ICON_SCALE, Picture, PictureKind};
-pub use reactive::{ComponentId, Signal, StateError, create_signal};
+pub use reactive::{
+  ComponentId, Signal, StateError, create_signal, owner, with_owner,
+};
 pub use rich::{
   FontFamily, ParagraphStyle, RichText, SpanStyle, TextAlign, TextSpan,
 };

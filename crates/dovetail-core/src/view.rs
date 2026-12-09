@@ -5,6 +5,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use crate::element::Element;
+use crate::reactive::{ComponentId, Owned};
 use crate::tree::BuildContext;
 
 /// A reusable part of a UI.
@@ -245,22 +246,35 @@ fn props_eq_erased<C: Component>(
 /// A typed event handler. A child component calls it to send a value to
 /// the component that gave it.
 ///
+/// A callback belongs to the component that was its [`owner`] when it was
+/// made: the one building, or the owner of the callback running then. It
+/// runs as that component, so the timers and tasks it starts end when that
+/// component is removed (D0046).
+///
 /// Two callbacks are equal only if they are the same handler, so a parent
 /// that makes a new handler in each build also builds its child again.
-pub struct Callback<T>(Rc<dyn Fn(T)>);
+///
+/// [`owner`]: crate::owner
+pub struct Callback<T>(Rc<Owned<dyn Fn(T)>>);
 
 impl<T> Callback<T> {
-  /// A callback that runs `handler`.
+  /// A callback that runs `handler`, owned by the component that is the
+  /// [`owner`](crate::owner) now.
   pub fn new(handler: impl Fn(T) + 'static) -> Self {
-    Callback(Rc::new(handler))
+    Callback(Rc::new(Owned::new(handler)))
   }
 
-  /// Sends `value` to the handler.
+  /// Sends `value` to the handler, which runs as the callback's owner.
   pub fn call(
     &self,
     value: T,
   ) {
-    (self.0)(value);
+    self.0.with(|run| run(value));
+  }
+
+  /// The component this callback belongs to, if any.
+  pub fn owner(&self) -> Option<ComponentId> {
+    self.0.owner
   }
 }
 

@@ -287,39 +287,44 @@ mod cache {
       ImageSource::Bytes(b) => Some(Arc::downgrade(b)),
       _ => None,
     };
-    spawn_task(
-      move |_| match &wanted {
-        ImageSource::File(path) => Animation::open(path),
-        ImageSource::Bytes(bytes) => Animation::decode(bytes),
-        ImageSource::Bitmap(b) => Ok(Animation::still(b.clone())),
-        ImageSource::Animation(a) => Ok(a.clone()),
-      },
-      None,
-      Callback::new(move |end: TaskEnd<Animation, dovetail_image::Error>| {
-        let result = match end {
-          TaskEnd::Done(a) => Ok(a),
-          TaskEnd::Failed(e) => Err(e.to_string()),
-          TaskEnd::Panicked(e) => Err(e),
-          TaskEnd::Cancelled => Err("cancelled".to_string()),
-        };
-        let waiting = match &key {
-          Some(k) => CACHE.with_borrow_mut(|c| {
-            let waiting = match c.remove(k) {
-              Some(Entry::Loading(w)) => w,
-              _ => Vec::new(),
-            };
-            if let Ok(a) = &result {
-              c.insert(k.clone(), Entry::Ready(a.downgrade(), bytes.clone()));
-            }
-            waiting
-          }),
-          None => vec![done.clone()],
-        };
-        for w in waiting {
-          w.call(result.clone());
-        }
-      }),
-    );
+    // With no owner (M36, D0046): other images wait on the same decoding,
+    // so it must not end with the image that started it. Each waiting
+    // image's callback still runs as that image.
+    dovetail::with_owner(None, || {
+      spawn_task(
+        move |_| match &wanted {
+          ImageSource::File(path) => Animation::open(path),
+          ImageSource::Bytes(bytes) => Animation::decode(bytes),
+          ImageSource::Bitmap(b) => Ok(Animation::still(b.clone())),
+          ImageSource::Animation(a) => Ok(a.clone()),
+        },
+        None,
+        Callback::new(move |end: TaskEnd<Animation, dovetail_image::Error>| {
+          let result = match end {
+            TaskEnd::Done(a) => Ok(a),
+            TaskEnd::Failed(e) => Err(e.to_string()),
+            TaskEnd::Panicked(e) => Err(e),
+            TaskEnd::Cancelled => Err("cancelled".to_string()),
+          };
+          let waiting = match &key {
+            Some(k) => CACHE.with_borrow_mut(|c| {
+              let waiting = match c.remove(k) {
+                Some(Entry::Loading(w)) => w,
+                _ => Vec::new(),
+              };
+              if let Ok(a) = &result {
+                c.insert(k.clone(), Entry::Ready(a.downgrade(), bytes.clone()));
+              }
+              waiting
+            }),
+            None => vec![done.clone()],
+          };
+          for w in waiting {
+            w.call(result.clone());
+          }
+        }),
+      )
+    });
   }
 }
 
@@ -397,8 +402,11 @@ pub fn Image(
     let wanted = source.clone();
     let current = loader.clone();
     let finish = move |result: Result<Animation, String>| {
-      // A result for a source no longer shown is dropped.
-      if current.borrow().source.as_ref() != Some(&wanted) {
+      // A result for a source no longer shown is dropped, as is one for
+      // an image that has gone while another image's decoding ran.
+      if current.borrow().source.as_ref() != Some(&wanted)
+        || state.try_map(|_| ()).is_err()
+      {
         return;
       }
       let s = match &result {

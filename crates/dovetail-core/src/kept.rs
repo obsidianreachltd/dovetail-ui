@@ -523,16 +523,21 @@ impl Settings {
       return;
     }
     let weak: Weak<RefCell<Inner>> = Rc::downgrade(shared);
-    let task = Task::after(
-      Duration::ZERO,
-      Callback::new(move |()| {
-        if let Some(shared) = weak.upgrade() {
-          let mut inner = shared.borrow_mut();
-          inner.pending = None;
-          inner.write();
-        }
-      }),
-    );
+    // With no owner (D0046): the settings outlive the component whose
+    // handler changed them, so the write must not end with it. Holding
+    // only a weak pointer, the timer does nothing once the settings go.
+    let task = reactive::with_owner(None, || {
+      Task::after(
+        Duration::ZERO,
+        Callback::new(move |()| {
+          if let Some(shared) = weak.upgrade() {
+            let mut inner = shared.borrow_mut();
+            inner.pending = None;
+            inner.write();
+          }
+        }),
+      )
+    });
     shared.borrow_mut().pending = Some(task);
   }
 }
