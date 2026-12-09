@@ -35,6 +35,7 @@ mod frame;
 mod geometry;
 mod identity;
 mod input;
+mod kept;
 mod locale;
 mod menu;
 mod picture;
@@ -79,7 +80,7 @@ pub use element::{
 };
 pub use files::{
   Args, DroppedFiles, KeepFileError, add_to_system_recent, args, on_open_files,
-  queue_open_files, settings_dir,
+  queue_open_files, settings_dir, write_whole,
 };
 pub use focus::FocusTarget;
 pub use frame::{frame_requested, request_frame};
@@ -90,6 +91,7 @@ pub use input::{
   PointerButton, PointerEvent, PointerHandler, PointerKind, WheelEvent,
   WheelSource,
 };
+pub use kept::{Setting, Settings, SettingsReadError, WrongLine};
 pub use locale::{LayoutDirection, Locale, LocaleError};
 pub use menu::{MenuIcon, MenuItemSpec, MenuKey, MenuModel, MenuSpec};
 pub use picture::{Fit, ICON_SCALE, Picture, PictureKind};

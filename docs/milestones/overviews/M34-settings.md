@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M34 |
-| Status | Not started |
+| Status | In progress |
 | Depends on | M10, M11, M19 |
-| Plan | — |
+| Plan | [M34 plan](../plans/M34-settings.md) |
 | Report | — |
 
 ## Summary

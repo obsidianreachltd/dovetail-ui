@@ -237,6 +237,62 @@ pub(crate) fn read_kept<E>(
   }
 }
 
+/// Writes `bytes` to `path` safely, so a crash or a power cut leaves
+/// either the old file or the new one, never half of one (D0041).
+///
+/// It writes a fresh file beside the old one, named `path` with `.saving`
+/// added, syncs it to the disk, and renames it over the old one. When any
+/// of this fails, the fresh file is removed and the old one is left as it
+/// was. Like `std::fs::write`, it does not make the folder: a file kept in
+/// the settings folder makes the folder first.
+///
+/// ```
+/// let file = std::env::temp_dir().join("dovetail-doc-whole.txt");
+/// dovetail_core::write_whole(&file, b"written whole\n")?;
+/// assert_eq!(std::fs::read(&file)?, b"written whole\n");
+/// # std::fs::remove_file(&file)?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
+///
+/// # Errors
+///
+/// The system's error when the fresh file cannot be written or renamed,
+/// as when the folder is missing. An error of kind `InvalidInput` when
+/// `path` has no file name.
+pub fn write_whole(
+  path: &Path,
+  bytes: &[u8],
+) -> std::io::Result<()> {
+  write_whole_with(path, |file| std::io::Write::write_all(file, bytes))
+}
+
+/// [`write_whole`], with `write` filling the fresh file, so a test can
+/// stop it part way.
+fn write_whole_with(
+  path: &Path,
+  write: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+  let Some(name) = path.file_name() else {
+    return Err(std::io::Error::new(
+      std::io::ErrorKind::InvalidInput,
+      "the path has no file name",
+    ));
+  };
+  let mut fresh_name = name.to_owned();
+  fresh_name.push(".saving");
+  let fresh = path.with_file_name(fresh_name);
+  let written = std::fs::File::create(&fresh).and_then(|mut file| {
+    write(&mut file)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&fresh, path)
+  });
+  if written.is_err() {
+    let _ = std::fs::remove_file(&fresh);
+  }
+  written
+}
+
 #[cfg(test)]
 mod tests {
   use std::cell::RefCell;
@@ -304,5 +360,83 @@ mod tests {
       ]
     );
     clear_open_files_handler();
+  }
+
+  /// A fresh, empty folder for one test.
+  fn test_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir()
+      .join(format!("dovetail-files-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+  }
+
+  fn saving(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap().to_owned();
+    name.push(".saving");
+    path.with_file_name(name)
+  }
+
+  #[test]
+  fn a_whole_write_makes_a_new_file() {
+    let dir = test_dir("fresh");
+    let path = dir.join("kept.txt");
+    write_whole(&path, b"first\n").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"first\n");
+    assert!(!saving(&path).exists(), "the fresh file was renamed");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_whole_write_replaces_the_old_file() {
+    let dir = test_dir("replace");
+    let path = dir.join("kept.txt");
+    write_whole(&path, b"a longer first version\n").unwrap();
+    write_whole(&path, b"second\n").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"second\n");
+    assert!(!saving(&path).exists());
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_write_stopped_part_way_leaves_the_old_file_whole() {
+    let dir = test_dir("stopped");
+    let path = dir.join("kept.txt");
+    write_whole(&path, b"old and whole\n").unwrap();
+    let result = write_whole_with(&path, |file| {
+      std::io::Write::write_all(file, b"new and ha")?;
+      Err(std::io::Error::other("stopped part way"))
+    });
+    assert_eq!(result.unwrap_err().to_string(), "stopped part way");
+    assert_eq!(std::fs::read(&path).unwrap(), b"old and whole\n");
+    assert!(!saving(&path).exists(), "the fresh file was removed");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_fresh_file_that_cannot_be_made_leaves_the_old_file_whole() {
+    let dir = test_dir("blocked");
+    let path = dir.join("kept.txt");
+    write_whole(&path, b"old and whole\n").unwrap();
+    std::fs::create_dir_all(saving(&path)).unwrap();
+    assert!(write_whole(&path, b"new\n").is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"old and whole\n");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_missing_folder_is_an_error_and_is_not_made() {
+    let dir = test_dir("no-folder");
+    let missing = dir.join("missing");
+    let error = write_whole(&missing.join("kept.txt"), b"x").unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    assert!(!missing.exists(), "the folder is not made");
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_path_with_no_file_name_is_refused() {
+    let error = write_whole(Path::new(".."), b"x").unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
   }
 }

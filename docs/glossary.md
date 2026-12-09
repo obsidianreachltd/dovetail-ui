@@ -45,6 +45,7 @@ Plain meanings of the terms used in these documents.
 | Saved picture | A PNG kept beside a package's tests, which a picture test compares what is painted with (M20). |
 | Saved windows | Each window's place, size and state, kept as text under its name between runs, and fitted onto the monitors there are when it opens again (`SavedWindows`, M19). |
 | Session | One window's component tree, layout, focus and input state, with no window (`dovetail-session`, D0027). Tests run one directly. |
+| Settings | The user's choices, such as a theme or a shortcut, kept between runs as named values in a text file in the settings folder (`Settings`, M34, D0041). Not the system's settings, such as less motion, which the application reads but does not keep (`SystemSettings`, M18). |
 | Shaping | Turning text into the right glyphs and positions. Needed for scripts such as Arabic. |
 | Size | A width and height in logical pixels (`Size`, M30). Not the layout rule, which is a length. |
 | Surface | The area of a window that the GPU draws into. |

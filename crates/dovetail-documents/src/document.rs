@@ -306,28 +306,6 @@ impl<T: Clone + 'static> Document<T> {
   }
 }
 
-/// Writes `bytes` to `path` through a new file next to it, which then
-/// replaces the old one, so a failed save leaves the old file whole.
-fn write_whole(
-  path: &Path,
-  bytes: &[u8],
-) -> std::io::Result<()> {
-  let mut name = path
-    .file_name()
-    .ok_or_else(|| {
-      std::io::Error::new(std::io::ErrorKind::InvalidInput, "no file name")
-    })?
-    .to_owned();
-  name.push(".saving");
-  let fresh = path.with_file_name(name);
-  let written =
-    std::fs::write(&fresh, bytes).and_then(|()| std::fs::rename(&fresh, path));
-  if written.is_err() {
-    let _ = std::fs::remove_file(&fresh);
-  }
-  written
-}
-
 impl DocumentFile {
   /// True when there are changes that are not saved. Undoing back to what
   /// was saved counts as saved.
@@ -430,7 +408,7 @@ impl DocumentFile {
     path: &Path,
   ) -> Result<(), DocumentError> {
     let bytes = self.0.map(|s| Rc::clone(&s.ops.bytes));
-    write_whole(path, &bytes()).map_err(|e| DocumentError::Save {
+    dovetail::write_whole(path, &bytes()).map_err(|e| DocumentError::Save {
       path: path.to_owned(),
       source: Arc::new(e),
     })?;

@@ -224,8 +224,8 @@ impl Snapshots {
     self.stem.with_extension("recover")
   }
 
-  /// Writes a snapshot: to a new file first, which then replaces the old
-  /// one, so a crash while writing leaves the last snapshot whole.
+  /// Writes a snapshot safely, with `write_whole`, so a crash while
+  /// writing leaves the last snapshot whole.
   pub(crate) fn write(
     &mut self,
     kind: &str,
@@ -242,9 +242,7 @@ impl Snapshots {
     )
     .into_bytes();
     out.extend_from_slice(bytes);
-    let fresh = self.stem.with_extension("recover-new");
-    std::fs::write(&fresh, &out)?;
-    std::fs::rename(&fresh, self.file())?;
+    dovetail::write_whole(&self.file(), &out)?;
     self.pending_since = None;
     Ok(())
   }

@@ -11,10 +11,17 @@
 //! - that the switches make controls compact, docked panels islands, and
 //!   the look flat (M35).
 //!
-//! The system's appearance is changed from inside the program, so the
-//! user's settings are not touched.
+//! Then it chooses the dark theme and compact density, and closes the
+//! window at once, so only closing can write the change (M34). It checks
+//! the settings file, and runs the example again with `--reopen`, which
+//! checks that the window comes back dark and compact.
+//!
+//! The system's appearance is changed from inside the program, and the
+//! settings are kept in a fresh folder of the test's own, so the user's
+//! settings are not touched.
 
 use dovetail::theme::{ButtonLook, DisabledLook, TextFieldLook};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -25,7 +32,7 @@ use dovetail::prelude::*;
 use dovetail::theme::{ThemeData, choose, window_style};
 use dovetail::{Role, SystemAppearance, set_system_appearance};
 
-use crate::{Badge, CHOICE, Choice, LOOK, Look, themes};
+use crate::{Badge, Choice, Look, SETTINGS, chosen, themes};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
@@ -35,7 +42,23 @@ enum Step {
   SystemDark,
   SystemLight,
   SystemHighContrast,
+  /// The theme kept by the last run: dark and compact. Nothing is chosen.
+  Kept,
 }
+
+/// What the first run keeps, for the second to find.
+const KEPT: Look = Look {
+  compact: true,
+  islands: false,
+  flat: false,
+};
+
+/// The settings file the first run leaves.
+const KEPT_TEXT: &str = "dovetail-settings 1\n\
+                         look.compact = true\n\
+                         look.flat = false\n\
+                         look.islands = false\n\
+                         theme = dark\n";
 
 fn element(b: &LayoutBox) -> Option<&dovetail::Element> {
   match &b.content {
@@ -219,22 +242,35 @@ impl Step {
       Step::SystemHighContrast => {
         "and takes high contrast when the system asks for it".into()
       },
+      Step::Kept => {
+        "the dark theme and compact density chosen before came back".into()
+      },
     }
   }
 
   /// The switches at this step: all on for `Switched`, otherwise off.
   fn look(self) -> Look {
-    if self == Step::Switched {
-      Look { compact: true, islands: true, flat: true }
-    } else {
-      Look::default()
+    match self {
+      Step::Switched => Look { compact: true, islands: true, flat: true },
+      Step::Kept => KEPT,
+      _ => Look::default(),
+    }
+  }
+
+  /// The theme chosen at this step.
+  fn choice(self) -> Choice {
+    match self {
+      Step::Show(c) => c,
+      Step::Switched => Choice::Light,
+      Step::Kept => Choice::Dark,
+      _ => Choice::System,
     }
   }
 
   /// What the window should show at this step.
   fn wanted(self) -> ThemeData {
     let appearance = match self {
-      Step::Show(_) | Step::Switched | Step::SystemLight => {
+      Step::Show(_) | Step::Switched | Step::SystemLight | Step::Kept => {
         SystemAppearance::default()
       },
       Step::SystemDark => SystemAppearance { dark: true, ..Default::default() },
@@ -243,22 +279,21 @@ impl Step {
         ..Default::default()
       },
     };
-    let choice = match self {
-      Step::Show(c) => c,
-      Step::Switched => Choice::Light,
-      _ => Choice::System,
-    };
     set_system_appearance(appearance);
-    let (data, dark, mode) = themes(choice, self.look());
+    let (data, dark, mode) = themes(self.choice(), self.look());
     choose(&data, dark.as_ref(), mode)
   }
 }
 
 struct Test {
   main: Option<WindowId>,
+  /// The folder the settings are kept in.
+  folder: PathBuf,
   steps: Vec<Step>,
   at: usize,
   acted: bool,
+  /// At the end, choose the theme to keep, and close the window at once.
+  keep_at_end: bool,
 }
 
 static PASSED: AtomicBool = AtomicBool::new(false);
@@ -271,7 +306,8 @@ impl Application for Test {
     set_system_appearance(SystemAppearance::default());
     let options = WindowOptions::new("Themes self-test")
       .with_size(dovetail::Size::new(700.0, 560.0));
-    match cx.open_ui_window(options, ui! { crate::App {} }) {
+    let folder = Some(self.folder.clone());
+    match cx.open_ui_window(options, ui! { crate::App { folder: folder } }) {
       Ok(id) => self.main = Some(id),
       Err(e) => {
         println!("FAIL  could not open the window: {e}");
@@ -294,9 +330,7 @@ impl Application for Test {
     cx: &mut Context<'_>,
     _: WindowId,
   ) {
-    let (Some(main), Some(choice), Some(look)) =
-      (self.main, CHOICE.get(), LOOK.get())
-    else {
+    let (Some(main), Some(settings)) = (self.main, SETTINGS.get()) else {
       return;
     };
     let Some(&step) = self.steps.get(self.at) else {
@@ -304,14 +338,12 @@ impl Application for Test {
     };
     if !self.acted {
       // Choose the theme, and set the system's appearance, for this step.
-      let wanted = step.wanted();
-      let _ = wanted;
-      choice.set(match step {
-        Step::Show(c) => c,
-        Step::Switched => Choice::Light,
-        _ => Choice::System,
-      });
-      look.set(step.look());
+      // The kept theme is only looked at.
+      let _ = step.wanted();
+      if step != Step::Kept {
+        chosen(settings).set(step.choice());
+        step.look().keep(settings);
+      }
       self.acted = true;
       cx.request_redraw(main);
       return;
@@ -325,7 +357,13 @@ impl Application for Test {
         if self.at == self.steps.len() {
           set_system_appearance(SystemAppearance::default());
           PASSED.store(true, Ordering::Relaxed);
-          println!("PASS  light, dark, custom and system themes all work");
+          if self.keep_at_end {
+            println!("PASS  light, dark, custom and system themes all work");
+            // Nothing is written before the window closes, so closing
+            // must write the change.
+            chosen(settings).set(Choice::Dark);
+            KEPT.keep(settings);
+          }
           cx.close_window(main);
           return;
         }
@@ -367,9 +405,54 @@ impl Test {
   }
 }
 
-pub fn run() -> ExitCode {
+/// Runs `test`, and says whether it passed.
+fn run_test(test: Test) -> bool {
+  PASSED.store(false, Ordering::Relaxed);
+  match dovetail::desktop::run(test) {
+    Ok(()) => PASSED.load(Ordering::Relaxed),
+    Err(e) => {
+      eprintln!("themes: {e}");
+      false
+    },
+  }
+}
+
+/// The second run: opens the example on the settings the first one kept.
+fn reopen(folder: &Path) -> ExitCode {
   let test = Test {
     main: None,
+    folder: folder.to_owned(),
+    steps: vec![Step::Kept],
+    at: 0,
+    acted: false,
+    keep_at_end: false,
+  };
+  if run_test(test) {
+    ExitCode::SUCCESS
+  } else {
+    ExitCode::FAILURE
+  }
+}
+
+pub fn run() -> ExitCode {
+  let mut args = std::env::args().skip_while(|a| a != "--reopen");
+  if let Some(folder) = args.nth(1) {
+    return reopen(Path::new(&folder));
+  }
+  let folder = std::env::temp_dir()
+    .join(format!("dovetail-themes-self-test-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&folder);
+  let result = first_run(&folder);
+  let _ = std::fs::remove_dir_all(&folder);
+  result
+}
+
+/// The first run: every theme, then the theme to keep, then a second run
+/// of the example to find it.
+fn first_run(folder: &Path) -> ExitCode {
+  let test = Test {
+    main: None,
+    folder: folder.to_owned(),
     steps: vec![
       Step::Show(Choice::Light),
       Step::Switched,
@@ -382,12 +465,48 @@ pub fn run() -> ExitCode {
     ],
     at: 0,
     acted: false,
+    keep_at_end: true,
   };
-  match dovetail::desktop::run(test) {
-    Ok(()) if PASSED.load(Ordering::Relaxed) => ExitCode::SUCCESS,
-    Ok(()) => ExitCode::FAILURE,
+  if !run_test(test) {
+    return ExitCode::FAILURE;
+  }
+  let file = folder.join("settings.txt");
+  match std::fs::read_to_string(&file) {
+    Ok(text) if text == KEPT_TEXT => {
+      println!(
+        "PASS  closing the window wrote the theme to {}",
+        file.display()
+      );
+    },
+    Ok(text) => {
+      println!("FAIL  the settings file reads:\n{text}\nnot:\n{KEPT_TEXT}");
+      return ExitCode::FAILURE;
+    },
     Err(e) => {
-      eprintln!("themes: {e}");
+      println!("FAIL  no settings file at {}: {e}", file.display());
+      return ExitCode::FAILURE;
+    },
+  }
+  // The window cannot open again in this run: the program ends with its
+  // last window. So the example is run again, on the same folder.
+  let status = std::env::current_exe().and_then(|exe| {
+    std::process::Command::new(exe)
+      .arg("--self-test")
+      .arg("--reopen")
+      .arg(folder)
+      .status()
+  });
+  match status {
+    Ok(s) if s.success() => {
+      println!("PASS  the theme and switches are kept between runs");
+      ExitCode::SUCCESS
+    },
+    Ok(s) => {
+      println!("FAIL  the second run ended with {s}");
+      ExitCode::FAILURE
+    },
+    Err(e) => {
+      println!("FAIL  the second run could not start: {e}");
       ExitCode::FAILURE
     },
   }

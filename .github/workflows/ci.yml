@@ -136,6 +136,14 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p example-motion -- --self-test
+      # Every theme in the window, and the theme kept with `Settings` when
+      # the window closes and found again by a second run (M14, M34).
+      - name: Themes self-test (M14, M34)
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p example-themes -- --self-test
       # Several windows closed and opened again in their places, a modal
       # window, full screen, and the exit policy (M19).
       - name: Multi-window self-test (M19)

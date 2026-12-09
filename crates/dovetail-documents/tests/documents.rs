@@ -373,6 +373,39 @@ fn unsaved_work_is_recovered_after_the_program_stops() {
   let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Recent files are written safely (M34): a write that fails leaves the
+/// old list whole, and the next change writes it.
+#[test]
+fn a_recent_list_that_cannot_be_written_is_left_whole() {
+  use dovetail_documents::RecentFiles;
+
+  let dir = folder("recent-whole");
+  let list = dir.join("recent.txt");
+  let (_tree, recent) = owned({
+    let list = list.clone();
+    move || RecentFiles::kept_in(Some(list), 3)
+  });
+  let (a, b) = (dir.join("a.list"), dir.join("b.list"));
+  recent.add(&a);
+  let old = std::fs::read_to_string(&list).expect("the list");
+
+  // A folder where the fresh file would go stops the write part way.
+  std::fs::create_dir_all(dir.join("recent.txt.saving")).unwrap();
+  recent.add(&b);
+  assert_eq!(
+    recent.files(),
+    [b.clone(), a.clone()],
+    "right while it runs"
+  );
+  assert_eq!(std::fs::read_to_string(&list).unwrap(), old, "left whole");
+
+  std::fs::remove_dir(dir.join("recent.txt.saving")).unwrap();
+  recent.remove(&a);
+  let (_tree, again) = owned(move || RecentFiles::kept_in(Some(list), 3));
+  assert_eq!(again.files(), [b], "written when it next changes");
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Recent files (M21): newest first, with no copies, kept to the limit,
 /// read back from their file in a later run, and fed by the document's
 /// opening and saving. Opening a recent file asks first about unsaved

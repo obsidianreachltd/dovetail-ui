@@ -242,6 +242,7 @@ Instructions for coding agents working in this project. People can follow them t
 - **State is made while a component builds,** with `use_state`. This includes framework objects such as `Commands`, `Dock`, `Document`, `Selection` and `Expansion`, for example `use_state(Commands::new)`.
 - **Keep state in signals, not in views.** Views are built again often. Docking builds a panel's content again when the panel moves.
 - **Top-level windows are `Window` components,** opened while shown and closed when they go. Keep their places in `SavedWindows`, by name.
+- **Keep the user's choices in `Settings`,** such as a theme or a unit, in a file in `dovetail::settings_dir`. Make it with `use_state(Settings::new)`, and do not write files of your own for them.
 - **Edits go through `History`,** so they can be undone. Change a `Document` only with `edit`.
 - **Colours come from the theme,** through `theme()`. Do not write fixed colours, so that light, dark and high-contrast themes all work.
 - **Words come from `messages/`,** shown with `tr!`. Add each new message to `en.ftl`.
@@ -695,6 +696,7 @@ mod tests {
       "`use_state`",
       "signals, not in views",
       "`Window` components",
+      "`Settings`",
       "`History`",
       "`theme()`",
       "`use_animated`",

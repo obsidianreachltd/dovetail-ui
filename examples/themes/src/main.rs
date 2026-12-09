@@ -8,15 +8,22 @@
 //! - Three switches change the look (M35): compact density, docked panels
 //!   as islands, shown on a small dock, and the flat look, with no
 //!   shadows.
+//! - The theme and the switches are kept between runs with `Settings`
+//!   (M34), in `settings.txt` in the settings folder, or in the folder
+//!   given with `--settings <folder>`.
 //! - `cargo run -p example-themes -- --self-test` chooses each theme,
 //!   checks the colours of the window and its controls, checks that the
 //!   override changes only its own section, and switches the system mode
-//!   from inside the program.
+//!   from inside the program. It then chooses a theme, closes the window,
+//!   and opens the example again to see that the choice was kept.
 
 mod self_test;
 
 use std::cell::Cell;
+use std::fmt;
+use std::path::PathBuf;
 use std::process::ExitCode;
+use std::str::FromStr;
 
 use dovetail::docking::{
   Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack, placeholder,
@@ -25,7 +32,9 @@ use dovetail::prelude::*;
 use dovetail::theme::{
   Brightness, Density, Theme, ThemeData, ThemeMode, theme,
 };
-use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
+use dovetail::{
+  Edges, Element, ElementKind, Length, Role, Setting, Settings, Style,
+};
 
 /// The themes the window can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +43,45 @@ pub(crate) enum Choice {
   Dark,
   Custom,
   System,
+}
+
+/// Each choice with the name it is kept as.
+const CHOICES: [(&str, Choice); 4] = [
+  ("light", Choice::Light),
+  ("dark", Choice::Dark),
+  ("custom", Choice::Custom),
+  ("system", Choice::System),
+];
+
+/// A choice is kept by name, such as `theme = dark`.
+impl fmt::Display for Choice {
+  fn fmt(
+    &self,
+    f: &mut fmt::Formatter<'_>,
+  ) -> fmt::Result {
+    let (name, _) = CHOICES
+      .iter()
+      .find(|(_, c)| c == self)
+      .expect("every choice has a name");
+    f.write_str(name)
+  }
+}
+
+impl FromStr for Choice {
+  type Err = String;
+
+  fn from_str(text: &str) -> Result<Choice, String> {
+    CHOICES
+      .iter()
+      .find(|(name, _)| *name == text)
+      .map(|(_, c)| *c)
+      .ok_or_else(|| format!("`{text}` is not a theme"))
+  }
+}
+
+/// The theme chosen, kept as `theme`.
+pub(crate) fn chosen(settings: Settings) -> Setting<Choice> {
+  settings.setting("theme", Choice::Light)
 }
 
 /// An application's own value in its theme: a badge's colours.
@@ -58,6 +106,26 @@ pub(crate) struct Look {
 }
 
 impl Look {
+  /// The switches kept in `settings`, as `look.compact`, `look.islands`
+  /// and `look.flat`. Reading them makes the component a reader.
+  pub(crate) fn kept(settings: Settings) -> Look {
+    Look {
+      compact: settings.setting("look.compact", false).get(),
+      islands: settings.setting("look.islands", false).get(),
+      flat: settings.setting("look.flat", false).get(),
+    }
+  }
+
+  /// Keeps the switches in `settings`.
+  pub(crate) fn keep(
+    self,
+    settings: Settings,
+  ) {
+    settings.set("look.compact", self.compact);
+    settings.set("look.islands", self.islands);
+    settings.set("look.flat", self.flat);
+  }
+
   fn apply(
     self,
     mut t: ThemeData,
@@ -104,10 +172,8 @@ pub(crate) fn themes(
 }
 
 thread_local! {
-  /// The choice, for the self-test.
-  pub(crate) static CHOICE: Cell<Option<Signal<Choice>>> = const { Cell::new(None) };
-  /// The look, for the self-test.
-  pub(crate) static LOOK: Cell<Option<Signal<Look>>> = const { Cell::new(None) };
+  /// The settings, for the self-test.
+  pub(crate) static SETTINGS: Cell<Option<Settings>> = const { Cell::new(None) };
 }
 
 /// A small label in the theme extension's colours.
@@ -204,26 +270,28 @@ fn SmallDock() -> View {
     .into()
 }
 
-/// Switches for density, islands and the flat look.
+/// Switches for density, islands and the flat look, kept in `settings`.
 #[component]
-fn LookSwitches(look: Signal<Look>) -> View {
-  let l = look.get();
+fn LookSwitches(settings: Settings) -> View {
+  let compact = settings.setting("look.compact", false);
+  let islands = settings.setting("look.islands", false);
+  let flat = settings.setting("look.flat", false);
   ui! {
     Row {
       Toggle {
-        value: l.compact,
+        value: compact.get(),
         label: "Compact",
-        on_change: move |v| look.update(|l| l.compact = v),
+        on_change: move |v| compact.set(v),
       }
       Toggle {
-        value: l.islands,
+        value: islands.get(),
         label: "Islands",
-        on_change: move |v| look.update(|l| l.islands = v),
+        on_change: move |v| islands.set(v),
       }
       Toggle {
-        value: l.flat,
+        value: flat.get(),
         label: "Flat",
-        on_change: move |v| look.update(|l| l.flat = v),
+        on_change: move |v| flat.set(v),
       }
     }
   }
@@ -265,7 +333,7 @@ fn Sample() -> View {
 }
 
 #[component]
-fn Chooser(choice: Signal<Choice>) -> View {
+fn Chooser(choice: Setting<Choice>) -> View {
   let button = |label: &'static str, c: Choice| {
     let chosen = choice.get() == c;
     ui! {
@@ -288,13 +356,23 @@ fn Chooser(choice: Signal<Choice>) -> View {
     .into()
 }
 
+/// The window. Its theme and switches are kept in `settings.txt` in
+/// `folder`, or only while it runs with `None`.
 #[component]
-fn App() -> View {
-  let choice = use_state(|| Choice::Light);
-  let look = use_state(Look::default);
-  CHOICE.set(Some(choice));
-  LOOK.set(Some(look));
-  let (data, dark, mode) = themes(choice.get(), look.get());
+pub(crate) fn App(folder: Option<PathBuf>) -> View {
+  let settings = use_state(|| {
+    let settings = Settings::new();
+    if let Some(folder) = &folder
+      && let Err(e) = settings.keep_in_file(folder.join("settings.txt"))
+    {
+      eprintln!("themes: the settings could not all be read: {e}");
+    }
+    settings
+  })
+  .get();
+  SETTINGS.set(Some(settings));
+  let choice = chosen(settings);
+  let (data, dark, mode) = themes(choice.get(), Look::kept(settings));
   let content: View = Element::new(ElementKind::Column)
     .style(Style {
       gap: 16.0,
@@ -304,7 +382,7 @@ fn App() -> View {
     })
     .children([
       ui! { Chooser { choice: choice } },
-      ui! { LookSwitches { look: look } },
+      ui! { LookSwitches { settings: settings } },
       ui! { Sample {} },
     ])
     .into();
@@ -318,11 +396,22 @@ fn App() -> View {
   }
 }
 
+/// The folder given with `--settings <folder>`, or the settings folder.
+fn settings_folder() -> Option<PathBuf> {
+  let args = dovetail::args();
+  let given = std::env::args()
+    .skip_while(|a| a != "--settings")
+    .nth(1)
+    .map(|f| args.folder.join(f));
+  given.or_else(|| dovetail::settings_dir("dovetail-themes"))
+}
+
 fn main() -> ExitCode {
   if std::env::args().any(|a| a == "--self-test") {
     return self_test::run();
   }
-  match dovetail::run("Themes", ui! { App {} }) {
+  let folder = settings_folder();
+  match dovetail::run("Themes", ui! { App { folder: folder } }) {
     Ok(()) => ExitCode::SUCCESS,
     Err(e) => {
       eprintln!("themes: {e}");

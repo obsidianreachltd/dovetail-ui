@@ -20,6 +20,7 @@ extern crate dovetail_core as dovetail;
 
 pub mod color;
 mod data;
+mod names;
 mod scheme;
 
 pub use data::{
@@ -36,6 +37,7 @@ pub use data::{
 use std::cell::RefCell;
 use std::rc::Rc;
 
+pub use names::ParseChoiceError;
 pub use scheme::{Brightness, ColorScheme, DOVETAIL_BLUE, TEXT_CONTRAST};
 
 use dovetail::{

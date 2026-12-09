@@ -196,7 +196,7 @@ impl SavedWindows {
       if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
       }
-      match std::fs::write(&*path, &text) {
+      match crate::files::write_whole(path, text.as_bytes()) {
         Ok(()) => {
           *written = text;
           *write_error = None;
@@ -517,6 +517,33 @@ mod tests {
       "rubbish",
       "left as it was"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_write_that_fails_leaves_the_old_file_whole() {
+    let dir = std::env::temp_dir()
+      .join(format!("dovetail-saved-whole-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("windows.txt");
+    let saved = SavedWindows::new();
+    assert_eq!(saved.keep_in_file(&path), Ok(()));
+    saved.set("main", example().get("main").unwrap());
+    let old = std::fs::read_to_string(&path).expect("written");
+
+    // A folder where the fresh file would go stops the write part way.
+    std::fs::create_dir_all(dir.join("windows.txt.saving")).unwrap();
+    saved.set_state("main", WindowState::Normal);
+    assert!(saved.write_error().is_some(), "the error is kept");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), old, "left whole");
+
+    std::fs::remove_dir(dir.join("windows.txt.saving")).unwrap();
+    saved.forget("main");
+    assert!(
+      saved.write_error().is_none(),
+      "written when it next changes"
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), saved.to_text());
     let _ = std::fs::remove_dir_all(&dir);
   }
 }
