@@ -95,26 +95,10 @@ jobs:
         timeout-minutes: 12
         shell: bash
         run: |
-          # On Linux the tests run one at a time: lavapipe has crashed with
-          # signal 11 when tests made their own devices at the same time (issue #30).
-          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; ONE="--test-threads=1"; else RUN=""; ONE=""; fi
-          $RUN cargo test -p dovetail-render --all-features -- --ignored $ONE
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo test -p dovetail-render --all-features -- --ignored
           # Pictures compared with saved ones (M20).
-          $RUN cargo test -p dovetail-testing --features pictures -- --ignored $ONE
-      # If they still fail on Linux, run each GPU test binary again under gdb,
-      # to show which test crashed and where (issue #30).
-      - name: Backtrace of a GPU test crash (Linux)
-        if: failure() && runner.os == 'Linux'
-        timeout-minutes: 10
-        run: |
-          sudo apt-get install -y gdb
-          lscpu | grep -E 'Model name|Flags' | cut -c1-300
-          dpkg -l mesa-vulkan-drivers | tail -1
-          for bin in $(cargo test -p dovetail-render --all-features --tests --no-run --message-format=json | jq -r 'select(.executable != null) | .executable'); do
-            echo "::group::$(basename "$bin")"
-            xvfb-run -a gdb -batch -ex run -ex 'thread apply all bt 30' --args "$bin" --ignored
-            echo "::endgroup::"
-          done
+          $RUN cargo test -p dovetail-testing --features pictures -- --ignored
       # Tests with real windows, run from `cargo test` on the main thread
       # with the event loop pumped a step at a time (M20, D0026). They
       # replace the prototype's run.
