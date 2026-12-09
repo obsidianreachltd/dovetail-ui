@@ -1,0 +1,97 @@
+# Runs the GPU tests many times in parallel on Linux, to find out whether
+# lavapipe still crashes there (issue #30). CI runs them one at a time on
+# Linux to avoid that crash. Since then, `setup_lock` has made instances,
+# devices and the painter's pipelines one thread at a time, which was the
+# suspected cause. If this passes, CI can run them in parallel again.
+#
+# Several jobs at once, so they are likely to land on different runner
+# processors: the crash may depend on the processor. A crash leaves a core
+# file, and gdb prints a backtrace of every thread from it.
+#
+# Run it by hand from the Actions tab, or by pushing a branch named
+# `gpu-stress/...`.
+name: GPU stress (Linux)
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Rounds of every GPU test binary per job
+        default: "50"
+  push:
+    branches: ["gpu-stress/**"]
+
+env:
+  CARGO_TERM_COLOR: always
+  ROUNDS: ${{ inputs.rounds || '50' }}
+
+jobs:
+  stress:
+    name: GPU stress (job ${{ matrix.job }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Install a display server, software Vulkan and gdb
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          xvfb mesa-vulkan-drivers libvulkan1 gdb jq
+          libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2
+          fonts-dejavu-core
+      - name: The runner's processor and lavapipe
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)|Flags' | cut -c1-300
+          dpkg -l mesa-vulkan-drivers | tail -1
+      - name: Build the GPU tests
+        run: |
+          {
+            cargo test -p dovetail-render --all-features --tests --no-run --message-format=json
+            cargo test -p dovetail-testing --features pictures --test pictures --no-run --message-format=json
+          } | jq -r 'select(.executable != null) | .executable' > bins.txt
+          cat bins.txt
+      # Every binary runs its tests in parallel, as on Windows and macOS.
+      - name: Run the GPU tests in parallel, again and again
+        shell: bash
+        run: |
+          # Keep going after a crash, to count them all.
+          set +e
+          mkdir -p /tmp/cores
+          sudo sysctl -w kernel.core_pattern=/tmp/cores/core.%e.%p
+          ulimit -c unlimited
+          crashes=0
+          failures=0
+          for round in $(seq 1 "$ROUNDS"); do
+            while read -r bin; do
+              xvfb-run -a "$bin" --ignored > out.txt 2>&1
+              code=$?
+              if [ $code -ge 128 ]; then
+                crashes=$((crashes + 1))
+                echo "::error::round $round: $(basename "$bin") ended with signal $((code - 128))"
+                tail -20 out.txt
+              elif [ $code -ne 0 ]; then
+                failures=$((failures + 1))
+                echo "::warning::round $round: $(basename "$bin") failed (exit $code)"
+                grep -E 'FAILED|panicked' out.txt | head -10
+              fi
+            done < bins.txt
+          done
+          echo "Rounds: $ROUNDS. Crashes: $crashes. Other failures: $failures."
+          [ $crashes -eq 0 ] && [ $failures -eq 0 ]
+      - name: Backtraces from the crashes
+        if: failure()
+        shell: bash
+        run: |
+          for core in /tmp/cores/core.*; do
+            [ -e "$core" ] || continue
+            name=$(basename "$core" | cut -d. -f2)
+            bin=$(grep "/$name" bins.txt | head -1)
+            echo "::group::$core ($bin)"
+            gdb -batch -ex 'thread apply all bt 40' "$bin" "$core"
+            echo "::endgroup::"
+          done
