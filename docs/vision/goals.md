@@ -4,18 +4,18 @@ Dovetail UI is a Rust framework for building polished desktop applications on Wi
 
 ## Purpose
 
-The framework is the product (see [D0001](../decisions/D0001-framework-is-the-product.md)). Other developers should be able to build serious desktop applications of every kind with it: tools and utilities, dashboards, creative and engineering software, and applications that open and save documents.
+The framework is the product (see [D0001](../milestones/M00-workspace-foundation.md)). Other developers should be able to build serious desktop applications of every kind with it: tools and utilities, dashboards, creative and engineering software, and applications that open and save documents.
 
 Document-based editors are the hardest case, not the only one. Their needs, such as a GPU canvas, docking panels, undo and documents, are in packages of their own, so simpler applications leave them out.
 
-The most demanding application in mind is a printed circuit board (PCB) design tool with the ambition of Altium. A small PCB-like editor is built alongside the framework to prove that it works (see [R01](../milestones/overviews/R01-first-release.md)). That editor is a test bed, not the product.
+The most demanding application in mind is a printed circuit board (PCB) design tool with the ambition of Altium. A small PCB-like editor is built alongside the framework to prove that it works (see [R01](../milestones/R01-first-release.md)). That editor is a test bed, not the product.
 
 ## Names
 
 - Project name: Dovetail UI.
 - Command and crate prefix: `dovetail`.
 - Intended website: `dovetailui.dev`.
-- Whether these names are free on crates.io, and whether the domain is free, still needs checking (milestone [M00](../milestones/overviews/M00-workspace-foundation.md)).
+- Whether these names are free on crates.io, and whether the domain is free, still needs checking (milestone [M00](../milestones/M00-workspace-foundation.md)).
 
 ## Developer experience
 
@@ -29,7 +29,7 @@ dovetail build --release
 
 - `dovetail new` creates a small application that works straight away and shows clearly where to add things.
 - `dovetail dev` runs the application while you work on it.
-- `dovetail build` makes builds for a platform, and packages them for installing ([M27](../milestones/overviews/M27-packaging.md)).
+- `dovetail build` makes builds for a platform, and packages them for installing ([M27](../milestones/M27-packaging.md)).
 
 Developers add packages of widgets and capabilities only when they need them.
 
@@ -41,7 +41,7 @@ Changes should be quick to see. The first aim is a reliable rebuild-and-restart 
 
 ## First release and later
 
-The first release ([R01](../milestones/overviews/R01-first-release.md)) is kept small enough to build and test properly. It comes after more milestones than first planned, so it may gain more of the items below. It includes:
+The first release ([R01](../milestones/R01-first-release.md)) is kept small enough to build and test properly. It comes after more milestones than first planned, so it may gain more of the items below. It includes:
 
 - the command line tool, with `new`, `dev` and `build`
 - a window with a declarative component tree
@@ -61,11 +61,11 @@ The first release ([R01](../milestones/overviews/R01-first-release.md)) is kept 
 - tools for testing an application's interface
 - files dropped on a window, opened from the system, and recent files
 - translated text, local number and date formats, and mirrored layouts
-- notifications, a tray icon, and progress on the taskbar or dock ([M23](../milestones/overviews/M23-notifications-and-tray.md))
-- printing and saving as PDF ([M24](../milestones/overviews/M24-printing.md))
-- packages for installing on each system ([M27](../milestones/overviews/M27-packaging.md))
-- a guide for developers new to Dovetail ([M28](../milestones/overviews/M28-guide.md))
-- a log, and a report when an application panics ([M29](../milestones/overviews/M29-diagnostics.md))
+- notifications, a tray icon, and progress on the taskbar or dock ([M23](../milestones/M23-notifications-and-tray.md))
+- printing and saving as PDF ([M24](../milestones/M24-printing.md))
+- packages for installing on each system ([M27](../milestones/M27-packaging.md))
+- a guide for developers new to Dovetail ([M28](../milestones/M28-guide.md))
+- a log, and a report when an application panics ([M29](../milestones/M29-diagnostics.md))
 - builds on Windows, Linux and macOS
 
 Later capabilities include:

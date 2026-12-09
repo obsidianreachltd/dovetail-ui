@@ -611,8 +611,7 @@ impl Shell {
       self.proxy.clone(),
     );
     entry.window.set_visible(true);
-    // After the adapter: on macOS a child window is shown as it is added
-    // (B0014).
+    // After the adapter: on macOS a child window is shown as it is added.
     if let Some(owner) = &owner {
       crate::platform::make_owned(&entry.window, owner);
     }
@@ -1179,7 +1178,7 @@ struct WindowEntry {
   /// The state it was last asked for, until the system shows it (M19).
   wanted: std::cell::Cell<Option<manage::Wanted>>,
   /// Its title, as last set. winit cannot read it back on X11, where
-  /// `Window::title` is always empty (B0012).
+  /// `Window::title` is always empty.
   title: String,
   /// Where it is in its normal state, to go back to from maximised. AppKit
   /// does not always take a window back there (M19).
@@ -1234,7 +1233,7 @@ struct UiWindow {
 /// Whether input is logged: the `input` part's details, which
 /// `DOVETAIL_LOG=input=detail` or `DOVETAIL_LOG_INPUT` turn on. They have
 /// every key, input method and focus event, to look into input bugs such
-/// as B0004.
+/// as a letter typed twice.
 fn input_log() -> bool {
   dovetail_core::log::enabled(dovetail_core::log::Level::Detail, "input")
 }
@@ -1480,7 +1479,7 @@ impl Shell {
     }
     let window_scale = window.scale_factor();
     // On macOS a window opened at a place is checked to be there, and put
-    // there if it is not (B0013).
+    // there if it is not.
     let check_place = manage::PUT_BACK_NORMAL
       && options.state == WindowState::Normal
       && asked_position.is_some();
@@ -2386,7 +2385,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
       },
       // A key held while a window gains focus arrives as a synthetic
       // press (Windows and X11). It is not a new press: without this check,
-      // a key that opens a window opens one after another while held (B0003).
+      // a key that opens a window opens one after another while held.
       WindowEvent::ModifiersChanged(modifiers) => {
         let state = modifiers.state();
         self.shell.modifiers = Modifiers {

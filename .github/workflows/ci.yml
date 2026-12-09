@@ -96,13 +96,13 @@ jobs:
         shell: bash
         run: |
           # On Linux the tests run one at a time: lavapipe has crashed with
-          # signal 11 when tests made their own devices at the same time (B0007).
+          # signal 11 when tests made their own devices at the same time (issue #30).
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; ONE="--test-threads=1"; else RUN=""; ONE=""; fi
           $RUN cargo test -p dovetail-render --all-features -- --ignored $ONE
           # Pictures compared with saved ones (M20).
           $RUN cargo test -p dovetail-testing --features pictures -- --ignored $ONE
       # If they still fail on Linux, run each GPU test binary again under gdb,
-      # to show which test crashed and where (B0007).
+      # to show which test crashed and where (issue #30).
       - name: Backtrace of a GPU test crash (Linux)
         if: failure() && runner.os == 'Linux'
         timeout-minutes: 10
@@ -146,7 +146,7 @@ jobs:
           $RUN cargo run -p example-themes -- --self-test
       # Editing, saving and recovery after the program is killed (M11),
       # and a copy that panics in a timer: it must end with code 101,
-      # write a report and save its work for the next start (M29, B0024).
+      # write a report and save its work for the next start (M29).
       - name: Documents self-test (M11, M29)
         timeout-minutes: 6
         shell: bash

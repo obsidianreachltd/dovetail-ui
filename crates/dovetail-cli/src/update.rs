@@ -124,7 +124,7 @@ pub fn run(options: &Options) -> Result<(), String> {
     None => Some(latest_tag()?),
   };
   if options.check {
-    // The release asked for, or else the latest (B0019).
+    // The release asked for, or else the latest.
     let other = wanted
       .as_deref()
       .or(latest.as_deref())
@@ -222,7 +222,7 @@ mod tests {
 
   #[test]
   fn a_check_compares_the_release_asked_for_with_this_one() {
-    // B0019: a version given with `--check` was never compared.
+    // A version given with `--check` is compared with this one.
     assert_eq!(
       check_message("v0.1.0", "v0.2.0", true),
       "v0.2.0 is available; this is v0.1.0. Run `dovetail update 0.2.0` to install it."

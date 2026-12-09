@@ -1,0 +1,71 @@
+# M08 — Commands and undo
+
+| Field | Value |
+|---|---|
+| ID | M08 |
+| Status | Done |
+| Depends on | M06 |
+| Last updated | 2026-12-09 |
+
+## Summary
+
+Builds the shared command system in `dovetail-commands`: a command is defined once and run from menus, toolbar buttons, shortcuts and command search, with undo and redo. Document editing and undo across the framework depend on it.
+
+## Scope
+
+- **In:** commands with a name, a shortcut, and an enabled state.
+- **In:** menu items, toolbar buttons, shortcuts and command search that all run the same command.
+- **In:** the native menu bar on macOS, and in-window menus elsewhere.
+- **In:** an undo and redo stack for edits made through commands.
+- **In:** changeable shortcuts, with conflicts reported.
+- **In:** what these need underneath: layers above the content, focus taken and given back, keys with nothing focused, disabled controls.
+- **Out:** saving documents ([M11](M11-documents.md)).
+
+## Done when
+
+| # | Criterion | Status | Evidence |
+|---|---|---|---|
+| 1 | A command that is defined once can be run from a menu item, a toolbar button, a shortcut and command search. | Met | `dovetail-commands` view tests; `example-commands --self-test` |
+| 2 | Enabling or disabling a command changes every place it appears. | Met | View tests; self-test (locking); `tools/access-check/check-menus.ps1` |
+| 3 | Native menus work on macOS, and in-window menus work on Windows and Linux. | Met | macOS checklist by hand 2026-12-08; self-test; Linux by hand 2026-12-08 |
+| 4 | Tests show that edits made through commands can be undone and redone. | Met | `History` unit tests; self-test |
+| 5 | Shortcuts can be changed, and conflicts are reported. | Met | Shortcut unit tests; self-test (Ctrl+Z refused, Ctrl+J works) |
+
+## Decisions
+
+None with an ID. Settled in the plan:
+
+- macOS menus use Dovetail's own code in `dovetail-desktop/src/platform/macos.rs` through the Objective-C runtime ([D0013](M00-workspace-foundation.md)), not a menu library.
+- Menus and command search are layers inside the window, not separate windows. They cannot pass the window's edges, so they move to fit inside it.
+- A focused text field handles its own keys (Ctrl+Z, Ctrl+C and so on) before the application's commands see them, so Undo in a field undoes the typing.
+
+## Built
+
+- `crates/dovetail-core/src/element.rs`: `Style::layer` (`Layer::Fill`, `Below`, `TopCentre`, `At`), `Style::modal`, `Element::autofocus`, `Element::disabled` (in the accessibility tree).
+- `dovetail-layout`: a layer is lifted out of its parent's box, sized and placed against the window (moved to fit), and drawn after everything else; nested layers go on top. A layer's parent stays its owning element, so keys reach it. Tab stays inside the topmost modal layer.
+- `dovetail-layout` hit testing: the topmost box under the pointer, then the nearest ancestor that handles the event (presses, click focus, pointer handlers, wheel).
+- `crates/dovetail-layout/tests/layers.rs`.
+- `dovetail-desktop`: a short focus history per window, giving focus back when the focused element goes; keys with nothing focused go to key-handling elements that cannot take focus, topmost first.
+- `NamedKey`: F1 to F12 and Insert.
+- `Button::enabled` (grey, no focus, no press when off); `TextField::autofocus`; single-line fields leave Up and Down to parents.
+- `crates/dovetail-commands/src/commands.rs`: `Commands` (copyable handle, made with `use_state(Commands::new)`): `define`, `set_enabled`, `enabled_when` (checked when shown or run), `is_enabled`, `run`, `info`, `list`, `search` (letters in order, favouring word starts), `set_shortcut` (refuses a clash and returns it), `reset_shortcut`, `conflicts`; `CommandInfo`, `ShortcutConflict`.
+- `crates/dovetail-commands/src/shortcut.rs`: `Shortcut`, parsed from text such as `Mod+Shift+Z`, matching exact modifiers, shown as "Ctrl+Shift+Z" or "⇧⌘Z".
+- `crates/dovetail-commands/src/history.rs`: `History` with `apply`, `undo`, `redo`, their names, and `add_commands` (Undo Mod+Z; Redo Mod+Y, or Mod+Shift+Z on macOS; each enabled only when possible).
+- `crates/dovetail-commands/src/views.rs`: `CommandScope` (runs shortcuts after a focused field has had its keys), `CommandButton`, `Toolbar`, `MenuBar` (F10 opens, arrows move, Enter chooses, Escape or click outside closes; shortcuts shown; disabled items grey), `CommandSearch` (Mod+Shift+P; modal at top centre over a dimmed window). Roles: menu, menu item, list box, toolbar.
+- `dovetail-core`: `MenuModel` and the `NativeMenus` host. On macOS the desktop installs `MacMenus` (`platform/macos.rs`) and `MenuBar` hands it its menus: `NSMenu`s with an application menu holding Quit, shortcuts as key equivalents (function and arrow keys too), and a run-time class `DovetailMenuTarget` that maps an item's tag back to its command.
+- `crates/dovetail-commands/tests/`: view and state tests (others added by later milestones).
+- `examples/commands`: a list editor with Add, Remove last, Clear, Lock, Undo, Redo, menus, toolbar, command search, and a field that sets Add item's shortcut. `--self-test` runs Add from all four places, undoes and redoes, checks locking disables button and shortcut, and checks a shortcut clash is refused.
+- `tools/access-check/check-menus.ps1`: reads menu bar, menus and toolbar through UI Automation on Windows, sees disabled items, runs an item, opens command search.
+
+## Left to do
+
+Nothing.
+
+## Notes
+
+- Menu and command search pop-ups are clipped to the window, because they are layers, not windows.
+- macOS trap: menu key equivalents are handled by the system before the window gets the key, unlike the other systems where a focused text field gets keys first. So Command+Z in a text field undoes the document: [#36](https://github.com/obsidianreachltd/dovetail-ui/issues/36).
+
+## Follow-up
+
+- Send menu shortcuts to a focused text field first on macOS: [#36](https://github.com/obsidianreachltd/dovetail-ui/issues/36).

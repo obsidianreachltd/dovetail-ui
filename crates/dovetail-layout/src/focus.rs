@@ -25,7 +25,7 @@ impl Layout {
     matches!(&b.content, Content::Element(e) if e.focusable)
       && (shown(b)
         // Scrolled out of sight inside something shown, it can be
-        // scrolled back, as windows do when it takes focus (M35, B0021).
+        // scrolled back, as windows do when it takes focus (M35).
         || self.parents[i]
           .and_then(|p| {
             self.above(p, |p| {

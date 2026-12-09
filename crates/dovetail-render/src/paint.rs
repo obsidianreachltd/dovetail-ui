@@ -453,7 +453,7 @@ impl std::fmt::Debug for Painter {
 impl Painter {
   /// Makes the pipelines and the glyph atlas on `gpu`'s device.
   pub fn new(gpu: &Gpu) -> Self {
-    // One thread at a time makes pipelines (B0022).
+    // One thread at a time makes pipelines.
     let _setup = crate::gpu::setup_lock();
     let device = gpu.device();
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {

@@ -614,7 +614,7 @@ impl Test {
         cx.key(main, &key(NamedKey::Escape));
       },
       Step::CursorsTab => {
-        // The last tab may be scrolled out of its bar (B0021): choose it
+        // The last tab may be scrolled out of its bar: choose it
         // from the keyboard, which scrolls it into view.
         let (x, y) = at(Role::Tab, "Pickers")?;
         cx.click(main, x, y);

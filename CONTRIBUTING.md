@@ -15,18 +15,18 @@ Dovetail supports Windows, Linux and macOS. On Linux, test with both X11 and Way
 
 ## How work is organised
 
-Work is divided into milestones. The [completion matrix](docs/milestones/README.md) shows where each one stands.
+Work is divided into milestones. The [completion matrix](docs/milestones/README.md) shows where each one stands. Each milestone has one file, written from the [milestone template](docs/milestones/_template.md):
 
-1. **Overview:** every milestone has a short overview of what it is about and when it is done.
-2. **Plan:** before work starts, write a plan from the [plan template](docs/milestones/plans/_template.md) and set the status to Planned.
-3. **Work:** set the status to In progress. Tick off steps in the plan as they are finished.
-4. **Report:** when every "Done when" criterion is met, write a report from the [report template](docs/milestones/reports/_template.md) and set the status to Done.
+1. **Not started:** the summary, scope and "Done when" criteria.
+2. **Planned:** the steps are written under "Left to do".
+3. **In progress:** as each step is finished, move what it made into "Built", and set the criterion it meets to Met.
+4. **Done:** every criterion is Met and "Left to do" says "Nothing".
 
-Keep the status the same in the overview, the plan, the report and the matrix.
+Keep the file short. It says what exists and what is left, not how the work went: git history keeps that. Keep the status the same in the file and the matrix.
 
 ## Making a change
 
-1. Create a branch from `main`, named after the milestone or bug, such as `m01-device-loss` or `b0003-ime-crash`.
+1. Create a branch from `main`, named after the milestone or bug, such as `m01-device-loss` or `issue-36-macos-undo`.
 2. Keep each commit to one change, with a short first line in the present tense ("Add surface resize handling").
 3. Before you open a pull request, run:
 
@@ -60,14 +60,14 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 - **The guide's samples:** every Rust, TOML and Fluent sample in `docs/guide/` is copied from a marked region of `examples/guide`, and `cargo test -p example-guide --test samples` fails when one differs. After changing the code, run it with `GUIDE_SAMPLES=write` to copy the regions into the guide again, and read the changed text around them. Each chapter's program has its own self-test: `cargo run -p example-guide --bin chapter-NN -- --self-test`.
 - **Macro error messages:** after a deliberate change, run `TRYBUILD=overwrite cargo test -p dovetail-macros --test compile_fail`, and review every `.stderr` difference.
 - **Platform code for other systems:** type-check it with `cargo clippy -p dovetail-desktop --target aarch64-apple-darwin -- -D warnings` and `--target x86_64-unknown-linux-gnu`. Add the targets first with `rustup target add`.
-- **Unicode tables:** download the UCD 17.0.0 files into `tools/ucd/data/17.0.0/`, then run `cargo run -p ucd-gen -- 17.0.0` ([D0014](docs/decisions/D0014-unicode-data.md)). The bidirectional conformance tests also read the whole UCD test files from there when they are present.
+- **Unicode tables:** download the UCD 17.0.0 files into `tools/ucd/data/17.0.0/`, then run `cargo run -p ucd-gen -- 17.0.0` ([D0014](docs/milestones/M06-text-and-input.md)). The bidirectional conformance tests also read the whole UCD test files from there when they are present.
 - **Test files that are not committed**, in git-ignored folders. The tests that use them are skipped when the files are missing:
-  - `tools/fonts/`: two Adobe CFF fonts for `crates/dovetail-text/tests/cff_fonts.rs` (the links are in the [M06 plan](docs/milestones/plans/M06-text-and-input.md), step 3);
-  - `tools/images/`: test images from the Go source tree, for the image decoder tests (see the [M17 plan](docs/milestones/plans/M17-icons-and-images.md)).
+  - `tools/fonts/`: two Adobe CFF fonts (SIL Open Font License) for `crates/dovetail-text/tests/cff_fonts.rs`: [SourceSans3-Regular.otf](https://raw.githubusercontent.com/adobe-fonts/source-sans/release/OTF/SourceSans3-Regular.otf) and [SourceHanSansJP-Regular.otf](https://raw.githubusercontent.com/adobe-fonts/source-han-sans/release/SubsetOTF/JP/SourceHanSansJP-Regular.otf);
+  - `tools/images/`: test images from the Go source tree, for the image decoder tests. Copy them from a Go installation: `src/image/testdata/*` and `src/image/png/testdata/*.png` into `tools/images/go/`, and `src/image/png/testdata/pngsuite/*` into `tools/images/pngsuite/`.
 
 ## Making a release
 
-The `dovetail` command is released by `.github/workflows/release.yml` when `main` is tagged ([M31](docs/milestones/overviews/M31-cli-releases.md), [D0039](docs/decisions/D0039-cli-releases.md)).
+The `dovetail` command is released by `.github/workflows/release.yml` when `main` is tagged ([M31](docs/milestones/M31-cli-releases.md), [D0039](docs/milestones/M31-cli-releases.md)).
 
 1. Change `version` in the root `Cargo.toml`'s `[workspace.package]`, and the `version` of each crate in `[workspace.dependencies]`, to the new version. Merge that to `main` as an ordinary change.
 2. Tag that commit on `main` and push the tag. Only repository admins can push `v*` tags:
@@ -115,11 +115,11 @@ The required checks are named by the jobs' `name:` in `ci.yml`. When a job is ad
 - Format with `rustfmt` and follow `clippy`.
 - Every public item has a documentation comment.
 - Keep the [dependency rules](docs/architecture/crates.md#rules). `dovetail-core` depends on no other Dovetail crate.
-- Adding a dependency beyond winit, wgpu and AccessKit needs a decision record first.
+- Adding a dependency beyond winit, wgpu and AccessKit needs a decision first.
 
 ### New public API
 
-The framework follows the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html). [M30](docs/milestones/overviews/M30-api-review.md) brought the crates in line; keep them there:
+The framework follows the [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html). [M30](docs/milestones/M30-api-review.md) brought the crates in line; keep them there:
 
 - **Errors are types** that implement `std::error::Error` and `Display`, never `String` or `bool`. An error enum is `#[non_exhaustive]`, and an error that wraps another gives it from `source()`.
 - **Every public type implements `Debug`.** Write it by hand, with `finish_non_exhaustive`, for a type that holds closures or system handles. Lints check this.
@@ -128,7 +128,7 @@ The framework follows the [Rust API Guidelines](https://rust-lang.github.io/api-
 - **No public field that holds a rule.** Keep the field private and check it in the constructor. A type that will gain fields or variants is `#[non_exhaustive]`, with constructors for tests. Property structs and `Style` stay open, so applications can fill them with `..Default::default()`.
 - **Nothing new at `dovetail-core`'s root** unless applications use it. What only the desktop crate, the session and tests need goes in `dovetail_core::host`.
 - **One name for one idea.** Check the [glossary](docs/glossary.md) and the other crates before naming something, and use the same property names across controls: `value`, `selected` and `on_change`.
-- **Points, sizes and rectangles** use core's `Point`, `Length` and `Rect`, not tuples.
+- **Points, sizes and rectangles** use core's `Point`, `Size` and `Rect`, not tuples. (`Length` is a layout rule, not a size.)
 
 ### Text users see
 
@@ -142,11 +142,27 @@ Every word a package shows is a message, so it can be translated ([localisation]
 
 ## Reporting a bug
 
-Follow the steps in the [bug list](docs/bugs/README.md#reporting-a-bug). If you are not working on the code, open an issue on GitHub with the Bug report form instead, and a maintainer makes the bug record. Ask for a new feature with the Feature request form.
+Bugs are tracked as [GitHub issues](https://github.com/obsidianreachltd/dovetail-ui/issues?q=is%3Aissue+is%3Aopen+label%3Abug) labelled `bug`.
+
+1. Check the open issues for the same bug.
+2. Open an issue with the Bug report form, or with `gh issue create --label bug`. Give its summary, the smallest steps to reproduce it, what you expected, what happened, the platform, and the milestone it belongs to if you know it.
+3. Say how severe it is, with one of the words below.
+4. If a milestone file mentions the bug, link the issue there.
+
+| Severity | Meaning |
+|---|---|
+| Critical | Crash, lost data, or a broken build on a supported platform. |
+| High | A main feature does not work, and there is no workaround. |
+| Medium | A feature works badly, or there is a workaround. |
+| Low | A small or cosmetic problem. |
+
+When a bug is fixed, add a test that fails without the fix, and put `Fixes #nn` in the pull request so the issue closes when it reaches `main`. A bug closed without a fix (it cannot be reproduced, or works as intended) is closed with a comment that says why. Do not leave an issue number in code comments for a fixed bug: say what the code guards against.
+
+Ask for a new feature with the Feature request form.
 
 ## Proposing a decision
 
-Follow the steps in the [decision list](docs/decisions/README.md#making-a-decision). Talk about it in a pull request before you mark it as Accepted.
+A decision is recorded in the "Decisions" section of the milestone that needs it, with the next free number: `grep -rhoE 'D[0-9]{4}' docs/milestones | sort | tail -1` shows the highest used. Write it as Proposed, and talk about it in a pull request before you mark it as Accepted. Do not edit an Accepted decision to change it: add a new one that says which it replaces, and mark the old one Replaced. Decisions that hold across the whole project are in [M00](docs/milestones/M00-workspace-foundation.md).
 
 ## Writing documents
 
@@ -157,7 +173,7 @@ Follow the steps in the [decision list](docs/decisions/README.md#making-a-decisi
 
 ## Licence
 
-Dovetail UI is an open-source project owned by Obsidian Reach Ltd. It is licensed under MIT OR Apache-2.0 ([D0005](docs/decisions/D0005-permissive-licence.md)). Anyone may contribute.
+Dovetail UI is an open-source project owned by Obsidian Reach Ltd. It is licensed under MIT OR Apache-2.0 ([D0005](docs/milestones/M00-workspace-foundation.md)). Anyone may contribute.
 
 Unless you say otherwise, any contribution you submit for inclusion is licensed under MIT OR Apache-2.0, as defined in the Apache-2.0 licence, with no extra terms. You keep the copyright of your contribution. Obsidian Reach Ltd and every other user receive it under those licences.
 

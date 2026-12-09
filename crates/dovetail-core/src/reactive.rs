@@ -314,8 +314,7 @@ pub(crate) fn any_dirty_where(mine: impl Fn(ComponentId) -> bool) -> bool {
 }
 
 /// Takes the marked components for which `mine` is true, in creation
-/// order, and leaves the others marked for the trees that hold them
-/// (B0005).
+/// order, and leaves the others marked for the trees that hold them.
 pub(crate) fn take_dirty_where(
   mine: impl Fn(ComponentId) -> bool
 ) -> BTreeSet<ComponentId> {

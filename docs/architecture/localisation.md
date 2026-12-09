@@ -1,6 +1,6 @@
 # Localisation
 
-How Dovetail shows an application in its users' languages (M22): translated text, numbers and dates in the user's format, and a layout mirrored for languages written right to left. The choices are in [D0037](../decisions/D0037-localisation.md) and [D0038](../decisions/D0038-english-base-messages.md). The guide's [chapter 9](../guide/09-accessibility-and-localisation.md#text-in-other-languages) shows an application doing it.
+How Dovetail shows an application in its users' languages (M22): translated text, numbers and dates in the user's format, and a layout mirrored for languages written right to left. The choices are in [D0037](../milestones/M22-localisation.md) and [D0038](../milestones/M22-localisation.md). The guide's [chapter 9](../guide/09-accessibility-and-localisation.md#text-in-other-languages) shows an application doing it.
 
 ## The parts
 
@@ -75,7 +75,7 @@ A layout runs right to left when its locale's language is written that way, by t
 
 - **Where the direction comes from.** Each box has one. The window's comes from the system's locale, which the session gives to layout with `Layout::set_direction`. A component that provides a `LayoutDirection`, as `Localised` does, gives it to what is inside it. `Element::direction` and `Element::keep_left_to_right` set an element's own.
 - **How layout mirrors.** Sizes are worked out as for left to right, and cached the same way. When a right-to-left box places its children, each goes at the box's width less its left-to-right place and its width. Rows, padding, margins, alignment and justification are mirrored with it. `Style::offset` moves the other way across. A layer below its parent lines up with the parent's right edge.
-- **Text is not flipped.** Its lines are already in order ([M13](../milestones/overviews/M13-complex-scripts.md)), and `TextAlign::Start` follows the paragraph's own direction.
+- **Text is not flipped.** Its lines are already in order ([M13](../milestones/M13-complex-scripts.md)), and `TextAlign::Start` follows the paragraph's own direction.
 - **Scrolling** starts at the right. Layout keeps a right-to-left element's offset as how far it is from its start, but the scroll functions and the bars measure from the left, as the pointer does, so the wheel and dragging work as in any window. The vertical bar is on the left.
 - **What is not mirrored:** canvases, which draw by their own coordinates; anything marked `keep_left_to_right`; the colour picker's area and hue bar; and the time field, as times are written with the hours on the left in every language.
 - **Icons that point a way** are drawn flipped: `Picture::mirrors`, set from `Icon::points`. Dovetail's are in `icons::POINTING`: Undo, Redo, the left and right arrows and chevrons, and the bulleted list. The alignment icons are not, as they show the text's left and right, and nor is the numbered list, whose numbers would be backwards.

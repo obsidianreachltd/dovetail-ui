@@ -4,7 +4,7 @@
 //! inside `catch_unwind`, so no unwinding crosses winit or the system's own
 //! code. A panic is kept, the loop is told to end, and no more of the
 //! application's code runs. This also stops winit on Windows waiting for
-//! ever after a panic in a timer (B0024).
+//! ever after a panic in a timer.
 //!
 //! Once the loop has ended, [`end_after_panic`] runs the rescues, writes
 //! the report beside the log, and ends the program, dropping nothing.
@@ -91,7 +91,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Caught<'_, A> {
 /// writes the report beside the log, and exits with code 101, as a panic
 /// does. Windows, the GPU and the application are not dropped: their state
 /// is not to be trusted, and dropping a GPU that never drew can end the
-/// process on Windows (B0025).
+/// process on Windows (issue #34).
 pub(super) fn end_after_panic<A: Application>(
   runner: &mut Runner<A>,
   payload: &Payload,

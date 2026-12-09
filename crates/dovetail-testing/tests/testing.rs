@@ -356,7 +356,7 @@ fn RemovableTip() -> View {
   ui! { Column { { tip } } }
 }
 
-/// B0009: a tooltip removed while its wait runs is not stepped on when the
+/// A tooltip removed while its wait runs is not stepped on when the
 /// wait ends.
 #[test]
 fn a_tooltip_removed_while_it_waits_stops_quietly() {

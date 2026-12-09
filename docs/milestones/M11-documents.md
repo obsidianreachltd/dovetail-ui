@@ -1,0 +1,82 @@
+# M11 — Documents
+
+| Field | Value |
+|---|---|
+| ID | M11 |
+| Status | In progress |
+| Depends on | M08 |
+| Last updated | 2026-12-09 |
+
+## Summary
+
+Builds the document lifecycle in `dovetail-documents`: saving and reopening, tracking unsaved changes, recovery after a crash, and long-running work with progress and cancel. Document-based editors are the hardest applications Dovetail aims at ([goals](../vision/goals.md)); applications without documents leave this package out.
+
+## Scope
+
+- **In:** document state outside widget state, changed only through commands.
+- **In:** Save, Save As and Open, with file dialogs.
+- **In:** tracking unsaved changes, and a question before closing without saving.
+- **In:** automatic snapshots and recovery after a crash.
+- **In:** long-running work with progress and cancel (general, in `dovetail-core`).
+- **Out:** real PCB file formats (not part of the framework).
+- **Out:** files from the system, such as drops and recent files ([M21](M21-files-from-the-system.md)).
+
+## Done when
+
+| # | Criterion | Status | Evidence |
+|---|---|---|---|
+| 1 | Document state lives outside widget state, and every edit goes through a command. | Met | `crates/dovetail-documents/tests/documents.rs`; `example-documents --self-test` |
+| 2 | A round-trip test shows that saving and reopening gives the same document. | Met | Document model tests; self-test (Open reads back the same board) |
+| 3 | Unsaved changes are shown in the window title, and closing asks first. | Met | Self-test (`*` in the title, close question) |
+| 4 | A test that stops the process during editing shows the work is recovered on the next start. | Met | Self-test kills a child copy and recovers its work |
+| 5 | A long operation shows progress and can be cancelled. | Met | Core task tests; self-test ("Check board" progress and Cancel) |
+
+## Decisions
+
+### D0017 — Documents: native file dialogs, recovery snapshots, tasks in core (Accepted, 2026-11-23)
+
+- **Decision:** file dialogs are the system's own. `dovetail-core` has a `FileDialogs` host, which `dovetail-desktop` installs: Windows `GetOpenFileNameW` and `GetSaveFileNameW` (owned by the front window); macOS `NSOpenPanel` and `NSSavePanel`; Linux `zenity` or `kdialog` run as programs, on a task's thread. Where none exists, `dovetail-documents` shows a dialog drawn with Dovetail controls. Platform code follows [D0013](M00-workspace-foundation.md).
+- **Decision:** recovery uses whole-document snapshots written with the application's own save code: 2 seconds after edits stop, and at least every 30 seconds while edits go on (`Recovery::with_delays` changes this). A lock held by the running program stops another copy taking it. On the next start a snapshot no one holds is offered back. It is removed on save, on undo back to the saved state, and on close with Don't save.
+- **Decision:** long-running work is general and lives in `dovetail-core`: a task runs on another thread, reports progress, checks for cancel, and gives a result; its callbacks run on the UI thread; the desktop wakes the event loop when a task sends a message. Only standard-library threads, so core keeps no dependencies.
+- **Decision:** the question before closing is drawn by Dovetail: a modal box with Save, Don't save and Cancel. Components guard a window with `Element::close_guard` and set its title with `Element::window_title`.
+- **Why:** dialogs should look like the system's, any document type should be recoverable, and close questions should be testable and readable by screen readers.
+- **Consequences:** edits in the last moments before a crash can be lost.
+- **Consequences:** any application can use tasks, not only documents.
+- **Consequences:** the close question is the same on every system and does not block the event loop.
+- **Settled in the plan:** `Document::edit` keeps the data before and after each edit; it works for any `Clone` type. Big documents should share unchanged parts (for example with `Rc`) in their own data type.
+- **Settled in the plan:** each `Document` is separate, so a program can have several. Tabs of documents are left to applications, using docking.
+- **Settled in the plan:** `File::try_lock` holds the lock, which is why the minimum Rust is 1.89.
+- **Rejected:** only a drawn dialog: does not look or behave like the system's.
+- **Rejected:** the Linux desktop portal: needs D-Bus code of our own or a new dependency.
+- **Rejected:** a journal of edits: every edit would have to be data, too heavy for applications.
+- **Rejected:** tasks only in `dovetail-documents`: other long work would need them later.
+- **Rejected:** the system's message box: more platform code, and it blocks the event loop.
+
+## Built
+
+- `crates/dovetail-core/src/task.rs`: `spawn_task` with `TaskContext` (progress, is-cancelled, sleep until cancelled); `Task` (cancel; `Task::after` is a timer); `TaskEnd` (done, cancelled, failed on panic); `run_task_messages` runs callbacks on the UI thread. Only the latest progress is kept, so a busy task wakes the UI thread once.
+- `crates/dovetail-core/src/dialogs.rs`: `FileDialogs` host, `FileDialog` (title, folder, name, filters), `show_file_dialog` (says when there is no dialog).
+- `dovetail-core`: `Element::window_title`, `Element::close_guard`, `CloseGuard::close_now`, `Element::value`, `Role::ProgressBar`, `Role::Dialog`.
+- `crates/dovetail-desktop/src/app/lifecycle.rs`: tasks wake the event loop through its proxy; window titles follow elements after layout; close requests go to the close guard first; windows whose guard calls `close_now` close at the end of the turn; `Context::request_close` closes as the user would.
+- `crates/dovetail-desktop/src/dialogs.rs` and `platform/`: the system file dialogs, with tests of the Linux arguments.
+- AccessKit: progress bars carry a value 0–100; dialogs are modal.
+- `dovetail-controls`: `ProgressBar`; `Dialog` with `DialogButton`s (first button takes focus, Escape calls `on_cancel`).
+- `crates/dovetail-documents/src/document.rs`: `Document<T>` (`edit`; each state numbered, so undoing to the saved state counts as saved), `DocumentFile`, `DocumentKind` (the format), `FileState`, `Question`, `After`. Saving writes `NAME.saving` and renames it over the old file.
+- `crates/dovetail-documents/src/recovery.rs`: `Recovery`, `Recovered`; `NAME.recover` (written through a new file) and `NAME.lock` held by `File::try_lock`; `found` skips held files and removes stray locks.
+- `crates/dovetail-documents/src/views.rs`: `DocumentFrame` (questions for unsaved changes, failure and recovery; the drawn file dialog), `TaskProgress`; `add_commands` defines New, Open, Save, Save As, Undo and Redo.
+- `crates/dovetail-documents/tests/documents.rs`: model, saving, failures that change nothing, commands and questions, closing, recovery.
+- `examples/documents`: a board of parts in its own text format (`dovetail-board 1`); add, delete, move and rename are commands; "Check board" is a 40-step task with progress and Cancel; recovery in the settings folder or `DOVETAIL_RECOVERY_DIR`. `--self-test` runs the whole lifecycle with a test file-dialog host, including killing a child copy and recovering its work.
+
+## Left to do
+
+- [ ] Check by hand on Windows: the real Open and Save dialogs, both cancelled and with a file chosen (UI Automation cannot reach the dialog's name box). Then set the milestone Done.
+
+## Notes
+
+- System file dialogs run their own loop while open; winit holds back events meanwhile. If this goes wrong on a system, show the dialog from the next turn of the event loop.
+- The drawn file dialog is tested without a window but has not been seen on a Linux system without `zenity` or `kdialog`.
+- The crash test kills only a child process it started, which writes only in its own temporary folder.
+
+## Follow-up
+
+- None.

@@ -1,6 +1,6 @@
 //! M35 step 10: buttons filled, outlined or quiet; buttons, icon buttons
 //! and fields as tall as the theme's controls at each density; filled
-//! text fields; and tabs that stay inside their bar (B0021).
+//! text fields; and tabs that stay inside their bar.
 
 extern crate dovetail_core as dovetail;
 
@@ -136,7 +136,6 @@ fn Narrow() -> View {
 
 #[test]
 fn tabs_that_do_not_fit_stay_in_their_bar_and_come_into_view() {
-  // B0021.
   let mut ui = TestUi::new(ui! { Narrow {} });
   let bar = ui.find(role(Role::TabList)).rect();
   assert!(bar.width <= 220.0, "{bar:?}");

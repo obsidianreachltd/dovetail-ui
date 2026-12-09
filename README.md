@@ -160,10 +160,10 @@ See [crates](docs/architecture/crates.md) for how they depend on each other.
 
 ## Design
 
-- **The framework is the product.** A small PCB-like editor is built alongside it to prove it can carry a serious application ([D0001](docs/decisions/D0001-framework-is-the-product.md)).
-- **Mostly our own code.** The only foundation libraries are [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [AccessKit](https://github.com/AccessKit/accesskit). Layout, text, images and controls are written for Dovetail ([D0002](docs/decisions/D0002-build-own-stack.md)).
+- **The framework is the product.** A small PCB-like editor is built alongside it to prove it can carry a serious application ([D0001](docs/milestones/M00-workspace-foundation.md)).
+- **Mostly our own code.** The only foundation libraries are [winit](https://github.com/rust-windowing/winit), [wgpu](https://github.com/gfx-rs/wgpu) and [AccessKit](https://github.com/AccessKit/accesskit). Layout, text, images and controls are written for Dovetail ([D0002](docs/milestones/M00-workspace-foundation.md)).
 - **Desktop behaviour built in.** Focus, keyboard use, input methods, accessibility, commands and undo are part of the framework, not left to each application.
-- **Decisions are written down.** Every design choice has a [decision record](docs/decisions/README.md), and every piece of work belongs to a [milestone](docs/milestones/README.md) with a plan and testable criteria.
+- **Decisions are written down.** Every design choice has a [decision record](docs/milestones/README.md), and every piece of work belongs to a [milestone](docs/milestones/README.md) with a plan and testable criteria.
 
 ## Status
 
@@ -172,15 +172,15 @@ Dovetail is built in milestones. The [completion matrix](docs/milestones/README.
 - **Built and tested on Windows:** everything in [Features](#features). Some checks by hand on Windows are still to do; each milestone's plan says which.
 - **Tested in CI on Linux and macOS:** the workspace tests, the GPU painting tests, and some examples' self-tests.
 - **Checked by hand on Linux and macOS:** the checks in each milestone's plan, with real screen readers, input methods, X11 and Wayland, were finished on 2026-12-08.
-- **Before the first release:** diagnostics ([M29](docs/milestones/overviews/M29-diagnostics.md)), in progress; the checks by hand on Windows and the reports that finish the milestones in progress; and the first release of the `dovetail` command ([M31](docs/milestones/overviews/M31-cli-releases.md)).
-- **The first release** ([R01](docs/milestones/overviews/R01-first-release.md)): a validation editor that uses all of it, packages for each system, API documentation, and the crates published on crates.io.
+- **Before the first release:** diagnostics ([M29](docs/milestones/M29-diagnostics.md)), in progress; the checks by hand on Windows and the reports that finish the milestones in progress; and the first release of the `dovetail` command ([M31](docs/milestones/M31-cli-releases.md)).
+- **The first release** ([R01](docs/milestones/R01-first-release.md)): a validation editor that uses all of it, packages for each system, API documentation, and the crates published on crates.io.
 
 ## Documentation
 
 - [The guide](docs/guide/README.md): build a desktop application with Dovetail, step by step
 - [Goals](docs/vision/goals.md) and [principles](docs/vision/principles.md)
 - [Architecture](docs/architecture/overview.md) and [syntax](docs/architecture/syntax.md)
-- [Milestones](docs/milestones/README.md), [decisions](docs/decisions/README.md) and [bugs](docs/bugs/README.md)
+- [Milestones](docs/milestones/README.md), [decisions](docs/milestones/README.md) and [bugs](https://github.com/obsidianreachltd/dovetail-ui/issues?q=is%3Aissue+is%3Aopen+label%3Abug)
 - [Glossary](docs/glossary.md)
 - [All documentation](docs/README.md)
 
@@ -190,7 +190,7 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first:
 
 ## Licence
 
-Dovetail UI is owned by Obsidian Reach Ltd. You can use it under either the [MIT licence](LICENSE-MIT) or the [Apache 2.0 licence](LICENSE-APACHE), whichever you choose ([D0005](docs/decisions/D0005-permissive-licence.md)). That includes using it in closed-source and commercial products.
+Dovetail UI is owned by Obsidian Reach Ltd. You can use it under either the [MIT licence](LICENSE-MIT) or the [Apache 2.0 licence](LICENSE-APACHE), whichever you choose ([D0005](docs/milestones/M00-workspace-foundation.md)). That includes using it in closed-source and commercial products.
 
 Unless you say otherwise, any contribution you submit for inclusion in Dovetail UI is licensed under both, with no extra terms.
 

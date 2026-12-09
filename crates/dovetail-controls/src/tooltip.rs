@@ -42,7 +42,7 @@ pub fn Tooltip(
       timer.set(Some(Task::after(
         TOOLTIP_DELAY,
         Callback::new(move |()| {
-          // The tooltip may have gone while it waited (B0009).
+          // The tooltip may have gone while it waited.
           if timer.try_update(|t| *t = None).is_err() {
             return;
           }

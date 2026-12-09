@@ -661,7 +661,7 @@ impl Layout {
 
   /// The element whose press handler [`Layout::hit_test`] finds at the
   /// point. Its key stays the same when the element is built again, as
-  /// when a press moves focus and the focus changes what is shown (B0015).
+  /// when a press moves focus and the focus changes what is shown.
   pub fn press_target_at(
     &self,
     x: f32,

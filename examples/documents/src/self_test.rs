@@ -13,7 +13,7 @@
 //!
 //! Last it checks a panic (M29): a copy edits a board and panics in a
 //! timer, before its work is kept. It must end with code 101 rather than
-//! hang (B0024), write a report that holds nothing of the board, and save
+//! hang, write a report that holds nothing of the board, and save
 //! the work, which a second copy recovers.
 //!
 //! File dialogs are answered by the test, and every pointer and key event
@@ -288,7 +288,7 @@ impl Test {
         c.run("board.rename");
         c.run("board.move");
         if step == Step::EditForPanic {
-          // In a timer, which winit on Windows once left hanging (B0024).
+          // In a timer, which winit on Windows once left hanging.
           let _ = dovetail::Task::after(
             Duration::from_millis(100),
             dovetail::Callback::new(|()| {
@@ -760,7 +760,7 @@ fn panic_check(dir: &Path) -> bool {
       return false;
     },
     None => {
-      println!("FAIL  the copy that panicked did not end (B0024)");
+      println!("FAIL  the copy that panicked did not end");
       return false;
     },
   }

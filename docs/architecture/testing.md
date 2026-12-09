@@ -1,6 +1,6 @@
 # Testing user interfaces
 
-How to test a Dovetail application, or Dovetail's own controls, with the `dovetail-testing` package (M20). The design is in [D0026](../decisions/D0026-real-window-tests.md) and [D0027](../decisions/D0027-testing-foundations.md).
+How to test a Dovetail application, or Dovetail's own controls, with the `dovetail-testing` package (M20). The design is in [D0026](../milestones/M20-testing-tools.md) and [D0027](../milestones/M20-testing-tools.md).
 
 ## The three kinds of test
 
@@ -66,7 +66,7 @@ All input goes to the window, never through the system. A test cannot type into 
 
 ### The pointer's shape
 
-`cursor_over(search)` moves the pointer onto the element it finds and gives the cursor the window would show there (M32). `cursor_icon()` gives the cursor where the pointer is now, or `None` while it is outside the window. Both follow the order in [D0040](../decisions/D0040-pointer-cursors.md): an element that holds the pointer, a drag, scroll bars, busy and disabled elements, then the nearest element that asks.
+`cursor_over(search)` moves the pointer onto the element it finds and gives the cursor the window would show there (M32). `cursor_icon()` gives the cursor where the pointer is now, or `None` while it is outside the window. Both follow the order in [D0040](../milestones/M32-pointer-cursors-and-polish.md): an element that holds the pointer, a drag, scroll bars, busy and disabled elements, then the nearest element that asks.
 
 ```rust
 assert_eq!(ui.cursor_over(role(Role::Splitter).label("Resize")), CursorIcon::ColResize);
