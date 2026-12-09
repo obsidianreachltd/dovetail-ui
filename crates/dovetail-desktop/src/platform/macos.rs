@@ -6,7 +6,9 @@
 //! - the user's preferred language, from CoreFoundation;
 //! - the menu bar (M08): `NSMenu`s built from a `MenuModel`, whose items
 //!   call back into the application through a small class made at run
-//!   time, with commands' icons as `NSImage`s (M17).
+//!   time, with commands' icons as `NSImage`s (M17). An item chosen by its
+//!   shortcut is handed back to the window first, so a focused text field
+//!   gets its keys before the menu, as on the other systems.
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, c_char, c_void};
@@ -507,13 +509,80 @@ const CONTROL: usize = 1 << 18;
 const OPTION: usize = 1 << 19;
 const COMMAND: usize = 1 << 20;
 
+/// `NSEventTypeKeyDown`.
+const KEY_DOWN: usize = 10;
+
+/// A menu item's command id and shortcut.
+type Choice = (String, Option<MenuKey>);
+
+/// Hands a menu shortcut to the window before its command runs.
+type ShortcutHook = Box<dyn Fn(String, MenuKey)>;
+
 thread_local! {
-  /// The command id of each menu item, by its tag, and who to tell when one
-  /// is chosen. Menus are only used on the main thread.
-  static CHOICES: RefCell<(Vec<String>, Option<Callback<String>>)> =
+  /// The command id and shortcut of each menu item, by its tag, and who to
+  /// tell when one is chosen. Menus are only used on the main thread.
+  static CHOICES: RefCell<(Vec<Choice>, Option<Callback<String>>)> =
     const { RefCell::new((Vec::new(), None)) };
+  /// Who to give a menu shortcut to first, if anyone.
+  static SHORTCUTS: RefCell<Option<ShortcutHook>> = const { RefCell::new(None) };
   /// The object every menu item sends its action to.
   static TARGET: Id = make_target();
+}
+
+/// Gives menu shortcuts to `hook` before their commands run. It is called
+/// with the command's id and the shortcut, and runs the command with
+/// [`choose`] if the window does not use the key. `None` runs commands at
+/// once.
+pub(crate) fn on_menu_shortcut(hook: Option<ShortcutHook>) {
+  SHORTCUTS.with_borrow_mut(|h| *h = hook);
+}
+
+/// Runs the command of the menu item with this id, if the menus have one.
+pub(crate) fn choose(id: &str) {
+  let call = CHOICES.with_borrow(|(choices, call)| {
+    choices
+      .iter()
+      .any(|(i, _)| i == id)
+      .then(|| call.clone())
+      .flatten()
+  });
+  if let Some(call) = call {
+    call.call(id.to_owned());
+  }
+}
+
+/// True when AppKit is choosing `item` because its shortcut was pressed,
+/// not because it was clicked or chosen in an open menu.
+fn chosen_by_shortcut(item: Id) -> bool {
+  // SAFETY: `+sharedApplication`, `-currentEvent`, `-keyEquivalent`,
+  // `-charactersIgnoringModifiers` and `-lowercaseString` take nothing and
+  // return an object (the event may be nil); `-type` takes nothing and
+  // returns an NSUInteger, and is sent only to a non-nil event;
+  // `-isEqualToString:` takes an NSString and returns a BOOL. Everything
+  // returned is autoreleased and freed by the pool.
+  unsafe {
+    let _pool = Pool::new();
+    let send: unsafe extern "C" fn(Id, Sel) -> Id =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let send_uint: unsafe extern "C" fn(Id, Sel) -> usize =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let equal: unsafe extern "C" fn(Id, Sel, Id) -> i8 =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    let app = send(class(c"NSApplication"), sel(c"sharedApplication"));
+    let event = send(app, sel(c"currentEvent"));
+    if event.is_null() || send_uint(event, sel(c"type")) != KEY_DOWN {
+      return false;
+    }
+    let pressed = send(event, sel(c"charactersIgnoringModifiers"));
+    let equivalent = send(item, sel(c"keyEquivalent"));
+    if pressed.is_null() || equivalent.is_null() {
+      return false;
+    }
+    // Shift makes the pressed letter upper-case; key equivalents are made
+    // lower-case, with Shift in the mask.
+    let pressed = send(pressed, sel(c"lowercaseString"));
+    equal(pressed, sel(c"isEqualToString:"), equivalent) != 0
+  }
 }
 
 /// Called by AppKit when a menu item made here is chosen.
@@ -529,16 +598,31 @@ extern "C" fn chosen(
       std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
     send(sender, sel(c"tag"))
   };
-  let choice = CHOICES.with_borrow(|(ids, call)| {
-    let id = usize::try_from(tag)
+  let choice = CHOICES.with_borrow(|(choices, call)| {
+    let choice = usize::try_from(tag)
       .ok()
-      .and_then(|t| ids.get(t))?;
-    Some((id.clone(), call.clone()?))
+      .and_then(|t| choices.get(t))?;
+    Some((choice.clone(), call.clone()?))
   });
   // The command runs outside the borrow, as it may change the menus.
-  if let Some((id, call)) = choice {
-    call.call(id);
+  let Some(((id, key), call)) = choice else {
+    return;
+  };
+  // AppKit runs a shortcut's item before the window sees the key. Hand the
+  // key to the window, so a focused text field gets it first, as it does
+  // on the other systems; the command runs if the window does not use it.
+  if let Some(key) = key.filter(|_| chosen_by_shortcut(sender)) {
+    let handed = SHORTCUTS.with_borrow(|hook| {
+      hook
+        .as_ref()
+        .map(|hook| hook(id.clone(), key))
+        .is_some()
+    });
+    if handed {
+      return;
+    }
   }
+  call.call(id);
 }
 
 /// An instance of `DovetailMenuTarget`, a subclass of NSObject with one
@@ -638,7 +722,7 @@ impl NativeMenus for MacMenus {
   ) {
     let _pool = Pool::new();
     let target = TARGET.with(|t| *t);
-    let mut ids = Vec::new();
+    let mut choices = Vec::new();
     // SAFETY: every objc_msgSend cast below matches its method:
     // - `+sharedApplication`, `-init`, `-alloc`, `+separatorItem`,
     //   `+processInfo` and `-processName` take nothing and return an object;
@@ -758,7 +842,7 @@ impl NativeMenus for MacMenus {
                 send_uint(entry, sel(c"setKeyEquivalentModifierMask:"), mask);
               }
               send_id(entry, sel(c"setTarget:"), target);
-              send_int(entry, sel(c"setTag:"), ids.len() as isize);
+              send_int(entry, sel(c"setTag:"), choices.len() as isize);
               send_bool(entry, sel(c"setEnabled:"), i8::from(*enabled));
               // A tick by a command that is on (M25): `NSControlStateValueOn`.
               if *checked == Some(true) {
@@ -773,7 +857,7 @@ impl NativeMenus for MacMenus {
                 send_id(entry, sel(c"setImage:"), image);
                 send(image, sel(c"release"));
               }
-              ids.push(id.clone());
+              choices.push((id.clone(), key.clone()));
               add(menu, entry);
             },
           }
@@ -785,7 +869,7 @@ impl NativeMenus for MacMenus {
       send_id(app, sel(c"setMainMenu:"), bar);
       send(bar, sel(c"release"));
     }
-    CHOICES.with_borrow_mut(|c| *c = (ids, Some(on_choose)));
+    CHOICES.with_borrow_mut(|c| *c = (choices, Some(on_choose)));
   }
 }
 

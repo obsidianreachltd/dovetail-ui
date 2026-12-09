@@ -1347,6 +1347,31 @@ struct Shell {
 }
 
 impl Shell {
+  /// Gives a key press to the UI window that has the keyboard, as the
+  /// keyboard would. Returns whether the window used it; false when no UI
+  /// window has the keyboard.
+  fn window_key(
+    &mut self,
+    key: &KeyEvent,
+  ) -> bool {
+    let Some(entry) = self
+      .windows
+      .values_mut()
+      .find(|e| e.ui.is_some() && e.window.has_focus())
+    else {
+      return false;
+    };
+    let used = entry
+      .ui
+      .as_mut()
+      .is_some_and(|ui| ui.session.key(key));
+    dovetail_core::detail!("input", "menu shortcut used by the window: {used}");
+    if used {
+      entry.window.request_redraw();
+    }
+    used
+  }
+
   /// The least time between two frames for animation: three quarters of
   /// the display's frame, so a frame is ready when the display wants it.
   /// Showing a frame waits for the display, which keeps the pace. 60
@@ -1802,6 +1827,10 @@ pub(crate) enum UserEvent {
   Files,
   /// A notification or the tray icon was clicked (M23).
   Shell,
+  /// A shortcut of the system menu bar was pressed (macOS): the key goes to
+  /// the window in front, and the command with this id runs if the window
+  /// does not use it.
+  MenuShortcut(String, KeyEvent),
 }
 
 impl From<accesskit_winit::Event> for UserEvent {
@@ -2134,6 +2163,12 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
       },
       UserEvent::Shell => {
         self.shell.take_shell_events();
+        return;
+      },
+      UserEvent::MenuShortcut(id, key) => {
+        if !self.shell.window_key(&key) {
+          crate::platform::choose_menu_item(&id);
+        }
         return;
       },
     };
@@ -2634,8 +2669,18 @@ fn start(
   } else {
     // Controls copy and paste through the system clipboard while it runs.
     dovetail_core::host::set_clipboard(crate::platform::clipboard());
-    // Menu bars use the system's own where it has one (macOS).
+    // Menu bars use the system's own where it has one (macOS). Its
+    // shortcuts go to the window first, as keys do on the other systems.
     dovetail_core::host::set_native_menus(crate::platform::native_menus());
+    let proxy = event_loop.create_proxy();
+    crate::platform::on_menu_shortcut(Some(Box::new(move |id, key| match key
+      .key_event()
+    {
+      Some(key) => {
+        let _ = proxy.send_event(UserEvent::MenuShortcut(id, key));
+      },
+      None => crate::platform::choose_menu_item(&id),
+    })));
     // Open and Save As use the system's dialogs, owned by the window in
     // front.
     dovetail_core::host::set_file_dialogs(crate::platform::file_dialogs(
@@ -2730,6 +2775,7 @@ fn finish<A: Application>(runner: &mut Runner<A>) {
   dovetail_core::host::set_on_change(None);
   dovetail_core::host::set_clipboard(None);
   dovetail_core::host::set_native_menus(None);
+  crate::platform::on_menu_shortcut(None);
   dovetail_core::host::set_date_source(None);
   dovetail_core::host::set_url_opener(None);
   dovetail_core::host::set_folder_opener(None);

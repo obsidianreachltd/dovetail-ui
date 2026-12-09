@@ -488,6 +488,34 @@ pub(crate) fn leave_full_screen(window: &winit::window::Window) {
   }
 }
 
+/// Gives a shortcut of the system menu bar to `hook` before its command
+/// runs, with the command's id; [`choose_menu_item`] runs it. Only macOS
+/// has a menu bar whose shortcuts come before the window's keys.
+pub(crate) fn on_menu_shortcut(
+  hook: Option<Box<dyn Fn(String, dovetail_core::MenuKey)>>
+) {
+  #[cfg(target_os = "macos")]
+  {
+    macos::on_menu_shortcut(hook);
+  }
+  #[cfg(not(target_os = "macos"))]
+  {
+    let _ = hook;
+  }
+}
+
+/// Runs the command of the system menu bar's item with this id.
+pub(crate) fn choose_menu_item(id: &str) {
+  #[cfg(target_os = "macos")]
+  {
+    macos::choose(id);
+  }
+  #[cfg(not(target_os = "macos"))]
+  {
+    let _ = id;
+  }
+}
+
 /// Calls `reopen` when the user clicks the application's Dock icon while
 /// no window is open (M19). Only macOS has one.
 pub(crate) fn on_reopen(reopen: Box<dyn Fn()>) {
