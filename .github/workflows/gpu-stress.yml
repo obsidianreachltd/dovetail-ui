@@ -1,6 +1,9 @@
-# Runs the GPU image tests many times in parallel on Linux, to find where
-# lavapipe crashes (issue #30). CI runs GPU tests one at a time on Linux to
-# avoid that crash. If this passes, CI can run them in parallel again.
+# Runs the GPU tests many times in parallel on Linux, to check the fix for
+# issue #30: the Vulkan loader crashed when wgpu named an object on one
+# thread while another thread listed adapters. Headless GPUs no longer name
+# their objects. `WGPU_DEBUG=1` turns the names back on, so the "names on"
+# jobs show the crash still happens without the fix, and the "names off"
+# jobs must not crash at all.
 #
 # Several jobs at once, so they are likely to land on different runner
 # processors. Each run is under gdb, which prints every thread's stack
@@ -25,13 +28,14 @@ env:
 
 jobs:
   stress:
-    name: GPU stress (job ${{ matrix.job }})
+    name: GPU stress (names ${{ matrix.names }}, job ${{ matrix.job }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        job: [1, 2, 3, 4]
+        names: ["off", "on"]
+        job: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.0
@@ -46,33 +50,43 @@ jobs:
         run: |
           lscpu | grep -E 'Model name|^CPU\(s\)|Flags' | cut -c1-300
           dpkg -l mesa-vulkan-drivers | tail -1
-      # The first run (5 crashes in 200 rounds) crashed only in `images`,
-      # always while the same three tests were still running.
-      - name: Build the images tests
+      - name: Build the tests
         run: |
-          cargo test -p dovetail-render --all-features --test images --no-run --message-format=json \
-            | jq -r 'select(.executable != null) | .executable' > bin.txt
-          cat bin.txt
+          {
+            cargo test -p dovetail-render --all-features --test images --no-run --message-format=json
+            cargo test -p dovetail-render --all-features --test gpu_setup --no-run --message-format=json
+          } | jq -r 'select(.executable != null) | .executable' > bins.txt
+          cat bins.txt
       # Each run is under gdb, which stops at a crash and prints every
-      # thread's stack. Its tests run in parallel, as on Windows and macOS.
-      - name: Run the images tests in parallel under gdb, again and again
+      # thread's stack. Tests run in parallel, as on Windows and macOS.
+      - name: Run the tests in parallel under gdb, again and again
         shell: bash
         run: |
           # Keep going after a crash, to count them all.
           set +e
-          bin=$(cat bin.txt)
+          if [ "${{ matrix.names }}" = "on" ]; then export WGPU_DEBUG=1; fi
           crashes=0
           for round in $(seq 1 "$ROUNDS"); do
-            xvfb-run -a gdb -batch -nx -iex 'set debuginfod enabled off' \
-              -ex run -ex 'info threads' -ex 'thread apply all bt 40' \
-              --args "$bin" --ignored > out.txt 2>&1
-            if grep -q 'received signal' out.txt; then
-              crashes=$((crashes + 1))
-              echo "::error::round $round: images crashed"
-              echo "::group::round $round: gdb output"
-              grep -vE '^\[(New|Thread .* exited)' out.txt
-              echo "::endgroup::"
-            fi
+            while read -r bin; do
+              xvfb-run -a gdb -batch -nx -iex 'set debuginfod enabled off' \
+                -ex run -ex 'info threads' -ex 'thread apply all bt 40' \
+                --args "$bin" --ignored > out.txt 2>&1
+              if grep -q 'received signal' out.txt; then
+                crashes=$((crashes + 1))
+                where=$(grep -m1 -oE 'in (ash|wgpu_hal)::[A-Za-z_:]+' out.txt)
+                echo "::error::round $round: $(basename "$bin") crashed $where"
+                echo "::group::round $round: gdb output"
+                grep -vE '^\[(New|Thread .* exited)' out.txt
+                echo "::endgroup::"
+              elif ! grep -q 'test result: ok' out.txt; then
+                echo "::warning::round $round: $(basename "$bin") failed"
+                grep -E 'FAILED|panicked' out.txt | head -10
+              fi
+            done < bins.txt
           done
-          echo "Rounds: $ROUNDS. Crashes: $crashes."
-          [ $crashes -eq 0 ]
+          echo "Names ${{ matrix.names }}. Rounds: $ROUNDS. Crashes: $crashes."
+          echo "crashes=$crashes" >> "$GITHUB_ENV"
+      # With names on the crash is expected: those jobs only report it.
+      - name: No crashes with names off
+        if: matrix.names == 'off'
+        run: test "$crashes" -eq 0
