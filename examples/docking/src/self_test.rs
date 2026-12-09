@@ -767,7 +767,7 @@ impl Application for Test {
       if !self.check(cx, main, step) {
         // Look again at the next frame. What a step waits for may change
         // with no frame of its own, as a floating window closes just after
-        // the frame that docked its panel (B0010).
+        // the frame that docked its panel.
         cx.request_redraw(main);
         return;
       }
@@ -806,7 +806,7 @@ impl Application for Test {
       println!("      the layout is:\n{}", dock.layout().to_text());
     }
     // Which windows are open, and what they have received, so a wait in
-    // vain says whether a window did not close or did not draw (B0010).
+    // vain says whether a window did not close or did not draw.
     for w in cx.windows() {
       let title = cx.window_title(w).unwrap_or_default();
       let waiting = cx.ui_session(w).is_some_and(|s| s.needs_update());

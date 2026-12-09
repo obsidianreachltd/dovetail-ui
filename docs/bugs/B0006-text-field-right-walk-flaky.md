@@ -34,6 +34,3 @@ FAIL  Right did not visit every place left to right: [(0, 33.0), (1, 40.123047),
 - The walk presses Right once a frame, and takes a frame in which the caret did not move as the end of the line. The places it visited are right, in the right order, so the shaping and caret code look correct. The walk seems to have seen one frame twice and stopped early.
 - Found while running every self-test for M15. Nothing in M15 changes caret movement, and the failure did not come back in two further runs.
 - A likely fix: stop the walk only when Right is pressed at a place and the next laid-out frame shows the same place, and count frames so a missed frame does not end it.
-
-## Fix
-

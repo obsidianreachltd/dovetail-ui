@@ -4,7 +4,7 @@
 //! inside `catch_unwind`, so no unwinding crosses winit or the system's own
 //! code. A panic is kept, the loop is told to end, and no more of the
 //! application's code runs. This also stops winit on Windows waiting for
-//! ever after a panic in a timer (B0024).
+//! ever after a panic in a timer.
 //!
 //! Once the loop has ended, [`end_after_panic`] runs the rescues, writes
 //! the report beside the log, and ends the program, dropping nothing.

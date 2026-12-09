@@ -37,5 +37,3 @@ Caused by:
 - It did not happen in 10 runs in a Docker container with the same Ubuntu, lavapipe and Rust version on a Windows machine. So it may depend on the runner's processor.
 - Each test makes its own GPU device with `Gpu::headless()`, and the test harness runs tests at the same time. The suspected cause is lavapipe crashing when devices are made, or shaders compiled, on several threads at once. This is not proven: the `paint` tests also make a device each and have not crashed.
 - Workaround: CI runs the Linux GPU tests with `--test-threads=1`. If they still fail, a CI step runs each GPU test binary under gdb and prints a backtrace of every thread.
-
-## Fix

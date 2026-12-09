@@ -36,5 +36,3 @@ assertion `left == right` failed: no frames: the spinner is still too
 - Those fixes do not change what the desktop does on Windows for a window that is not asked for a state, so they are not thought to be the cause.
 - **Suspected cause, not proven:** the system asks the window to draw, as when another window moves over it or it comes to the front, and that frame is counted. The check cannot tell a frame the spinner asked for from one the system asked for.
 - A fix could count only frames that Dovetail asked for, or check that the spinner's component was not built again.
-
-## Fix

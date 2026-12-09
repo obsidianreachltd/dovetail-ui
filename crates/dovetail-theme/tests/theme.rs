@@ -168,8 +168,8 @@ fn a_second_tree_sees_the_values_of_the_component_it_is_within() {
 }
 
 /// A tree within a component that is removed builds nothing more, as a
-/// window between its `Window` component going and the window closing
-/// (B0020). Before, a reader marked in that moment found no value.
+/// window between its `Window` component going and the window closing.
+/// Before, a reader marked in that moment found no value.
 #[test]
 fn a_tree_whose_outer_component_went_builds_nothing() {
   thread_local! {

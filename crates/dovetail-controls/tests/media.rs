@@ -352,7 +352,7 @@ fn Removable(bytes: Arc<[u8]>) -> View {
   }
 }
 
-/// B0009: an animation removed while its frame's timer waits is not
+/// An animation removed while its frame's timer waits is not
 /// stepped on when the timer ends.
 #[test]
 fn an_animation_removed_while_it_plays_stops_quietly() {

@@ -1,4 +1,4 @@
-//! Two trees that read the same state, as two windows do (B0005).
+//! Two trees that read the same state, as two windows do.
 
 use std::cell::Cell;
 

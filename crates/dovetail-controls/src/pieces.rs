@@ -297,7 +297,7 @@ pub fn Tabs(
       background: bar,
       radius: t.shapes.medium.into(),
       // Tabs that do not fit stay inside the bar, which scrolls to the
-      // focused one (B0021).
+      // focused one.
       clip: true,
       scroll: true,
       scrollbars: false,

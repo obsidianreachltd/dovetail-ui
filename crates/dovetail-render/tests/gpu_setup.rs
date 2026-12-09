@@ -1,4 +1,4 @@
-//! B0022: setting up the GPU and the painter on many threads at once
+//! Setting up the GPU and the painter on many threads at once
 //! finishes. NVIDIA's Vulkan driver on Windows hung in about one run in
 //! four before setup took a lock.
 //!

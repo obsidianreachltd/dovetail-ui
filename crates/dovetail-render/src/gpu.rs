@@ -185,7 +185,7 @@ impl Gpu {
   /// Marks this GPU as the replacement for a lost one whose
   /// [`Gpu::generation`] was `lost_generation`.
   ///
-  /// Recovery with windows works like this (B0001, B0002):
+  /// Recovery with windows works like this:
   ///
   /// 1. Drop every [`WindowSurface`] while the lost GPU still exists. Each
   ///    one unconfigures itself on the device it was set up with.
@@ -240,7 +240,7 @@ impl Gpu {
 
 /// Held while a GPU instance, device or the painter's pipelines are made,
 /// so only one thread does it at a time. NVIDIA's Vulkan driver on Windows
-/// has hung when several threads did it at once (B0022).
+/// has hung when several threads did it at once.
 static SETUP: Mutex<()> = Mutex::new(());
 
 /// Waits for [`SETUP`]. A thread that panicked while holding it left

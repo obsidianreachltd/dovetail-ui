@@ -35,9 +35,7 @@ The windows have received:
 
 ## Notes
 
-- Found while running step 7 of [M36](../milestones/plans/M36-callbacks-end-with-component.md): chapter 8 failed 1 of 20 runs, then passed 20 of 20. Chapters 9 and 10, which have the same step, passed 20 of 20.
+- Found while running step 7 of [M36](../milestones/M36-callbacks-end-with-component.md): chapter 8 failed 1 of 20 runs, then passed 20 of 20. Chapters 9 and 10, which have the same step, passed 20 of 20.
 - `TestWindows::drag` sends the press, four moves and the release in one turn of the loop, through the window. No timer or task is involved, so M36's change, which ends a component's timers and tasks when it goes, should not reach it.
-- The window was not focused when it failed. Something else on the machine may have taken the front, or the real pointer may have moved over the window, as in [B0017](B0017-test-file-drags-follow-real-pointer-on-x11.md) on X11. This is not known yet.
+- The window was not focused when it failed. Something else on the machine may have taken the front, or the real pointer may have moved over the window, as test file drags once did on X11. This is not known yet.
 - The steps before it, clicking a plant and clicking the bed, passed in that run.
-
-## Fix

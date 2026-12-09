@@ -225,8 +225,8 @@ The [guide](../docs/guide/README.md) explains each one. Its samples are copied f
 |---|---|---|
 | `DOVETAIL_DOCK_FILE` | docking | The file the dock layout is kept in. |
 | `DOVETAIL_RECOVERY_DIR` | documents | The folder unsaved work is kept in. |
-| `DOVETAIL_LOG` | all | Chooses what the log keeps, such as `warning` or `info,gpu=detail`, and writes it to stderr too ([D0045](../docs/decisions/D0045-log-and-panic-reports.md)). |
-| `DOVETAIL_LOG_INPUT=1` | all | Logs every key, input-method and focus event, the same as `DOVETAIL_LOG=input=detail` ([B0004](../docs/bugs/B0004-doubled-letter-when-typing.md)). |
+| `DOVETAIL_LOG` | all | Chooses what the log keeps, such as `warning` or `info,gpu=detail`, and writes it to stderr too ([D0045](../docs/milestones/M29-diagnostics.md)). |
+| `DOVETAIL_LOG_INPUT=1` | all | Logs every key, input-method and focus event, the same as `DOVETAIL_LOG=input=detail`. |
 
 ## Adding an example
 

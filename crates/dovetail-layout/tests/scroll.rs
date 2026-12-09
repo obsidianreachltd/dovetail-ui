@@ -255,7 +255,7 @@ fn five() -> View {
 
 #[test]
 fn reveal_scrolls_just_enough_to_show_an_element() {
-  // M35, B0021: windows reveal what takes focus, such as a tab past the
+  // M35: windows reveal what takes focus, such as a tab past the
   // end of its bar.
   let mut w = Window::new(scroller(five(), None));
   let cell = |w: &Window, n: usize| {

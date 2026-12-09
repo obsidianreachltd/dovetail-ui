@@ -462,7 +462,7 @@ impl Layout {
 
   /// Scrolls each scrolling element around the element `key`, the
   /// innermost first, just enough to show it whole, or its start when it
-  /// is larger than the room (M35, B0021). Windows do this when focus
+  /// is larger than the room (M35). Windows do this when focus
   /// moves, so a focused tab or row is never out of sight. Returns true
   /// when something moved; it shows after the next [`Layout::update`].
   pub fn reveal(

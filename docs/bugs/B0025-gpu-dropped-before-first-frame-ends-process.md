@@ -30,10 +30,6 @@ The process ends during the drop with exit code 2173. It happened in every run.
 
 - It does not need a panic: `quiet` ends its loop normally. With a panic in `resumed`, before the first frame, it is the same.
 - Once the window has been drawn, the drop is fine.
-- With `WGPU_BACKEND` set to `dx12`, `vulkan`, `gl` or `dx12,gl`, the drop is fine. With `vulkan,dx12`, the two backends the default picks, it fails. So it may be in the driver or the Vulkan loader, like [B0022](B0022-gpu-setup-hangs-on-several-threads.md).
+- With `WGPU_BACKEND` set to `dx12`, `vulkan`, `gl` or `dx12,gl`, the drop is fine. With `vulkan,dx12`, the two backends the default picks, it fails. So it may be in the driver or the Vulkan loader, like the hang NVIDIA's Vulkan driver had when several threads set up the GPU at once (now avoided with a lock).
 - Dovetail's desktop draws a window as soon as it opens, so applications are unlikely to meet it. A program that ends before its first frame could.
 - D0045's desktop ends the program with `process::exit` after a panic, without dropping the GPU, so it does not meet this either.
-
-## Fix
-
-Empty until fixed.

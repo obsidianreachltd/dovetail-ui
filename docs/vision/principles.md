@@ -1,6 +1,6 @@
 # Principles
 
-These rules guide design choices. If a change breaks one, record a decision in [decisions](../decisions/README.md) first.
+These rules guide design choices. If a change breaks one, record a decision in [decisions](../milestones/README.md) first.
 
 ## Modular packages
 
@@ -16,7 +16,7 @@ These rules guide design choices. If a change breaks one, record a decision in [
 - Styling, focus, input and accessibility behave the same way across all components.
 - Procedural macros live in their own crate, separate from the runtime.
 - The default features of the `dovetail-ui` facade crate, and how Cargo features combine, must be checked before they are fixed.
-- Foundation libraries are limited to winit, wgpu and AccessKit ([D0002](../decisions/D0002-build-own-stack.md)). Anything else needs a decision.
+- Foundation libraries are limited to winit, wgpu and AccessKit ([D0002](../milestones/M00-workspace-foundation.md)). Anything else needs a decision.
 
 ## Professional desktop behaviour
 

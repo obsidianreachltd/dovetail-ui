@@ -134,7 +134,7 @@ fn the_accessibility_tree_names_a_button_by_its_text() {
 }
 
 /// A box that is built again, with a new press handler, when it takes
-/// focus: as a control whose look follows focus (B0015).
+/// focus: as a control whose look follows focus.
 struct Restyled;
 
 #[derive(PartialEq)]
@@ -177,7 +177,7 @@ fn a_click_that_builds_the_element_again_still_presses_it() {
   // Taking focus builds the box again, with a new handler.
   s.update(Some((200.0, 100.0)));
   s.release(none, PointerButton::Primary);
-  assert_eq!(presses.get(), 1, "the click still presses it (B0015)");
+  assert_eq!(presses.get(), 1, "the click still presses it");
 }
 
 #[test]

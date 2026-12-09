@@ -577,7 +577,7 @@ fn rows_fix_the_height_and_the_rest_scrolls() {
 #[test]
 fn keys_that_arrive_between_frames_go_in_once_each() {
   // Fast typing: several keys reach the field before the form and the
-  // field are built again (B0004). Each must go in once.
+  // field are built again. Each must go in once.
   let mut w = Window::open("Grace ", false);
   w.focus();
   for c in "Hopper".chars() {

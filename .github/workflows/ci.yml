@@ -146,7 +146,7 @@ jobs:
           $RUN cargo run -p example-themes -- --self-test
       # Editing, saving and recovery after the program is killed (M11),
       # and a copy that panics in a timer: it must end with code 101,
-      # write a report and save its work for the next start (M29, B0024).
+      # write a report and save its work for the next start (M29).
       - name: Documents self-test (M11, M29)
         timeout-minutes: 6
         shell: bash

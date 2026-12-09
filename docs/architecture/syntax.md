@@ -1,6 +1,6 @@
 # Declarative syntax
 
-UI is declared inside Rust with two procedural macros from `dovetail-macros` ([M03](../milestones/overviews/M03-declarative-macro.md)):
+UI is declared inside Rust with two procedural macros from `dovetail-macros` ([M03](../milestones/M03-declarative-macro.md)):
 
 - `#[component]` turns a function into a component.
 - `ui!` declares a view.
@@ -34,7 +34,7 @@ fn Counter() -> View {
 }
 ```
 
-`count` is a `Signal`, a small `Copy` handle ([D0010](../decisions/D0010-copy-arena-handles.md)). That is why it can be moved into the closure and still used in `count.map(...)`. The [prototype report](reactive-handles-prototype.md) compares this with a design where that does not compile.
+`count` is a `Signal`, a small `Copy` handle ([D0010](../milestones/M02-component-and-state-core.md)). That is why it can be moved into the closure and still used in `count.map(...)`. The [prototype report](../milestones/M02-component-and-state-core.md) compares this with a design where that does not compile.
 
 ## Components
 

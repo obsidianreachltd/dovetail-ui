@@ -36,5 +36,3 @@ The line after it, which gives the step's last check, was not kept.
 - It happened while M20 step 4 was checked, after the accessibility tree moved into `dovetail-session`. That change does not touch hover, timers or tasks, and the step passed five runs in a row afterwards.
 - **The suspected cause:** real mouse events reach the window while the self-test runs. The step moves the window's pointer onto the button with `Context::pointer`, and the tooltip waits 500 ms. A real `CursorMoved` or `CursorLeft` in that time moves the pointer off the button, so the tooltip's timer is cancelled. Nothing moves it back, so the step waits until its limit. This is not proven.
 - The test clock and headless tests in M20 step 6 can test the tooltip without real time or a real window. Running the self-test with the mouse kept still, or away from the window, would test the suspected cause.
-
-## Fix

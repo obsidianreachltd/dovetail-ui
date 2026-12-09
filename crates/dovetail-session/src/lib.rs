@@ -191,7 +191,7 @@ pub struct Session {
   pointer: (f32, f32),
   /// The element with a press handler under the pointer when it was
   /// pressed. Kept by its key, not its handler: the element may be built
-  /// again, with a new handler, before the button is let go (B0015).
+  /// again, with a new handler, before the button is let go.
   pressed: Option<BoxKey>,
   /// The pressed element while the pointer is over it, as last told to
   /// its pressed handler (M32).
@@ -200,7 +200,7 @@ pub struct Session {
   focus: Option<BoxKey>,
   /// Focus came from the keyboard, so the focus ring is shown.
   focus_visible: bool,
-  /// The focused element last scrolled into view (M35, B0021).
+  /// The focused element last scrolled into view (M35).
   revealed: Option<BoxKey>,
   /// The element with a pointer handler that the pointer went down on,
   /// and the click count. It receives moves and the release.
@@ -588,7 +588,7 @@ impl Session {
   }
 
   /// Scrolls the focused element into view once each time focus moves to
-  /// it (M35, B0021). Returns true when something scrolled.
+  /// it (M35). Returns true when something scrolled.
   fn reveal_focus(&mut self) -> bool {
     if self.focus == self.revealed {
       return false;

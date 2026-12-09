@@ -28,7 +28,3 @@ What happens instead. Paste error messages as code blocks.
 ## Notes
 
 Anything that helps: versions, screenshots, suspected cause, workarounds.
-
-## Fix
-
-Empty until fixed. Then: what was changed, the commit, and the test that now covers it.

@@ -32,7 +32,3 @@ The PDF holds it at 5000 by 5000 pixels.
 - The first level is also premultiplied, so `to_rgba` gives back colours that lost some precision where the image is nearly transparent.
 - Found in the review against the Rust API Guidelines.
 - A fix could keep the original pixels in the bitmap when it is too large for a texture, or let printing decode the image again from its file.
-
-## Fix
-
-Empty until fixed.

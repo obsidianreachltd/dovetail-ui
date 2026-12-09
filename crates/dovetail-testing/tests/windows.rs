@@ -409,7 +409,7 @@ fn Starter() -> View {
 
 /// M36: a window that closes while its timer waits and its task runs.
 /// Neither calls back once the window has gone, the task's work is told to
-/// stop, and nothing is logged or panics (D0046, B0023).
+/// stop, and nothing is logged or panics (D0046).
 fn a_window_that_closes_while_a_timer_waits_is_not_called_back(
   t: &mut TestWindows
 ) {
