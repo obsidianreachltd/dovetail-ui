@@ -88,7 +88,7 @@ Nothing.
 
 - Frame times, `scene_1000`, Windows, NVIDIA TITAN RTX on Vulkan, 1600 × 1000, median of 15 frames with GPU wait: first frame 2.5 ms; one colour change 1.6 ms (0 boxes laid out, 2,204 pixels painted); one text change 1.6 ms (4 boxes, 975 pixels); nothing changed 1.1 ms.
 - Clipping is rectangular only. Rounded clipping (stencil or mask) waits until a milestone needs it.
-- Image tests need a GPU adapter. CI uses software Vulkan (lavapipe) on Linux and WARP through DX12 on Windows, and runs GPU tests one at a time on Linux ([#30](https://github.com/obsidianreachltd/dovetail-ui/issues/30)).
+- Image tests need a GPU adapter. CI uses software Vulkan (lavapipe) on Linux and WARP through DX12 on Windows. GPU tests run in parallel on all three systems.
 
 ## Follow-up
 
