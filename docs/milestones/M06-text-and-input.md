@@ -111,3 +111,4 @@ IME checklist, with `cargo run -p example-text-field`, for each input method:
 - A language for each piece of text, so fallback need not guess.
 - Choosing `kern` lookups by script; `CFF2` and the CFF `FontMatrix`.
 - Run the text-field self-test on Linux and macOS.
+- Colour emoji: no colour font tables (`COLR`, `CBDT`, `sbix`) are read, and the Linux fallback list has no emoji font, so emoji show as empty boxes there. Needs its own milestone.
