@@ -430,8 +430,14 @@ fn a_window_that_closes_while_a_timer_waits_is_not_called_back(
   t.pause(Duration::from_millis(100));
   assert_eq!(LATE.get(), before, "a callback ran after its window closed");
   assert_eq!(dovetail::host::tasks_running(), 0, "the task still runs");
-  let warned = t.logged(Level::Warning);
-  assert!(warned.is_empty(), "{warned:?}");
+  // The log holds the whole program's warnings, such as a slow frame in
+  // an earlier test, so look only for a late change to state.
+  let late: Vec<_> = t
+    .logged(Level::Warning)
+    .into_iter()
+    .filter(|r| r.part == "state")
+    .collect();
+  assert!(late.is_empty(), "{late:?}");
 }
 
 fn main() -> ExitCode {
