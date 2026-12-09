@@ -52,7 +52,8 @@ None with an ID. Settled in the plan:
 - `crates/dovetail-commands/src/shortcut.rs`: `Shortcut`, parsed from text such as `Mod+Shift+Z`, matching exact modifiers, shown as "Ctrl+Shift+Z" or "⇧⌘Z".
 - `crates/dovetail-commands/src/history.rs`: `History` with `apply`, `undo`, `redo`, their names, and `add_commands` (Undo Mod+Z; Redo Mod+Y, or Mod+Shift+Z on macOS; each enabled only when possible).
 - `crates/dovetail-commands/src/views.rs`: `CommandScope` (runs shortcuts after a focused field has had its keys), `CommandButton`, `Toolbar`, `MenuBar` (F10 opens, arrows move, Enter chooses, Escape or click outside closes; shortcuts shown; disabled items grey), `CommandSearch` (Mod+Shift+P; modal at top centre over a dimmed window). Roles: menu, menu item, list box, toolbar.
-- `dovetail-core`: `MenuModel` and the `NativeMenus` host. On macOS the desktop installs `MacMenus` (`platform/macos.rs`) and `MenuBar` hands it its menus: `NSMenu`s with an application menu holding Quit, shortcuts as key equivalents (function and arrow keys too), and a run-time class `DovetailMenuTarget` that maps an item's tag back to its command.
+- `dovetail-core`: `MenuModel` and the `NativeMenus` host. On macOS the desktop installs `MacMenus` (`platform/macos.rs`) and `MenuBar` hands it its menus: `NSMenu`s with an application menu holding Quit, shortcuts as key equivalents (function and arrow keys too), and a run-time class `DovetailMenuTarget` that maps an item's tag back to its command. An item chosen by its shortcut is handed back to the window first (`UserEvent::MenuShortcut`, with the press from `MenuKey::key_event`), and its command runs only if the window does not use the key, so a focused text field gets Command+Z as it gets Ctrl+Z elsewhere.
+- `crates/dovetail-commands/tests/menu_shortcuts.rs`: the press a menu shortcut hands back undoes a focused field's typing, and runs the command with nothing focused.
 - `crates/dovetail-commands/tests/`: view and state tests (others added by later milestones).
 - `examples/commands`: a list editor with Add, Remove last, Clear, Lock, Undo, Redo, menus, toolbar, command search, and a field that sets Add item's shortcut. `--self-test` runs Add from all four places, undoes and redoes, checks locking disables button and shortcut, and checks a shortcut clash is refused.
 - `tools/access-check/check-menus.ps1`: reads menu bar, menus and toolbar through UI Automation on Windows, sees disabled items, runs an item, opens command search.
@@ -64,8 +65,8 @@ Nothing.
 ## Notes
 
 - Menu and command search pop-ups are clipped to the window, because they are layers, not windows.
-- macOS trap: menu key equivalents are handled by the system before the window gets the key, unlike the other systems where a focused text field gets keys first. So Command+Z in a text field undoes the document: [#36](https://github.com/obsidianreachltd/dovetail-ui/issues/36).
+- macOS trap: menu key equivalents are handled by the system before the window gets the key, unlike the other systems where a focused text field gets keys first. `chosen` in `platform/macos.rs` tells a shortcut from a click by AppKit's current event, and hands the key back to the window.
 
 ## Follow-up
 
-- Send menu shortcuts to a focused text field first on macOS: [#36](https://github.com/obsidianreachltd/dovetail-ui/issues/36).
+- None.
