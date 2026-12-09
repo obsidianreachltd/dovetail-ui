@@ -3,13 +3,13 @@
 | Field | Value |
 |---|---|
 | ID | M29 |
-| Finished on | Not finished: CI on Linux and macOS, and the checks by hand there, are left |
-| Commit or tag | Not committed yet |
+| Finished on | 2026-12-09 |
+| Commit or tag | `8515d0f` |
 | Plan | [M29 plan](../plans/M29-diagnostics.md) |
 
 ## Summary
 
-Dovetail now keeps a log: messages with a level and a part, from the framework and the application, written to a file for each run in the application's settings folder. A panic on the user interface's thread is caught, the rescues save the user's work, a report is written, and the next start can show it in a standard dialog. Everything works on Windows, where every example's and guide chapter's self-test passes. Three of the five criteria are met. Criteria 1 and 3 wait for CI to run the documents self-test on Linux and macOS, and for the checks by hand there.
+Dovetail now keeps a log: messages with a level and a part, from the framework and the application, written to a file for each run in the application's settings folder. A panic on the user interface's thread is caught, the rescues save the user's work, a report is written, and the next start can show it in a standard dialog. Everything works on Windows, where every example's and guide chapter's self-test passes, and CI passed on Windows, Linux and macOS on commit `8515d0f`. The checks by hand passed on Linux (X11 and Wayland) and macOS, and every criterion is met.
 
 ## What was delivered
 
@@ -29,9 +29,9 @@ Dovetail now keeps a log: messages with a level and a part, from the framework a
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
-| 1 | Warnings, errors and an application's messages go to a log file in the settings folder on all three systems | Not met | `log_file.rs`'s tests and `logging.rs`'s test. Checked by hand on Windows: each copy in the documents self-test wrote its own file in `%APPDATA%\dev.dovetailui.examples.documents\logs` (step 3). Waits for CI on Linux and macOS, and for the check by hand with an installed package on each system |
+| 1 | Warnings, errors and an application's messages go to a log file in the settings folder on all three systems | Met | `log_file.rs`'s tests and `logging.rs`'s test. Checked by hand on Windows: each copy in the documents self-test wrote its own file in `%APPDATA%\dev.dovetailui.examples.documents\logs` (step 3). CI passed on all three systems on commit `8515d0f`, where the documents self-test found its report in the log's folder. Checked by hand on 2026-12-09 on Linux (X11 and Wayland) and macOS: an installed application wrote its log in its settings folder, and a panic under `dovetail dev` showed its message in the terminal |
 | 2 | An environment variable chooses the level for each part, and `DOVETAIL_LOG_INPUT` goes through it | Met | 10 unit tests in `log.rs` for the filter's text and `DOVETAIL_LOG_INPUT`, and 4 in `tests/log.rs`. Checked by hand on Windows with `DOVETAIL_LOG=info,loud` (step 3) |
-| 3 | A panic on the UI thread saves recovery copies and writes a report before the application ends | Not met | `panics.rs`'s tests, `a_panic_writes_a_recovery_copy_of_unsaved_work`, `a_change_waiting_to_be_written_is_written_after_a_panic`, and the documents self-test's panic copy, which passes on Windows. The prototype's guarded catching passed in CI on Linux and macOS on commit `2f040ab`. Waits for the documents self-test in CI on Linux and macOS |
+| 3 | A panic on the UI thread saves recovery copies and writes a report before the application ends | Met | `panics.rs`'s tests, `a_panic_writes_a_recovery_copy_of_unsaved_work`, `a_change_waiting_to_be_written_is_written_after_a_panic`, and the documents self-test's panic copy, which passes on Windows. The prototype's guarded catching passed in CI on Linux and macOS on commit `2f040ab`, and the documents self-test, with its panic copy, passed in CI on Windows, Linux and macOS on commit `8515d0f` |
 | 4 | On the next start, the application can show the report from a standard dialog | Met | `crash_reports` tests in `crash.rs`, the dialog's tests in `dovetail-controls/tests/crash_dialog.rs`, and the documents self-test's `ReportThenRecover` run on Windows (step 7) |
 | 5 | Tests can check what was logged, and that a panic writes a report | Met | `TestUi::logged`, `TestWindows::logged` and `TestUi::rescue`, with `dovetail-testing/tests/logged.rs`, `what_a_real_window_logs_is_seen` and `a_test_runs_the_rescues_a_panic_would`. The documents self-test checks a real report |
 
@@ -63,7 +63,7 @@ Dovetail now keeps a log: messages with a level and a part, from the framework a
 
 ## Follow-up
 
-- **Callbacks that outlive their component:** a `Task::after` timer, or a task's progress and end, can run after the component whose state they change has gone, and `update` then panics ([B0023](../../bugs/B0023-guide-chapter-9-panics-on-close.md)). The framework could end them with the component, or drop such changes. It needs a milestone of its own; none is planned yet.
+- **Callbacks that outlive their component:** a `Task::after` timer, or a task's progress and end, can run after the component whose state they change has gone, and `update` then panics ([B0023](../../bugs/B0023-guide-chapter-9-panics-on-close.md)). The framework could end them with the component, or drop such changes. Now [M36](../overviews/M36-callbacks-end-with-component.md).
 - **Crashes that are not panics,** such as access violations in system code, need the system's dump files. Left out by the overview.
 - **Sending reports to a server,** with the user's consent. Left out by the overview.
-- **The checks by hand** on Linux (X11 and Wayland) and macOS, from the plan's Testing section: an installed application's log folder, a panic under `dovetail dev`, and the prototype's `--case key --guarded` and `--case click --guarded`.
+- **The prototype's report** does not yet have what winit alone does with a panic on Linux and macOS, which would say whether [B0024](../../bugs/B0024-panic-in-a-timer-hangs-on-windows.md) was only on Windows. It does not matter to Dovetail, which no longer relies on winit for it.

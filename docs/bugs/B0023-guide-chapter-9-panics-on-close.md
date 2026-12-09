@@ -55,4 +55,4 @@ Chapter 8 of the guide now says why, under its list of what the check does, so a
 
 Checked on 2026-12-09 on Windows: chapters 8, 9 and 10's self-tests each passed 12 runs in a row. Before the fix, chapter 10 failed 2 of 8 runs and chapter 9 1 of 5. The commit is not made yet.
 
-The framework could also end a component's timers and task callbacks when the component is removed, so no application meets this. That is a larger change, noted in [M29's plan](../milestones/plans/M29-diagnostics.md) for its report's follow-ups.
+The framework could also end a component's timers and task callbacks when the component is removed, so no application meets this. That is a larger change, now [M36](../milestones/overviews/M36-callbacks-end-with-component.md).

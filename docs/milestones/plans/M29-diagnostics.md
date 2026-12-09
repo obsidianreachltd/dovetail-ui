@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M29 |
-| Status | In progress |
+| Status | Done |
 | Overview | [M29 overview](../overviews/M29-diagnostics.md) |
 | Last updated | 2026-12-09 |
 
@@ -130,8 +130,10 @@ Let an application and its developer find out what went wrong, through a log wri
      - **the glossary** has Log, Panic report, Part (of the log) and Rescue;
      - **the API documentation:** every public item already had documentation, which `missing_docs` checks. `crash.rs` now has a module overview and an example for `crash_reports_in` and `mark_seen`, run as a doctest. The log, `on_panic` and `CrashReportDialog` already had examples;
      - **`AGENTS.md`** says that code holding unsaved work registers a rescue with `on_panic`. Step 5 had already added the rule that the framework logs and does not print.
-10. [ ] **The report,** then the status in the overview, this plan and the matrix.
-   - **Progress on 2026-12-09:** the [report](../reports/M29-diagnostics.md) is written, and the matrix shows 3 of 5 criteria met (2, 4 and 5). The status stays In progress until the documents self-test passes in CI on Linux and macOS, which meets criterion 3, and the checks by hand in the Testing section are made there, which meets criterion 1.
+10. [x] **The report,** then the status in the overview, this plan and the matrix.
+   - **Progress on 2026-12-09:** the [report](../reports/M29-diagnostics.md) is written, and the matrix shows 3 of 5 criteria met (2, 4 and 5). The status stays In progress until the checks by hand in the Testing section are made on Linux and macOS, which meets criterion 1.
+   - **Progress on 2026-12-09:** CI passed on Windows, Linux and macOS on commit `8515d0f`, with the documents self-test's panic copy and report, which met criterion 3. 4 of 5 criteria are met.
+   - **Done on 2026-12-09,** after the checks by hand in the Testing section passed on Linux (X11 and Wayland) and macOS, which met criterion 1: an installed application wrote its log in its settings folder, a panic under `dovetail dev` showed its message in the terminal, and the prototype caught a key press and a click with `--guarded`, and passed `--check` under Wayland. On macOS the menu bar and the Dock were left as they should be. Every criterion is met. The [report](../reports/M29-diagnostics.md) lists the follow-ups.
 
 ## Prototypes and open decisions
 

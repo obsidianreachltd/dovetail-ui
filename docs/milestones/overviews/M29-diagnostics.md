@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M29 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M11, M15, M19 |
 | Plan | [M29 plan](../plans/M29-diagnostics.md) |
 | Report | [M29 report](../reports/M29-diagnostics.md) |

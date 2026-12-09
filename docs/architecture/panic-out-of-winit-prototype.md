@@ -73,11 +73,9 @@ Dovetail's desktop runs due timers, task results and the root's rebuilds in exac
 
 Dropping the `Gpu` and its `WindowSurface` after the loop ends the process with exit code 2173 when the window was never drawn, with or without a panic. Once it has been drawn, the drop is fine. With only one of wgpu's Vulkan and DX12 backends, it is fine. This is [B0025](../bugs/B0025-gpu-dropped-before-first-frame-ends-process.md). Ending with `process::exit` after a panic, without dropping, avoids it.
 
-### Still to check by hand
+### Checked by hand
 
-- **Wayland:** `--check` under a Wayland session on Linux.
-- **A key press and a click** on each system, with `--case key` and `--case click`, guarded and not.
-- **macOS:** that a guarded panic does not leave the menu bar or the Dock in a strange state before the program ends.
+On 2026-12-09, in M29's checks: `--check` passed in a Wayland session on Linux, and `--case key --guarded` and `--case click --guarded` each printed a `caught:` line and ended with exit code 101 on Linux (X11 and Wayland) and macOS. On macOS, the menu bar and the Dock were left as they should be. The cases without `--guarded` were not run, since Dovetail does not rely on them.
 
 ## Measurements
 
@@ -86,7 +84,7 @@ Dropping the `Gpu` and its `WindowSurface` after the loop ends the process with 
 
 ## What decides
 
-- **Whether the guarded way catches every case on Linux and macOS,** as on Windows. It does, on X11 and macOS; Wayland is still to check by hand.
+- **Whether the guarded way catches every case on Linux and macOS,** as on Windows. It does, on X11, Wayland and macOS.
 - **Whether winit alone carries the panic out on Linux and macOS.** It does not change the decision, since the guarded way does not rely on it, but it says whether B0024 is only on Windows.
 
 ## Recommendation
