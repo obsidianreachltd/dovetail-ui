@@ -3,6 +3,8 @@
 use std::fmt;
 use std::rc::Rc;
 
+use crate::reactive::Owned;
+
 /// A key with a name rather than a character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NamedKey {
@@ -194,12 +196,18 @@ impl KeyEvent {
 /// the key; otherwise the key goes on to the element's parents.
 ///
 /// Two handlers are equal only if they are the same handler.
-pub struct KeyHandler(Rc<dyn Fn(&KeyEvent) -> bool>);
+///
+/// It runs as the component that was the [`owner`](crate::owner) when it
+/// was made, as a [`Callback`](crate::Callback) does (D0046).
+pub struct KeyHandler(Rc<Owned<KeyFn>>);
+
+/// What a [`KeyHandler`] runs.
+type KeyFn = dyn Fn(&KeyEvent) -> bool;
 
 impl KeyHandler {
   /// A handler that runs `handler`.
   pub fn new(handler: impl Fn(&KeyEvent) -> bool + 'static) -> Self {
-    KeyHandler(Rc::new(handler))
+    KeyHandler(Rc::new(Owned::new(handler)))
   }
 
   /// Offers `event` to the handler. True when it was handled.
@@ -207,7 +215,7 @@ impl KeyHandler {
     &self,
     event: &KeyEvent,
   ) -> bool {
-    (self.0)(event)
+    self.0.with(|run| run(event))
   }
 }
 
@@ -317,12 +325,18 @@ impl PointerEvent {
 
 /// Something that receives the pointer. Two handlers are equal only when
 /// they are the same handler.
-pub struct PointerHandler(Rc<dyn Fn(&PointerEvent)>);
+///
+/// It runs as the component that was the [`owner`](crate::owner) when it
+/// was made, as a [`Callback`](crate::Callback) does (D0046).
+pub struct PointerHandler(Rc<Owned<PointerFn>>);
+
+/// What a [`PointerHandler`] runs.
+type PointerFn = dyn Fn(&PointerEvent);
 
 impl PointerHandler {
   /// A handler that runs `handler`.
   pub fn new(handler: impl Fn(&PointerEvent) + 'static) -> Self {
-    PointerHandler(Rc::new(handler))
+    PointerHandler(Rc::new(Owned::new(handler)))
   }
 
   /// Passes `event` to the handler.
@@ -330,7 +344,7 @@ impl PointerHandler {
     &self,
     event: &PointerEvent,
   ) {
-    (self.0)(event)
+    self.0.with(|run| run(event))
   }
 }
 

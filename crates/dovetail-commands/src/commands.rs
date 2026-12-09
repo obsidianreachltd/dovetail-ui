@@ -261,6 +261,12 @@ impl Commands {
       Shortcut::parse(s)
         .unwrap_or_else(|e| panic!("the shortcut \"{s}\" for {id}: {e}"))
     });
+    // A command runs as the component that defined it, wherever it is run
+    // from: a menu that closes, the palette or a shortcut. So what it
+    // starts ends with that component (M36, D0046).
+    let owner = dovetail::owner();
+    let run: Rc<dyn Fn(bool)> =
+      Rc::new(move |state| dovetail::with_owner(owner, || run(state)));
     self.0.update(|RegistryCell(r)| {
       let mut shortcut = default_shortcut.clone();
       if let Some(s) = &shortcut
@@ -756,6 +762,24 @@ mod tests {
     let mut e = KeyEvent::character(c).with(m);
     e.text = None;
     e
+  }
+
+  /// M36: a command runs as the component that defined it, wherever it
+  /// is run from, so a menu that closes does not end what it starts.
+  #[test]
+  fn a_command_runs_as_the_component_that_defined_it() {
+    let seen = Rc::new(Cell::new(None));
+    let s = seen.clone();
+    let (_tree, (commands, defined_by)) = crate::owned(move || {
+      let commands = Commands::new()
+        .define("who", "Who", None, move || s.set(Some(dovetail::owner())));
+      (commands, dovetail::owner())
+    });
+    assert!(defined_by.is_some());
+    let (_menu, menu) = crate::owned(dovetail::owner);
+    // As a menu item's handler would, running as the menu.
+    dovetail::with_owner(menu, || assert!(commands.run("who")));
+    assert_eq!(seen.get(), Some(defined_by));
   }
 
   #[test]

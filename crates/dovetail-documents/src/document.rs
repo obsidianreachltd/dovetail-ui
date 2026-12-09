@@ -6,8 +6,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use dovetail::{
-  Callback, CloseGuard, FileDialog, FileFilter, Signal, Task, create_signal,
-  show_file_dialog,
+  Callback, CloseGuard, ComponentId, FileDialog, FileFilter, Signal, Task,
+  create_signal, show_file_dialog,
 };
 use dovetail_commands::{Commands, History};
 use dovetail_locale::tr;
@@ -129,6 +129,9 @@ pub struct FileState {
   rescue: Option<dovetail::Rescue>,
   /// Where files opened and saved are listed (M21).
   recent: Option<RecentFiles>,
+  /// The component that made the document. Its timers belong to it, not
+  /// to whichever component's handler edited it (M36, D0046).
+  owner: Option<ComponentId>,
 }
 
 impl std::fmt::Debug for FileState {
@@ -224,6 +227,7 @@ impl<T: Clone + 'static> Document<T> {
       snapshots: None,
       rescue: None,
       recent: None,
+      owner: dovetail::owner(),
     }));
     Document { data, file }
   }
@@ -641,15 +645,21 @@ impl DocumentFile {
     dialog: FileDialog,
     chosen: impl Fn(PathBuf) + 'static,
   ) {
-    let done = Callback::new(move |path: Option<PathBuf>| {
-      if let Some(path) = path {
-        chosen(path);
+    // As the component that made the document (M36, D0046): the question
+    // whose button got here closes now, and the dialog, which on Linux
+    // answers through a task, must not end with it.
+    let owner = self.0.map(|s| s.owner);
+    dovetail::with_owner(owner, || {
+      let done = Callback::new(move |path: Option<PathBuf>| {
+        if let Some(path) = path {
+          chosen(path);
+        }
+      });
+      self.set_question(None);
+      if show_file_dialog(dialog.clone(), done.clone()).is_err() {
+        self.set_question(Some(Question::ChooseFile(dialog, done)));
       }
     });
-    self.set_question(None);
-    if show_file_dialog(dialog.clone(), done.clone()).is_err() {
-      self.set_question(Some(Question::ChooseFile(dialog, done)));
-    }
   }
 
   /// Keeps unsaved work in `recovery` from now on, and offers back what a
@@ -745,8 +755,13 @@ impl DocumentFile {
     if write_now {
       self.write_snapshot();
     } else if let Some(idle) = idle {
-      let timer =
-        Task::after(idle, Callback::new(move |()| self.write_snapshot()));
+      // Owned by the component that made the document, so the snapshot
+      // is still written when the panel that edited it goes, as a docked
+      // panel does when it moves.
+      let owner = self.0.map(|s| s.owner);
+      let timer = dovetail::with_owner(owner, || {
+        Task::after(idle, Callback::new(move |()| self.write_snapshot()))
+      });
       self.0.update(|s| {
         if let Some(snaps) = s.snapshots.as_mut() {
           snaps.timer = Some(timer);

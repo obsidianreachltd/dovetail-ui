@@ -61,6 +61,10 @@ struct PrintState {
   outcome: Option<PrintOutcome>,
   /// Counts changes to the pages, so the preview draws them again.
   version: u64,
+  /// The component that made the printing. Its tasks belong to it, not to
+  /// the dialog whose button started them, which closes at once (M36,
+  /// D0046).
+  owner: Option<dovetail::ComponentId>,
 }
 
 /// An application's pages and how they are printed: a small handle that
@@ -114,6 +118,7 @@ impl Printing {
       progress: None,
       outcome: None,
       version: 0,
+      owner: dovetail::owner(),
     }))
   }
 
@@ -346,32 +351,36 @@ impl Printing {
     + 'static,
   ) -> Task {
     let pages = doc.pages.len();
-    let task = spawn_task(
-      move |cx| {
-        let total = doc.pages.len().max(1);
-        let bytes = write_pdf_with(&doc, PdfOptions::default(), &mut |done| {
-          // `busy` writes the message in the locale.
-          cx.progress(done as f32 / total as f32 * 0.9, String::new());
-          !cx.is_cancelled()
-        })
-        // A cancelled task ends as cancelled, whatever its error.
-        .map_err(|e| PrintError::System(e.to_string()))?;
-        then(&bytes, &doc)
-      },
-      Some(Callback::new(move |p: Progress| {
-        self.0.update(|s| s.progress = Some(p));
-      })),
-      Callback::new(move |end: TaskEnd<(), PrintError>| {
-        self.finish(match end {
-          TaskEnd::Done(()) => PrintOutcome::Printed(pages),
-          TaskEnd::Failed(error) => PrintOutcome::Failed(error),
-          TaskEnd::Panicked(message) => {
-            PrintOutcome::Failed(PrintError::Panicked(message))
-          },
-          TaskEnd::Cancelled => PrintOutcome::Cancelled,
-        });
-      }),
-    );
+    let owner = self.0.map(|s| s.owner);
+    let task = dovetail::with_owner(owner, || {
+      spawn_task(
+        move |cx| {
+          let total = doc.pages.len().max(1);
+          let bytes =
+            write_pdf_with(&doc, PdfOptions::default(), &mut |done| {
+              // `busy` writes the message in the locale.
+              cx.progress(done as f32 / total as f32 * 0.9, String::new());
+              !cx.is_cancelled()
+            })
+            // A cancelled task ends as cancelled, whatever its error.
+            .map_err(|e| PrintError::System(e.to_string()))?;
+          then(&bytes, &doc)
+        },
+        Some(Callback::new(move |p: Progress| {
+          self.0.update(|s| s.progress = Some(p));
+        })),
+        Callback::new(move |end: TaskEnd<(), PrintError>| {
+          self.finish(match end {
+            TaskEnd::Done(()) => PrintOutcome::Printed(pages),
+            TaskEnd::Failed(error) => PrintOutcome::Failed(error),
+            TaskEnd::Panicked(message) => {
+              PrintOutcome::Failed(PrintError::Panicked(message))
+            },
+            TaskEnd::Cancelled => PrintOutcome::Cancelled,
+          });
+        }),
+      )
+    });
     self.0.update(|s| {
       s.task = Some((task, what, pages));
       s.progress = None;

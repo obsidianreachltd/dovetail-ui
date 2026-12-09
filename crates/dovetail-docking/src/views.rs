@@ -165,6 +165,9 @@ struct Quiet {
 ///
 /// A panel's content is built again whenever it moves to another stack or
 /// window, so keep its state outside it, in the application's signals.
+/// The timers and tasks its components started end then too (D0046), so
+/// start work that must go on from the application's own components, such
+/// as through a command, or with `with_owner`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Dock {
   shown: Signal<Shown>,

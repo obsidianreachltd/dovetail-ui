@@ -59,7 +59,7 @@ jobs:
     # on Linux and macOS on 2026-11-25.
     name: window self-test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -205,6 +205,26 @@ jobs:
               xvfb-run -a sh -c "openbox & sleep 1; cargo run -q -p example-guide --bin chapter-$n -- --self-test" || failed="$failed $n"
             else
               cargo run -q -p example-guide --bin chapter-$n -- --self-test || failed="$failed $n"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "Failed chapters:$failed"; exit 1; fi
+      # A timer or task that ends after its window has closed must not run
+      # (M36, B0023). Chapters 8 to 10 close their windows while the
+      # spacing check's timer may still wait, so each runs 20 times. On
+      # Linux one display serves the 20 runs of a chapter.
+      - name: Guide late callbacks (M36)
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          failed=""
+          for n in 08 09 10; do
+            echo "::group::chapter-$n, 20 runs"
+            runs='for i in $(seq 1 20); do cargo run -q -p example-guide --bin chapter-'$n' -- --self-test > /dev/null || { echo "run $i failed"; exit 1; }; done'
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              xvfb-run -a sh -c "openbox & sleep 1; $runs" || failed="$failed $n"
+            else
+              sh -c "$runs" || failed="$failed $n"
             fi
             echo "::endgroup::"
           done

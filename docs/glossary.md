@@ -34,6 +34,7 @@ Plain meanings of the terms used in these documents.
 | Mirroring | Laying a window out from the right for a language written right to left, such as Arabic or Hebrew: rows, alignment, scroll bars and pointing icons change sides (M22). |
 | Modal window | A window that blocks input to the window it belongs to until it closes, such as a settings window (M19). |
 | Monitor | One screen the system shows windows on. It has a place on the desktop, a size, a scale and a work area (M19). |
+| Owner | The component a callback, timer or task belongs to: the one building, or whose callback was running, when it was made. Removing the component ends its timers and tasks (`owner()`, `with_owner`, M36, D0046). |
 | Panic report | A file the framework writes when code on the user interface's thread panics: what happened and where, what was saved, and the program, system and GPU. The next start can show it (`CrashReport`, `CrashReportDialog`, M29, D0045). |
 | Part (of the log) | A short name for what a log message is about, such as `files` or `gpu`, so `DOVETAIL_LOG` can choose what is kept for each (M29). |
 | Plural form | Which form of a word a number takes in a language, such as "1 file" and "2 files". English has two forms, and Arabic six (`PluralCategory`, M22). |

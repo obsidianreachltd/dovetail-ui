@@ -20,6 +20,7 @@ use std::rc::Rc;
 
 use crate::cursor::CursorIcon;
 use crate::geometry::Point;
+use crate::reactive::Owned;
 use crate::view::Callback;
 use crate::window::HostWindow;
 
@@ -264,12 +265,18 @@ impl DropEvent {
 /// [`DropKind::Drop`] it returns whether it takes the drag at that point;
 /// when it does not, the nearest element around it with a handler is asked
 /// next.
-pub struct DropHandler(Rc<dyn Fn(&DropEvent) -> bool>);
+///
+/// It runs as the component that was the [`owner`](crate::owner) when it
+/// was made, as a [`Callback`](crate::Callback) does (D0046).
+pub struct DropHandler(Rc<Owned<DropFn>>);
+
+/// What a [`DropHandler`] runs.
+type DropFn = dyn Fn(&DropEvent) -> bool;
 
 impl DropHandler {
   /// A handler that runs `handler`.
   pub fn new(handler: impl Fn(&DropEvent) -> bool + 'static) -> Self {
-    DropHandler(Rc::new(handler))
+    DropHandler(Rc::new(Owned::new(handler)))
   }
 
   /// Offers `event` to the handler.
@@ -277,7 +284,7 @@ impl DropHandler {
     &self,
     event: &DropEvent,
   ) -> bool {
-    (self.0)(event)
+    self.0.with(|run| run(event))
   }
 }
 

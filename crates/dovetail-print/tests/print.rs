@@ -419,3 +419,34 @@ fn the_preview_draws_a_page_as_its_saved_picture() {
     );
   }
 }
+
+thread_local! {
+  static DIALOG: std::cell::Cell<Option<dovetail::ComponentId>> = const { std::cell::Cell::new(None) };
+}
+
+/// Stands for Dovetail's own print dialog, which closes as soon as its
+/// button starts the print.
+#[component]
+fn StandInDialog() -> View {
+  DIALOG.set(dovetail::owner());
+  View::Empty
+}
+
+/// M36: a print started from a dialog that then closes still runs to its
+/// end. Its task belongs to the component that made the printing.
+#[test]
+fn a_save_started_from_a_dialog_that_closes_still_ends() {
+  let mut ui = TestUi::new(ui! { App {} });
+  let (printing, _) = MADE.with_borrow(Clone::clone).unwrap();
+  let dialog = TestUi::new(ui! { StandInDialog {} });
+  let path = std::env::temp_dir()
+    .join(format!("dovetail-print-closes-{}.pdf", std::process::id()));
+  // As the dialog's button would, running as the dialog.
+  let task = dovetail::with_owner(DIALOG.get(), || printing.save_pdf_to(&path));
+  drop(dialog);
+  assert!(task.is_running(), "the task did not end with the dialog");
+  ui.run_tasks();
+  assert!(matches!(printing.outcome(), Some(PrintOutcome::Printed(_))));
+  assert!(path.exists());
+  let _ = std::fs::remove_file(&path);
+}

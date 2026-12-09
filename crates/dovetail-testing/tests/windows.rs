@@ -4,13 +4,17 @@
 //! `cargo test -p dovetail-testing --features windows --test windows --
 //! --ignored`
 
+use std::cell::Cell;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use dovetail::Size;
 use dovetail::controls::Tooltip;
 use dovetail::desktop::WindowOptions;
+use dovetail::log::Level;
 use dovetail::prelude::*;
+use dovetail::{Cancelled, Progress, Task, TaskEnd, spawn_task};
 use dovetail_core::{
   CloseGuard, CursorIcon, Element, ElementKind, NamedKey, Role, Window,
   WindowLimits, WindowState, now, request_frame,
@@ -350,6 +354,86 @@ fn a_real_window_goes_full_screen_and_back(t: &mut TestWindows) {
   t.close(w);
 }
 
+thread_local! {
+  /// How many of the late callbacks ran: the timer's, and the task's
+  /// progress and end.
+  static LATE: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Set by the task's work once it sees it was cancelled.
+static WORK_STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// Starts a timer and a task from a click, and changes its own state from
+/// their callbacks with `update`, as the guide's spacing check does.
+#[component]
+fn Starter() -> View {
+  let seen = use_state(|| 0u32);
+  let started = use_state(|| false);
+  let start = move |_| {
+    Task::after(
+      Duration::from_millis(200),
+      Callback::new(move |()| {
+        LATE.set(LATE.get() + 1);
+        seen.update(|n| *n += 1);
+      }),
+    );
+    spawn_task(
+      |cx| -> Result<(), Cancelled> {
+        loop {
+          if cx.check().is_err() {
+            WORK_STOPPED.store(true, Ordering::SeqCst);
+            return Err(Cancelled);
+          }
+          cx.progress(0.5, "working");
+          std::thread::sleep(Duration::from_millis(5));
+        }
+      },
+      Some(Callback::new(move |_: Progress| {
+        LATE.set(LATE.get() + 1);
+        seen.update(|n| *n += 1);
+      })),
+      Callback::new(move |_: TaskEnd<(), Cancelled>| {
+        LATE.set(LATE.get() + 1);
+        seen.update(|n| *n += 1);
+      }),
+    );
+    started.set(true);
+  };
+  ui! {
+    Column {
+      Button { text: "Start", on_click: start }
+      Text { value: if started.get() { "Started" } else { "Waiting" } }
+    }
+  }
+}
+
+/// M36: a window that closes while its timer waits and its task runs.
+/// Neither calls back once the window has gone, the task's work is told to
+/// stop, and nothing is logged or panics (D0046, B0023).
+fn a_window_that_closes_while_a_timer_waits_is_not_called_back(
+  t: &mut TestWindows
+) {
+  LATE.set(0);
+  WORK_STOPPED.store(false, Ordering::SeqCst);
+  let w = t.open("Starter", (300.0, 200.0), ui! { Starter {} });
+  t.click(w, role(Role::Button).label("Start"));
+  t.find(w, text("Started"));
+  // Close before the timer fires. The task may have reported progress by
+  // now, so count only what comes after.
+  t.close(w);
+  let before = LATE.get();
+  t.pause(Duration::from_millis(500));
+  assert_eq!(LATE.get(), before, "a callback ran after its window closed");
+  t.wait_until("the task's work to stop", |_| {
+    WORK_STOPPED.load(Ordering::SeqCst)
+  });
+  t.pause(Duration::from_millis(100));
+  assert_eq!(LATE.get(), before, "a callback ran after its window closed");
+  assert_eq!(dovetail::host::tasks_running(), 0, "the task still runs");
+  let warned = t.logged(Level::Warning);
+  assert!(warned.is_empty(), "{warned:?}");
+}
+
 fn main() -> ExitCode {
   run_window_tests(&[
     (
@@ -400,6 +484,10 @@ fn main() -> ExitCode {
     (
       "a_real_window_draws_frames_only_while_asked",
       a_real_window_draws_frames_only_while_asked,
+    ),
+    (
+      "a_window_that_closes_while_a_timer_waits_is_not_called_back",
+      a_window_that_closes_while_a_timer_waits_is_not_called_back,
     ),
   ])
 }

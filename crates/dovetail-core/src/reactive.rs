@@ -10,7 +10,7 @@
 //! signals.
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::marker::PhantomData;
@@ -74,6 +74,101 @@ struct Runtime {
 thread_local! {
   static RT: RefCell<Runtime> = RefCell::new(Runtime::default());
   static ON_CHANGE: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+  static OWNER: Cell<Option<ComponentId>> = const { Cell::new(None) };
+}
+
+/// The component that code running now belongs to, if any (D0046).
+///
+/// While a component builds, it is that component. While a [`Callback`]
+/// runs, it is the component that was its owner when it was made, so an
+/// event handler belongs to the component whose code wrote it. Timers and
+/// tasks started now belong to this component, and end when it is
+/// removed. Outside both, there is no owner.
+///
+/// [`Callback`]: crate::Callback
+///
+/// ```
+/// use dovetail_core::{BuildContext, Callback, Component, Tree, View, owner};
+///
+/// struct Panel;
+///
+/// impl Component for Panel {
+///   type Props = Callback<()>;
+///
+///   fn build(check: &Callback<()>, cx: &mut BuildContext<'_>) -> View {
+///     assert_eq!(owner(), Some(cx.id()));
+///     check.call(());
+///     View::Empty
+///   }
+/// }
+///
+/// assert_eq!(owner(), None);
+/// let mut tree = Tree::new();
+/// // Made outside any component, so it runs with no owner.
+/// tree.mount(View::component::<Panel>(Callback::new(|()| {
+///   assert_eq!(owner(), None);
+/// })));
+/// ```
+pub fn owner() -> Option<ComponentId> {
+  OWNER.get()
+}
+
+/// A handler and the component that was the [`owner`] when it was made,
+/// kept together behind one pointer, so a handler that keeps its owner is
+/// no bigger than one that does not. Used by [`Callback`] and the element
+/// handlers.
+///
+/// [`Callback`]: crate::Callback
+pub(crate) struct Owned<F: ?Sized> {
+  pub(crate) owner: Option<ComponentId>,
+  pub(crate) run: F,
+}
+
+impl<F> Owned<F> {
+  /// `run`, owned by the component that is the owner now.
+  pub(crate) fn new(run: F) -> Self {
+    Owned { owner: owner(), run }
+  }
+}
+
+impl<F: ?Sized> Owned<F> {
+  /// Runs `call` with the handler, as its owner.
+  pub(crate) fn with<R>(
+    &self,
+    call: impl FnOnce(&F) -> R,
+  ) -> R {
+    with_owner(self.owner, || call(&self.run))
+  }
+}
+
+/// Runs `run` as if it belonged to `owner`, or to no component with
+/// `None`, then puts the owner back, even if `run` panics (D0046).
+///
+/// Work that must go on after the component that starts it is removed,
+/// such as saving a file, starts its timers and tasks with
+/// `with_owner(None, ..)`. An object that outlives the component using it
+/// keeps [`owner()`] from when it was made, and starts its work under that.
+///
+/// ```
+/// use dovetail_core::{ComponentId, owner, with_owner};
+///
+/// let kept: Option<ComponentId> = owner();
+/// let seen = with_owner(None, owner);
+/// assert_eq!(seen, None);
+/// assert_eq!(owner(), kept);
+/// ```
+pub fn with_owner<R>(
+  owner: Option<ComponentId>,
+  run: impl FnOnce() -> R,
+) -> R {
+  struct Restore(Option<ComponentId>);
+  impl Drop for Restore {
+    fn drop(&mut self) {
+      OWNER.set(self.0);
+    }
+  }
+  let _restore = Restore(OWNER.replace(owner));
+  run()
 }
 
 /// Sets what happens when a state change marks a component, on this
@@ -171,11 +266,13 @@ pub(crate) fn building<R>(
     }
   }
   let _restore = Restore(previous);
-  build()
+  // The build, and what it starts, belong to this component (D0046).
+  with_owner(Some(id), build)
 }
 
-/// Removes component `id`, its state and its subscriptions. Values are
-/// dropped after the runtime is released, so their `Drop` may use it.
+/// Removes component `id`, its state and its subscriptions, and ends its
+/// timers and tasks. Values are dropped after the runtime is released, so
+/// their `Drop` may use it.
 pub(crate) fn dispose(id: ComponentId) {
   let dropped: Vec<Rc<dyn Any>> = RT.with_borrow_mut(|rt| {
     let rt = &mut *rt;
@@ -200,6 +297,9 @@ pub(crate) fn dispose(id: ComponentId) {
     dropped
   });
   drop(dropped);
+  // Its timers and tasks end with it, so no late callback finds its state
+  // gone (D0046).
+  crate::task::end_owned_by(id);
 }
 
 /// The components marked since the last call, in creation order.
@@ -449,23 +549,74 @@ impl<T: 'static> Signal<T> {
 
   /// Changes the value, as in `count.update(|value| *value += 1)`.
   ///
+  /// When the component that owned the state has been removed, the change
+  /// has nowhere to go. It is dropped, and a warning with the part `state`
+  /// names the file and line of the call (D0046). Timers and tasks end with
+  /// their component, so their callbacks never meet this; code that keeps
+  /// a handle some other way may, and can use [`Signal::try_update`] to
+  /// know.
+  ///
+  /// ```
+  /// use dovetail_core::{BuildContext, Component, Signal, Tree, View};
+  /// use std::cell::Cell;
+  ///
+  /// thread_local! {
+  ///   static KEPT: Cell<Option<Signal<u32>>> = const { Cell::new(None) };
+  /// }
+  ///
+  /// struct Counter;
+  ///
+  /// impl Component for Counter {
+  ///   type Props = ();
+  ///
+  ///   fn build(_: &(), cx: &mut BuildContext<'_>) -> View {
+  ///     KEPT.set(Some(cx.use_state(|| 0)));
+  ///     View::Empty
+  ///   }
+  /// }
+  ///
+  /// let mut tree = Tree::new();
+  /// tree.mount(View::component::<Counter>(()));
+  /// let count = KEPT.get().unwrap();
+  /// count.update(|n| *n += 1);
+  /// tree.unmount();
+  /// // Logged as a warning and dropped: the counter has gone.
+  /// count.update(|n| *n += 1);
+  /// ```
+  ///
   /// # Panics
   ///
-  /// With a clear message, if [`Signal::try_update`] fails.
+  /// With a clear message when the value is being read or changed by code
+  /// that is still running ([`StateError::InUse`]).
+  #[track_caller]
   pub fn update(
     self,
     change: impl FnOnce(&mut T),
   ) {
-    self
-      .try_update(change)
-      .unwrap_or_else(|e| panic!("{e}"))
+    match self.try_update(change) {
+      Ok(()) => {},
+      Err(StateError::Disposed) => {
+        let at = std::panic::Location::caller();
+        crate::warning!(
+          "state",
+          "a change at {}:{} was dropped: {}",
+          at.file(),
+          at.line(),
+          StateError::Disposed
+        );
+      },
+      Err(e) => panic!("{e}"),
+    }
   }
 
-  /// Replaces the value.
+  /// Replaces the value. When the component that owned the state has been
+  /// removed, the value is dropped and a warning logged, as
+  /// [`Signal::update`] says.
   ///
   /// # Panics
   ///
   /// As [`Signal::update`].
+  #[track_caller]
   pub fn set(
     self,
     value: T,
@@ -528,6 +679,53 @@ mod tests {
     assert_eq!(old.try_update(|_| {}), Err(StateError::Disposed));
     assert_eq!(new.get(), "new");
     dispose(b);
+  }
+
+  #[test]
+  fn a_late_change_is_logged_and_dropped() {
+    let a = component();
+    let x = building(a, || create_signal(1));
+    dispose(a);
+    let log = crate::log::capture();
+    let line = line!() + 1;
+    x.update(|v| *v += 1);
+    x.set(5);
+    let records = log.records();
+    assert_eq!(records.len(), 2, "{records:?}");
+    for (record, at) in records.iter().zip([line, line + 1]) {
+      assert_eq!(record.level, crate::log::Level::Warning);
+      assert_eq!(record.part, "state");
+      assert!(
+        record
+          .message
+          .contains(&format!("reactive.rs:{at} was dropped")),
+        "names the call's line: {}",
+        record.message
+      );
+      assert!(record.message.contains("has been removed"));
+    }
+    // `try_update` says so, and logs nothing.
+    assert_eq!(x.try_update(|_| {}), Err(StateError::Disposed));
+    assert_eq!(log.records().len(), 2);
+  }
+
+  #[test]
+  #[should_panic(
+    expected = "this state belonged to a component that has been removed"
+  )]
+  fn a_late_read_still_panics() {
+    let a = component();
+    let x = building(a, || create_signal(1));
+    dispose(a);
+    x.get();
+  }
+
+  #[test]
+  #[should_panic(expected = "this state is already being changed")]
+  fn a_change_inside_its_own_update_still_panics() {
+    let a = component();
+    let x = building(a, || create_signal(1));
+    x.update(|_| x.set(2));
   }
 
   #[test]

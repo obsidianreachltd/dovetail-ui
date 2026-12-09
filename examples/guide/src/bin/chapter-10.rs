@@ -705,18 +705,18 @@ fn check_spacing(p: Parts) {
             }
             Ok::<_, Cancelled>(crowded)
         },
-        // These come later, on the UI thread. The window may have closed
-        // by then, taking `p.check` with it, so `try_update` changes it
-        // only if it is still there.
+        // These come later, on the UI thread. They belong to the component
+        // that started the check, so if its window closes first, they never
+        // run.
         Some(Callback::new(move |now: Progress| {
-            let _ = p.check.try_update(|check| {
+            p.check.update(|check| {
                 if let Check::Running { progress, .. } = check {
                     *progress = Some(now);
                 }
             });
         })),
         Callback::new(move |end: TaskEnd<Vec<(String, String)>, Cancelled>| {
-            let _ = p.check.try_update(|check| {
+            p.check.update(|check| {
                 *check = match end {
                     TaskEnd::Done(crowded) => Check::Found(crowded),
                     TaskEnd::Cancelled => Check::Idle,
@@ -735,7 +735,7 @@ fn check_spacing(p: Parts) {
     Task::after(
         Duration::from_millis(300),
         Callback::new(move |()| {
-            let _ = p.check.try_update(|check| {
+            p.check.update(|check| {
                 if let Check::Running { shown, .. } = check {
                     *shown = true;
                 }

@@ -371,3 +371,103 @@ fn an_animation_removed_while_it_plays_stops_quietly() {
   w.advance(Duration::from_secs(1));
   assert_eq!(colour(&w), None);
 }
+
+thread_local! {
+  static FIRST_SHOWN: Cell<Option<Signal<bool>>> = const { Cell::new(None) };
+}
+
+/// The first image, in a component of its own, so taking it away removes
+/// the component that started the decoding.
+#[component]
+fn FirstImage(bytes: Arc<[u8]>) -> View {
+  ui! { Image { source: ImageSource::Bytes(bytes.clone()), label: "One" } }
+}
+
+/// Two images of the same bytes; the first can be taken away.
+#[component]
+fn FirstRemovable(bytes: Arc<[u8]>) -> View {
+  let shown = use_state(|| true);
+  FIRST_SHOWN.set(Some(shown));
+  let first: Option<View> = shown.get().then(|| {
+    ui! { FirstImage { bytes: bytes.clone() } }
+  });
+  ui! {
+    Column {
+      { first.unwrap_or_else(|| View::text("Gone")) }
+      Image { source: ImageSource::Bytes(bytes.clone()), label: "Two" }
+    }
+  }
+}
+
+/// M36: the image that started a shared decoding goes before it ends.
+/// The decoding has no owner, so the other image still gets its picture,
+/// and nothing is logged for the one that went.
+#[test]
+fn an_image_still_loads_when_the_one_that_started_its_decoding_goes() {
+  let mut w = TestUi::with_options(
+    ui! { FirstRemovable { bytes: three_colours(Some(1)) } },
+    Options {
+      size: (400.0, 600.0).into(),
+      ..Options::default()
+    },
+  );
+  FIRST_SHOWN.get().expect("state").set(false);
+  w.update();
+  w.wait_until("the second image", |ui| {
+    pictures(ui)
+      .iter()
+      .any(|(p, _)| !p.is_icon() && p.label.as_deref() == Some("Two"))
+  });
+  assert!(
+    w.logged(dovetail::log::Level::Warning).is_empty(),
+    "{:?}",
+    w.logged(dovetail::log::Level::Warning)
+  );
+}
+
+thread_local! {
+  static ONE_SHOWN: Cell<Option<Signal<bool>>> = const { Cell::new(None) };
+}
+
+/// Two images of the same bytes, side by side. When the first goes, the
+/// tree keeps the first image's component for the second, and removes the
+/// second's, whose callback still waits on the decoding.
+#[component]
+fn SideBySide(bytes: Arc<[u8]>) -> View {
+  let shown = use_state(|| true);
+  ONE_SHOWN.set(Some(shown));
+  let first: Option<View> = shown.get().then(|| {
+    ui! { Image { source: ImageSource::Bytes(bytes.clone()), label: "One" } }
+  });
+  ui! {
+    Column {
+      { first.unwrap_or_else(|| View::text("Gone")) }
+      Image { source: ImageSource::Bytes(bytes.clone()), label: "Two" }
+    }
+  }
+}
+
+/// M36: an image that went while it waited on another's decoding is not
+/// told the result, so nothing is logged.
+#[test]
+fn an_image_that_went_while_it_waited_is_not_told() {
+  let mut w = TestUi::with_options(
+    ui! { SideBySide { bytes: three_colours(Some(1)) } },
+    Options {
+      size: (400.0, 600.0).into(),
+      ..Options::default()
+    },
+  );
+  ONE_SHOWN.get().expect("state").set(false);
+  w.update();
+  w.wait_until("the second image", |ui| {
+    pictures(ui)
+      .iter()
+      .any(|(p, _)| !p.is_icon() && p.label.as_deref() == Some("Two"))
+  });
+  assert!(
+    w.logged(dovetail::log::Level::Warning).is_empty(),
+    "{:?}",
+    w.logged(dovetail::log::Level::Warning)
+  );
+}

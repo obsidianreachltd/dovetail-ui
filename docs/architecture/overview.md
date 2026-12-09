@@ -25,7 +25,19 @@ Components persist between updates, and each one has an explicit identity.
 - **Reactive state** causes updates when it changes.
 - **Local state** belongs to one component instance.
 - **Stable keys** keep identity when items in a list are added, removed or reordered.
-- **Removing** a component cleans up its subscriptions and resources.
+- **Removing** a component cleans up its subscriptions and resources, and ends its timers and tasks.
+
+### Owners
+
+Every callback, timer and task has an owner: the component that was building, or whose callback was running, when it was made ([D0046](../decisions/D0046-callbacks-belong-to-a-component.md), [M36](../milestones/overviews/M36-callbacks-end-with-component.md)).
+
+- **Callbacks and handlers** (`Callback`, and the key, pointer and drop handlers) keep their owner, and run as it. So a timer or task started from a click belongs to the component the click went to, not to whoever delivered it.
+- **Commands** run as the component that defined them, so a command run from a menu that then closes is not ended with the menu.
+- **Removing a component** ends every timer and task it owns. Their callbacks are dropped without being called, and a task's work is told to stop. A callback may therefore change its owner's state with `update`.
+- **Work that must go on** after the component that started it, such as writing the settings or decoding an image other components share, starts with `with_owner(None, ..)`, or with the owner of the object it belongs to, as `Document` and `Printing` do.
+- **A late change** to state that has gone, through `update` or `set`, logs a warning that names the line and is dropped; it does not panic. `try_update` says whether the state was there. Reading state that has gone still panics.
+
+`owner()` gives the owner now, and `with_owner(owner, ..)` runs code as another.
 
 **Open:** how updates are scheduled, and how a change marks layout, painting and accessibility information as out of date. This is decided in [M02](../milestones/overviews/M02-component-and-state-core.md).
 
