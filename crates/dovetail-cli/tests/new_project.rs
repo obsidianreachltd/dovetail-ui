@@ -41,6 +41,18 @@ fn a_new_project_builds_in_debug_and_release_with_no_changes() {
     String::from_utf8_lossy(&created.stderr)
   );
   let project = parent.join("sample-app");
+  // It has instructions for coding agents, which point to a guide that is
+  // there.
+  let agents = std::fs::read_to_string(project.join("AGENTS.md")).unwrap();
+  let guide = agents
+    .lines()
+    .find_map(|l| {
+      l.strip_prefix(
+        "- The guide explains each part of Dovetail, with a worked example: ",
+      )
+    })
+    .unwrap_or_else(|| panic!("no guide in {agents}"));
+  assert!(Path::new(guide).is_file(), "{guide} exists");
 
   for (args, profile) in [
     (&["build"][..], "debug"),

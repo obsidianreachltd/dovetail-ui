@@ -192,7 +192,7 @@ fn main() {
     }
 ```
 
-`TestWindows` is in `dovetail-testing`, like `TestUi`, but it opens real windows, and the self-test is part of the program rather than a test. So the project needs `dovetail-testing` under `[dependencies]`, not only `[dev-dependencies]`, with its `windows` feature turned on: `features = ["windows"]`. The self-test is then built into the program, but it runs only when asked for. To leave it out of the program you ship, put it behind a Cargo feature of your own.
+`TestWindows` is in `dovetail-testing`, like `TestUi`, but it opens real windows, and the self-test is part of the program rather than a test. So the project needs `dovetail-testing` under `[dependencies]`, not only `[dev-dependencies]`, with its `windows` feature turned on: `features = ["windows"]`. A project made by `dovetail new` has this already, with a small self-test to extend. The self-test is then built into the program, but it runs only when asked for. To leave it out of the program you ship, put it behind a Cargo feature of your own.
 
 It opens the application's root in a real window with `TestWindows`, and drives it much as `TestUi` does. Two helpers that find places on the plan are left out here:
 

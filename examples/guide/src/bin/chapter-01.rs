@@ -1,5 +1,6 @@
 //! Garden Planner at the end of chapter 1, "Getting started": the project
-//! that `dovetail new garden` makes, as it makes it.
+//! that `dovetail new garden` makes, as it makes it. A test in
+//! `dovetail-cli` checks that the two stay the same.
 //!
 //! - `cargo run -p example-guide --bin chapter-01` opens it.
 //! - `cargo run -p example-guide --bin chapter-01 -- --self-test` clicks
@@ -37,13 +38,11 @@ fn App() -> View {
 }
 
 fn main() {
-    // guide: end
-    // The guide's own check, which CI runs (chapter 10).
+    // `--self-test` drives the program in a real window instead, below.
     if std::env::args().any(|a| a == "--self-test") {
         self_test::run();
         return;
     }
-    // guide: whole
     // The name and id in Cargo.toml's [package.metadata.dovetail].
     dovetail::set_identity(dovetail::identity!());
     if let Err(error) = dovetail::run("garden", ui! { App {} }) {
@@ -68,20 +67,23 @@ mod tests {
         ui.find(text("Clicked 1 time"));
     }
 }
-// guide: end
 
+/// Run this with `cargo run -- --self-test`. It opens the window for real,
+/// as the program does, and clicks through the window's own input. Check
+/// here only what a test without a window cannot.
 mod self_test {
     use dovetail::prelude::*;
-    use dovetail_testing::text;
     use dovetail_testing::windows::TestWindows;
+    use dovetail_testing::{label, text};
 
     pub fn run() {
         let mut t = TestWindows::new();
         let w = t.open("garden", (400.0, 300.0), ui! { super::App {} });
         t.find(w, text("Clicked 0 times"));
-        t.click(w, dovetail_testing::label("Click me"));
+        t.click(w, label("Click me"));
         t.find(w, text("Clicked 1 time"));
         println!("PASS  the button counts its clicks");
         t.close(w);
     }
 }
+// guide: end

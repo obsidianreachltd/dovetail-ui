@@ -4,7 +4,7 @@ In this chapter you install Rust and the `dovetail` command, make a new applicat
 
 ## What you need
 
-- **Rust 1.89 or later**, installed with [rustup](https://rustup.rs).
+- **Rust**, installed with [rustup](https://rustup.rs). A new project names the Rust version it builds with, and rustup installs that version the first time you build.
 - **A graphics driver** that supports Vulkan, DirectX 12 or Metal. Almost every computer made in the last ten years has one.
 - **Your system's build tools:**
   - **Windows:** the Microsoft C++ build tools, which rustup offers to install. Rust must build for MSVC, which is rustup's default on Windows. If you changed it, set it back with `rustup set default-host x86_64-pc-windows-msvc`.
@@ -80,7 +80,7 @@ A window opens with "Clicked 0 times" and a button. Click the button, and the co
 
 ## What is in the project
 
-`dovetail new` made five files:
+`dovetail new` made eight files:
 
 | File | What it is for |
 |---|---|
@@ -89,13 +89,16 @@ A window opens with "Clicked 0 times" and a button. Click the button, and the co
 | `messages/en.ftl` | The words the window shows, in English. |
 | `icon.svg` | The application's icon, used when it is packaged. |
 | `.gitignore` | Keeps the build folder, `target`, out of version control. |
+| `rust-toolchain.toml` | The Rust version the project builds with. |
+| `AGENTS.md` | Instructions for coding agents, such as Claude Code, Codex and Cursor: the framework's rules, how to test, and the commands to run. |
+| `CLAUDE.md` | Points Claude Code, which reads this file rather than `AGENTS.md`, to `AGENTS.md`. |
 
 ### Cargo.toml
 
 `Cargo.toml` is an ordinary Cargo manifest, with three parts that matter here:
 
 - **`[dependencies]`** has `dovetail`, which is the `dovetail-ui` package, used in code as `dovetail`. It names the Dovetail your `dovetail` command came from. For a command installed from a copy of the repository, that is the copy, by path. For a released command, it is that release: until the crates are published, the Dovetail repository at the release's tag, which the first build downloads.
-- **`[dev-dependencies]`** has `dovetail-testing`, for tests.
+- **`dovetail-testing`**, also in `[dependencies]`, is for the tests and the self-test. Its `windows` feature opens real windows for the self-test. Because the self-test is part of the program, it is not a dev-dependency.
 - **`[package.metadata.dovetail]`** says who the application is: its name, its id, its publisher and its icon. The system uses these while the application runs and when it is installed. [Chapter 11](11-packaging.md) covers them.
 
 The project ends with an empty `[workspace]` table, so it builds on its own even inside another Cargo workspace.
@@ -137,6 +140,11 @@ fn App() -> View {
 }
 
 fn main() {
+    // `--self-test` drives the program in a real window instead, below.
+    if std::env::args().any(|a| a == "--self-test") {
+        self_test::run();
+        return;
+    }
     // The name and id in Cargo.toml's [package.metadata.dovetail].
     dovetail::set_identity(dovetail::identity!());
     if let Err(error) = dovetail::run("garden", ui! { App {} }) {
@@ -161,6 +169,25 @@ mod tests {
         ui.find(text("Clicked 1 time"));
     }
 }
+
+/// Run this with `cargo run -- --self-test`. It opens the window for real,
+/// as the program does, and clicks through the window's own input. Check
+/// here only what a test without a window cannot.
+mod self_test {
+    use dovetail::prelude::*;
+    use dovetail_testing::windows::TestWindows;
+    use dovetail_testing::{label, text};
+
+    pub fn run() {
+        let mut t = TestWindows::new();
+        let w = t.open("garden", (400.0, 300.0), ui! { super::App {} });
+        t.find(w, text("Clicked 0 times"));
+        t.click(w, label("Click me"));
+        t.find(w, text("Clicked 1 time"));
+        println!("PASS  the button counts its clicks");
+        t.close(w);
+    }
+}
 ```
 
 Read it from the bottom up:
@@ -173,7 +200,8 @@ Read it from the bottom up:
 - **`count.get()`** reads the count, which `tr!` puts in the message. Because `App` reads the count, Dovetail builds `App` again whenever the count changes.
 - **`kind: ButtonKind::Filled`** fills the button with the theme's accent colour, as for the main thing to do. Other buttons are outlined, unless you say otherwise.
 - **`on_click`** runs when the button is pressed, with the mouse or the keyboard, and adds 1 to the count.
-- **The test at the end** runs `App` with no window, finds the text as a screen reader would, and clicks the button.
+- **The test** runs `App` with no window, finds the text as a screen reader would, and clicks the button.
+- **The self-test** at the end does the same in a real window. `main` runs it instead of the application when the program is started with `--self-test`.
 
 [Chapter 2](02-components-and-state.md) explains each of these in more detail.
 
@@ -194,6 +222,10 @@ click-me = Click me
 
 A message is a name, `=`, and its text. `clicked` takes the count and chooses its words by it, so one click reads "Clicked 1 time". The file is in [Fluent](https://projectfluent.org), and [chapter 9](09-accessibility-and-localisation.md) adds German and Arabic. To keep their samples short, chapters 2 to 8 write their words straight into the code, and chapter 9 moves them back into these files.
 
+### rust-toolchain.toml
+
+This file names the Rust version the project builds with: the one Dovetail was tested with when the project was made. rustup installs it the first time you build. Change it when you want a newer Rust, and fix any new warnings that clippy then gives.
+
 ## Run the tests
 
 ```sh
@@ -201,6 +233,14 @@ cargo test
 ```
 
 The test opens no window, so it runs anywhere, including on a build server.
+
+The self-test opens a real window, clicks the button, and closes the window again:
+
+```sh
+cargo run -- --self-test
+```
+
+[Chapter 10](10-testing.md) explains when to write each kind.
 
 ## Build it for others
 
