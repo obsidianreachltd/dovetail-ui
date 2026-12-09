@@ -1,0 +1,16 @@
+[package]
+name = "prototype-panic-out-of-winit"
+description = "M29 prototype: does a panic in the application's code come out of winit's event loop on each system?"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+dovetail-render.workspace = true
+winit.workspace = true
+
+[lints]
+workspace = true

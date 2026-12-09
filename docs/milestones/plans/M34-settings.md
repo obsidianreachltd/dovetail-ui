@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | M34 |
-| Status | In progress |
+| Status | Done |
 | Overview | [M34 overview](../overviews/M34-settings.md) |
 | Last updated | 2026-12-09 |
 
@@ -121,7 +121,8 @@ Give applications a way to keep the user's settings between runs: named values i
      - `crates.md` has a "From M34" note on `Settings`, `write_whole` and the theme's names. The glossary has "Settings", told apart from the system's settings;
      - `Settings`'s example is now a doctest that runs: a component that keeps a zoom setting in a file. `write_whole` has a short doctest too. `rustdoc` with warnings as errors passes for `dovetail-core`.
 
-10. [ ] **The report,** then the status in the overview, this plan and the matrix.
+10. [x] **The report,** then the status in the overview, this plan and the matrix.
+   - **Done on 2026-12-09,** after the themes self-test passed in CI on Windows, Linux and macOS on commit `fded4ac`, which met criterion 1. The [report](../reports/M34-settings.md) lists the follow-ups.
 
 ## Prototypes and open decisions
 

@@ -2210,6 +2210,14 @@ name = "prototype-package-probe"
 version = "0.1.0"
 
 [[package]]
+name = "prototype-panic-out-of-winit"
+version = "0.1.0"
+dependencies = [
+ "dovetail-render",
+ "winit",
+]
+
+[[package]]
 name = "prototype-print"
 version = "0.1.0"
 dependencies = [

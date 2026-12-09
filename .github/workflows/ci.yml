@@ -144,6 +144,15 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p example-themes -- --self-test
+      # Whether a panic in each kind of winit callback can be caught and
+      # work saved, as D0045 proposes. It prints what winit alone does too.
+      # Removed once M29's step 6 tests the desktop itself.
+      - name: Panic prototype (M29)
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p prototype-panic-out-of-winit -- --check
       # Several windows closed and opened again in their places, a modal
       # window, full screen, and the exit policy (M19).
       - name: Multi-window self-test (M19)

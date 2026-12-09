@@ -40,12 +40,12 @@ Use the `_template.md` file in each folder for a new document.
 | M24 | Printing | Done | M11, M13, M15, M17 | [Overview](overviews/M24-printing.md) | [Plan](plans/M24-printing.md) | [Report](reports/M24-printing.md) | 6/6 |
 | M27 | Packaging | In progress | M05, M17, M21, M23 | [Overview](overviews/M27-packaging.md) | [Plan](plans/M27-packaging.md) | — | 4/6 |
 | M28 | Guide | In progress | M05, M11, M15, M20 | [Overview](overviews/M28-guide.md) | [Plan](plans/M28-guide.md) | — | 2/5 |
-| M29 | Diagnostics | Not started | M11, M15, M19 | [Overview](overviews/M29-diagnostics.md) | — | — | 0/5 |
+| M29 | Diagnostics | In progress | M11, M15, M19 | [Overview](overviews/M29-diagnostics.md) | [Plan](plans/M29-diagnostics.md) | — | 0/5 |
 | M30 | API review | Done | M28 | [Overview](overviews/M30-api-review.md) | [Plan](plans/M30-api-review.md) | [Report](reports/M30-api-review.md) | 6/6 |
 | M31 | CLI releases | In progress | M05, M27 | [Overview](overviews/M31-cli-releases.md) | [Plan](plans/M31-cli-releases.md) | [Report](reports/M31-cli-releases.md) | 2/6 |
 | M32 | Pointer cursors and polish | Done | M04, M10, M15, M16, M20 | [Overview](overviews/M32-pointer-cursors-and-polish.md) | [Plan](plans/M32-pointer-cursors-and-polish.md) | [Report](reports/M32-pointer-cursors-and-polish.md) | 7/7 |
 | M33 | Guide gaps | Done | M28, M32 | [Overview](overviews/M33-guide-gaps.md) | [Plan](plans/M33-guide-gaps.md) | [Report](reports/M33-guide-gaps.md) | 5/5 |
-| M34 | Settings that last | In progress | M10, M11, M19 | [Overview](overviews/M34-settings.md) | [Plan](plans/M34-settings.md) | — | 4/5 |
+| M34 | Settings that last | Done | M10, M11, M19 | [Overview](overviews/M34-settings.md) | [Plan](plans/M34-settings.md) | [Report](reports/M34-settings.md) | 5/5 |
 | M35 | Modern look | In progress | M10, M14, M15, M16, M32 | [Overview](overviews/M35-modern-look.md) | [Plan](plans/M35-modern-look.md) | [Report](reports/M35-modern-look.md) | 6/7 |
 | R01 | First release | Not started | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34, M35 | [Overview](overviews/R01-first-release.md) | — | — | 0/7 |
 

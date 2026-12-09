@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M29 |
-| Status | Not started |
+| Status | In progress |
 | Depends on | M11, M15, M19 |
-| Plan | — |
+| Plan | [M29 plan](../plans/M29-diagnostics.md) |
 | Report | — |
 
 ## Summary
@@ -19,7 +19,8 @@ Let an application and its developer find out what went wrong, through a log wri
 - **The framework speaks in several ways,** where one log would serve them all:
   - `DOVETAIL_LOG_INPUT` writes to `stderr`;
   - device loss is handled silently;
-  - the prototypes print their own lines.- **The first release:** an editor that people install from [M27](M27-packaging.md)'s packages needs a way to report problems.
+  - the prototypes print their own lines.
+- **The first release:** an editor that people install from [M27](M27-packaging.md)'s packages needs a way to report problems.
 
 ## What it includes
 
