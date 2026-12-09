@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M36 |
-| Status | Not started |
+| Status | Planned |
 | Depends on | M29 |
-| Plan | — |
+| Plan | [M36 plan](../plans/M36-callbacks-end-with-component.md) |
 | Report | — |
 
 ## Summary
