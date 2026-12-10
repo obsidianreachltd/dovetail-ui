@@ -66,7 +66,7 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - **Decision:** a trait `Bind<T>` in `dovetail-core` has `get` and `set`, and is made for `Signal<T>` and `Setting<T>`. `Binding<T>` holds any of them, made with `From`.
 - **Decision:** `CheckBox`, `Toggle`, `TextField` and `Select` take an optional `bind` property. When it is given, the control shows its value and sets it when the user changes it, and `value`/`selected` and `on_change` are not needed. `Select` binds the index chosen.
 - **Why:** an application wrote `value: setting.get(), on_change: move |v| setting.set(v)` for every control.
-- **Open:** a `Select` over the values of an enum, such as the guide's theme mode, needs its options paired with values, which binding an index does not give. To settle before step 3.
+- **Open:** a `Select` over the values of an enum, such as the guide's theme mode, needs its options paired with values, which binding an index does not give. To settle before step 2.
 - **Rejected:** a separate property for each kind (`signal`, `setting`): twice the properties, and a third kind would need a third.
 
 
@@ -77,14 +77,14 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - `crates/dovetail-controls/tests/callbacks_passed_on.rs`: a callback passed on is called, the child is not built again for it, and a closure kept in a variable is taken. `crates/dovetail-macros/tests/fail/wrong_callback.rs`: the errors for a callback of the wrong type and a closure with the wrong argument.
 - The guide's chapters 2 and 7 to 10, `dovetail-documents` and `NumberField` pass callbacks on as they are, in place of a wrapping closure.
 - `dovetail-layout`: along a row or column, a `Length::Fill` child with no `grow` of its own takes a share of 1 of what the others leave (D0048); where the line has no end it fits its content as before. `Length::Fill`, `Style::grow` and the guide's chapter 3 say so. Layout tests: a filling panel beside a fixed one, two filling children sharing, one alone, and a filling child with its own `grow`.
+- `dovetail-controls/src/layout.rs`: `Row` and `Column` take `padding` (a number or `Edges`), `align`, `justify`, `width`, `height`, `grow` and `scroll`; `Spacer` takes what is left, or a fixed `size`; `Panel` groups children under an optional `title` with the theme's background, corners and spacing; `Field` puts a small label above a control; `Heading` shows the theme's title text with the heading role. `Edges` comes from a number. Tests: `dovetail-controls/tests/layout_components.rs`.
 
 ## Left to do
 
-1. `Row` and `Column` props for alignment, padding, grow, size and scrolling; `Spacer`, `Panel`, a labelled `Field` and `Heading` in `dovetail-controls`, with colours, corners and spacing from the theme.
-2. Guide chapters 3 and 4 and the `dovetail new` template use them in place of raw `Element`, and the guide's samples are copied again. Criterion 2.
-3. `Bind` and `bind` on `CheckBox`, `Toggle`, `TextField` and `Select` (D0049), with a test that a setting is kept. Criterion 4.
-4. `Settings` made, read and set in a test with no component building. Criterion 5.
-5. `dovetail new` in an existing empty folder, a project that builds with no warnings, and a `rustfmt.toml`; the template's `AGENTS.md` and the guide say where other data is kept and how to move text to `messages/`.
+1. Guide chapters 3 and 4 and the `dovetail new` template use them in place of raw `Element`, and the guide's samples are copied again. Criterion 2.
+2. `Bind` and `bind` on `CheckBox`, `Toggle`, `TextField` and `Select` (D0049), with a test that a setting is kept. Criterion 4.
+3. `Settings` made, read and set in a test with no component building. Criterion 5.
+4. `dovetail new` in an existing empty folder, a project that builds with no warnings, and a `rustfmt.toml`; the template's `AGENTS.md` and the guide say where other data is kept and how to move text to `messages/`.
 
 ## Notes
 

@@ -84,6 +84,14 @@ pub struct Edges {
   pub left: f32,
 }
 
+impl From<f32> for Edges {
+  /// The same space on every side, so a `padding` property can take a
+  /// number (M37).
+  fn from(value: f32) -> Self {
+    Edges::all(value)
+  }
+}
+
 impl Edges {
   /// The same space on every side.
   pub const fn all(value: f32) -> Self {
