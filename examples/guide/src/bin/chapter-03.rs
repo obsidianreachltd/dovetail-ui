@@ -51,28 +51,6 @@ const LEAF: Color = Color::hex(0x3a7d44);
 struct ThemeChoice(Signal<usize>);
 // guide: end
 
-// guide: panel
-/// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Length, children: Vec<View>) -> View {
-    let t = theme();
-    let heading = ui! {
-        Text { value: title, size: Some(t.text.title.size) }
-    };
-    Element::new(ElementKind::Column)
-        .style(Style {
-            width,
-            height: Length::Fill,
-            padding: Edges::all(t.spacing.of(4.0)),
-            gap: t.spacing.of(2.0),
-            background: t.colors.surface_container_low,
-            radius: t.shapes.large.into(),
-            ..Style::default()
-        })
-        .children(std::iter::once(heading).chain(children))
-        .into()
-}
-// guide: end
-
 // guide: danger
 /// The theme around the component that is building, with its error
 /// colours in place of its primary ones, for a button that destroys
@@ -113,6 +91,25 @@ fn PlantRow(#[prop(into)] name: String, chosen: bool, on_choose: Callback<()>) -
 }
 // guide: end
 
+// guide: scroll
+/// The plants' rows. They fill the rest of the panel, and scroll when
+/// there are more than it can show.
+fn plant_list(rows: Vec<View>) -> View {
+    Element::new(ElementKind::Column)
+        .style(Style {
+            width: Length::Fill,
+            grow: 1.0,
+            clip: true,
+            scroll: true,
+            ..Style::default()
+        })
+        .role(Role::ListBox)
+        .label("Plants")
+        .children(rows)
+        .into()
+}
+// guide: end
+
 #[component]
 fn Planner() -> View {
     // guide: use-choice
@@ -141,47 +138,33 @@ fn Planner() -> View {
             }
         }
     });
-    let list = panel(
-        "Plants",
-        Length::Fixed(260.0),
-        vec![
-            ui! {
-                Row {
-                    TextField {
-                        value: name.get(),
-                        label: "Plant name",
-                        width: 150.0,
-                        on_change: move |text| name.set(text),
-                    }
-                    Button { text: "Add", kind: ButtonKind::Filled, on_click: add }
+    // guide: panels
+    let list = ui! {
+        Panel {
+            title: "Plants",
+            width: 260.0,
+            height: Length::Fill,
+            Row {
+                TextField {
+                    value: name.get(),
+                    label: "Plant name",
+                    width: 150.0,
+                    on_change: move |text| name.set(text),
                 }
-            },
-            ui! { Text { value: count_text(plants.get().len()) } },
-            // guide: scroll
-            // The rows fill the rest of the panel, and scroll when there
-            // are more than it can show.
-            Element::new(ElementKind::Column)
-                .style(Style {
-                    width: Length::Fill,
-                    grow: 1.0,
-                    clip: true,
-                    scroll: true,
-                    ..Style::default()
-                })
-                .role(Role::ListBox)
-                .label("Plants")
-                .children(rows)
-                .into(),
-            // guide: end
-        ],
-    );
+                Button { text: "Add", kind: ButtonKind::Filled, on_click: add }
+            }
+            Text { value: count_text(plants.get().len()) }
+            { plant_list(rows.collect()) }
+        }
+    };
+    // guide: end
 
     // guide: details
     let t = theme();
     let details = match chosen.get().and_then(|i| plants.get().get(i).cloned()) {
-        Some(plant) => vec![
-            ui! { Text { value: plant.name, size: Some(t.text.headline.size) } },
-            ui! {
+        Some(plant) => ui! {
+            Column {
+                Text { value: plant.name, size: Some(t.text.headline.size) }
                 Theme {
                     data: danger(),
                     Button {
@@ -197,28 +180,28 @@ fn Planner() -> View {
                         },
                     }
                 }
-            },
-        ],
-        None => vec![ui! {
+            }
+        },
+        None => ui! {
             Text {
                 value: "Choose a plant to see it here.",
                 color: Some(t.colors.on_surface_variant),
             }
-        }],
+        },
     };
     // guide: end
 
     // guide: layout
-    let body: View = Element::new(ElementKind::Row)
-        .style(Style {
+    let body = ui! {
+        Row {
             width: Length::Fill,
             grow: 1.0,
-            padding: Edges::all(t.spacing.of(4.0)),
+            padding: t.spacing.of(4.0),
             gap: t.spacing.of(4.0),
-            ..Style::default()
-        })
-        .children([list, panel("Details", Length::Fill, details)])
-        .into();
+            { list }
+            Panel { title: "Details", width: Length::Fill, height: Length::Fill, { details } }
+        }
+    };
     // guide: end
 
     // guide: menu
@@ -262,24 +245,16 @@ fn App() -> View {
 /// The row along the top: the application's name, and `menu` at the end.
 fn toolbar(menu: View) -> View {
     let t = theme();
-    Element::new(ElementKind::Row)
-        .style(Style {
+    ui! {
+        Row {
             width: Length::Fill,
             padding: Edges::xy(t.spacing.of(4.0), t.spacing.of(2.0)),
             gap: t.spacing.of(2.0),
-            ..Style::default()
-        })
-        .children([
-            ui! { Text { value: "Garden Planner", size: Some(t.text.title.size) } },
-            Element::new(ElementKind::Box)
-                .style(Style {
-                    grow: 1.0,
-                    ..Style::default()
-                })
-                .into(),
-            menu,
-        ])
-        .into()
+            Heading { text: "Garden Planner" }
+            Spacer {}
+            { menu }
+        }
+    }
 }
 
 fn main() {

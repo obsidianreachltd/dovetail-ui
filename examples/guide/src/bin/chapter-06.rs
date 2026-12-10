@@ -227,26 +227,6 @@ const LEAF: Color = Color::hex(0x3a7d44);
 #[derive(Clone, Copy)]
 struct ThemeChoice(Signal<usize>);
 
-/// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Length, children: Vec<View>) -> View {
-    let t = theme();
-    let heading = ui! {
-        Text { value: title, size: Some(t.text.title.size) }
-    };
-    Element::new(ElementKind::Column)
-        .style(Style {
-            width,
-            height: Length::Fill,
-            padding: Edges::all(t.spacing.of(4.0)),
-            gap: t.spacing.of(2.0),
-            background: t.colors.surface_container_low,
-            radius: t.shapes.large.into(),
-            ..Style::default()
-        })
-        .children(std::iter::once(heading).chain(children))
-        .into()
-}
-
 /// Sorts `plants` as the table's header asks.
 fn sort_plants(plants: &mut [Plant], sort: Sort) {
     plants.sort_by(|a, b| {
@@ -606,42 +586,39 @@ fn Planner(settings: Option<PathBuf>) -> View {
     // guide: end
 
     let t = theme();
-    let list = panel(
-        "Plants",
-        Length::Fixed(340.0),
-        vec![
-            ui! {
-                Row {
-                    TextField {
-                        value: name.get(),
-                        label: "Plant name",
-                        width: 200.0,
-                        on_change: move |text| name.set(text),
-                    }
-                    CommandButton { commands: commands, id: "plant.add" }
+    let list = ui! {
+        Panel {
+            title: "Plants",
+            width: 340.0,
+            height: Length::Fill,
+            Row {
+                TextField {
+                    value: name.get(),
+                    label: "Plant name",
+                    width: 200.0,
+                    on_change: move |text| name.set(text),
                 }
-            },
-            ui! {
-                ContextMenu {
-                    commands: commands,
-                    items: vec![
-                        MenuItem::Command("plant.copy".into()),
-                        MenuItem::Command("plant.paste".into()),
-                        MenuItem::Separator,
-                        MenuItem::Command("plant.duplicate".into()),
-                        MenuItem::Command("plant.remove".into()),
-                    ],
-                    label: "Plant menu",
-                    PlantTable {
-                        doc: doc,
-                        selection: selection,
-                        sort: sort,
-                        inches: commands.chosen("units").as_deref() == Some("view.inches"),
-                    }
+                CommandButton { commands: commands, id: "plant.add" }
+            }
+            ContextMenu {
+                commands: commands,
+                items: vec![
+                    MenuItem::Command("plant.copy".into()),
+                    MenuItem::Command("plant.paste".into()),
+                    MenuItem::Separator,
+                    MenuItem::Command("plant.duplicate".into()),
+                    MenuItem::Command("plant.remove".into()),
+                ],
+                label: "Plant menu",
+                PlantTable {
+                    doc: doc,
+                    selection: selection,
+                    sort: sort,
+                    inches: commands.chosen("units").as_deref() == Some("view.inches"),
                 }
-            },
-        ],
-    );
+            }
+        }
+    };
 
     let chosen = parts
         .chosen()
@@ -674,7 +651,10 @@ fn Planner(settings: Option<PathBuf>) -> View {
             gap: t.spacing.of(4.0),
             ..Style::default()
         })
-        .children([list, panel("Details", Length::Fill, vec![details])])
+        .children([
+            list,
+            ui! { Panel { title: "Details", width: Length::Fill, height: Length::Fill, { details } } },
+        ])
         // guide: drop-files
         // Gardens dropped from the file manager open, the first of them.
         .on_drop(DropHandler::new(move |e| {

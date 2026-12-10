@@ -2,9 +2,81 @@
 
 In this chapter Garden Planner gets a shape: a bar along the top, the plants in a panel on the left, and the chosen plant's details on the right. You choose a plant by pressing it. A menu in the top bar switches between the light theme, the dark one, and whichever the system uses. Both themes are made from Garden Planner's own green, and the menu's choice reaches the components that need it through *context*.
 
+## Rows, columns and panels
+
+`Row` and `Column` place their children side by side or one below another. Besides `gap`, they take the properties most layouts need:
+
+| Property | What it does |
+|---|---|
+| `padding` | Space inside the edge: a number for every side, or `Edges::xy(across, down)`. |
+| `align` | Where children go across it: `Align::Start`, `Center`, `End` or `Stretch`. |
+| `justify` | Where children go along it when they do not fill it: at the start, the centre or the end, or spread out. |
+| `width`, `height` | `Length::Fit` to fit what is inside, the default; a number of logical pixels; or `Length::Fill` to fill the parent. Along a row or column, `Fill` takes what the other children leave; across it, the whole inside. |
+| `grow` | How much of the space left over in its parent's row or column it takes, as a share. `grow: 1.0` takes all of it. |
+| `scroll` | Hide what does not fit, and let it scroll. |
+
+Sizes are in *logical pixels*, which Dovetail scales by the display's scale. A 260-pixel panel is 260 pixels on an ordinary display and 520 on a display at 200%.
+
+A few small components fill in the rest:
+
+- **`Panel`** groups its children in a column under a `title`, on the theme's panel colour with rounded corners. It takes `width`, `height` and `grow` too.
+- **`Heading`** shows a title in the theme's title text, and tells a screen reader it is a heading.
+- **`Spacer`** takes what is left in its row or column, so it pushes what comes after it to the end. With `size`, it is that many pixels instead.
+- **`Field`** puts a small label above a control.
+
+### A panel
+
+Both sides of the window are panels. The Plants panel holds chapter 2's field and button, the count, and the rows:
+
+<!-- sample: src/bin/chapter-03.rs#panels -->
+```rust
+let list = ui! {
+    Panel {
+        title: "Plants",
+        width: 260.0,
+        height: Length::Fill,
+        Row {
+            TextField {
+                value: name.get(),
+                label: "Plant name",
+                width: 150.0,
+                on_change: move |text| name.set(text),
+            }
+            Button { text: "Add", kind: ButtonKind::Filled, on_click: add }
+        }
+        Text { value: count_text(plants.get().len()) }
+        { plant_list(rows.collect()) }
+    }
+};
+```
+
+It has a fixed width, 260 pixels, and the window's full height.
+
+### Side by side
+
+The body puts the two panels in a row. The details fill what the plants leave:
+
+<!-- sample: src/bin/chapter-03.rs#layout -->
+```rust
+let body = ui! {
+    Row {
+        width: Length::Fill,
+        grow: 1.0,
+        padding: t.spacing.of(4.0),
+        gap: t.spacing.of(4.0),
+        { list }
+        Panel { title: "Details", width: Length::Fill, height: Length::Fill, { details } }
+    }
+};
+```
+
+Layout happens again whenever the window changes size, so the details panel always fills the rest of the window's width.
+
+The body takes the window's height with `grow: 1.0`. The window's column has a top bar above the body, and `grow` gives the body only what the bar leaves. The bar is a `Row` with a `Heading`, a `Spacer` and the theme menu, so the menu sits at the right-hand end.
+
 ## Elements and styles
 
-`Column` and `Row` are enough for simple layouts. When you need more control, build an `Element` yourself. An element has a *kind*, which says how it places its children, and a `Style`, which says how big it is and how it looks:
+The components above cover most layouts. When you need more, such as a row that can be pressed or a list a screen reader knows as a list, build an `Element` yourself. An element has a *kind*, which says how it places its children, and a `Style`, which says how big it is and how it looks:
 
 | Kind | Places its children |
 |---|---|
@@ -30,8 +102,6 @@ These are the `Style` fields you will use most:
 
 A few more are for special cases: `layer` shows an element above the window's content, as menus and dialogs do; `offset` moves it without moving anything else, and `opacity` fades it, both for animation.
 
-Sizes are in *logical pixels*, which Dovetail scales by the display's scale. A 260-pixel panel is 260 pixels on an ordinary display and 520 on a display at 200%.
-
 The parts the elements need come from `dovetail`:
 
 <!-- sample: src/bin/chapter-03.rs#imports -->
@@ -42,80 +112,33 @@ use dovetail::{Edges, Element, ElementKind, Length, Role, Style};
 use dovetail::{provide_context, use_context};
 ```
 
-### A panel
+`Element::new(kind).style(...).children(...)` builds the element, and `.into()` turns it into a `View`. Write `..Style::default()` at the end of a style, so only the fields you name change.
 
-Both sides of the window are panels: a title above some content, on a background with rounded corners. A plain function makes one:
+### Scrolling
 
-<!-- sample: src/bin/chapter-03.rs#panel -->
+An element never shrinks what is inside it. When there are more plants than the panel can show, the list must scroll. `Column { scroll: true }` would do, but a screen reader should also know that the rows are the list of plants, so they go in an element of their own:
+
+<!-- sample: src/bin/chapter-03.rs#scroll -->
 ```rust
-/// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Length, children: Vec<View>) -> View {
-    let t = theme();
-    let heading = ui! {
-        Text { value: title, size: Some(t.text.title.size) }
-    };
+/// The plants' rows. They fill the rest of the panel, and scroll when
+/// there are more than it can show.
+fn plant_list(rows: Vec<View>) -> View {
     Element::new(ElementKind::Column)
         .style(Style {
-            width,
-            height: Length::Fill,
-            padding: Edges::all(t.spacing.of(4.0)),
-            gap: t.spacing.of(2.0),
-            background: t.colors.surface_container_low,
-            radius: t.shapes.large.into(),
+            width: Length::Fill,
+            grow: 1.0,
+            clip: true,
+            scroll: true,
             ..Style::default()
         })
-        .children(std::iter::once(heading).chain(children))
+        .role(Role::ListBox)
+        .label("Plants")
+        .children(rows)
         .into()
 }
 ```
 
-`Element::new(kind).style(...).children(...)` builds the element, and `.into()` turns it into a `View`. Write `..Style::default()` at the end of a style, so only the fields you name change.
-
-### Side by side
-
-The body puts the two panels in a row. `list` is the Plants panel, made with `panel` from chapter 2's field, button and rows. It has a fixed width, and the details fill what is left:
-
-<!-- sample: src/bin/chapter-03.rs#layout -->
-```rust
-let body: View = Element::new(ElementKind::Row)
-    .style(Style {
-        width: Length::Fill,
-        grow: 1.0,
-        padding: Edges::all(t.spacing.of(4.0)),
-        gap: t.spacing.of(4.0),
-        ..Style::default()
-    })
-    .children([list, panel("Details", Length::Fill, details)])
-    .into();
-```
-
-Layout happens again whenever the window changes size, so the details panel always fills the window's width.
-
-The body takes the window's height with `grow: 1.0`. The window's column has a toolbar above the body, and `grow` gives the body only what the toolbar leaves. `height: Length::Fill` would do the same: along a row or column, `Fill` takes what the other children leave.
-
-### Scrolling
-
-An element never shrinks what is inside it. When there are more plants than the panel can show, the list must scroll. The rows go in an element of their own:
-
-<!-- sample: src/bin/chapter-03.rs#scroll -->
-```rust
-// The rows fill the rest of the panel, and scroll when there
-// are more than it can show.
-Element::new(ElementKind::Column)
-    .style(Style {
-        width: Length::Fill,
-        grow: 1.0,
-        clip: true,
-        scroll: true,
-        ..Style::default()
-    })
-    .role(Role::ListBox)
-    .label("Plants")
-    .children(rows)
-    .into(),
-```
-
-- **`grow: 1.0`** makes the list take the panel's height left below the field and the count, for the same reason as the body.
+- **`grow: 1.0`** makes the list take the panel's height left below the field and the count, as the body takes the window's.
 - **`scroll: true`** lets the wheel and the scroll bar move the rows. A scroll bar shows while there is more than fits; `scrollbars: false` hides it.
 - **`clip: true`** hides the rows outside the list. Always use it with `scroll`.
 - **`role` and `label`** tell a screen reader that this is the list of plants.
@@ -124,7 +147,7 @@ Text fields and the table in chapter 4 scroll by themselves.
 
 ## Text
 
-`Text` shows one line. It takes its size and colour from the elements around it, unless you give them with its `size` and `color` properties, as the panel's title and the hint below do.
+`Text` shows one line. It takes its size and colour from the elements around it, unless you give them with its `size` and `color` properties, as the chosen plant's name and the hint below do.
 
 To wrap long text over several lines, put it in an element with `wrap: Some(true)` and a width. Dovetail shapes text in any script, and lays out right-to-left text such as Arabic and Hebrew the right way round; [chapter 9](09-accessibility-and-localisation.md) says more.
 
@@ -235,7 +258,7 @@ ui! {
 }
 ```
 
-`toolbar`, not shown, is a row with the application's name at the start and the menu at the end, made like `panel`.
+`toolbar`, not shown, is the `Row` with the application's `Heading`, a `Spacer` and the menu, from [above](#side-by-side).
 
 `theme()` reads the nearest `Theme` *around* the component that is building, not one the component itself returns. That is why `App` does nothing but hold the theme, and everything else is in `Planner`, inside it. Had `Planner`'s code been in `App`, its `theme()` calls would have found no `Theme` around it. They would have given Dovetail's own default theme, `ThemeData::light()`, not Garden Planner's green ones, whatever the menu chose.
 
@@ -310,9 +333,9 @@ The details panel shows the chosen plant's name and a button to remove it, or a 
 ```rust
 let t = theme();
 let details = match chosen.get().and_then(|i| plants.get().get(i).cloned()) {
-    Some(plant) => vec![
-        ui! { Text { value: plant.name, size: Some(t.text.headline.size) } },
-        ui! {
+    Some(plant) => ui! {
+        Column {
+            Text { value: plant.name, size: Some(t.text.headline.size) }
             Theme {
                 data: danger(),
                 Button {
@@ -328,14 +351,14 @@ let details = match chosen.get().and_then(|i| plants.get().get(i).cloned()) {
                     },
                 }
             }
-        },
-    ],
-    None => vec![ui! {
+        }
+    },
+    None => ui! {
         Text {
             value: "Choose a plant to see it here.",
             color: Some(t.colors.on_surface_variant),
         }
-    }],
+    },
 };
 ```
 

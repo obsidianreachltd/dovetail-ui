@@ -25,7 +25,7 @@ use dovetail::image::icons;
 // guide: end
 use dovetail::prelude::*;
 use dovetail::theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
-use dovetail::{Edges, Element, ElementKind, Length, Style};
+use dovetail::{Edges, Length};
 use dovetail::{provide_context, use_context};
 
 // guide: plant
@@ -89,26 +89,6 @@ const LEAF: Color = Color::hex(0x3a7d44);
 /// and the components inside it read it with `use_context`.
 #[derive(Clone, Copy)]
 struct ThemeChoice(Signal<usize>);
-
-/// A panel: a title above `children`, on the theme's panel colour.
-fn panel(title: &str, width: Length, children: Vec<View>) -> View {
-    let t = theme();
-    let heading = ui! {
-        Text { value: title, size: Some(t.text.title.size) }
-    };
-    Element::new(ElementKind::Column)
-        .style(Style {
-            width,
-            height: Length::Fill,
-            padding: Edges::all(t.spacing.of(4.0)),
-            gap: t.spacing.of(2.0),
-            background: t.colors.surface_container_low,
-            radius: t.shapes.large.into(),
-            ..Style::default()
-        })
-        .children(std::iter::once(heading).chain(children))
-        .into()
-}
 
 // guide: sort
 /// Sorts `plants` as the table's header asks.
@@ -290,32 +270,31 @@ fn Planner() -> View {
     // guide: end
 
     let t = theme();
-    let list = panel(
-        "Plants",
-        Length::Fixed(340.0),
-        vec![
-            ui! {
-                Row {
-                    TextField {
-                        value: name.get(),
-                        label: "Plant name",
-                        width: 200.0,
-                        on_change: move |text| name.set(text),
-                    }
-                    // guide: add-button
-                    Button {
-                        text: "Add",
-                        kind: ButtonKind::Filled,
-                        icon: Some(icons::plus()),
-                        enabled: !name.get().trim().is_empty(),
-                        on_click: add,
-                    }
-                    // guide: end
+    let list = ui! {
+        Panel {
+            title: "Plants",
+            width: 340.0,
+            height: Length::Fill,
+            Row {
+                TextField {
+                    value: name.get(),
+                    label: "Plant name",
+                    width: 200.0,
+                    on_change: move |text| name.set(text),
                 }
-            },
-            ui! { PlantTable { plants: plants, selection: selection, sort: sort } },
-        ],
-    );
+                // guide: add-button
+                Button {
+                    text: "Add",
+                    kind: ButtonKind::Filled,
+                    icon: Some(icons::plus()),
+                    enabled: !name.get().trim().is_empty(),
+                    on_click: add,
+                }
+                // guide: end
+            }
+            PlantTable { plants: plants, selection: selection, sort: sort }
+        }
+    };
 
     // guide: chosen
     let chosen = selection
@@ -346,16 +325,16 @@ fn Planner() -> View {
     };
     // guide: end
 
-    let body: View = Element::new(ElementKind::Row)
-        .style(Style {
+    let body = ui! {
+        Row {
             width: Length::Fill,
             grow: 1.0,
-            padding: Edges::all(t.spacing.of(4.0)),
+            padding: t.spacing.of(4.0),
             gap: t.spacing.of(4.0),
-            ..Style::default()
-        })
-        .children([list, panel("Details", Length::Fill, vec![details])])
-        .into();
+            { list }
+            Panel { title: "Details", width: Length::Fill, height: Length::Fill, { details } }
+        }
+    };
 
     let menu = ui! {
         Select {
@@ -401,24 +380,16 @@ fn App() -> View {
 /// The row along the top: the application's name, and `menu` at the end.
 fn toolbar(menu: View) -> View {
     let t = theme();
-    Element::new(ElementKind::Row)
-        .style(Style {
+    ui! {
+        Row {
             width: Length::Fill,
             padding: Edges::xy(t.spacing.of(4.0), t.spacing.of(2.0)),
             gap: t.spacing.of(2.0),
-            ..Style::default()
-        })
-        .children([
-            ui! { Text { value: "Garden Planner", size: Some(t.text.title.size) } },
-            Element::new(ElementKind::Box)
-                .style(Style {
-                    grow: 1.0,
-                    ..Style::default()
-                })
-                .into(),
-            menu,
-        ])
-        .into()
+            Heading { text: "Garden Planner" }
+            Spacer {}
+            { menu }
+        }
+    }
 }
 
 fn main() {

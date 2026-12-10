@@ -52,7 +52,8 @@ pub use dovetail_theme as theme;
 /// `use dovetail::prelude::*`. It includes the basic controls.
 pub mod prelude {
   pub use dovetail_controls::{
-    Button, ButtonKind, Column, Row, Stack, Text, TextField, Toggle,
+    Button, ButtonKind, Column, Field, Heading, Panel, Row, Spacer, Stack,
+    Text, TextField, Toggle,
   };
   pub use dovetail_core::{
     BuildContext, Callback, CheckState, Children, Color, Component,
