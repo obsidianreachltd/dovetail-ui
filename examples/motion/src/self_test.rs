@@ -5,8 +5,7 @@
 //!   scale grows the text, and the double-click time decides whether two
 //!   clicks are a double-click;
 //! - the box ends its move at the time asked, within one frame;
-//! - no frames are drawn while nothing moves: with less motion set, when
-//!   the spinner is still too.
+//! - with less motion set, the spinner stays on one frame.
 //!
 //! The system's own settings are never changed. Each check has a time
 //! limit, so a window that stops drawing fails rather than hangs.
@@ -14,6 +13,7 @@
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use dovetail::layout::Content;
 use dovetail::prelude::*;
 use dovetail::{Role, SystemSettings, set_system_settings};
 use dovetail_testing::windows::{TestWindow, TestWindows};
@@ -32,6 +32,24 @@ fn set(
   t.with(move |_| set_system_settings(settings));
   t.find(w, text(shows));
   println!("PASS  the window shows \"{shows}\"");
+}
+
+/// The id of the picture the spinner shows now: each frame of its GIF is
+/// a picture of its own.
+fn spinner_picture(t: &mut TestWindows) -> Option<u64> {
+  t.with(|cx| {
+    let id = *cx.windows().first()?;
+    cx.ui_boxes(id)
+      .iter()
+      .find_map(|b| match &b.content {
+        Content::Picture { picture, .. }
+          if picture.label.as_deref() == Some("Spinner") =>
+        {
+          Some(picture.id())
+        },
+        _ => None,
+      })
+  })
 }
 
 /// The box's builds since "Move" was last pressed.
@@ -98,14 +116,14 @@ pub fn run() -> ExitCode {
   let (took, _) = move_box(&mut t, w, 0.0);
   assert_eq!(took, Duration::ZERO, "the box jumps");
   assert_eq!(moves().len(), 1, "in one build");
-  let still = t.stats(w).presented;
+  // The spinner, which plays a frame each 250 ms, stays on one. Frames
+  // are not counted: the real mouse still reaches the window, and a move
+  // over a button draws one.
+  let still = spinner_picture(&mut t);
+  assert!(still.is_some(), "the spinner shows");
   t.pause(Duration::from_millis(400));
-  assert_eq!(
-    t.stats(w).presented,
-    still,
-    "no frames: the spinner is still too"
-  );
-  println!("PASS  with less motion the box jumps and no frames are drawn");
+  assert_eq!(spinner_picture(&mut t), still, "the spinner is still too");
+  println!("PASS  with less motion the box jumps and the spinner is still");
 
   // The text scale grows the theme's text, and the controls with it.
   let before = t.find(w, text("Box at 0 px")).rect().height;

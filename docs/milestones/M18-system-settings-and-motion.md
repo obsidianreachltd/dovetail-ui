@@ -104,7 +104,7 @@ Read the system settings that shape how an application behaves (less motion, tex
 - `dovetail-theme`: `TextTheme::scaled`; `Motion` (`short` 120 ms, `medium` 250 ms, `EaseOut`; `Motion::none()`) in `ThemeData::motion`; with no `Theme`, `theme()` gives the light theme with scaled text.
 - Controls: `Toggle` slides its knob (offset) and mixes track colours; `CheckBox` fades fill and tick (border out as fill comes in); both over the short time. `Collapsible` fades content in and slides it 8 pixels over the medium time. The outermost `Theme` fades its `ColorScheme` over the medium time, keeping its last theme apart from its signal so it does not rebuild itself.
 - `Image` has `always_play`; with less motion it returns to frame one and stops its timer, and plays from the start when motion returns.
-- `examples/motion`: each setting's value; switch, check box and section sharing one value; a box "Move" slides 200 pixels in 300 ms; a text field; a double-click pad; an animated picture. `--self-test` sets each setting, checks the move ends within a frame and that no frames are drawn while still (with less motion). CI runs it on all three systems.
+- `examples/motion`: each setting's value; switch, check box and section sharing one value; a box "Move" slides 200 pixels in 300 ms; a text field; a double-click pad; an animated picture. `--self-test` sets each setting, checks the move ends within a frame and that, with less motion, the animated picture stays on one frame. CI runs it on all three systems.
 - Tests: `crates/dovetail-core/tests/settings.rs`; `crates/dovetail-testing/tests/{settings,frames,animate,text_scale,windows}.rs`; `crates/dovetail-controls/tests/{motion,media}.rs`; offset and opacity GPU tests in `crates/dovetail-render/tests/paint.rs`.
 
 ## Left to do
@@ -124,7 +124,7 @@ Read the system settings that shape how an application behaves (less motion, tex
 - Animate how far a change has gone (0 to 1) and mix the theme's colours with it. Animating the colours themselves held each control back by its own transition after each theme-fade step: 23 frames instead of 15 across 200 controls.
 - A theme fade over 200 controls (40 rows of five) cost 2.1 ms average, 2.4 ms most, to build and lay out per frame in release, without painting. So the whole theme fades.
 - `Collapsible` is laid out at full height at once: easing height needs the content's size before layout, which nothing gives yet. Its content exists at once for keys and assistive tools, and stays until faded on close.
-- With motion on, the example's picture draws its own frames, so "no frames while still" is checked with less motion set; the real-window test in `windows.rs` checks it with motion on.
+- The example's self-test does not count frames: the real mouse still reaches its window, and a move over a button draws one ([#32](https://github.com/obsidianreachltd/dovetail-ui/issues/32)). It checks that the animated picture stays on one frame with less motion. "No frames while still" is checked by `frames.rs` and the real-window test in `windows.rs`.
 - The `motion` self-test's move took 304 to 314 ms in 15 to 17 frames. Its check allows the longest gap between two frames, so slower displays pass.
 - A timer or frame callback may fire after its component has gone. Callbacks must stop when their state has gone (now the rule of [D0046](M36-callbacks-end-with-component.md)).
 - Tests that check what a change shows, not how it moves, set less motion or move the clock past the transition.
