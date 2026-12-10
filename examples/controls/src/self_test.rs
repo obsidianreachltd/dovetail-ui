@@ -225,6 +225,36 @@ fn find<'a>(
     .map(|i| &boxes[i])
 }
 
+/// The centre of the hours in the time field labelled `name`. Its middle
+/// is not enough: on a 12-hour clock the half of the day makes the field
+/// wider, and it may come first. The hours are the first part written in
+/// digits, in every locale.
+fn hours_of(
+  boxes: &[LayoutBox],
+  name: &str,
+) -> Result<(f32, f32), String> {
+  let field = (0..boxes.len())
+    .find(|&i| {
+      element(&boxes[i]).is_some_and(|e| {
+        e.role == Role::TimeInput && e.label.as_deref() == Some(name)
+      })
+    })
+    .ok_or(format!("no time field {name:?}"))?;
+  let mut stack = vec![field];
+  while let Some(i) = stack.pop() {
+    match &boxes[i].content {
+      Content::Text { text, .. }
+        if !text.is_empty() && text.chars().all(char::is_numeric) =>
+      {
+        return Ok(centre(boxes[i].rect));
+      },
+      Content::Element(_) => stack.extend(boxes[i].children.iter().rev()),
+      _ => {},
+    }
+  }
+  Err(format!("no hours in the time field {name:?}"))
+}
+
 fn centre(r: Rect) -> (f32, f32) {
   (r.x + r.width / 2.0, r.y + r.height / 2.0)
 }
@@ -594,7 +624,7 @@ impl Test {
         cx.key(main, &key(NamedKey::Enter));
       },
       Step::TimeUp => {
-        let (x, y) = at(Role::TimeInput, "Alarm")?;
+        let (x, y) = hours_of(boxes, "Alarm")?;
         cx.click(main, x, y);
         cx.key(main, &key(NamedKey::ArrowUp));
       },
