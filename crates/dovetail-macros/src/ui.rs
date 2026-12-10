@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 use proc_macro2::TokenStream;
-use quote::{quote, quote_spanned};
+use quote::{format_ident, quote, quote_spanned};
 use syn::parse::{Parse, ParseStream};
 use syn::spanned::Spanned;
 use syn::{Expr, Ident, LitStr, Pat, Path, Token, braced};
@@ -211,9 +211,18 @@ fn node_to_view(node: &Node) -> TokenStream {
     },
     Node::Component { path, props, children } => {
       let span = path.span();
-      let setters = props
-        .iter()
-        .map(|(name, value)| quote_spanned!(name.span()=> .#name(#value)));
+      // A closure written here goes to a setter that takes `impl Fn`, so
+      // its argument types are inferred. Any other value goes to the
+      // property's own setter, which for a callback takes a `Callback`
+      // too (D0047).
+      let setters = props.iter().map(|(name, value)| {
+        let setter = if matches!(value, Expr::Closure(_)) {
+          format_ident!("__closure_{}", name, span = name.span())
+        } else {
+          name.clone()
+        };
+        quote_spanned!(name.span()=> .#setter(#value))
+      });
       let children = if children.is_empty() {
         TokenStream::new()
       } else {

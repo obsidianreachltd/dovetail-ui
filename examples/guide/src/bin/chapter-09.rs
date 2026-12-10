@@ -913,7 +913,7 @@ fn Settings(commands: Commands, kept: dovetail::Settings, on_done: Callback<()>)
                 on_change: move |i: usize| mode.set(MODES[i]),
             }
             ShortcutEditor { commands: commands, kept: kept }
-            Button { text: tr!("done"), kind: ButtonKind::Filled, on_click: move |_| on_done.call(()) }
+            Button { text: tr!("done"), kind: ButtonKind::Filled, on_click: on_done }
         }
     })
 }

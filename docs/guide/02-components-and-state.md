@@ -18,7 +18,7 @@ fn PlantRow(#[prop(into)] name: String, on_remove: Callback<()>) -> View {
     ui! {
         Row {
             Text { value: name }
-            Button { text: "Remove", on_click: move |_| on_remove.call(()) }
+            Button { text: "Remove", on_click: on_remove }
         }
     }
 }
@@ -27,7 +27,7 @@ fn PlantRow(#[prop(into)] name: String, on_remove: Callback<()>) -> View {
 The function's parameters are the component's *properties*, which whoever uses it must give:
 
 - **`name`** is the plant's name. `#[prop(into)]` lets the caller give anything that turns into a `String`, such as a `&str`.
-- **`on_remove`** is a `Callback<()>`, an event the component sends. The caller gives a closure, and the component calls it with `on_remove.call(())`.
+- **`on_remove`** is a `Callback<()>`, an event the component sends. The caller gives a closure. The component passes it on to its button as it is, so a click calls it; code of its own would call it with `on_remove.call(())`.
 
 A property can also have a default, with `#[prop(default)]` or `#[prop(default = ...)]`, and then the caller may leave it out.
 

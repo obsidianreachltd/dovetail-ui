@@ -34,7 +34,7 @@ fn PlantRow(#[prop(into)] name: String, on_remove: Callback<()>) -> View {
     ui! {
         Row {
             Text { value: name }
-            Button { text: "Remove", on_click: move |_| on_remove.call(()) }
+            Button { text: "Remove", on_click: on_remove }
         }
     }
 }

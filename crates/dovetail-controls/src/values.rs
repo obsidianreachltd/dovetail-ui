@@ -228,7 +228,7 @@ pub fn NumberField(
   let field = ui! {
     TextField {
       value: text.get(),
-      on_change: move |s| typed.call(s),
+      on_change: typed,
       width: field_width,
       label: field_label,
     }
