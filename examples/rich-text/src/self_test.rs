@@ -140,6 +140,11 @@ fn steps(t: &mut TestWindows) {
 
   // A heading from the toolbar, on the first paragraph.
   t.press(w, with(Modifiers::COMMAND, NamedKey::Home));
+  // Where the system's fonts are wider, the headings are behind the
+  // toolbar's More button too.
+  if !t.has(w, role(Role::RadioButton).label("Heading 1")) {
+    t.click(w, role(Role::Button).label("More tools"));
+  }
   t.click(w, role(Role::RadioButton).label("Heading 1"));
   expect(t, "the toolbar makes the first paragraph a heading", |_| {
     markdown().starts_with("# Write here.")
