@@ -68,6 +68,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
+      # Some runners start with no Ubuntu apt source (actions/runner-images#15501).
+      - name: Give apt Ubuntu's archive if the runner has none (Linux)
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/ubuntu-sources.sh
       # winit loads the X11 and keyboard libraries when it starts, so they
       # must be installed even though nothing links against them.
       # Openbox is a small window manager: without one, X11 windows cannot
@@ -219,6 +223,10 @@ jobs:
           # Both processors, for a universal macOS program.
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
+      # Some runners start with no Ubuntu apt source (actions/runner-images#15501).
+      - name: Give apt Ubuntu's archive if the runner has none (Linux)
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/ubuntu-sources.sh
       - name: Install a display server, X11 libraries, fonts and desktop-file-utils (Linux)
         if: runner.os == 'Linux'
         run: >-
