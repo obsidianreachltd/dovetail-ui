@@ -278,7 +278,7 @@ It reads the theme choice from context, as `Planner` did in [chapter 3](03-layou
 
 ### Settings that last
 
-Until now the theme was lost when Garden Planner closed. Dovetail keeps an application's settings with `Settings`: named values in a text file, read when the application starts and written whenever one changes. Garden Planner keeps the theme, and the shortcuts the user changed, which the next section adds. `kept_settings` keeps them in `settings.txt`, in the settings folder that `settings_dir` gives, next to the recent files and the windows' places:
+Until now the theme was lost when Garden Planner closed. Dovetail keeps an application's settings with `Settings`: named values in a text file, read when the application starts and written whenever one changes. Garden Planner keeps the theme, and the shortcuts the user changed, which the next section adds. `kept_settings` keeps them in `settings.txt`, in the application's own folder that `app_settings_dir` gives, next to the recent files and the windows' places:
 
 <!-- sample: src/bin/chapter-07.rs#kept -->
 ```rust
@@ -475,7 +475,7 @@ fn MainWindow(settings: Option<PathBuf>) -> View {
 
 <!-- sample: src/bin/chapter-07.rs#run -->
 ```rust
-let settings = dovetail::desktop::settings_dir("garden-planner");
+let settings = dovetail::app_settings_dir();
 if let Err(error) = dovetail::run_windows(ui! { MainWindow { settings: settings } }) {
     eprintln!("{error}");
     std::process::exit(1);

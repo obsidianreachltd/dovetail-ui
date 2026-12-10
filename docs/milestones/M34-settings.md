@@ -74,6 +74,7 @@ Applications keep the user's settings between runs with `Settings`: named values
 - [07-windows.md](../guide/07-windows.md), "Settings that last".
 - Tests: `kept.rs` unit tests (format), `dovetail-core/tests/kept_settings.rs` (store, with `Tree`), `files.rs` (6), `saved.rs`, `dovetail-docking/tests/kept_file.rs`, `dovetail-documents/tests/documents.rs`, theme names (3).
 - AGENTS.md rule, and the same rule in the `AGENTS.md` that `dovetail new` writes (checked by `new.rs`'s test); [crates.md](../architecture/crates.md) note; glossary entry "Settings".
+- `crates/dovetail-core/src/files.rs`: `app_settings_dir()`, the application's own folder, named by its identity's id, or its name. The log's folder (`log_file.rs`) is `logs` in it, so settings and log are in one folder ([#43](https://github.com/obsidianreachltd/dovetail-ui/issues/43)). Guide chapters 6 to 10, `examples/documents` and the notes `dovetail new` writes use it. Test: `the_log_is_in_the_applications_settings_folder`; doctest.
 
 ## Left to do
 
@@ -95,4 +96,6 @@ Nothing.
 - A change still waiting when the process ends without closing its windows or panicking, as after `std::process::exit`, is lost. At most one event's changes.
 - `names` does not make the component a reader, so a component listing names is not built again when one is added. Add a reader for a prefix if an application needs it.
 - Rename the guide's settings window component (for example to `SettingsPane`) so the guide can import `Settings`. Next guide review.
+- `RecentFiles::new(app, limit)` still names its folder itself, so `recent.txt` can land outside `app_settings_dir()`. Make it use the application's folder, or remove it in favour of `kept_in`, as an API change.
+- `settings_dir` is reached as both `dovetail::settings_dir` and `dovetail::desktop::settings_dir`. Keep one.
 - `rustdoc` with warnings as errors fails on `dovetail-theme` for a redundant link target in `lib.rs`. CI does not run that check. Fix with R01's API documentation.

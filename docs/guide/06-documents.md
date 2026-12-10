@@ -373,7 +373,7 @@ It:
 
 `RecentFiles` keeps a list of the files opened and saved, and the system's own list hears of them too, so they appear in the taskbar's or Dock's menu and in the system's recent documents. `RecentFiles::menu` makes the menu items. `use_recent` tells the document to add to the list.
 
-Keep the list in a file in the application's settings folder, so it lasts between runs. `dovetail::desktop::settings_dir(name)` gives the folder for each system. Garden Planner's `main` passes it to `App` as `settings`, so the self-test can give a folder of its own.
+Keep the list in a file in the application's settings folder, so it lasts between runs. `dovetail::app_settings_dir()` gives the application's own folder on each system, named by the id in its `Cargo.toml`. Its log is there too, so everything it keeps is in one place. Garden Planner's `main` passes it to `App` as `settings`, so the self-test can give a folder of its own.
 
 ## Recovery after a crash
 
@@ -443,7 +443,7 @@ fn main() {
     }
     // Gardens it was started with, as the file manager starts it.
     dovetail::queue_open_files(dovetail::args().files);
-    let settings = dovetail::desktop::settings_dir("garden-planner");
+    let settings = dovetail::app_settings_dir();
     if let Err(error) = dovetail::run("Garden Planner", ui! { App { settings: settings } }) {
         eprintln!("{error}");
         std::process::exit(1);

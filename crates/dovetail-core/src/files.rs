@@ -107,6 +107,36 @@ pub fn settings_dir(app: &str) -> Option<PathBuf> {
   Some(base?.join(app))
 }
 
+/// The application's own folder in the user's settings folder, which may
+/// not exist yet: [`settings_dir`] named by its [`identity`](crate::identity),
+/// by its id, or by its name when it has no id. Keep the application's
+/// settings and other files here: its log is here too, in `logs`, so a
+/// user looks in one place.
+///
+/// ```no_run
+/// # extern crate dovetail_core as dovetail;
+/// dovetail::set_identity(dovetail::identity!());
+/// let file = dovetail::app_settings_dir().map(|d| d.join("settings.txt"));
+/// ```
+///
+/// `None` before [`set_identity`](crate::set_identity), or when the system
+/// does not say where the user's folders are.
+pub fn app_settings_dir() -> Option<PathBuf> {
+  crate::identity().and_then(|i| app_settings_dir_of(&i))
+}
+
+/// The folder [`app_settings_dir`] gives for `identity`.
+pub(crate) fn app_settings_dir_of(
+  identity: &crate::Identity
+) -> Option<PathBuf> {
+  let name = if identity.id.is_empty() {
+    &identity.name
+  } else {
+    &identity.id
+  };
+  settings_dir(name)
+}
+
 /// Shows a folder in the system's file manager (M29).
 pub type FolderOpener = Rc<dyn Fn(&Path) -> bool>;
 

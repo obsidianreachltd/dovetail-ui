@@ -153,20 +153,15 @@ pub const CRASH_ENDING: &str = ".crash.txt";
 pub(crate) const SEEN_ENDING: &str = ".crash.seen.txt";
 
 /// The folder the log's files and panic reports are written in: `logs` in
-/// the settings folder named by the application's identity, by its id, or
-/// by its name when it has no id. `None` with no identity, or when the
-/// system does not say where settings go.
+/// the application's own folder, [`app_settings_dir`](crate::app_settings_dir),
+/// beside its settings. `None` with no identity, or when the system does
+/// not say where settings go.
 pub fn folder() -> Option<PathBuf> {
   crate::identity().and_then(|i| folder_for(&i))
 }
 
 fn folder_for(identity: &crate::Identity) -> Option<PathBuf> {
-  let name = if identity.id.is_empty() {
-    &identity.name
-  } else {
-    &identity.id
-  };
-  Some(crate::settings_dir(name)?.join("logs"))
+  Some(crate::files::app_settings_dir_of(identity)?.join("logs"))
 }
 
 /// Writes a panic's report into `dir`, which is made if needed, whole or
@@ -362,6 +357,21 @@ mod tests {
       folder_for(&identity),
       Some(base.join("Board Editor").join("logs"))
     );
+  }
+
+  #[test]
+  fn the_log_is_in_the_applications_settings_folder() {
+    for id in ["com.example.board", ""] {
+      let identity = crate::Identity {
+        name: "Board Editor".into(),
+        id: id.into(),
+        ..crate::Identity::default()
+      };
+      let Some(app) = crate::files::app_settings_dir_of(&identity) else {
+        return;
+      };
+      assert_eq!(folder_for(&identity), Some(app.join("logs")));
+    }
   }
 
   #[test]
