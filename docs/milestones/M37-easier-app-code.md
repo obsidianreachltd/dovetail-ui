@@ -36,7 +36,7 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 | 2 | Guide chapter 4's layout needs no raw `Element` for rows, columns, panels or spacing. | Met | `examples/guide/src/bin/chapter-04.rs` has no `Element`; its self-test |
 | 3 | A panel that fills what is left beside a fixed panel stays inside its row, and a layout test shows it. | Met | `dovetail-layout/tests/layout.rs` (`a_filling_panel_beside_a_fixed_one_stays_inside_its_row`) |
 | 4 | A `CheckBox`, `Toggle`, `Select` and `TextField` each take a `Setting<T>` as their value, and a test shows the setting kept. | Met | `dovetail-controls/tests/bind.rs` |
-| 5 | A test can make `Settings` and read and set a value without building a component. | Not met | — |
+| 5 | A test can make `Settings` and read and set a value without building a component. | Met | `dovetail-core/tests/settings_outside_a_build.rs` |
 
 ## Decisions
 
@@ -73,6 +73,14 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - **Rejected:** an `options` list of `(String, T)` pairs: the same problem, since `T` would make `Select` generic.
 - **Rejected:** a separate property for each kind (`signal`, `setting`): twice the properties, and a third kind would need a third.
 
+### D0050 — `Settings` made with no component building last as long as the thread (Accepted, 2026-12-10)
+
+- **Decision:** `Settings::new` called while no component builds makes settings that no component owns. They last until the thread ends, and are never freed. Made while a component builds, they belong to it as now.
+- **Why:** a test that only reads and sets settings, or code that makes them before `run`, had to build a component first, because `Settings` keeps its values in a signal and a signal must belong to a component.
+- **Consequences:** each `Settings::new` outside a build keeps one small slot until the thread ends. Settings are made once per application or test, so this does not grow.
+- **Consequences:** the rule that state is made while a component builds stays for everything else. `create_signal` still panics outside a build.
+- **Rejected:** a helper in `dovetail-testing` that builds a hidden component to own them: it serves tests only, and the settings would go when it does.
+- **Rejected:** `Settings` holding an `Rc` instead of a signal: it would no longer be `Copy`, so every closure that uses it would need a clone.
 
 ## Built
 
@@ -85,11 +93,11 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - The prelude brings in `Panel`, `Heading`, `Spacer` and `Field`. Guide chapters 3 to 6 make their panels, body rows and top bars with them; chapter 4 has no raw `Element`. Chapter 3 teaches the components first and `Element` for what they do not cover: a row that is pressed, and a list with a role.
 - `dovetail-core/src/bind.rs`: the `Bind` trait, made for `Signal` and `Setting`, and `Binding`, which holds either, or nothing by default, and is equal to another that reads and sets the same value (D0049). `Binding::index_in` binds a value through its place in a list.
 - `CheckBox`, `Toggle` and `TextField` take `bind`; `Select` takes `bind` of an `Option<usize>`, as its `selected` is. `value` is no longer required. A bound control still calls `on_change`. The guide's chapters 7 to 10 bind the theme's `Select` to the setting, and chapter 7 says how. Tests: `dovetail-controls/tests/bind.rs`.
+- `Settings::new` made while no component builds belongs to no component and lasts until the thread ends (D0050); other state still needs a build. Tests: `dovetail-core/tests/settings_outside_a_build.rs`.
 
 ## Left to do
 
-1. `Settings` made, read and set in a test with no component building. Criterion 5.
-2. `dovetail new` in an existing empty folder, a project that builds with no warnings, and a `rustfmt.toml`; the template's `AGENTS.md` and the guide say where other data is kept and how to move text to `messages/`.
+1. `dovetail new` in an existing empty folder, a project that builds with no warnings, and a `rustfmt.toml`; the template's `AGENTS.md` and the guide say where other data is kept and how to move text to `messages/`.
 
 ## Notes
 

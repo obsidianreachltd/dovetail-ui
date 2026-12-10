@@ -393,11 +393,18 @@ impl<T> fmt::Debug for Signal<T> {
 ///
 /// If no component is building.
 pub fn create_signal<T: 'static>(value: T) -> Signal<T> {
+  let building = RT.with_borrow(|rt| rt.current.is_some());
+  assert!(building, "state can only be made while a component builds");
+  create_signal_anywhere(value)
+}
+
+/// Makes state owned by the component that is building, or, while none
+/// builds, by no component, so it lasts until the thread ends. Only for
+/// framework objects made once, such as `Settings` (D0050).
+pub(crate) fn create_signal_anywhere<T: 'static>(value: T) -> Signal<T> {
   let value: Rc<dyn Any> = Rc::new(RefCell::new(value));
   RT.with_borrow_mut(|rt| {
-    let owner = rt
-      .current
-      .expect("state can only be made while a component builds");
+    let owner = rt.current;
     let index = match rt.free.pop() {
       Some(index) => {
         rt.slots[index as usize].value = Some(value);
@@ -412,11 +419,13 @@ pub fn create_signal<T: 'static>(value: T) -> Signal<T> {
         u32::try_from(rt.slots.len() - 1).expect("too many state values")
       },
     };
-    rt.scopes
-      .get_mut(&owner)
-      .expect("building component")
-      .owned
-      .push(index);
+    if let Some(owner) = owner {
+      rt.scopes
+        .get_mut(&owner)
+        .expect("building component")
+        .owned
+        .push(index);
+    }
     Signal {
       index,
       generation: rt.slots[index as usize].generation,

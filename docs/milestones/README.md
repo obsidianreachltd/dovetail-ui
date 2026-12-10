@@ -49,7 +49,7 @@ IDs are not the order of work: "Depends on" is. New Mnn milestones may be added 
 | [M34](M34-settings.md) | Settings that last | Done | M10, M11, M19 | 5/5 |
 | [M35](M35-modern-look.md) | Modern look | In progress | M10, M14, M15, M16, M32 | 6/7 |
 | [M36](M36-callbacks-end-with-component.md) | Callbacks that end with their component | Done | M29 | 5/5 |
-| [M37](M37-easier-app-code.md) | Easier app code | In progress | M03, M04, M15, M20, M34 | 4/5 |
+| [M37](M37-easier-app-code.md) | Easier app code | In progress | M03, M04, M15, M20, M34 | 5/5 |
 | [R01](R01-first-release.md) | First release | Not started | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36 | 0/7 |
 
 ## Status words
