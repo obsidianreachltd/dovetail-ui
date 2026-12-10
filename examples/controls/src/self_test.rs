@@ -21,6 +21,7 @@
 //! dates are written as the locale writes them, and Left and Right swap
 //! when the layout runs right to left.
 
+use dovetail::controls::TOOLTIP_DELAY;
 use dovetail::theme::{CheckLook, MenuLook, SliderLook, TooltipLook};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1037,7 +1038,22 @@ impl Application for Test {
           return;
         }
       },
-      Err(e) => self.last = e,
+      Err(e) => {
+        // The real mouse still reaches the window: a move or a leave while
+        // the tooltip waits takes the pointer off Save, and cancels it.
+        // Rest it there again, and time the wait from then.
+        if step == Step::TooltipHover
+          && self.since.elapsed() > 2 * TOOLTIP_DELAY
+        {
+          if let Err(e) = self.act(cx, main, step) {
+            println!("FAIL  {}: {e}", step.says());
+            cx.exit();
+            return;
+          }
+          self.since = Instant::now();
+        }
+        self.last = e;
+      },
     }
     cx.request_redraw(main);
   }
