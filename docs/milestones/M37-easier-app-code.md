@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M37 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M03, M04, M15, M20, M34 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-10 |
 
 ## Summary
 
@@ -22,7 +22,7 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - **In:** `Settings` usable in tests outside a component.
 - **In:** guide chapters 3 and 4 and the `dovetail new` template use the new props in place of raw `Element` where they can.
 - **In:** a heading text style, or a `Heading` control, so headings need not set a size by hand.
-- **In:** `dovetail new` can make a project in an existing empty folder, and its project builds with no warnings: `dovetail-testing` is used or only a dev-dependency, and a `rustfmt.toml` matches the framework's style.
+- **In:** `dovetail new` can make a project in an existing empty folder, and its project builds with no warnings: `dovetail-testing` is used or only a dev-dependency, and a `rustfmt.toml` keeps the style of the guide's code, which is rustfmt's own.
 - **In:** the template's `AGENTS.md` and the guide say where an app keeps data that is not a document or a setting, and how to start with plain strings and move them to `messages/` later.
 - **Out:** fixing the guide's Details panel overflow now (bug #44).
 - **Out:** one folder for an app's settings and log (bug #43), and `dovetail new --help` (bug #47).
@@ -40,7 +40,7 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 
 ## Decisions
 
-### D0047 — A `Callback` stays one shared pointer, and `ui!` passes one on as it is (Proposed)
+### D0047 — A `Callback` stays one shared pointer, and `ui!` passes one on as it is (Accepted, 2026-12-10)
 
 - **Decision:** `Callback<T>` is not made `Copy`. It stays an `Rc` around its owned handler (D0046), and a clone is cheap.
 - **Decision:** a `Callback<T>` property's setter takes `impl IntoCallback<T>`: a `Callback<T>` the component was given, or a function or closure that takes a `T`. In `ui!`, a value written as a closure (`|..| ..` or `move |..| ..`) goes instead to a hidden setter, `__closure_<name>`, that takes `impl Fn(T)`, so its argument types are still inferred. Every property has the hidden setter; for others it is the same as their own.
@@ -95,9 +95,11 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - `CheckBox`, `Toggle` and `TextField` take `bind`; `Select` takes `bind` of an `Option<usize>`, as its `selected` is. `value` is no longer required. A bound control still calls `on_change`. The guide's chapters 7 to 10 bind the theme's `Select` to the setting, and chapter 7 says how. Tests: `dovetail-controls/tests/bind.rs`.
 - `Settings::new` made while no component builds belongs to no component and lasts until the thread ends (D0050); other state still needs a build. Tests: `dovetail-core/tests/settings_outside_a_build.rs`.
 
+- `dovetail new .` makes the project in the current folder, named after it, when the folder is empty or holds only `.git`. A new project has a `rustfmt.toml` with the guide's settings, and a test keeps the two the same. Its `AGENTS.md` and guide chapters 1 and 7 say where data that is neither a document nor a setting is kept, and how to move plain strings into `messages/`. The slow new-project test makes a project with `new .`, and checks that it builds with no warnings and passes `cargo fmt --check` and clippy.
+
 ## Left to do
 
-1. `dovetail new` in an existing empty folder, a project that builds with no warnings, and a `rustfmt.toml`; the template's `AGENTS.md` and the guide say where other data is kept and how to move text to `messages/`.
+Nothing.
 
 ## Notes
 

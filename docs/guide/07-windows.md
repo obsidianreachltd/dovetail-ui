@@ -307,7 +307,7 @@ fn kept_settings(dir: Option<&Path>) -> dovetail::Settings {
 - **A line that is wrong is skipped,** and the others are kept. `keep_in_file` returns an error that says which lines were wrong.
 - **It is written safely:** a fresh file replaces the old one, so a crash while writing never leaves half a file. The changes made while one event is handled are written together, and a change still waiting is written when the window closes.
 - **With no folder,** as in a test that gives none, the settings last only while Garden Planner runs.
-- **`Settings` is a small handle,** like a signal, that can be copied into closures. Make it while a component builds, with `use_state`. The settings window's component is called `Settings` too, so Garden Planner writes the type as `dovetail::Settings`.
+- **`Settings` is a small handle,** like a signal, that can be copied into closures. Make it while a component builds, with `use_state`. A test may make one with no component, to read and set values. The settings window's component is called `Settings` too, so Garden Planner writes the type as `dovetail::Settings`.
 
 `App` makes them once, before the theme is made, so the window opens in the theme chosen last time. It passes `kept` to `Planner`, which gives it to the settings window:
 
@@ -320,6 +320,8 @@ let mode = kept.setting("theme", ThemeMode::System);
 `setting` gives a handle to one value, with a default for when nothing is kept. Its `get` gives the value, and its `set` keeps a new one. A value is kept as text, so its type needs `Display` and `FromStr`: `ThemeMode` is written as `system`, `light` or `dark`. A component that reads a setting while it builds is built again when that setting changes, and not when another does. So the theme's `Select`, in the `Settings` sample above, keeps the choice just by setting it, and the window takes the new theme.
 
 That `Select` sets the setting itself, through `bind`. `CheckBox`, `Toggle`, `TextField` and `Select` each take a signal or a setting as `bind`, show its value, and set it when the user changes it, so they need no `value` and `on_change`. A `Select` chooses a place in its options, so `Binding::index_in(mode, values)` binds the theme mode through its place among the modes, in the options' order.
+
+Not everything an application keeps is a document or a setting. A list of recent searches, or a cache of thumbnails, goes in a file of its own in the same folder, which `settings_dir` gives, as the recent files of [chapter 6](06-documents.md#recent-files) do. Write it with `dovetail::write_whole`, which replaces the file safely as `Settings` does, so a crash never leaves half of it.
 
 ### Shortcuts of your own
 

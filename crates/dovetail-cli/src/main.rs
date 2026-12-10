@@ -27,6 +27,7 @@ Commands:
   new <name>          Create a new application in the folder <name>
                       --path <dovetail>  use the framework from that copy
                                          of the Dovetail repository
+  new .               Create it in this empty folder, named after the folder
   dev                 Run the application, and rebuild and restart it on save
   build [--release]   Build the application
   build --package     Build it in release mode and package it for installing:
