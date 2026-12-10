@@ -131,7 +131,6 @@ Nothing.
 - **`Context::pointer_leave`** does what a real pointer leaving does, so it also ends a scroll bar's highlight.
 - **The session gives a text field's text as its value;** the desktop used to add it.
 - **A test clock can hide timing bugs;** the examples' self-tests keep real time for that.
-- Lavapipe on Linux CI crashes in parallel GPU tests ([#30](https://github.com/obsidianreachltd/dovetail-ui/issues/30)), so picture tests run one at a time there.
 
 ## Follow-up
 
