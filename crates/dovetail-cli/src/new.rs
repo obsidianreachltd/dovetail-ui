@@ -208,6 +208,16 @@ components = [\"clippy\", \"rustfmt\"]
 profile = \"minimal\"
 ";
 
+/// How `cargo fmt` lays out a new project: rustfmt's own style, as the
+/// guide's code is. A test checks that the two are the same.
+const RUSTFMT: &str =
+  "# How `cargo fmt` lays out this project's code: rustfmt's own style, as
+# the Dovetail guide's code is. This file also keeps that style when the
+# project is inside a folder with a rustfmt.toml of its own.
+edition = \"2024\"
+style_edition = \"2024\"
+";
+
 /// A new project's file for Claude Code, which reads `CLAUDE.md` rather
 /// than `AGENTS.md`. It imports `AGENTS.md`, so there is one set of rules.
 const CLAUDE: &str = "<!-- Claude Code reads this file. The instructions are in AGENTS.md, which other coding agents read too. -->
@@ -229,6 +239,7 @@ Instructions for coding agents working in this project. People can follow them t
 - `Cargo.toml` has the package and, in `[package.metadata.dovetail]`, who the application is. Never change its `id` once people have installed the application.
 - `icon.svg` is the application's icon.
 - `rust-toolchain.toml` pins the Rust version. Change it only on purpose.
+- `rustfmt.toml` sets how `cargo fmt` lays out the code.
 - `CLAUDE.md` points Claude Code to this file. Keep the instructions here.
 
 ## Read before you write
@@ -243,9 +254,10 @@ Instructions for coding agents working in this project. People can follow them t
 - **Keep state in signals, not in views.** Views are built again often. Docking builds a panel's content again when the panel moves.
 - **Top-level windows are `Window` components,** opened while shown and closed when they go. Keep their places in `SavedWindows`, by name.
 - **Keep the user's choices in `Settings`,** such as a theme or a unit, in a file in `dovetail::settings_dir`. Make it with `use_state(Settings::new)`, and do not write files of your own for them.
+- **Keep other data in the same folder.** What the user makes and saves is a `Document`. Data that is neither a document nor a setting, such as a list of recent searches or a cache, goes in a file of its own in `dovetail::settings_dir`, written with `dovetail::write_whole`, so a crash never leaves half of it.
 - **Edits go through `History`,** so they can be undone. Change a `Document` only with `edit`.
 - **Colours come from the theme,** through `theme()`. Do not write fixed colours, so that light, dark and high-contrast themes all work.
-- **Words come from `messages/`,** shown with `tr!`. Add each new message to `en.ftl`.
+- **Words come from `messages/`,** shown with `tr!`. Add each new message to `en.ftl`. While the application takes shape, words may be plain strings in the code, such as `text: \"Save\"`. To move one later, add it to `en.ftl` with a name, such as `save = Save`, and write `tr!(\"save\")` in its place. The build checks each `tr!` name against `en.ftl`.
 - **Accessibility:** give every control a role and every text field a `label`. A picture has a label, or is decoration.
 - **Animate with `use_animated`,** not timers of your own, so that less motion and tests reach it. Take the `Transition` from `theme().motion`.
 - **Canvases use Dovetail's wgpu,** `dovetail::render::wgpu`, not a wgpu of their own.
@@ -423,6 +435,7 @@ mod self_test {{
         .replace("{title}", &title_case(name))
         .replace("{guide}", &guide),
     ),
+    ("rustfmt.toml", RUSTFMT.to_owned()),
     (".gitignore", "/target\n".to_owned()),
     ("icon.svg", dovetail::package::DEFAULT_ICON.to_owned()),
   ]
@@ -430,23 +443,29 @@ mod self_test {{
 
 /// Makes the project `name`, with the framework from the copy of the
 /// repository at `path` if one is given, or else from where this command
-/// came from.
+/// came from. A `name` of `.` makes it in the folder the command runs in,
+/// named after that folder.
 pub fn run(
   name: &str,
   path: Option<&Path>,
 ) -> Result<(), String> {
-  check_name(name)?;
-  let folder = Path::new(name);
-  if folder.exists()
-    && folder
-      .read_dir()
-      .map_err(|e| format!("cannot read `{name}`: {e}"))?
-      .next()
-      .is_some()
-  {
-    return Err(format!(
-      "the folder `{name}` already exists and is not empty"
-    ));
+  let here = name == ".";
+  let (name, folder) = if here {
+    let folder = std::env::current_dir()
+      .map_err(|e| format!("cannot find the current folder: {e}"))?;
+    (folder_name(&folder)?, folder)
+  } else {
+    check_name(name)?;
+    (name.to_owned(), PathBuf::from(name))
+  };
+  let name = name.as_str();
+  if !is_empty(&folder)? {
+    return Err(if here {
+      "this folder is not empty; run `dovetail new <name>` to make a new folder"
+        .to_owned()
+    } else {
+      format!("the folder `{name}` already exists and is not empty")
+    });
   }
   let source = match path {
     Some(path) => {
@@ -470,7 +489,63 @@ pub fn run(
       root.display()
     ));
   }
-  for (file, contents) in files(name, &source) {
+  write(&folder, &files(name, &source))?;
+  if here {
+    println!("Created `{name}` here. To run it:\n\n    dovetail dev\n");
+  } else {
+    println!(
+      "Created `{name}`. To run it:\n\n    cd {name}\n    dovetail dev\n"
+    );
+  }
+  if !matches!(source, Source::Clone(_)) && which("cargo").is_none() {
+    println!(
+      "Dovetail needs Rust to build it. Install it from https://rustup.rs first.\n"
+    );
+  }
+  Ok(())
+}
+
+/// The package name for a project made in `folder`: the folder's own name,
+/// if it can be one.
+fn folder_name(folder: &Path) -> Result<String, String> {
+  let name = folder
+    .file_name()
+    .and_then(|n| n.to_str())
+    .ok_or("this folder has no name a project can take")?;
+  check_name(name).map_err(|why| {
+    format!(
+      "this folder's name cannot name a project: {why}. Rename the folder, or run `dovetail new <name>` to make a new one"
+    )
+  })?;
+  Ok(name.to_owned())
+}
+
+/// Whether `folder` is missing or empty. A `.git` folder alone counts as
+/// empty, so a project can be made in a repository just made with
+/// `git init`.
+fn is_empty(folder: &Path) -> Result<bool, String> {
+  if !folder.exists() {
+    return Ok(true);
+  }
+  let entries = folder
+    .read_dir()
+    .map_err(|e| format!("cannot read `{}`: {e}", folder.display()))?;
+  for entry in entries {
+    let entry =
+      entry.map_err(|e| format!("cannot read `{}`: {e}", folder.display()))?;
+    if entry.file_name() != ".git" {
+      return Ok(false);
+    }
+  }
+  Ok(true)
+}
+
+/// Writes `files` into `folder`, making the folders they need.
+fn write(
+  folder: &Path,
+  files: &[(&str, String)],
+) -> Result<(), String> {
+  for (file, contents) in files {
     let path = folder.join(file);
     if let Some(parent) = path.parent() {
       std::fs::create_dir_all(parent)
@@ -478,12 +553,6 @@ pub fn run(
     }
     std::fs::write(&path, contents)
       .map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
-  }
-  println!("Created `{name}`. To run it:\n\n    cd {name}\n    dovetail dev\n");
-  if !matches!(source, Source::Clone(_)) && which("cargo").is_none() {
-    println!(
-      "Dovetail needs Rust to build it. Install it from https://rustup.rs first.\n"
-    );
   }
   Ok(())
 }
@@ -714,6 +783,9 @@ mod tests {
       "cargo run -- --self-test",
       "`dovetail build --package`",
       "`rust-toolchain.toml`",
+      "`rustfmt.toml`",
+      "`dovetail::write_whole`",
+      "write `tr!(\"save\")` in its place",
     ] {
       assert!(agents.contains(rule), "no {rule} in {agents}");
     }
@@ -748,6 +820,66 @@ mod tests {
     )
     .unwrap();
     assert_eq!(channel(file(&made, "rust-toolchain.toml")), channel(&ours));
+  }
+
+  /// The lines of a `rustfmt.toml` that set something.
+  fn format_settings(toml: &str) -> Vec<&str> {
+    toml
+      .lines()
+      .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+      .collect()
+  }
+
+  /// A new project is laid out as the guide's code is, which readers copy.
+  #[test]
+  fn the_project_is_formatted_as_the_guide_is() {
+    let made = files("my-app", &Source::Git { tag: "v0.1.0".into() });
+    let guide = std::fs::read_to_string(
+      Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/guide/rustfmt.toml"),
+    )
+    .unwrap();
+    assert_eq!(
+      format_settings(file(&made, "rustfmt.toml")),
+      format_settings(&guide)
+    );
+  }
+
+  /// A fresh folder for a test called `name`, empty.
+  fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir()
+      .join(format!("dovetail-new-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+  }
+
+  #[test]
+  fn a_folder_with_only_git_in_it_is_empty() {
+    let dir = scratch("empty");
+    assert_eq!(is_empty(&dir.join("missing")), Ok(true));
+    assert_eq!(is_empty(&dir), Ok(true));
+    std::fs::create_dir(dir.join(".git")).unwrap();
+    assert_eq!(is_empty(&dir), Ok(true));
+    std::fs::write(dir.join("README.md"), "").unwrap();
+    assert_eq!(is_empty(&dir), Ok(false));
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_project_made_here_takes_the_folder_s_name() {
+    let dir = scratch("here").join("my-garden");
+    assert_eq!(folder_name(&dir), Ok("my-garden".to_owned()));
+    let error = folder_name(&dir.with_file_name("my garden")).unwrap_err();
+    assert!(error.contains("this folder's name cannot name a project"));
+    assert!(error.contains("not ` `"), "{error}");
+    // Its files go into the folder itself.
+    std::fs::create_dir_all(&dir).unwrap();
+    let made = files("my-garden", &Source::Git { tag: "v0.1.0".into() });
+    write(&dir, &made).unwrap();
+    assert!(dir.join("Cargo.toml").is_file());
+    assert!(dir.join("messages").join("en.ftl").is_file());
+    let _ = std::fs::remove_dir_all(dir.parent().unwrap());
   }
 
   /// `text` without the lines that start with `//!` or `// guide:`.

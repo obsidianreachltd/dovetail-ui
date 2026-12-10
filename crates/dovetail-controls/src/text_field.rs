@@ -1,8 +1,8 @@
 //! A box to type text into (M06).
 
 use dovetail::{
-  AccessAction, Border, Callback, Edges, Element, ElementKind, ImeEvent,
-  KeyCode, KeyEvent, KeyHandler, Length, NamedKey, PointerEvent,
+  AccessAction, Binding, Border, Callback, Edges, Element, ElementKind,
+  ImeEvent, KeyCode, KeyEvent, KeyHandler, Length, NamedKey, PointerEvent,
   PointerHandler, PointerKind, Role, Signal, Style, TextCursor, View,
   clipboard_text, set_clipboard_text, use_state,
 };
@@ -45,9 +45,12 @@ use dovetail_theme::theme;
 /// hint shown in the theme's quieter text colour while the field is empty,
 /// such as an example of what to type; screen readers read it as the
 /// field's description.
+///
+/// With `bind`, it shows a `String` signal or setting and sets it as the
+/// text changes, and needs neither `value` nor `on_change`.
 #[component]
 pub fn TextField(
-  #[prop(into)] value: String,
+  #[prop(into, default)] value: String,
   #[prop(default = Callback::new(|_: String| {}))] on_change: Callback<String>,
   #[prop(default)] multiline: bool,
   #[prop(into, default = Length::Fixed(240.0))] width: Length,
@@ -57,7 +60,9 @@ pub fn TextField(
   #[prop(default)] autofocus: bool,
   #[prop(into, default = "")] placeholder: String,
   #[prop(default)] read_only: bool,
+  #[prop(into, default)] bind: Binding<String>,
 ) -> View {
+  let (value, on_change) = crate::bound(&bind, value, on_change);
   let buffer = use_state(|| TextBuffer::new(&value, multiline));
   let focused = use_state(|| false);
   let shown = use_state(|| value.clone());

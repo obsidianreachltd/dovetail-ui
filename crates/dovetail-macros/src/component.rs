@@ -160,15 +160,19 @@ pub fn expand(
     }
   };
 
-  // One setter per property.
+  // Two setters per property: its own, and a hidden one that `ui!` uses
+  // for a closure written in place (D0047). For a callback, its own takes
+  // `impl IntoCallback<T>`, so a component can pass on a callback it was
+  // given; the hidden one takes `impl Fn(T)`, so a closure's argument types
+  // are inferred. For other properties the two are the same.
   let mut setters = TokenStream::new();
   for prop in &props {
     let field = &prop.name;
     let ty = &prop.ty;
     let (param, value) = match &prop.callback_of {
       Some(event) => (
-        quote!(value: impl ::core::ops::Fn(#event) + 'static),
-        quote!(::dovetail::Callback::new(value)),
+        quote!(value: impl ::dovetail::__private::IntoCallback<#event>),
+        quote!(::dovetail::__private::IntoCallback::into_callback(value)),
       ),
       None if prop.into => (
         quote!(value: impl ::core::convert::Into<#ty>),
@@ -177,6 +181,15 @@ pub fn expand(
       // The exact type, so literals such as `3` take the property's type.
       None => (quote!(value: #ty), quote!(value)),
     };
+    let (closure_param, closure_value) = match &prop.callback_of {
+      Some(event) => (
+        quote!(value: impl ::core::ops::Fn(#event) + 'static),
+        quote!(::dovetail::Callback::new(value)),
+      ),
+      None => (param.clone(), value.clone()),
+    };
+    let closure_field =
+      format_ident!("__closure_{}", field, span = field.span());
     let others: Vec<TokenStream> = props
       .iter()
       .filter(|p| p.name != prop.name)
@@ -186,57 +199,67 @@ pub fn expand(
       })
       .collect();
     let setter_doc = format!("Sets the `{field}` property.");
-    match markers
-      .iter()
-      .position(|m| *m == format_ident!("__{}", field))
-    {
-      Some(index) => {
-        let generics: Vec<&Ident> = markers
-          .iter()
-          .enumerate()
-          .filter(|(i, _)| *i != index)
-          .map(|(_, m)| m)
-          .collect();
-        let before: Vec<TokenStream> = markers
-          .iter()
-          .enumerate()
-          .map(|(i, m)| {
-            if i == index {
-              unset.clone()
-            } else {
-              quote!(#m)
-            }
-          })
-          .collect();
-        let after: Vec<TokenStream> = markers
-          .iter()
-          .enumerate()
-          .map(|(i, m)| if i == index { set.clone() } else { quote!(#m) })
-          .collect();
-        setters.extend(quote! {
-          #[allow(non_camel_case_types)]
-          impl<#(#generics,)*> #builder_name<#(#before,)*> {
-            #[doc = #setter_doc]
-            #vis fn #field(self, #param) -> #builder_name<#(#after,)*> {
-              #builder_name {
-                #field: ::core::option::Option::Some(#value),
-                #(#others,)*
-                __markers: ::core::marker::PhantomData,
+    for (name, param, value, hidden) in [
+      (field.clone(), &param, &value, false),
+      (closure_field, &closure_param, &closure_value, true),
+    ] {
+      let attrs = if hidden {
+        quote!(#[doc(hidden)])
+      } else {
+        quote!(#[doc = #setter_doc])
+      };
+      match markers
+        .iter()
+        .position(|m| *m == format_ident!("__{}", field))
+      {
+        Some(index) => {
+          let generics: Vec<&Ident> = markers
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != index)
+            .map(|(_, m)| m)
+            .collect();
+          let before: Vec<TokenStream> = markers
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+              if i == index {
+                unset.clone()
+              } else {
+                quote!(#m)
+              }
+            })
+            .collect();
+          let after: Vec<TokenStream> = markers
+            .iter()
+            .enumerate()
+            .map(|(i, m)| if i == index { set.clone() } else { quote!(#m) })
+            .collect();
+          setters.extend(quote! {
+            #[allow(non_camel_case_types)]
+            impl<#(#generics,)*> #builder_name<#(#before,)*> {
+              #attrs
+              #vis fn #name(self, #param) -> #builder_name<#(#after,)*> {
+                #builder_name {
+                  #field: ::core::option::Option::Some(#value),
+                  #(#others,)*
+                  __markers: ::core::marker::PhantomData,
+                }
               }
             }
+          });
+        },
+        None => setters.extend(quote! {
+          #[allow(non_camel_case_types)]
+          impl<#(#markers,)*> #builder_name<#(#markers,)*> {
+            #attrs
+            #vis fn #name(mut self, #param) -> Self {
+              self.#field = ::core::option::Option::Some(#value);
+              self
+            }
           }
-        });
-      },
-      None => setters.extend(quote! {
-        #[allow(non_camel_case_types)]
-        impl<#(#markers,)*> #builder_name<#(#markers,)*> {
-          #[doc = #setter_doc]
-          #vis fn #field(mut self, #param) -> Self {
-            self.#field = ::core::option::Option::Some(#value);
-            self
-          }
-        }
-      }),
+        }),
+      }
     }
   }
 

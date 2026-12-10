@@ -186,6 +186,16 @@ impl WindowProps {
 
   pub fn on_close(
     mut self,
+    value: impl Into<Callback<()>>,
+  ) -> Self {
+    self.on_close = Some(value.into());
+    self
+  }
+
+  /// For a closure written in `ui!`, so its argument types are inferred.
+  #[doc(hidden)]
+  pub fn __closure_on_close(
+    mut self,
     value: impl Fn(()) + 'static,
   ) -> Self {
     self.on_close = Some(Callback::new(value));
@@ -194,6 +204,16 @@ impl WindowProps {
 
   pub fn on_state(
     mut self,
+    value: impl Into<Callback<WindowState>>,
+  ) -> Self {
+    self.on_state = Some(value.into());
+    self
+  }
+
+  /// For a closure written in `ui!`, so its argument types are inferred.
+  #[doc(hidden)]
+  pub fn __closure_on_state(
+    mut self,
     value: impl Fn(WindowState) + 'static,
   ) -> Self {
     self.on_state = Some(Callback::new(value));
@@ -201,6 +221,16 @@ impl WindowProps {
   }
 
   pub fn on_place(
+    mut self,
+    value: impl Into<Callback<WindowPlace>>,
+  ) -> Self {
+    self.on_place = Some(value.into());
+    self
+  }
+
+  /// For a closure written in `ui!`, so its argument types are inferred.
+  #[doc(hidden)]
+  pub fn __closure_on_place(
     mut self,
     value: impl Fn(WindowPlace) + 'static,
   ) -> Self {

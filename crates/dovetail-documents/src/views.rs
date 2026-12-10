@@ -125,7 +125,7 @@ fn question_view(
       }
     },
     Question::ChooseFile(dialog, done) => {
-      ui! { FilePicker { file: file, dialog: dialog, done: move |p| done.call(p) } }
+      ui! { FilePicker { file: file, dialog: dialog, done: done } }
     },
   }
 }

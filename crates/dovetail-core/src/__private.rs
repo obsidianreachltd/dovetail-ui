@@ -21,3 +21,29 @@ pub use crate::view::View;
 pub fn into_view(value: impl Into<View>) -> View {
   value.into()
 }
+
+/// A value for a `Callback<T>` property: a `Callback<T>` that is passed on,
+/// or a function or closure that takes a `T` (D0047). A closure written in
+/// `ui!` goes to a setter that takes `impl Fn(T)` instead, so its argument
+/// types are inferred.
+#[diagnostic::on_unimplemented(
+  message = "`{Self}` cannot be given to a property that takes a `Callback<{T}>`",
+  label = "not a `Callback<{T}>`, or a function that takes a `{T}`"
+)]
+pub trait IntoCallback<T> {
+  /// The callback.
+  fn into_callback(self) -> crate::view::Callback<T>;
+}
+
+impl<T> IntoCallback<T> for crate::view::Callback<T> {
+  fn into_callback(self) -> crate::view::Callback<T> {
+    self
+  }
+}
+
+#[diagnostic::do_not_recommend]
+impl<T, F: Fn(T) + 'static> IntoCallback<T> for F {
+  fn into_callback(self) -> crate::view::Callback<T> {
+    crate::view::Callback::new(self)
+  }
+}

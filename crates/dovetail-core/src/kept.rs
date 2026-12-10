@@ -30,7 +30,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::files::KeepFileError;
-use crate::reactive::{self, ComponentId, Signal, create_signal};
+use crate::reactive::{self, ComponentId, Signal};
 use crate::task::Task;
 use crate::view::Callback;
 
@@ -286,13 +286,11 @@ type Shared = Rc<RefCell<Inner>>;
 pub struct Settings(Signal<Shared>);
 
 impl Settings {
-  /// No values, and no file.
-  ///
-  /// # Panics
-  ///
-  /// If no component is building, as for all state.
+  /// No values, and no file. Made while a component builds, they belong
+  /// to it, as all state does. Made while none builds, such as in a test,
+  /// they belong to no component and last until the thread ends (D0050).
   pub fn new() -> Settings {
-    Settings(create_signal(Shared::default()))
+    Settings(reactive::create_signal_anywhere(Shared::default()))
   }
 
   fn shared(self) -> Shared {

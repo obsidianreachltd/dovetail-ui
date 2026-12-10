@@ -12,7 +12,7 @@ extern crate dovetail_core as dovetail;
 
 use dovetail::Animate;
 use dovetail::{
-  Align, Border, Callback, Children, Color, Edges, Element, ElementKind,
+  Align, Binding, Border, Callback, Color, Edges, Element, ElementKind,
   Justify, Length, Role, Style, View, use_animated,
 };
 use dovetail_macros::component;
@@ -28,6 +28,7 @@ mod crash;
 mod date;
 mod dialog;
 mod group;
+mod layout;
 mod media;
 mod pieces;
 mod press;
@@ -44,6 +45,10 @@ pub use date::{Calendar, DateField, TimeField, date_name};
 pub use dialog::{Dialog, DialogButton, ProgressBar};
 pub use dovetail_theme::ButtonKind;
 pub use group::{ButtonGroup, Choose, GroupButton, ToggleButton};
+pub use layout::{
+  Column, ColumnProps, Field, FieldProps, Heading, HeadingProps, Panel,
+  PanelProps, Row, RowProps, Spacer, SpacerProps, Stack, StackProps,
+};
 pub use media::{
   Icon, IconButton, Image, ImageSource, ImageState, image_decodes,
 };
@@ -52,6 +57,27 @@ pub use select::Select;
 pub use text_field::TextField;
 pub use tooltip::{TOOLTIP_DELAY, Tooltip};
 pub use values::{NumberField, Slider};
+
+/// The value a control shows and what a change calls: `bind`'s value, and
+/// a callback that sets it and then calls `on_change`, when `bind` binds
+/// one (D0049); otherwise `value` and `on_change` as they are.
+pub(crate) fn bound<T: Clone + 'static>(
+  bind: &Binding<T>,
+  value: T,
+  on_change: Callback<T>,
+) -> (T, Callback<T>) {
+  match bind.get() {
+    None => (value, on_change),
+    Some(now) => {
+      let bind = bind.clone();
+      let changed = Callback::new(move |v: T| {
+        bind.set(v.clone());
+        on_change.call(v);
+      });
+      (now, changed)
+    },
+  }
+}
 
 /// `text` with `icon` before it, if any, centred in a row.
 pub(crate) fn with_icon(
@@ -70,43 +96,6 @@ pub(crate) fn with_icon(
       .children([icon.picture().into(), View::text(text)])
       .into(),
   }
-}
-
-fn container(
-  kind: ElementKind,
-  gap: f32,
-  children: Children,
-) -> View {
-  Element::new(kind)
-    .style(Style { gap, ..Style::default() })
-    .children(children)
-    .into()
-}
-
-/// Places its children one below the other, with `gap` logical pixels
-/// between them (8 by default).
-#[component]
-pub fn Column(
-  children: Children,
-  #[prop(default = 8.0)] gap: f32,
-) -> View {
-  container(ElementKind::Column, gap, children)
-}
-
-/// Places its children side by side, with `gap` logical pixels between them
-/// (8 by default).
-#[component]
-pub fn Row(
-  children: Children,
-  #[prop(default = 8.0)] gap: f32,
-) -> View {
-  container(ElementKind::Row, gap, children)
-}
-
-/// Places its children on top of each other, the last one in front.
-#[component]
-pub fn Stack(children: Children) -> View {
-  container(ElementKind::Stack, 0.0, children)
 }
 
 /// Shows one line of text. Without `size` or `color` it takes them from
@@ -209,17 +198,20 @@ pub fn Button(
 }
 
 /// A switch that is on or off. Clicking it calls `on_change` with the new
-/// value; the component that owns the value updates `value`.
+/// value; the component that owns the value updates `value`. With `bind`,
+/// it shows a signal or setting and sets it itself, and needs neither.
 ///
 /// The knob slides and the track's colour fades over the theme's short
 /// [`Motion`](dovetail_theme::Motion) time, unless less motion is set
 /// (M18).
 #[component]
 pub fn Toggle(
-  value: bool,
+  #[prop(default)] value: bool,
   #[prop(default = Callback::new(|_: bool| {}))] on_change: Callback<bool>,
   #[prop(into, default = "")] label: String,
+  #[prop(into, default)] bind: Binding<bool>,
 ) -> View {
+  let (value, on_change) = bound(&bind, value, on_change);
   let on = value;
   let t = theme();
   let ToggleLook {

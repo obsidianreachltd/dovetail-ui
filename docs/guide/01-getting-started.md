@@ -68,6 +68,8 @@ dovetail new garden
 cd garden
 ```
 
+To make it in a folder you already have, such as an empty repository, go into the folder and run `dovetail new .`. The project takes the folder's name.
+
 Now run it:
 
 ```sh
@@ -80,7 +82,7 @@ A window opens with "Clicked 0 times" and a button. Click the button, and the co
 
 ## What is in the project
 
-`dovetail new` made eight files:
+`dovetail new` made nine files:
 
 | File | What it is for |
 |---|---|
@@ -90,6 +92,7 @@ A window opens with "Clicked 0 times" and a button. Click the button, and the co
 | `icon.svg` | The application's icon, used when it is packaged. |
 | `.gitignore` | Keeps the build folder, `target`, out of version control. |
 | `rust-toolchain.toml` | The Rust version the project builds with. |
+| `rustfmt.toml` | How `cargo fmt` lays out the code: rustfmt's own style, as in this guide. |
 | `AGENTS.md` | Instructions for coding agents, such as Claude Code, Codex and Cursor: the framework's rules, how to test, and the commands to run. |
 | `CLAUDE.md` | Points Claude Code, which reads this file rather than `AGENTS.md`, to `AGENTS.md`. |
 
@@ -220,7 +223,7 @@ clicked = { $count ->
 click-me = Click me
 ```
 
-A message is a name, `=`, and its text. `clicked` takes the count and chooses its words by it, so one click reads "Clicked 1 time". The file is in [Fluent](https://projectfluent.org), and [chapter 9](09-accessibility-and-localisation.md) adds German and Arabic. To keep their samples short, chapters 2 to 8 write their words straight into the code, and chapter 9 moves them back into these files.
+A message is a name, `=`, and its text. `clicked` takes the count and chooses its words by it, so one click reads "Clicked 1 time". The file is in [Fluent](https://projectfluent.org), and [chapter 9](09-accessibility-and-localisation.md) adds German and Arabic. To keep their samples short, chapters 2 to 8 write their words straight into the code, and chapter 9 moves them back into these files. You can work the same way: write plain strings, such as `text: "Save"`, while the application takes shape. To move one into the file, give it a name in `en.ftl`, such as `save = Save`, and write `tr!("save")` in its place. The build checks each name.
 
 ### rust-toolchain.toml
 

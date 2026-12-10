@@ -87,6 +87,13 @@ fn expansion_equals_hand_written_code() {
       View::text("c"),
     ],
     gap: 8.0,
+    padding: Default::default(),
+    align: Default::default(),
+    justify: Default::default(),
+    width: Default::default(),
+    height: Default::default(),
+    grow: 0.0,
+    scroll: false,
   });
   assert_eq!(from_macro, by_hand);
 }

@@ -1,9 +1,9 @@
 //! A drop-down list to choose from (M15).
 
 use dovetail::{
-  Align, Border, Callback, Color, Edges, Element, ElementKind, Justify,
-  KeyCode, KeyHandler, Layer, Length, NamedKey, Role, Signal, Style, View,
-  use_state,
+  Align, Binding, Border, Callback, Color, Edges, Element, ElementKind,
+  Justify, KeyCode, KeyHandler, Layer, Length, NamedKey, Role, Signal, Style,
+  View, use_state,
 };
 use dovetail_macros::component;
 use dovetail_theme::theme;
@@ -33,7 +33,10 @@ fn by_letter(
 /// letters change the choice at once, as on Windows.
 ///
 /// Choosing calls `on_change` with the option's position; the component
-/// that owns the choice updates `selected`.
+/// that owns the choice updates `selected`. With `bind`, it shows and sets
+/// a signal or setting of the position itself, and needs neither. For
+/// options that stand for other values, such as an enum's, bind
+/// [`Binding::index_in`](dovetail::Binding::index_in).
 #[component]
 pub fn Select(
   options: Vec<String>,
@@ -43,7 +46,19 @@ pub fn Select(
   #[prop(into, default = "")] placeholder: String,
   #[prop(default = 200.0)] width: f32,
   #[prop(default = true)] enabled: bool,
+  #[prop(into, default)] bind: Binding<Option<usize>>,
 ) -> View {
+  let (selected, on_change) = match bind.get() {
+    Some(now) => {
+      let set = bind.clone();
+      let changed = Callback::new(move |i: usize| {
+        set.set(Some(i));
+        on_change.call(i);
+      });
+      (now, changed)
+    },
+    None => (selected, on_change),
+  };
   let t = theme();
   let open = use_state(|| false);
   let highlight = use_state(|| None::<usize>);

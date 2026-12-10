@@ -188,6 +188,94 @@ fn growing_children_share_the_space_left() {
   assert_eq!(rects[3], Rect::new(40.0, 0.0, 60.0, 10.0), "three quarters");
 }
 
+/// A box that fills its parent on both axes.
+fn filling() -> View {
+  el(
+    ElementKind::Box,
+    Style {
+      width: Length::Fill,
+      height: Length::Fill,
+      ..Style::default()
+    },
+    [],
+  )
+}
+
+#[test]
+fn a_filling_panel_beside_a_fixed_one_stays_inside_its_row() {
+  // M37 "Done when" item 3 (D0048): a list of fixed width and a panel
+  // that fills what is left, with padding and a gap, as in the guide.
+  let rects = lay_out(
+    root(
+      ElementKind::Row,
+      Style {
+        padding: Edges::all(10.0),
+        gap: 8.0,
+        ..Style::default()
+      },
+      [sized(260.0, 50.0), filling()],
+    ),
+    600.0,
+    200.0,
+  );
+  assert_eq!(rects[1], Rect::new(10.0, 10.0, 260.0, 50.0));
+  assert_eq!(
+    rects[2],
+    Rect::new(278.0, 10.0, 312.0, 180.0),
+    "what the list and the gap leave, and the whole height"
+  );
+  assert!(rects[2].x + rects[2].width <= 590.0, "inside the padding");
+}
+
+#[test]
+fn filling_children_share_what_is_left_and_one_alone_takes_it_all() {
+  let rects = lay_out(
+    root(
+      ElementKind::Column,
+      Style::default(),
+      [sized(10.0, 20.0), filling(), filling()],
+    ),
+    50.0,
+    100.0,
+  );
+  assert_eq!(rects[2], Rect::new(0.0, 20.0, 50.0, 40.0));
+  assert_eq!(rects[3], Rect::new(0.0, 60.0, 50.0, 40.0));
+
+  let rects = lay_out(
+    root(ElementKind::Row, Style::default(), [filling()]),
+    50.0,
+    30.0,
+  );
+  assert_eq!(rects[1], Rect::new(0.0, 0.0, 50.0, 30.0), "as before");
+}
+
+#[test]
+fn a_filling_child_keeps_its_own_grow() {
+  let fill_growing = |g: f32| {
+    el(
+      ElementKind::Box,
+      Style {
+        width: Length::Fill,
+        grow: g,
+        height: Length::Fixed(10.0),
+        ..Style::default()
+      },
+      [],
+    )
+  };
+  let rects = lay_out(
+    root(
+      ElementKind::Row,
+      Style::default(),
+      [fill_growing(1.0), fill_growing(3.0)],
+    ),
+    100.0,
+    10.0,
+  );
+  assert_eq!(rects[1].width, 25.0);
+  assert_eq!(rects[2].width, 75.0);
+}
+
 #[test]
 fn stretch_makes_children_as_wide_as_a_column() {
   let style = Style {

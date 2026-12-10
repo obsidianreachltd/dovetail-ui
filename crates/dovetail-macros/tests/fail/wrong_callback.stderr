@@ -1,0 +1,42 @@
+error[E0277]: `Callback<()>` cannot be given to a property that takes a `Callback<u32>`
+  --> tests/fail/wrong_callback.rs:15:16
+   |
+15 |   ui! { Pick { on_pick: on_done } }
+   |                ^^^^^^^  ------- `Callback<()>` doesn't satisfy the trait bound
+   |                |
+   |                not a `Callback<u32>`, or a function that takes a `u32`
+   |
+help: the trait `IntoCallback<u32>` is not implemented for `Callback<()>`
+      but trait `IntoCallback<()>` is implemented for it
+  --> $WORKSPACE/crates/dovetail-core/src/__private.rs
+   |
+   | impl<T> IntoCallback<T> for crate::view::Callback<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `()`, found `u32`
+note: required by a bound in `__PickPropsBuilder::<dovetail::__private::Unset>::on_pick`
+  --> tests/fail/wrong_callback.rs:6:1
+   |
+ 6 | #[component]
+   | ^^^^^^^^^^^^ required by this bound in `__PickPropsBuilder::<Unset>::on_pick`
+ 7 | fn Pick(on_pick: Callback<u32>) -> View {
+   = note: this error originates in the attribute macro `component` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0631]: type mismatch in closure arguments
+  --> tests/fail/wrong_callback.rs:20:33
+   |
+20 |   let _ = ui! { Pick { on_pick: |text: &str| { let _ = text; } } };
+   |                        -------  ------------^^^^^^^^^^^^^^^^^^
+   |                        |        |
+   |                        |        expected due to this
+   |                        |        found signature defined here
+   |                        required by a bound introduced by this call
+   |
+   = note: expected closure signature `fn(u32) -> _`
+              found closure signature `fn(&str) -> _`
+note: required by a bound in `__PickPropsBuilder::<dovetail::__private::Unset>::__closure_on_pick`
+  --> tests/fail/wrong_callback.rs:6:1
+   |
+ 6 | #[component]
+   | ^^^^^^^^^^^^ required by this bound in `__PickPropsBuilder::<Unset>::__closure_on_pick`
+ 7 | fn Pick(on_pick: Callback<u32>) -> View {
+   = note: this error originates in the attribute macro `component` (in Nightly builds, run with -Z macro-backtrace for more info)
