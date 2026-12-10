@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dovetail::desktop::{
   Application, Context, Frame, KeyEvent, Modifiers, NamedKey, WindowId,
@@ -44,6 +44,7 @@ enum Step {
   TearLetGo,
   DockAgain,
   MenuFloat,
+  Idle,
   MenuDock,
   F6(usize),
   NextTab,
@@ -100,6 +101,9 @@ impl Step {
       Step::MenuFloat => {
         "Shift+F10 on Console's tab opens its menu, and Enter floats it".into()
       },
+      Step::Idle => {
+        "left alone, neither window draws again, with Console floating".into()
+      },
       Step::MenuDock => "the floating Console's tab menu docks it again".into(),
       Step::F6(n) => {
         format!("F6 number {} moves focus to the next panel", n + 1)
@@ -131,6 +135,11 @@ struct Test {
   /// A tab's menu was opened in this step, to choose from at the next
   /// frame (M32).
   menu_open: bool,
+  /// When the whole test times out.
+  deadline: Option<Instant>,
+  /// While the windows are left alone: how many redraws each had asked
+  /// for when it began.
+  idle: Option<Vec<(WindowId, u64)>>,
 }
 
 /// The pointer's shape `window` shows now.
@@ -518,6 +527,8 @@ impl Test {
         cx.key(main, &KeyEvent::named(NamedKey::Enter));
         true
       },
+      // Left alone: `frame_presented` and `woke` measure it.
+      Step::Idle => true,
       Step::MenuDock => {
         let Some(float) = cx.windows().into_iter().find(|w| *w != main) else {
           return false;
@@ -669,6 +680,7 @@ impl Test {
           .any(|f| f.tabs.panels() == ["console"]);
         floats && cx.window_count() == 2
       },
+      Step::Idle => true,
       Step::MenuDock => {
         layout.floating.is_empty()
           && layout.find("console").is_some()
@@ -741,7 +753,8 @@ impl Application for Test {
         cx.exit();
       },
     }
-    cx.wake_after(Duration::from_secs(30));
+    cx.wake_after(TIMEOUT);
+    self.deadline = Some(dovetail::now() + TIMEOUT);
   }
 
   fn draw(
@@ -787,6 +800,19 @@ impl Application for Test {
       let _ = next;
     }
     let step = self.steps[self.at];
+    if step == Step::Idle {
+      // Ask for no frame, and see after a while whether any came.
+      if self.idle.is_none() {
+        self.idle = Some(
+          cx.windows()
+            .into_iter()
+            .map(|w| (w, cx.window_stats(w).map_or(0, |s| s.redraws)))
+            .collect(),
+        );
+        cx.wake_after(IDLE);
+      }
+      return;
+    }
     // Either way there is a frame to look at next: to check the step, or
     // to try it again when it was not ready.
     self.acted = self.act(cx, main, step);
@@ -797,6 +823,31 @@ impl Application for Test {
     &mut self,
     cx: &mut Context<'_>,
   ) {
+    if let (Some(before), Some(main)) = (self.idle.take(), self.main) {
+      if let Some(deadline) = self.deadline {
+        cx.wake_after(deadline.saturating_duration_since(dovetail::now()));
+      }
+      let drawn: Vec<String> = before
+        .iter()
+        .filter_map(|&(w, at)| {
+          let now = cx.window_stats(w)?.redraws;
+          (now - at > IDLE_REDRAWS).then(|| {
+            let title = cx.window_title(w).unwrap_or_default();
+            format!("{title:?} drew {} times", now - at)
+          })
+        })
+        .collect();
+      if !drawn.is_empty() {
+        println!("FAIL  {}: {}", Step::Idle.says(), drawn.join(", "));
+        cx.exit();
+        return;
+      }
+      println!("PASS  {}", Step::Idle.says());
+      self.at += 1;
+      self.acted = false;
+      cx.request_redraw(main);
+      return;
+    }
     let waiting = self
       .steps
       .get(self.at)
@@ -806,7 +857,13 @@ impl Application for Test {
       println!("      the layout is:\n{}", dock.layout().to_text());
     }
     // Which windows are open, and what they have received, so a wait in
-    // vain says whether a window did not close or did not draw.
+    // vain says whether a window did not close or did not draw. While it
+    // waits, the test asks the main window for a frame after each one, so
+    // its redraws are the test's own: "Left alone" checks the windows'.
+    println!(
+      "      (the test asks for a frame after each frame while it waits, \
+       so these redraws include its own)"
+    );
     for w in cx.windows() {
       let title = cx.window_title(w).unwrap_or_default();
       let waiting = cx.ui_session(w).is_some_and(|s| s.needs_update());
@@ -824,6 +881,16 @@ impl Application for Test {
 }
 
 static PASSED: AtomicBool = AtomicBool::new(false);
+
+/// How long the whole test may take.
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long the windows are left alone to see whether they draw.
+const IDLE: Duration = Duration::from_secs(1);
+
+/// The most redraws a window left alone may ask for in that time: one or
+/// two may still be on their way when it begins.
+const IDLE_REDRAWS: u64 = 2;
 
 pub fn run() -> ExitCode {
   let file = std::env::temp_dir().join(format!(
@@ -847,6 +914,7 @@ pub fn run() -> ExitCode {
     Step::TearLetGo,
     Step::DockAgain,
     Step::MenuFloat,
+    Step::Idle,
     Step::MenuDock,
   ];
   // The layout then has three or four stacks: one F6 for each, then round
@@ -864,6 +932,8 @@ pub fn run() -> ExitCode {
     wrong_cursor: None,
     held: None,
     menu_open: false,
+    deadline: None,
+    idle: None,
   };
   match dovetail::desktop::run(test) {
     Ok(()) if PASSED.load(Ordering::Relaxed) => ExitCode::SUCCESS,
