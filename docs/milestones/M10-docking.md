@@ -61,7 +61,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - Keys: F6 and Shift+F6 move between stacks; Ctrl+Page Down and Ctrl+Page Up change tab; Left and Right move along a tab bar.
 - `crates/dovetail-docking/tests/`: `islands.rs`, `kept_file.rs`, `splitter.rs`, `tear_off.rs`, plus model and format unit tests.
 - `crates/dovetail-layout/tests/drop.rs`: drop and focus targets without a window.
-- `examples/docking`: files, layers, board, console and inspector panels, state in application signals; layout kept in the settings folder or `DOVETAIL_DOCK_FILE`. `--self-test` drags tabs to every side and into stacks, gives up a drag with Escape, resizes a split, floats Console and docks it back, cycles F6, uses Ctrl+Page Down, and reads the saved file back.
+- `examples/docking`: files, layers, board, console and inspector panels, state in application signals; layout kept in the settings folder or `DOVETAIL_DOCK_FILE`. `--self-test` drags tabs to every side and into stacks, gives up a drag with Escape, resizes a split, floats Console and docks it back, cycles F6, uses Ctrl+Page Down, and reads the saved file back. While Console floats, it leaves both windows alone for a second and fails if either draws more than twice ([#41](https://github.com/obsidianreachltd/dovetail-ui/issues/41)).
 
 ## Left to do
 
