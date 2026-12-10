@@ -86,8 +86,9 @@ pub use element::{
   Style, TextCursor, ValueRange, Viewport, WindowStyle,
 };
 pub use files::{
-  Args, DroppedFiles, KeepFileError, add_to_system_recent, args, on_open_files,
-  open_folder, queue_open_files, settings_dir, write_whole,
+  Args, DroppedFiles, KeepFileError, add_to_system_recent, app_settings_dir,
+  args, on_open_files, open_folder, queue_open_files, settings_dir,
+  write_whole,
 };
 pub use focus::FocusTarget;
 pub use frame::{frame_requested, request_frame};

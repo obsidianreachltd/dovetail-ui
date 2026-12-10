@@ -437,8 +437,7 @@ fn recovery_dir() -> Option<PathBuf> {
   if let Some(dir) = std::env::var_os("DOVETAIL_RECOVERY_DIR") {
     return Some(PathBuf::from(dir));
   }
-  dovetail::desktop::settings_dir("dovetail-example-documents")
-    .map(|d| d.join("recovery"))
+  dovetail::app_settings_dir().map(|d| d.join("recovery"))
 }
 
 fn main() -> ExitCode {

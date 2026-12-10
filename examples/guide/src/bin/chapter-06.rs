@@ -790,7 +790,7 @@ fn main() {
     }
     // Gardens it was started with, as the file manager starts it.
     dovetail::queue_open_files(dovetail::args().files);
-    let settings = dovetail::desktop::settings_dir("garden-planner");
+    let settings = dovetail::app_settings_dir();
     if let Err(error) = dovetail::run("Garden Planner", ui! { App { settings: settings } }) {
         eprintln!("{error}");
         std::process::exit(1);
