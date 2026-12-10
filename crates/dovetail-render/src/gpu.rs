@@ -135,9 +135,7 @@ impl Gpu {
   /// [`GpuError::NoDevice`] when the adapter will not make a device.
   pub fn headless() -> Result<Self, GpuError> {
     let _setup = setup_lock();
-    let instance = wgpu::Instance::new(
-      wgpu::InstanceDescriptor::new_without_display_handle_from_env(),
-    );
+    let instance = wgpu::Instance::new(headless_instance());
     let current = request_device(&instance, None)?;
     Ok(Self {
       instance,
@@ -238,6 +236,21 @@ impl Gpu {
   }
 }
 
+/// The instance options for a GPU with no window: wgpu's, from the build
+/// and the environment, but without debug names.
+///
+/// With debug names (`InstanceFlags::DEBUG`, on in debug builds), wgpu
+/// names every Vulkan object it makes through `VK_EXT_debug_utils`. Headless
+/// GPUs are made on several threads at once, as tests run, and the Vulkan
+/// loader on Linux can crash in a naming call on one thread while another
+/// thread lists the adapters, because listing them loads and unloads
+/// drivers. `WGPU_DEBUG=1` still turns the names on, for a debugger.
+fn headless_instance() -> wgpu::InstanceDescriptor {
+  let mut options = wgpu::InstanceDescriptor::new_without_display_handle();
+  options.flags.remove(wgpu::InstanceFlags::DEBUG);
+  options.with_env()
+}
+
 /// Held while a GPU instance, device or the painter's pipelines are made,
 /// so only one thread does it at a time. NVIDIA's Vulkan driver on Windows
 /// has hung when several threads did it at once.
@@ -294,6 +307,21 @@ fn request_device(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn headless_gpus_do_not_name_their_objects() {
+    if std::env::var_os("WGPU_DEBUG").is_some() {
+      return;
+    }
+    let flags = headless_instance().flags;
+    assert!(!flags.contains(wgpu::InstanceFlags::DEBUG), "{flags:?}");
+    // Validation stays as wgpu chooses for the build.
+    assert_eq!(
+      flags.contains(wgpu::InstanceFlags::VALIDATION),
+      wgpu::InstanceFlags::from_env_or_default()
+        .contains(wgpu::InstanceFlags::VALIDATION)
+    );
+  }
 
   /// Needs a GPU or a software adapter, so it is not run by default.
   /// Run it with `cargo test -p dovetail-render --features device-loss-testing -- --ignored`.
