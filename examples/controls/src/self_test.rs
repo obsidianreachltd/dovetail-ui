@@ -15,6 +15,11 @@
 //! - the pointer's shape over a link, a text field and the colour area
 //!   (M32);
 //! - the theme's colours on the controls, in light and dark.
+//!
+//! It passes in any locale (`DOVETAIL_LOCALE`): the framework's own parts,
+//! whose labels are translated, are found by role inside their control,
+//! dates are written as the locale writes them, and Left and Right swap
+//! when the layout runs right to left.
 
 use dovetail::theme::{CheckLook, MenuLook, SliderLook, TooltipLook};
 use std::process::ExitCode;
@@ -23,6 +28,7 @@ use std::time::{Duration, Instant};
 
 use dovetail::desktop::{Application, Context, Frame, WindowId, WindowOptions};
 use dovetail::layout::{Content, LayoutBox, Rect};
+use dovetail::locale::{DateFormat, mirror_key};
 use dovetail::prelude::*;
 use dovetail::theme::{ThemeData, window_style};
 use dovetail::{
@@ -133,7 +139,9 @@ impl Step {
       Step::CheckBoxClick => "a click ticks a check box",
       Step::CheckBoxSpace => "Space unticks it",
       Step::RadioClick => "a click chooses a radio button",
-      Step::RadioArrow => "Left moves the choice and focus to the one before",
+      Step::RadioArrow => {
+        "the arrow back moves the choice and focus to the one before"
+      },
       Step::SelectOpen => "a click opens the drop-down's list",
       Step::SelectChoose => {
         "a click on an option chooses it and closes the list"
@@ -165,11 +173,15 @@ impl Step {
       },
       Step::ToggleSpace => "Space lets it up again",
       Step::GroupClick => "a click chooses in the button group",
-      Step::GroupArrow => "Right moves the group's choice and focus",
+      Step::GroupArrow => {
+        "the arrow forward moves the group's choice and focus"
+      },
       Step::CalendarOpen => {
         "the calendar button opens the calendar, with focus"
       },
-      Step::CalendarKeys => "Right and Enter choose the next day and close it",
+      Step::CalendarKeys => {
+        "the arrow forward and Enter choose the next day and close it"
+      },
       Step::DateTyped => "a typed date and Enter choose it",
       Step::TimeUp => "Up adds an hour to the time",
       Step::ColourOpen => "the colour button opens the colour picker",
@@ -223,6 +235,51 @@ fn find<'a>(
       })
     })
     .map(|i| &boxes[i])
+}
+
+/// The first element with `role` inside the element with `outer` role
+/// whose label is `name`. The framework's own parts, such as a number
+/// field's buttons, are found this way: their labels are translated, so
+/// the test cannot know them in every locale.
+fn part_of<'a>(
+  boxes: &'a [LayoutBox],
+  outer: Role,
+  name: &str,
+  role: Role,
+) -> Option<&'a LayoutBox> {
+  let outer = (0..boxes.len()).find(|&i| {
+    element(&boxes[i])
+      .is_some_and(|e| e.role == outer && e.label.as_deref() == Some(name))
+  })?;
+  let mut stack = boxes[outer].children.clone();
+  stack.reverse();
+  while let Some(i) = stack.pop() {
+    if element(&boxes[i]).is_some_and(|e| e.role == role) {
+      return Some(&boxes[i]);
+    }
+    stack.extend(boxes[i].children.iter().rev());
+  }
+  None
+}
+
+/// The colour picker's hue slider, and the index of its box: the slider
+/// that goes round to 359. Its label is translated.
+fn hue_slider(boxes: &[LayoutBox]) -> Option<(usize, &LayoutBox)> {
+  boxes.iter().enumerate().find(|(_, b)| {
+    element(b).is_some_and(|e| {
+      e.role == Role::Slider && e.range.is_some_and(|r| r.max == 359.0)
+    })
+  })
+}
+
+/// The colour picker's area for saturation and brightness: the slider
+/// that comes just before the hue.
+fn colour_area(boxes: &[LayoutBox]) -> Option<&LayoutBox> {
+  let (hue, _) = hue_slider(boxes)?;
+  boxes[..hue]
+    .iter()
+    .rev()
+    .find(|b| element(b).is_some_and(|e| e.role == Role::Slider))
 }
 
 /// The centre of the hours in the time field labelled `name`. Its middle
@@ -299,16 +356,22 @@ fn list_bar(
     .find(|b| b.key == list && b.axis == dovetail::Axis::Vertical)
 }
 
-/// The list's vertical scrollbar, after resting the pointer on the list's
-/// right edge where it is. Overlay scrollbars (macOS) show only while
-/// scrolling or under the pointer.
+/// The list's vertical scrollbar, after resting the pointer on the edge
+/// of the list where it is: the right, or the left when right to left.
+/// Overlay scrollbars (macOS) show only while scrolling or under the
+/// pointer.
 fn show_list_bar(
   cx: &mut Context<'_>,
   main: WindowId,
 ) -> Option<dovetail::layout::Scrollbar> {
-  let rect = find(cx.ui_boxes(main), Role::Group, "Rows")?.rect;
+  let list = find(cx.ui_boxes(main), Role::Group, "Rows")?;
+  let rect = list.rect;
   let (_, y) = centre(rect);
-  let x = rect.x + rect.width - 4.0;
+  let x = if list.direction.is_right_to_left() {
+    rect.x + 4.0
+  } else {
+    rect.x + rect.width - 4.0
+  };
   cx.pointer(main, PointerKind::Move, x, y, Modifiers::default());
   list_bar(cx, main)
 }
@@ -382,7 +445,8 @@ fn colours(
     (Role::SpinButton, "Copies"),
     (Role::Slider, "Volume"),
     (Role::Link, "Read the help"),
-    (Role::StatusBar, "Status"),
+    // Its label is translated: it is the only status bar.
+    (Role::StatusBar, ""),
     (Role::Separator, ""),
     (Role::TabList, ""),
     (Role::Button, "More options"),
@@ -401,7 +465,7 @@ fn colours(
     return Err("the slider's track".into());
   }
   let MenuLook { bar, .. } = t.menu_look();
-  let status = find(boxes, Role::StatusBar, "Status").and_then(element);
+  let status = find(boxes, Role::StatusBar, "").and_then(element);
   if status.map(|e| e.style.background) != Some(bar) {
     return Err("the status bar".into());
   }
@@ -448,6 +512,13 @@ impl Test {
         .ok_or(format!("no {role:?} {name:?} to use"))
     };
     let none = Modifiers::default();
+    // Left and Right swap in a right-to-left layout, as they do for the
+    // controls: `arrow(ArrowRight)` is the key that goes forward.
+    let direction = boxes
+      .first()
+      .map(|b| b.direction)
+      .unwrap_or_default();
+    let arrow = |named| mirror_key(&key(named), direction);
     match step {
       Step::Light => {
         s.dark.set(false);
@@ -478,7 +549,7 @@ impl Test {
         cx.click(main, x, y);
       },
       Step::RadioArrow => {
-        cx.key(main, &key(NamedKey::ArrowLeft));
+        cx.key(main, &arrow(NamedKey::ArrowLeft));
       },
       Step::SelectOpen => {
         let (x, y) = at(Role::ComboBox, "Fruit")?;
@@ -496,16 +567,24 @@ impl Test {
         cx.click(main, x, y);
       },
       Step::NumberButton => {
-        let (x, y) = at(Role::Button, "Increase")?;
+        let up = part_of(boxes, Role::SpinButton, "Copies", Role::Button)
+          .ok_or("no button to increase the copies")?;
+        let (x, y) = centre(up.rect);
         cx.click(main, x, y);
       },
       Step::SliderClick => {
         let slider = find(boxes, Role::Slider, "Volume")
           .ok_or("no slider")?
           .rect;
-        // A quarter of the way along the 200 pixels the thumb moves.
+        // A quarter of the way along the 200 pixels the thumb moves, from
+        // the end the slider starts at.
         let (_, y) = centre(slider);
-        cx.click(main, slider.x + 8.0 + 50.0, y);
+        let x = if direction.is_right_to_left() {
+          slider.x + slider.width - 8.0 - 50.0
+        } else {
+          slider.x + 8.0 + 50.0
+        };
+        cx.click(main, x, y);
       },
       Step::SliderEnd => {
         cx.key(main, &key(NamedKey::End));
@@ -597,14 +676,16 @@ impl Test {
         cx.click(main, x, y);
       },
       Step::GroupArrow => {
-        cx.key(main, &key(NamedKey::ArrowRight));
+        cx.key(main, &arrow(NamedKey::ArrowRight));
       },
       Step::CalendarOpen => {
-        let (x, y) = at(Role::Button, "Choose a date")?;
+        let button = part_of(boxes, Role::DateInput, "Due", Role::Button)
+          .ok_or("no calendar button")?;
+        let (x, y) = centre(button.rect);
         cx.click(main, x, y);
       },
       Step::CalendarKeys => {
-        cx.key(main, &key(NamedKey::ArrowRight));
+        cx.key(main, &arrow(NamedKey::ArrowRight));
         cx.key(main, &key(NamedKey::Enter));
       },
       Step::DateTyped => {
@@ -633,10 +714,8 @@ impl Test {
         cx.click(main, x, y);
       },
       Step::ColourHue => {
-        let hue = find(boxes, Role::Slider, "Hue")
-          .ok_or("no hue slider")?
-          .rect;
-        let area = at(Role::Slider, "Saturation and brightness")?;
+        let hue = hue_slider(boxes).ok_or("no hue slider")?.1.rect;
+        let area = centre(colour_area(boxes).ok_or("no colour area")?.rect);
         cursor_over(cx, main, area, CursorIcon::Crosshair)?;
         cx.click(main, hue.x + hue.width / 3.0, hue.y + hue.height / 2.0);
       },
@@ -855,11 +934,17 @@ impl Test {
           format!("{}, focus moved: {focus}", s.align.get()),
         )
       },
-      Step::CalendarOpen => want(
-        focused.is_some_and(|e| e.role == Role::Grid)
-          && find(boxes, Role::Heading, "January 2026").is_some(),
-        "no calendar with focus".into(),
-      ),
+      Step::CalendarOpen => {
+        // The calendar's title, written as the locale writes it.
+        let january = dovetail::Date::new(2026, 1, 1)
+          .map(|d| DateFormat::current().month_year(d))
+          .unwrap_or_default();
+        want(
+          focused.is_some_and(|e| e.role == Role::Grid)
+            && find(boxes, Role::Heading, &january).is_some(),
+          format!("no calendar with focus, titled {january:?}"),
+        )
+      },
       Step::CalendarKeys => want(
         s.due.get() == dovetail::Date::new(2026, 1, 21)
           && find(boxes, Role::Grid, "").is_none(),
@@ -873,18 +958,14 @@ impl Test {
         let t = s.alarm.get();
         want(t.hour() == 10 && t.minute() == 30, t.to_string())
       },
-      Step::ColourOpen => want(
-        find(boxes, Role::Slider, "Hue").is_some(),
-        "no picker".into(),
-      ),
+      Step::ColourOpen => want(hue_slider(boxes).is_some(), "no picker".into()),
       Step::ColourHue => {
         let h = dovetail::theme::color::Hsv::from_color(s.fill.get()).h;
         want((h - 120.0).abs() < 4.0, format!("hue {h}"))
       },
-      Step::ColourEscape => want(
-        find(boxes, Role::Slider, "Hue").is_none(),
-        "the picker stayed open".into(),
-      ),
+      Step::ColourEscape => {
+        want(hue_slider(boxes).is_none(), "the picker stayed open".into())
+      },
       Step::CursorsTab => shapes(boxes).map(|_| ()),
       Step::CursorShapes => Ok(()),
       Step::Dark => colours(boxes, &ThemeData::dark()),
