@@ -17,8 +17,8 @@ These are the `Style` fields you will use most:
 
 | Field | What it does |
 |---|---|
-| `width`, `height` | `Length::Fit` to fit what is inside, `Length::Fixed(n)` for `n` logical pixels, or `Length::Fill` to fill the whole of the parent's inside, whatever else is in it. |
-| `grow` | How much of the space left over in a row or column this child takes, as a share. A child with `grow: 1.0` takes all of it. |
+| `width`, `height` | `Length::Fit` to fit what is inside, `Length::Fixed(n)` for `n` logical pixels, or `Length::Fill` to fill the parent. Along a row or column, `Fill` takes what the other children leave; across it, the whole inside. |
+| `grow` | How much of the space left over in a row or column this child takes, as a share. A child with `grow: 1.0` takes all of it, and so does one that fills along the line. |
 | `min_width`, `max_width`, `min_height`, `max_height` | Limits on the size, whatever `width` and `height` ask for. |
 | `padding` | Space inside the edge: `Edges::all(n)`, or `Edges::xy(across, down)`. |
 | `gap` | Space between children. |
@@ -91,7 +91,7 @@ let body: View = Element::new(ElementKind::Row)
 
 Layout happens again whenever the window changes size, so the details panel always fills the window's width.
 
-The body takes the window's height with `grow: 1.0`, not `height: Length::Fill`. The window's column has a toolbar above the body. `Fill` would make the body as tall as the whole column, so its bottom would be pushed out of the window by the toolbar's height. `grow` gives it only what the toolbar leaves.
+The body takes the window's height with `grow: 1.0`. The window's column has a toolbar above the body, and `grow` gives the body only what the toolbar leaves. `height: Length::Fill` would do the same: along a row or column, `Fill` takes what the other children leave.
 
 ### Scrolling
 

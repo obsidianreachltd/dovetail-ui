@@ -315,7 +315,10 @@ pub enum Length {
   Fit,
   /// Exactly this many logical pixels.
   Fixed(f32),
-  /// All the space its parent offers on this axis.
+  /// All the space its parent offers on this axis. Along a row or
+  /// column, that is what the other children leave, shared like
+  /// `grow: 1.0` unless the element sets its own `grow`; across it, the
+  /// whole inside.
   Fill,
 }
 
@@ -403,7 +406,9 @@ pub struct Style {
   pub max_width: f32,
   /// The largest height allowed.
   pub max_height: f32,
-  /// A share of the space left over in a row or column. 0 takes none.
+  /// A share of the space left over in a row or column. 0 takes none,
+  /// unless the element fills along the line (`Length::Fill`), which
+  /// takes a share of 1.
   pub grow: f32,
   /// Fill colour, painted first.
   pub background: Color,

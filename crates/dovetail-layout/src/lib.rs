@@ -1467,8 +1467,18 @@ impl Solver<'_> {
       }
     };
     let gaps = s.gap * children.len().saturating_sub(1) as f32;
+    // A child that fills along the line takes a share of what the others
+    // leave, as `grow: 1.0` does, unless it grows by its own share
+    // (D0048). Where the line has no end, it fits its content as before.
     let grow = |c: usize| match &self.nodes[c].content {
-      Content::Element(e) => e.style.grow,
+      Content::Element(e) => {
+        let along = if row { e.style.width } else { e.style.height };
+        if e.style.grow <= 0.0 && along == Length::Fill && main.is_finite() {
+          1.0
+        } else {
+          e.style.grow
+        }
+      },
       Content::Text { .. } | Content::Picture { .. } => 0.0,
     };
 
