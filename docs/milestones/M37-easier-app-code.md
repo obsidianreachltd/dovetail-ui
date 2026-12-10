@@ -35,7 +35,7 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 | 1 | A component can pass a `Callback<T>` it was given to a child's `Callback<T>` property, and a test shows it. | Met | `dovetail-controls/tests/callbacks_passed_on.rs`; `wrong_callback` compile-fail test |
 | 2 | Guide chapter 4's layout needs no raw `Element` for rows, columns, panels or spacing. | Met | `examples/guide/src/bin/chapter-04.rs` has no `Element`; its self-test |
 | 3 | A panel that fills what is left beside a fixed panel stays inside its row, and a layout test shows it. | Met | `dovetail-layout/tests/layout.rs` (`a_filling_panel_beside_a_fixed_one_stays_inside_its_row`) |
-| 4 | A `CheckBox`, `Toggle`, `Select` and `TextField` each take a `Setting<T>` as their value, and a test shows the setting kept. | Not met | — |
+| 4 | A `CheckBox`, `Toggle`, `Select` and `TextField` each take a `Setting<T>` as their value, and a test shows the setting kept. | Met | `dovetail-controls/tests/bind.rs` |
 | 5 | A test can make `Settings` and read and set a value without building a component. | Not met | — |
 
 ## Decisions
@@ -61,12 +61,16 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - **Rejected:** a new `Length::Rest`: two ways to say nearly the same thing, and the trap stays.
 - **Rejected:** only exposing `grow` on `Row` and `Column`: the trap stays for anyone who reaches for `Fill`.
 
-### D0049 — `Signal` and `Setting` share a trait, and value controls take either through `bind` (Proposed)
+### D0049 — `Signal` and `Setting` share a trait, and value controls take either through `bind` (Accepted, 2026-12-10)
 
 - **Decision:** a trait `Bind<T>` in `dovetail-core` has `get` and `set`, and is made for `Signal<T>` and `Setting<T>`. `Binding<T>` holds any of them, made with `From`.
-- **Decision:** `CheckBox`, `Toggle`, `TextField` and `Select` take an optional `bind` property. When it is given, the control shows its value and sets it when the user changes it, and `value`/`selected` and `on_change` are not needed. `Select` binds the index chosen.
+- **Decision:** `CheckBox`, `Toggle`, `TextField` and `Select` take an optional `bind` property. When it is given, the control shows its value and sets it when the user changes it, and `value`/`selected` and `on_change` are not needed. `Select` binds the index chosen, as an `Option<usize>` like its `selected`, so nothing can be chosen.
+- **Decision:** for a `Select` over values that are not indexes, such as the guide's `ThemeMode`, `Binding::index_in(binding, values)` makes a `Binding<Option<usize>>` from a `Binding<T>` and the values in the options' order: it reads the place of the current value, and sets the value at the place chosen. `bind: Binding::index_in(mode, MODES_VALUES)` replaces `selected: MODES.iter().position(..)` and `on_change: move |i| mode.set(MODES[i].1)`. A value not in the list shows nothing chosen.
+- **Decision:** a `Binding` is equal to another that reads and sets the same signal or setting, through the same values, so a parent that makes one on each build does not build its control again.
 - **Why:** an application wrote `value: setting.get(), on_change: move |v| setting.set(v)` for every control.
-- **Open:** a `Select` over the values of an enum, such as the guide's theme mode, needs its options paired with values, which binding an index does not give. To settle before step 1.
+- **Why `index_in`:** the guide's Settings window, and any app's, offers a choice of an enum's values, which is the case an index alone does not cover.
+- **Rejected:** a `Select<T>` over any values: `#[component]` cannot make generic components, and making it able to is a larger change than this milestone.
+- **Rejected:** an `options` list of `(String, T)` pairs: the same problem, since `T` would make `Select` generic.
 - **Rejected:** a separate property for each kind (`signal`, `setting`): twice the properties, and a third kind would need a third.
 
 
@@ -79,12 +83,13 @@ Someone who built a small app with Dovetail found the controls easy, but spent a
 - `dovetail-layout`: along a row or column, a `Length::Fill` child with no `grow` of its own takes a share of 1 of what the others leave (D0048); where the line has no end it fits its content as before. `Length::Fill`, `Style::grow` and the guide's chapter 3 say so. Layout tests: a filling panel beside a fixed one, two filling children sharing, one alone, and a filling child with its own `grow`.
 - `dovetail-controls/src/layout.rs`: `Row` and `Column` take `padding` (a number or `Edges`), `align`, `justify`, `width`, `height`, `grow` and `scroll`; `Spacer` takes what is left, or a fixed `size`; `Panel` groups children under an optional `title` with the theme's background, corners and spacing; `Field` puts a small label above a control; `Heading` shows the theme's title text with the heading role. `Edges` comes from a number. Tests: `dovetail-controls/tests/layout_components.rs`.
 - The prelude brings in `Panel`, `Heading`, `Spacer` and `Field`. Guide chapters 3 to 6 make their panels, body rows and top bars with them; chapter 4 has no raw `Element`. Chapter 3 teaches the components first and `Element` for what they do not cover: a row that is pressed, and a list with a role.
+- `dovetail-core/src/bind.rs`: the `Bind` trait, made for `Signal` and `Setting`, and `Binding`, which holds either, or nothing by default, and is equal to another that reads and sets the same value (D0049). `Binding::index_in` binds a value through its place in a list.
+- `CheckBox`, `Toggle` and `TextField` take `bind`; `Select` takes `bind` of an `Option<usize>`, as its `selected` is. `value` is no longer required. A bound control still calls `on_change`. The guide's chapters 7 to 10 bind the theme's `Select` to the setting, and chapter 7 says how. Tests: `dovetail-controls/tests/bind.rs`.
 
 ## Left to do
 
-1. `Bind` and `bind` on `CheckBox`, `Toggle`, `TextField` and `Select` (D0049), with a test that a setting is kept. Criterion 4.
-2. `Settings` made, read and set in a test with no component building. Criterion 5.
-3. `dovetail new` in an existing empty folder, a project that builds with no warnings, and a `rustfmt.toml`; the template's `AGENTS.md` and the guide say where other data is kept and how to move text to `messages/`.
+1. `Settings` made, read and set in a test with no component building. Criterion 5.
+2. `dovetail new` in an existing empty folder, a project that builds with no warnings, and a `rustfmt.toml`; the template's `AGENTS.md` and the guide say where other data is kept and how to move text to `messages/`.
 
 ## Notes
 

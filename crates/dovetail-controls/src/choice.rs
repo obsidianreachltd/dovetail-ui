@@ -1,7 +1,7 @@
 //! Check boxes and radio buttons (M15).
 
 use dovetail::{
-  Align, Border, Callback, CheckState, Color, Element, ElementKind,
+  Align, Binding, Border, Callback, CheckState, Color, Element, ElementKind,
   FocusTarget, Justify, KeyCode, KeyHandler, Length, NamedKey, Role, Style,
   View, current_component, use_animated,
 };
@@ -44,7 +44,9 @@ fn label_ink(
 
 /// A box that is ticked or not. Clicking it, or Space while it has focus,
 /// calls `on_change` with the new value; the component that owns the value
-/// updates `value`, which takes a [`CheckState`] or a `bool`.
+/// updates `value`, which takes a [`CheckState`] or a `bool`. With `bind`,
+/// it shows a `bool` signal or setting and sets it itself, and needs
+/// neither.
 ///
 /// A [`CheckState::Mixed`] box shows a dash: what it stands for is partly
 /// on, as a "select all" box over a list that is partly chosen. Clicking a
@@ -55,11 +57,19 @@ fn label_ink(
 /// (M18).
 #[component]
 pub fn CheckBox(
-  #[prop(into)] value: CheckState,
+  #[prop(into, default)] value: CheckState,
   #[prop(default = Callback::new(|_: bool| {}))] on_change: Callback<bool>,
   #[prop(into, default = "")] label: String,
   #[prop(default = true)] enabled: bool,
+  #[prop(into, default)] bind: Binding<bool>,
 ) -> View {
+  let (value, on_change) = match bind.get() {
+    Some(_) => {
+      let (on, changed) = crate::bound(&bind, false, on_change);
+      (CheckState::from(on), changed)
+    },
+    None => (value, on_change),
+  };
   let checked = value.is_on();
   let mixed = value.is_mixed();
   let t = theme();

@@ -907,10 +907,9 @@ fn Settings(commands: Commands, kept: dovetail::Settings, on_done: Callback<()>)
             gap: 12.0,
             Select {
                 options: vec![tr!("theme-system"), tr!("theme-light"), tr!("theme-dark")],
-                selected: MODES.iter().position(|m| *m == mode.get()),
+                bind: dovetail::Binding::index_in(mode, MODES),
                 label: tr!("theme"),
                 width: 160.0,
-                on_change: move |i: usize| mode.set(MODES[i]),
             }
             ShortcutEditor { commands: commands, kept: kept }
             Button { text: tr!("done"), kind: ButtonKind::Filled, on_click: on_done }

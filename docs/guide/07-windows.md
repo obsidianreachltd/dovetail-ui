@@ -263,10 +263,9 @@ fn Settings(commands: Commands, kept: dovetail::Settings, on_done: Callback<()>)
             gap: 12.0,
             Select {
                 options: MODES.iter().map(|(name, _)| name.to_string()).collect(),
-                selected: MODES.iter().position(|(_, m)| *m == mode.get()),
+                bind: dovetail::Binding::index_in(mode, MODES.map(|(_, m)| m)),
                 label: "Theme",
                 width: 160.0,
-                on_change: move |i: usize| mode.set(MODES[i].1),
             }
             ShortcutEditor { commands: commands, kept: kept }
             Button { text: "Done", kind: ButtonKind::Filled, on_click: on_done }
@@ -319,6 +318,8 @@ let mode = kept.setting("theme", ThemeMode::System);
 ```
 
 `setting` gives a handle to one value, with a default for when nothing is kept. Its `get` gives the value, and its `set` keeps a new one. A value is kept as text, so its type needs `Display` and `FromStr`: `ThemeMode` is written as `system`, `light` or `dark`. A component that reads a setting while it builds is built again when that setting changes, and not when another does. So the theme's `Select`, in the `Settings` sample above, keeps the choice just by setting it, and the window takes the new theme.
+
+That `Select` sets the setting itself, through `bind`. `CheckBox`, `Toggle`, `TextField` and `Select` each take a signal or a setting as `bind`, show its value, and set it when the user changes it, so they need no `value` and `on_change`. A `Select` chooses a place in its options, so `Binding::index_in(mode, values)` binds the theme mode through its place among the modes, in the options' order.
 
 ### Shortcuts of your own
 

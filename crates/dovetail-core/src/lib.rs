@@ -21,6 +21,7 @@
 pub mod __private;
 mod animate;
 mod appearance;
+mod bind;
 mod check;
 mod clipboard;
 mod clock;
@@ -59,6 +60,7 @@ pub use animate::{Animate, Curve, Transition, use_animated};
 pub use appearance::{
   SystemAppearance, set_system_appearance, system_appearance,
 };
+pub use bind::{Bind, Binding};
 pub use check::CheckState;
 pub use clipboard::{
   ClipFormat, ClipboardError, clipboard_format, clipboard_text, open_url,
