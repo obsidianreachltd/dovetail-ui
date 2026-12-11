@@ -173,6 +173,51 @@ fn a_shown_caret_is_kept_in_view() {
   assert_eq!(w.inner_x(), 4.0);
 }
 
+/// The area the text may draw into, from left to right.
+fn text_clip(w: &Window) -> (f32, f32) {
+  let text = w
+    .layout
+    .boxes()
+    .iter()
+    .find(|b| matches!(b.content, Content::Text { .. }))
+    .expect("the text");
+  (text.clip.x, text.clip.x + text.clip.width)
+}
+
+#[test]
+fn text_wider_than_its_field_keeps_the_padding() {
+  // The field is 100 wide, and its padding 4.
+  let mut w = Window::new(scroller(View::text(TEXT), caret(0, true)));
+  assert_eq!(text_clip(&w), (0.0, 96.0), "more text to the right");
+  w.show(scroller(View::text(TEXT), caret(30, true)));
+  assert_eq!(text_clip(&w), (4.0, 100.0), "more text to the left");
+  w.show(scroller(View::text(TEXT), caret(15, true)));
+  assert_eq!(text_clip(&w), (4.0, 96.0), "more text both ways");
+  w.show(scroller(View::text(TEXT), caret(30, false)));
+  assert_eq!(text_clip(&w), (4.0, 96.0), "and with no caret shown");
+  // Text that fits, and what is not a text field, are left alone.
+  w.show(scroller(View::text("abc"), caret(3, true)));
+  assert_eq!(text_clip(&w), (0.0, 100.0));
+  let w = Window::new(scroller(View::text(TEXT), None));
+  assert_eq!(text_clip(&w), (0.0, 100.0));
+}
+
+#[test]
+fn right_to_left_text_wider_than_its_field_keeps_the_padding() {
+  let mut w = Window::new(scroller(View::text(TEXT), caret(0, true)));
+  w.layout
+    .set_direction(dovetail_core::LayoutDirection::RightToLeft);
+  let show = |w: &mut Window, at| {
+    w.show(scroller(View::text(TEXT), caret(at, true)));
+    let (left, right) = text_clip(w);
+    // Right to left, the field is at the window's right, 300 in.
+    (left - 300.0, right - 300.0)
+  };
+  // The caret at the line's right end, then at its left.
+  assert_eq!(show(&mut w, 30), (4.0, 100.0));
+  assert_eq!(show(&mut w, 0), (0.0, 96.0));
+}
+
 #[test]
 fn the_wheel_is_not_undone_until_the_caret_moves() {
   let mut w = Window::new(scroller(View::text(TEXT), caret(0, true)));

@@ -2,7 +2,8 @@
 //! are larger than they are, moved into view. Layout keeps each one's
 //! offset between updates, keeps it within the content, and, while the
 //! element has a shown caret, moves it just enough to show the caret when
-//! the caret or the text changes. The mouse wheel moves it through
+//! the caret or the text changes. Text wider than such an element stops at
+//! its padding, so it never touches the border. The mouse wheel moves it through
 //! [`Layout::scroll_by`].
 //!
 //! Scrollbars (M15, D0021) float over the inside edge of each scrolling
@@ -97,6 +98,22 @@ fn shift(
   }
 }
 
+/// Draws box `index` and everything inside it only within `area` across.
+fn clip_across(
+  boxes: &mut [LayoutBox],
+  index: usize,
+  area: Rect,
+) {
+  let b = &mut boxes[index];
+  let left = b.clip.x.max(area.x);
+  let right = (b.clip.x + b.clip.width).min(area.x + area.width);
+  b.clip.x = left;
+  b.clip.width = (right - left).max(0.0);
+  for c in boxes[index].children.clone() {
+    clip_across(boxes, c, area);
+  }
+}
+
 /// After the boxes are placed with the old offsets: keeps each offset
 /// within its content, follows a caret that changed, moves the children to
 /// match, and returns the new states.
@@ -116,6 +133,7 @@ pub(crate) fn settle(
       continue;
     }
     let cursor = e.text_cursor;
+    let padding_clips = cursor.is_some() && e.style.clip;
     let request = e.scroll_to;
     let key = boxes[i].key.clone();
     let old = states.get(&key).cloned().unwrap_or_default();
@@ -192,6 +210,26 @@ pub(crate) fn settle(
     if (x, y) != (ox, oy) {
       for child in boxes[i].children.clone() {
         shift(boxes, child, sign * (x - ox), oy - y);
+      }
+    }
+    // Text reaching past an end of a text field keeps the padding there as
+    // a margin. An end it does not pass is left alone, for a letter that
+    // leans out of its box.
+    if padding_clips {
+      let before = if mirrored { max.0 - x } else { x };
+      let after = max.0 - before;
+      let b = &boxes[i].rect;
+      let left = if before > 0.5 { c.x } else { b.x };
+      let right = if after > 0.5 {
+        c.x + c.width
+      } else {
+        b.x + b.width
+      };
+      if before > 0.5 || after > 0.5 {
+        let area = Rect::new(left, b.y, right - left, b.height);
+        for child in boxes[i].children.clone() {
+          clip_across(boxes, child, area);
+        }
       }
     }
     next.insert(

@@ -70,7 +70,7 @@ Builds Dovetail's own text stack in `dovetail-text` (font reading, rasterising, 
 - `dovetail-desktop`: winit keys to `KeyEvent`, modifiers, Tab and Shift+Tab, click focuses without the ring, pointer capture and double-click counting, `set_ime_allowed` while the focused element has `on_ime`, `set_ime_cursor_area` from `caret_rect`, caret blink (Windows `GetCaretBlinkTime`, else 530 ms; hidden in background windows).
 - `Context::key`, `Context::pointer`, `Context::ime`, `Context::ime_allowed`: input for self-tests.
 - `crates/dovetail-desktop/src/platform/`: clipboard on Windows (`CF_UNICODETEXT`), macOS (`NSPasteboard` through the Objective-C runtime) and X11 (`libX11` by `dlopen`; a thread with its own connection and hidden window owns `CLIPBOARD`).
-- `crates/dovetail-controls/src/text_field.rs`: `TextField`, one line or several, `rows`, scrolling, Up/Down keep the column, word drag, clipboard keys, IME composing at the caret.
+- `crates/dovetail-controls/src/text_field.rs`: `TextField`, one line or several, `rows`, scrolling, a long line stops at the padding as it scrolls ([#45](https://github.com/obsidianreachltd/dovetail-ui/issues/45)), Up/Down keep the column, word drag, clipboard keys, IME composing at the caret.
 - `examples/text-field`: `--self-test` types, drags, undoes, adds a line, copies, pastes and composes.
 - `examples/form`: a contact form; `--self-test` fills in, corrects, submits and clears it.
 - `tools/ucd-gen`: generates the Unicode tables and test data.
@@ -108,6 +108,7 @@ IME checklist, with `cargo run -p example-text-field`, for each input method:
 - X11 `INCR` for very large text, and handing copied text to a clipboard manager when an X11 application exits.
 - Insert-key clipboard shortcuts (Ctrl+Insert, Shift+Insert, Shift+Delete).
 - Text fields: scroll while the pointer is held still past the edge; measure Up and Down with the inherited font size.
+- Multi-line text fields: wrap long lines, as most systems' do. Up and Down would then move by the lines laid out.
 - A language for each piece of text, so fallback need not guess.
 - Choosing `kern` lookups by script; `CFF2` and the CFF `FontMatrix`.
 - Run the text-field self-test on Linux and macOS.
