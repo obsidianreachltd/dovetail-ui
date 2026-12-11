@@ -132,8 +132,8 @@ struct Test {
   /// While a tab is held in a drag: the layout before it, and where the
   /// pointer is.
   held: Option<(DockLayout, (f32, f32))>,
-  /// A tab's menu was opened in this step, to choose from at the next
-  /// frame (M32).
+  /// A tab's menu was opened in this step, to choose from once it has
+  /// focus (M32).
   menu_open: bool,
   /// When the whole test times out.
   deadline: Option<Instant>,
@@ -290,6 +290,16 @@ fn shift_f10() -> KeyEvent {
   let mut e = KeyEvent::named(NamedKey::F10);
   e.modifiers = Modifiers { shift: true, ..Modifiers::default() };
   e
+}
+
+/// Whether focus is in a menu in `window`. A menu takes focus when its own
+/// window next lays out, and another window's frame may come first.
+fn in_menu(
+  cx: &Context<'_>,
+  window: WindowId,
+) -> bool {
+  cx.focused_element(window)
+    .is_some_and(|e| e.role == Role::Menu)
 }
 
 /// Says where focus is in `window`, to tell panels apart.
@@ -523,6 +533,9 @@ impl Test {
           self.menu_open = true;
           return false;
         }
+        if !in_menu(cx, main) {
+          return false;
+        }
         self.menu_open = false;
         cx.key(main, &KeyEvent::named(NamedKey::Enter));
         true
@@ -534,6 +547,9 @@ impl Test {
           return false;
         };
         if self.menu_open {
+          if !in_menu(cx, float) {
+            return false;
+          }
           self.menu_open = false;
           cx.key(float, &KeyEvent::named(NamedKey::Enter));
           return true;
