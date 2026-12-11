@@ -716,18 +716,29 @@ impl TestUi {
 
   // The pointer.
 
+  /// The middle of the element `search` finds, where a click reaches it.
+  #[track_caller]
+  fn click_point(
+    &self,
+    search: Find,
+  ) -> Point {
+    find::click_point(&self.access_tree(), self.layout(), &search)
+      .unwrap_or_else(|e| panic!("{e}"))
+  }
+
   /// Moves the pointer to the middle of the element `search` finds, and
   /// clicks it with the main button.
   ///
   /// # Panics
   ///
-  /// As [`TestUi::find`].
+  /// As [`TestUi::find`], or when a click there would not reach the element:
+  /// it is outside the window, covered, or scrolled away.
   #[track_caller]
   pub fn click(
     &mut self,
     search: Find,
   ) {
-    let at = self.find(search).centre();
+    let at = self.click_point(search);
     self.click_at(at);
   }
 
@@ -745,13 +756,14 @@ impl TestUi {
   ///
   /// # Panics
   ///
-  /// As [`TestUi::find`].
+  /// As [`TestUi::find`], or when a click there would not reach the element:
+  /// it is outside the window, covered, or scrolled away.
   #[track_caller]
   pub fn double_click(
     &mut self,
     search: Find,
   ) {
-    let at = self.find(search).centre();
+    let at = self.click_point(search);
     self.click_at(at);
     self.click_at(at);
   }
@@ -761,13 +773,14 @@ impl TestUi {
   ///
   /// # Panics
   ///
-  /// As [`TestUi::find`].
+  /// As [`TestUi::find`], or when a click there would not reach the element:
+  /// it is outside the window, covered, or scrolled away.
   #[track_caller]
   pub fn right_click(
     &mut self,
     search: Find,
   ) {
-    let at = self.find(search).centre();
+    let at = self.click_point(search);
     self.pointer_down(at, PointerButton::Secondary, Modifiers::default());
     self.pointer_up(PointerButton::Secondary, Modifiers::default());
   }

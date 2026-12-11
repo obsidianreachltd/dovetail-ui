@@ -41,9 +41,9 @@ pub use names::ParseChoiceError;
 pub use scheme::{Brightness, ColorScheme, DOVETAIL_BLUE, TEXT_CONTRAST};
 
 use dovetail::{
-  Align, Children, Element, ElementKind, Length, Signal, Style, View,
-  WindowStyle, provide_context, system_appearance, text_scale, use_animated,
-  use_context, use_state,
+  Align, Children, Element, ElementKind, Signal, Style, View, WindowStyle,
+  provide_context, system_appearance, text_scale, use_animated, use_context,
+  use_state,
 };
 use dovetail_macros::component;
 
@@ -136,9 +136,10 @@ pub fn window_style(theme: &ThemeData) -> WindowStyle {
 ///   adds nothing to the layout: build `data` from [`theme()`] to change
 ///   only part of it. The system's high contrast is applied only by the
 ///   outermost `Theme`, so a theme built from [`theme()`] has it already.
-/// - The outermost `Theme` also fills the space it is given with the
-///   theme's background, gives its body text style and colour to the text
-///   inside, and tells the window its colours and whether it is dark.
+/// - The outermost `Theme` also paints the theme's background, gives its body text style and colour to the text
+///   inside, and tells the window its colours and whether it is dark. As
+///   a window's root, it fills the window; anywhere else, it is as large
+///   as what is inside it.
 /// - The outermost `Theme` multiplies its text styles by the system's text
 ///   size, [`text_scale`](dovetail::text_scale) (M18), so the text of
 ///   every control grows with it. Like high contrast, it is applied once:
@@ -193,10 +194,10 @@ pub fn Theme(
     return View::fragment(children);
   }
   let c = &chosen.colors;
+  // No size of its own: a window's root fills the window anyway, and a
+  // theme that only recolours a part must not stretch it.
   Element::new(ElementKind::Stack)
     .style(Style {
-      width: Length::Fill,
-      height: Length::Fill,
       align: Align::Stretch,
       background: c.surface,
       text_color: Some(c.on_surface),

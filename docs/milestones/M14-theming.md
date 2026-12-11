@@ -78,7 +78,7 @@ The seed colour here was replaced by [D0043](M35-modern-look.md) (#2F6FDF, `DOVE
 - `crates/dovetail-theme/src/color.rs`: sRGB, OKLab, OKLCH, gamut mapping by lowering chroma, tones as CIE L*, WCAG contrast.
 - `crates/dovetail-theme/src/scheme.rs`: `ColorScheme` (20 roles), `from_seed`, `from_seed_fidelity`, `high_contrast` (text black or white), `DOVETAIL_BLUE`, `TEXT_CONTRAST`.
 - `crates/dovetail-theme/src/data.rs`: `ThemeData` (`light`, `dark`, `from_seed`, `high_contrast`, `with_extension`), `TextTheme`, `Shapes`, `Spacing`, component themes (`ButtonTheme`, `TextFieldTheme`, `MenuTheme`, `TabTheme`, `DialogTheme` and more), `Extensions`.
-- `crates/dovetail-theme/src/lib.rs`: `Theme` component, `ThemeMode` (system, light, dark), `theme()`, `ThemeSignal`, `window_style`. The outermost `Theme` fills its space with the background, gives body text style and colour, and sets the window style.
+- `crates/dovetail-theme/src/lib.rs`: `Theme` component, `ThemeMode` (system, light, dark), `theme()`, `ThemeSignal`, `window_style`. The outermost `Theme` paints the background, filling the window only as its root, so one that recolours a part does not stretch it ([#46](https://github.com/obsidianreachltd/dovetail-ui/issues/46)). It gives body text style and colour, and sets the window style.
 - `crates/dovetail-desktop/src/appearance.rs`: reads system appearance at start, on winit's theme change, and when a window comes to the front.
   - Windows: `AppsUseLightTheme`, the window manager's `AccentColor`, high contrast from `SystemParametersInfoW`.
   - macOS: `AppleInterfaceStyle`, `NSColor.controlAccentColor` in sRGB, `NSWorkspace` contrast setting.

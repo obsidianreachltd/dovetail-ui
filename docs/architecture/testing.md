@@ -40,6 +40,8 @@ fn increment_counts() {
 
 `TestUi::new` builds the component and lays it out in 800 by 600 logical pixels. `TestUi::with_options` and `Options` choose the size, scale, title, text measuring and the system's settings. A test changes the settings while it runs with `dovetail_core::set_system_settings`, and the window follows, as a real one does. Every action lays out again before it returns, so a test can check what changed straight away.
 
+A component that gets its theme from a `Theme` in the application has none in a test of its own, and shows Dovetail's light theme. To test it as the application shows it, wrap it in that `Theme`.
+
 ### Finding
 
 A test finds elements as a screen reader does: by **role**, **label** (the name a screen reader reads) and **text** (the name, or else the value). It does not find them by position, so tests keep working when the layout moves.
@@ -58,6 +60,7 @@ Give every control a role and a label, as AGENTS.md asks. A test that cannot fin
 All input goes to the window, never through the system. A test cannot type into another program, and needs no window in front.
 
 - The pointer: `click`, `double_click`, `right_click`, `hover`, `leave`, `drag`, `scroll`, and `click_at`, `move_to`, `pointer_down` and `pointer_up` at points.
+- A click on an element must reach it. `click`, `double_click` and `right_click` panic when the middle of the element is outside the window, covered, or scrolled away, and say which. `click_at` clicks a point whatever is there.
 - The keyboard: `key(NamedKey::Tab)`, `type_text("Ann\n")`, `shortcut('s')` (Command on macOS, Ctrl elsewhere), `press(event)`.
 - `focus(..)` gives focus as an assistive tool would.
 - The clipboard is kept in memory: `paste(text)` and `clipboard()`.
