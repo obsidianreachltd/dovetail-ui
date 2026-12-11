@@ -394,6 +394,24 @@ fn copy_cut_and_paste_use_the_clipboard() {
 }
 
 #[test]
+fn a_long_line_keeps_the_padding() {
+  // Wider than the window, in a field of one line and of several.
+  let long = "Low pass over the water, 4K 60fps, ND16. ".repeat(10);
+  for multiline in [false, true] {
+    let mut w = Window::open(&long, multiline);
+    w.focus();
+    w.key(KeyEvent::named(NamedKey::End));
+    let boxes = w.layout.boxes();
+    let (field, text) = (&boxes[w.field()], first_text(boxes, w.field()));
+    let text = &boxes[text.unwrap()];
+    assert!(text.rect.x < field.rect.x, "it scrolled to show the caret");
+    // The border is 1 wide.
+    let padding = dovetail_theme::ThemeData::light().spacing.of(2.0);
+    assert_eq!(text.clip.x, field.rect.x + 1.0 + padding);
+  }
+}
+
+#[test]
 fn pasted_line_breaks_become_spaces_on_one_line() {
   dovetail::host::set_clipboard(None);
   dovetail::set_clipboard_text("a\r\nb").unwrap();
