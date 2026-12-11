@@ -1069,6 +1069,32 @@ fn exif_orientation(body: &[u8]) -> Option<u16> {
   None
 }
 
+/// True when a JPEG file's pixels are stored upright: its EXIF orientation
+/// does not turn or mirror them.
+pub fn is_upright(data: &[u8]) -> bool {
+  let mut upright = true;
+  let mut at = 2;
+  // The segments before the first scan.
+  while let Some(&[0xff, marker, high, low]) = data.get(at..at + 4) {
+    if marker == 0xff {
+      // Fill before a marker.
+      at += 1;
+      continue;
+    }
+    if marker == 0xda {
+      break;
+    }
+    let end = at + 2 + usize::from(u16::from_be_bytes([high, low]));
+    if marker == 0xe1
+      && let Some(o) = data.get(at + 4..end).and_then(exif_orientation)
+    {
+      upright = o == 1;
+    }
+    at = end;
+  }
+  upright
+}
+
 /// Turns an image as EXIF orientation `o` (2 to 8) says, so it shows
 /// upright.
 fn orient(

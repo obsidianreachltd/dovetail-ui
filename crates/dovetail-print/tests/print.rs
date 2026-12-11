@@ -12,7 +12,7 @@ use dovetail::{
   View, use_state,
 };
 use dovetail_commands::Commands;
-use dovetail_image::Rgba;
+use dovetail_image::{Bitmap, MAX_TEXTURE, Rgba, encode_png};
 use dovetail_layout::{Rect, TextStyle};
 use dovetail_macros::{component, ui};
 use dovetail_print::testing::{PdfReader, TestPrinter};
@@ -92,6 +92,52 @@ fn busy_page() -> PrintDocument {
     },
   );
   render(&pages, &setup, "Busy pages")
+}
+
+#[test]
+fn an_image_too_large_for_the_gpu_prints_at_its_own_size() {
+  let (width, height) = (MAX_TEXTURE + 8, 2);
+  let pixels = [10, 20, 30, 255].repeat((width * height) as usize);
+  let image = Rgba::new(width, height, pixels).expect("four bytes each");
+  let file = encode_png(&image);
+  for bitmap in [
+    Bitmap::from_rgba(image),
+    Bitmap::decode(&file).unwrap(),
+  ] {
+    let pages = DrawnPages::new(
+      |_: &PageSetup| 1,
+      move |_: usize, setup: &PageSetup, c: &mut PageCanvas| {
+        c.bitmap(&bitmap, setup.content(), dovetail::Fit::Contain);
+      },
+    );
+    let doc = render(&pages, &PageSetup::new(Paper::A4), "A wide image");
+    let pdf = write_pdf(&doc);
+    let reader = PdfReader::new(&pdf).expect("the PDF reads back");
+    assert_eq!(reader.page_images(0), [(width, height)]);
+  }
+}
+
+#[test]
+fn a_jpeg_to_be_turned_prints_upright() {
+  let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    .join("../dovetail-image/tests/fixtures/gdi.jpg");
+  let file = std::fs::read(fixture).unwrap();
+  let upright = PrintImage::decode(&file).unwrap();
+  assert_eq!(upright.jpeg(), Some(&file[..]), "kept as it is");
+  // An APP1 segment after SOI, saying "turn 90° clockwise to show" (6), in
+  // big-endian TIFF.
+  let mut exif = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01".to_vec();
+  exif.extend([
+    0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0,
+  ]);
+  let mut turned = file[..2].to_vec();
+  turned.extend([0xff, 0xe1, 0, exif.len() as u8 + 2]);
+  turned.extend(&exif);
+  turned.extend(&file[2..]);
+  let turned = PrintImage::decode(&turned).unwrap();
+  let (w, h) = upright.size();
+  assert_eq!(turned.size(), (h, w));
+  assert_eq!(turned.jpeg(), None, "a PDF would not turn the file");
 }
 
 #[test]

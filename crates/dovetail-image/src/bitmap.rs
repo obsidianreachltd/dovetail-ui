@@ -32,6 +32,17 @@ struct Inner {
   width: u32,
   height: u32,
   levels: Vec<Level>,
+  /// The whole image, when it is too large for a texture.
+  whole: Option<Whole>,
+}
+
+/// An image too large for a texture, for what needs all of it, such as
+/// printing.
+enum Whole {
+  /// The file it was decoded from, which is far smaller than its pixels.
+  File(Box<[u8]>),
+  /// Its pixels, when it came from no file.
+  Pixels(Rgba),
 }
 
 /// A decoded image with its smaller copies. Cheap to clone and safe to
@@ -92,7 +103,7 @@ impl Bitmap {
     } else {
       return Err(Error::NotAnImage);
     };
-    Ok(Bitmap::from_rgba(rgba))
+    Ok(Bitmap::new(rgba, Some(data)))
   }
 
   /// Reads and decodes a PNG, JPEG or GIF file.
@@ -112,17 +123,30 @@ impl Bitmap {
   ///
   /// If `image` does not have four bytes for each pixel.
   pub fn from_rgba(image: Rgba) -> Bitmap {
-    let Rgba { width, height, pixels } = image;
+    Bitmap::new(image, None)
+  }
+
+  /// An image from straight sRGB pixels, which came from `file`.
+  fn new(
+    image: Rgba,
+    file: Option<&[u8]>,
+  ) -> Bitmap {
+    let (width, height) = (image.width, image.height);
     assert_eq!(
-      pixels.len(),
+      image.pixels.len(),
       width as usize * height as usize * 4,
       "four bytes for each pixel"
     );
     let mut first = Level {
       width,
       height,
-      pixels: premultiply(&pixels),
+      pixels: premultiply(&image.pixels),
     };
+    let whole =
+      (width > MAX_TEXTURE || height > MAX_TEXTURE).then(|| match file {
+        Some(data) => Whole::File(data.into()),
+        None => Whole::Pixels(image),
+      });
     // Too large for a texture: start from a smaller copy.
     while first.width > MAX_TEXTURE || first.height > MAX_TEXTURE {
       first = half(&first);
@@ -141,6 +165,7 @@ impl Bitmap {
       width,
       height,
       levels,
+      whole,
     }))
   }
 
@@ -176,7 +201,33 @@ impl Bitmap {
     self.0.levels.iter().map(|l| l.pixels.len()).sum()
   }
 
-  /// The first level's pixels as straight sRGB again, for tests.
+  /// The file the image was decoded from, kept only when it is wider or
+  /// taller than [`MAX_TEXTURE`], as its [levels](Bitmap::levels) are then
+  /// all smaller than it is.
+  pub fn file(&self) -> Option<&[u8]> {
+    match &self.0.whole {
+      Some(Whole::File(data)) => Some(data),
+      _ => None,
+    }
+  }
+
+  /// The whole image as straight sRGB pixels, at its own size even when
+  /// that is larger than [`MAX_TEXTURE`], as printing needs. Such an image
+  /// is decoded again from its file, if it has one, so this can be slow.
+  pub fn to_full_rgba(&self) -> Rgba {
+    match &self.0.whole {
+      Some(Whole::Pixels(image)) => image.clone(),
+      // It was decoded once, so it can be again.
+      Some(Whole::File(data)) => {
+        crate::decode_rgba(data).unwrap_or_else(|_| self.to_rgba())
+      },
+      None => self.to_rgba(),
+    }
+  }
+
+  /// The first level's pixels as straight sRGB again: smaller than the
+  /// image when it is larger than [`MAX_TEXTURE`]. For the whole image, use
+  /// [`Bitmap::to_full_rgba`].
   pub fn to_rgba(&self) -> Rgba {
     let l = &self.0.levels[0];
     Rgba {
@@ -385,5 +436,46 @@ mod tests {
     let b = Bitmap::from_rgba(solid(MAX_TEXTURE * 2 + 2, 2, [1, 2, 3, 255]));
     assert_eq!(b.width(), MAX_TEXTURE * 2 + 2);
     assert!(b.levels()[0].width <= MAX_TEXTURE);
+  }
+
+  /// A wide image whose every column differs from the next.
+  fn wide() -> Rgba {
+    let mut image = solid(MAX_TEXTURE + 8, 2, [0, 0, 0, 255]);
+    for (i, p) in image
+      .pixels
+      .as_chunks_mut::<4>()
+      .0
+      .iter_mut()
+      .enumerate()
+    {
+      let x = i % (MAX_TEXTURE as usize + 8);
+      // Straight colours, see-through too.
+      *p = [
+        (x % 256) as u8,
+        (x / 256) as u8,
+        7,
+        255 - (x % 3) as u8,
+      ];
+    }
+    image
+  }
+
+  #[test]
+  fn an_image_too_large_for_a_texture_is_kept_whole() {
+    let image = wide();
+    let b = Bitmap::from_rgba(image.clone());
+    assert_eq!(b.to_rgba().width, MAX_TEXTURE / 2 + 4, "for the GPU");
+    assert_eq!(b.file(), None);
+    assert!(b.to_full_rgba() == image, "every pixel as it was");
+    // From a file, the file is kept.
+    let png = crate::encode_png(&image);
+    let b = Bitmap::decode(&png).unwrap();
+    assert_eq!(b.file(), Some(&png[..]));
+    assert!(b.to_full_rgba() == image, "every pixel as it was");
+    // An image that fits in a texture keeps nothing more.
+    let small = solid(4, 4, [1, 2, 3, 255]);
+    let b = Bitmap::decode(&crate::encode_png(&small)).unwrap();
+    assert_eq!(b.file(), None);
+    assert_eq!(b.to_full_rgba(), small);
   }
 }
