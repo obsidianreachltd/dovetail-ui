@@ -421,18 +421,36 @@ impl TestWindows {
 
   // Input. Each waits for the window to draw the result.
 
+  /// The middle of the element `search` finds, where a click reaches it.
+  #[track_caller]
+  fn click_point(
+    &mut self,
+    w: TestWindow,
+    search: Find,
+  ) -> Point {
+    let tree = self.access_tree(w);
+    self
+      .with(move |cx| {
+        let session = cx.ui_session(w.0)?;
+        Some(find::click_point(&tree, session.layout(), &search))
+      })
+      .unwrap_or_else(|| panic!("the window {w:?} is not open"))
+      .unwrap_or_else(|e| panic!("{e}"))
+  }
+
   /// Clicks the middle of the element `search` finds.
   ///
   /// # Panics
   ///
-  /// As [`TestWindows::find`], or when the window draws no frame.
+  /// As [`TestWindows::find`], when a click there would not reach the
+  /// element, or when the window draws no frame.
   #[track_caller]
   pub fn click(
     &mut self,
     w: TestWindow,
     search: Find,
   ) {
-    let at = self.find(w, search).centre();
+    let at = self.click_point(w, search);
     self.click_at(w, at);
   }
 
@@ -448,13 +466,17 @@ impl TestWindows {
   }
 
   /// Clicks the element `search` finds twice, quickly.
+  ///
+  /// # Panics
+  ///
+  /// As [`TestWindows::click`].
   #[track_caller]
   pub fn double_click(
     &mut self,
     w: TestWindow,
     search: Find,
   ) {
-    let Point { x, y } = self.find(w, search).centre();
+    let Point { x, y } = self.click_point(w, search);
     self.act(w, move |cx| {
       cx.click(w.0, x, y);
       cx.click(w.0, x, y);
@@ -462,13 +484,17 @@ impl TestWindows {
   }
 
   /// Clicks the element `search` finds with the second button.
+  ///
+  /// # Panics
+  ///
+  /// As [`TestWindows::click`].
   #[track_caller]
   pub fn right_click(
     &mut self,
     w: TestWindow,
     search: Find,
   ) {
-    let at = self.find(w, search).centre();
+    let at = self.click_point(w, search);
     let none = Modifiers::default();
     self.act(w, move |cx| {
       let second = PointerButton::Secondary;
@@ -608,13 +634,17 @@ impl TestWindows {
   /// Presses the main button on the element `search` finds, and holds it
   /// there until [`TestWindows::pointer_up`], as a long press does (M25).
   /// Returns where it pressed.
+  ///
+  /// # Panics
+  ///
+  /// As [`TestWindows::click`].
   #[track_caller]
   pub fn pointer_down(
     &mut self,
     w: TestWindow,
     search: Find,
   ) -> Point {
-    let at = self.find(w, search).centre();
+    let at = self.click_point(w, search);
     self.pointer_down_at(w, at);
     at
   }

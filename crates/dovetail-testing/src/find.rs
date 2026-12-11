@@ -4,7 +4,7 @@ use dovetail_core::Point;
 use std::fmt;
 
 use dovetail_core::Role;
-use dovetail_layout::{BoxKey, Rect};
+use dovetail_layout::{BoxKey, Layout, Rect};
 use dovetail_session::{AccessId, AccessKind, AccessNode, AccessTree, Toggle};
 
 /// What to look for: a role, a label, a text and states, in any mix.
@@ -356,6 +356,65 @@ impl fmt::Display for FindError {
 }
 
 impl std::error::Error for FindError {}
+
+/// Where to click the one element that matches `search`: the middle of it.
+/// Says why when a click there would not reach it.
+pub(crate) fn click_point(
+  tree: &AccessTree,
+  layout: &Layout,
+  search: &Find,
+) -> Result<Point, String> {
+  let found = one(tree, None, search).map_err(|e| e.to_string())?;
+  let at = found.centre();
+  let Some(key) = found.key() else {
+    return Ok(at);
+  };
+  if layout.is_hit_at(key, at.x, at.y) {
+    return Ok(at);
+  }
+  // The root fills the window.
+  let window = layout
+    .boxes()
+    .first()
+    .map(|b| b.rect)
+    .unwrap_or_default();
+  let why = if window.contains(at.x, at.y) {
+    let there = layout
+      .elements_at(at.x, at.y)
+      .iter()
+      .find_map(|k| {
+        let node = tree
+          .nodes()
+          .iter()
+          .find(|n| n.key.as_ref() == Some(k))?;
+        Some(describe(node))
+      });
+    match there {
+      Some(there) => format!(
+        "a click there would go to {there}, as it is covered, or scrolled \
+         or cut off"
+      ),
+      None => "it is covered there, or scrolled or cut off".to_owned(),
+    }
+  } else {
+    format!(
+      "that is outside the window, which is {} by {}",
+      window.width, window.height
+    )
+  };
+  let r = found.rect();
+  Err(format!(
+    "cannot click {} in its middle, ({}, {}): {why}. It is at ({}, {}), {} by \
+     {}. To click a point whatever is there, use `click_at`.",
+    describe(found.node()),
+    at.x,
+    at.y,
+    r.x,
+    r.y,
+    r.width,
+    r.height
+  ))
+}
 
 /// Every node under `within` (the window when `None`) that matches
 /// `search`, a parent before its children.

@@ -234,7 +234,7 @@ fn App() -> View {
 - **`ThemeMode::System`**, the default, follows the system: dark while the system is dark, and high contrast when the system asks for it.
 - **`ThemeMode::Light`** and **`ThemeMode::Dark`** always use one theme.
 
-The outermost `Theme` also fills the window with the theme's background, and fades the colours when the theme changes. The menu's choice is state, so changing it builds `App` again with the new mode.
+The outermost `Theme`, here the window's root, also fills the window with the theme's background, and fades the colours when the theme changes. The menu's choice is state, so changing it builds `App` again with the new mode.
 
 The menu is a `Select`, a control that chooses one of a list of options, which [chapter 4](04-controls-and-data-views.md) covers. `Planner` puts it above the body:
 

@@ -295,6 +295,21 @@ impl Layout {
     self.elements_from(self.top_at(x, y))
   }
 
+  /// True when the topmost box at the point is `key`'s or inside it, so a
+  /// click there reaches it (M20). A layer counts as inside the element it
+  /// belongs to.
+  pub fn is_hit_at(
+    &self,
+    key: &BoxKey,
+    x: f32,
+    y: f32,
+  ) -> bool {
+    self
+      .top_at(x, y)
+      .and_then(|i| self.above(i, |b| b.key == *key))
+      .is_some()
+  }
+
   /// The element `key` and every element round it, nearest first (M32).
   /// Empty when it is not laid out.
   pub fn elements_round(

@@ -110,7 +110,8 @@ Give application developers a supported way to test their user interface: find e
   - `find.rs`: searching over an accessibility tree, shared by `TestUi` and `TestWindows`.
   - `pictures.rs` (feature `pictures`): `picture`, `window_picture`, `assert_picture`, `assert_picture_within`, `assert_window_picture`, `TOLERANCE`, `ODD_PIXELS_PER_THOUSAND`. Saved pictures in `tests/pictures/{name}.png`; failures write the actual and a difference picture to `target/dovetail-pictures/`; `DOVETAIL_UPDATE_PICTURES=1` saves instead.
   - `windows.rs` (feature `windows`): `TestWindows`, `run_window_tests`.
-- Tests: `crates/dovetail-testing/tests/testing.rs`, `pictures.rs` (ignored, need a GPU), `windows.rs` (`harness = false`, `--ignored`), `ui_clock.rs` (scans UI-thread code for `Instant::now()`; allowed places carry a `// real time:` comment).
+- `click`, `double_click` and `right_click` fail the test when the click would miss the element, in `TestUi` and `TestWindows` ([#46](https://github.com/obsidianreachltd/dovetail-ui/issues/46)).
+- Tests: `crates/dovetail-testing/tests/testing.rs`, `clicks.rs`, `pictures.rs` (ignored, need a GPU), `windows.rs` (`harness = false`, `--ignored`), `ui_clock.rs` (scans UI-thread code for `Instant::now()`; allowed places carry a `// real time:` comment).
 - `dovetail-controls` tests on `TestUi`: `controls.rs`, `media.rs` (animation by clock), the tooltip test in `everyday.rs`, and later files.
 - Examples on `TestWindows` include `counter` and `form` (others added by later milestones).
 - `dovetail new` writes a `#[cfg(test)]` module in `src/main.rs` and adds `dovetail-testing` as a dev-dependency by path; `crates/dovetail-cli/tests/new_project.rs` runs it.
