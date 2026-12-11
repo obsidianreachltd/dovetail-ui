@@ -163,6 +163,7 @@ How these tests run:
 - **Failures:** a test fails when it panics or leaves a window open.
 - **Waiting:** a wait that runs out says what each window has received from the system and the GPU.
 - **Time:** time is real here.
+- **The mouse:** the windows ignore the real mouse, which may be over one by chance. The test's own pointer still works.
 
 The counter's and the form's `--self-test` are written this way, as an example.
 

@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
+use winit::event::WindowEvent;
 use winit::event_loop::EventLoop;
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 
@@ -133,8 +134,64 @@ impl Pumped {
   }
 }
 
+/// Whether `event` is from the real mouse. A test's windows ignore it: the
+/// mouse may be over one by chance, and its wheel would zoom or scroll
+/// what the test is working on.
+pub(super) fn is_mouse(event: &WindowEvent) -> bool {
+  matches!(
+    event,
+    WindowEvent::CursorMoved { .. }
+      | WindowEvent::CursorEntered { .. }
+      | WindowEvent::CursorLeft { .. }
+      | WindowEvent::MouseInput { .. }
+      | WindowEvent::MouseWheel { .. }
+  )
+}
+
 impl Drop for Pumped {
   fn drop(&mut self) {
     finish(&mut self.runner);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use winit::dpi::PhysicalPosition;
+  use winit::event::{
+    DeviceId, ElementState, MouseButton, MouseScrollDelta, TouchPhase,
+  };
+
+  use super::*;
+
+  #[test]
+  fn the_real_mouse_is_told_from_other_events() {
+    let device_id = DeviceId::dummy();
+    for mouse in [
+      WindowEvent::CursorMoved {
+        device_id,
+        position: PhysicalPosition::new(1.0, 1.0),
+      },
+      WindowEvent::CursorEntered { device_id },
+      WindowEvent::CursorLeft { device_id },
+      WindowEvent::MouseInput {
+        device_id,
+        state: ElementState::Pressed,
+        button: MouseButton::Left,
+      },
+      WindowEvent::MouseWheel {
+        device_id,
+        delta: MouseScrollDelta::LineDelta(0.0, 1.0),
+        phase: TouchPhase::Moved,
+      },
+    ] {
+      assert!(is_mouse(&mouse), "{mouse:?}");
+    }
+    for other in [
+      WindowEvent::RedrawRequested,
+      WindowEvent::CloseRequested,
+      WindowEvent::Focused(true),
+    ] {
+      assert!(!is_mouse(&other), "{other:?}");
+    }
   }
 }

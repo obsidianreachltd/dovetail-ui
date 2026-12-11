@@ -64,7 +64,6 @@ None. Settled in the plan, with no decision record (no dependency added, no deci
 - Prose can go stale even when samples match. After an API change, update `examples/guide`, run `GUIDE_SAMPLES=write`, and read the text around each changed sample.
 - Each chapter's program is the previous one plus the chapter's changes. A change early on must be carried through every later copy.
 - Chapter 10 explains `advance` in words only: Garden Planner has no timing a test can see without pixels.
-- Chapter 8's drag step is sometimes flaky on Windows ([#35](https://github.com/obsidianreachltd/dovetail-ui/issues/35)).
 
 ## Follow-up
 
