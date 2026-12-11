@@ -86,6 +86,5 @@ Nothing.
 
 ## Follow-up
 
-- [#35](https://github.com/obsidianreachltd/dovetail-ui/issues/35): chapter 8's drag step sometimes does not move the plant.
 - **Closures inside `dovetail-data`,** such as a property grid's setters, run as the data view's own components. None starts a timer or task today; if one does, it will end with the view's row.
 - **Skipping a callback whose owner has gone,** for callbacks the system holds, such as a notification clicked after its component has gone. Today its change is logged and dropped.

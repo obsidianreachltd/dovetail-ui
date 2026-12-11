@@ -1330,7 +1330,7 @@ struct Shell {
   /// Windows that components asked for (M10).
   host: Rc<multi::HostQueue>,
   /// The loop is pumped by a test (`Pumped`), which ends it itself:
-  /// closing the last window does not.
+  /// closing the last window does not. Its windows ignore the real mouse.
   pumped: bool,
   /// Whether the application ends after its last window (M19).
   exit_policy: ExitPolicy,
@@ -2342,6 +2342,9 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
       return;
     }
     log_input(&event);
+    if self.shell.pumped && pumped::is_mouse(&event) {
+      return;
+    }
     if let Some(entry) = self.shell.windows.get_mut(&id)
       && let Some(ui) = entry.ui.as_mut()
     {

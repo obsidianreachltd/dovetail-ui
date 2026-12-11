@@ -36,8 +36,9 @@
 //! the tests whose names hold it.
 //!
 //! Input goes to the window itself, never through the system, so a test
-//! cannot type into another program. Each window is brought to the front
-//! when it opens. Time is real.
+//! cannot type into another program. The windows ignore the real mouse, so
+//! one over them cannot change what a test sees. Each window is brought to
+//! the front when it opens. Time is real.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::ExitCode;
