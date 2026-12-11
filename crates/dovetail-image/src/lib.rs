@@ -225,6 +225,14 @@ pub fn encode_png(image: &Rgba) -> Vec<u8> {
   png::encode(image)
 }
 
+/// True when `data` is a JPEG file whose pixels are stored as they are
+/// shown, with no EXIF orientation to turn them: for printing, which can
+/// then keep the file as it is.
+#[doc(hidden)]
+pub fn is_upright_jpeg(data: &[u8]) -> bool {
+  jpeg::is_jpeg(data) && jpeg::is_upright(data)
+}
+
 /// Decodes a JPEG file as [`decode_rgba`] does, but with subsampled colour
 /// taken from the nearest sample instead of blended, as some other
 /// decoders do. For comparing with their output in tests.

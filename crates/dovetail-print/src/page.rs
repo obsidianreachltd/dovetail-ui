@@ -196,7 +196,9 @@ impl PrintImage {
     }
   }
 
-  /// A decoded image.
+  /// A decoded image, at its own size even when that is too large for the
+  /// GPU. One that large is printed from its file, as
+  /// [`PrintImage::decode`] does.
   pub fn from_bitmap(bitmap: &dovetail_image::Bitmap) -> PrintImage {
     thread_local! {
       static MADE: RefCell<HashMap<u64, (dovetail_image::WeakBitmap, PrintImage)>> =
@@ -209,23 +211,26 @@ impl PrintImage {
         return image.clone();
       }
       made.retain(|_, (weak, _)| weak.is_alive());
-      let image = PrintImage::from_rgba(bitmap.to_rgba());
+      let image = bitmap
+        .file()
+        .and_then(|file| PrintImage::decode(file).ok())
+        .unwrap_or_else(|| PrintImage::from_rgba(bitmap.to_full_rgba()));
       made.insert(bitmap.id(), (bitmap.downgrade(), image.clone()));
       image
     })
   }
 
   /// An image from a PNG, JPEG or GIF file. A JPEG file is kept as it is,
-  /// so a PDF holds it without decoding or compressing it again.
+  /// so a PDF holds it without decoding or compressing it again, unless it
+  /// says it is to be turned when shown, which a PDF would not do.
   ///
   /// # Errors
   ///
   /// When the file cannot be decoded.
   pub fn decode(data: &[u8]) -> Result<PrintImage, dovetail_image::Error> {
     let rgba = dovetail_image::decode_rgba(data)?;
-    let jpeg = data
-      .starts_with(&[0xFF, 0xD8])
-      .then(|| Arc::<[u8]>::from(data));
+    let jpeg =
+      dovetail_image::is_upright_jpeg(data).then(|| Arc::<[u8]>::from(data));
     Ok(PrintImage {
       rgba: Arc::new(rgba),
       jpeg,
