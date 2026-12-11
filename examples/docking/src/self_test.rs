@@ -140,6 +140,8 @@ struct Test {
   /// While the windows are left alone: how many redraws each had asked
   /// for when it began.
   idle: Option<Vec<(WindowId, u64)>>,
+  /// How many times they have been left alone and drew.
+  restless: u32,
 }
 
 /// The pointer's shape `window` shows now.
@@ -751,6 +753,21 @@ impl Test {
       },
     }
   }
+
+  /// Leaves the windows alone: asks for no frame, and wakes after a while
+  /// to see whether any came.
+  fn leave_alone(
+    &mut self,
+    cx: &mut Context<'_>,
+  ) {
+    self.idle = Some(
+      cx.windows()
+        .into_iter()
+        .map(|w| (w, cx.window_stats(w).map_or(0, |s| s.redraws)))
+        .collect(),
+    );
+    cx.wake_after(IDLE);
+  }
 }
 
 impl Application for Test {
@@ -817,15 +834,8 @@ impl Application for Test {
     }
     let step = self.steps[self.at];
     if step == Step::Idle {
-      // Ask for no frame, and see after a while whether any came.
       if self.idle.is_none() {
-        self.idle = Some(
-          cx.windows()
-            .into_iter()
-            .map(|w| (w, cx.window_stats(w).map_or(0, |s| s.redraws)))
-            .collect(),
-        );
-        cx.wake_after(IDLE);
+        self.leave_alone(cx);
       }
       return;
     }
@@ -840,23 +850,28 @@ impl Application for Test {
     cx: &mut Context<'_>,
   ) {
     if let (Some(before), Some(main)) = (self.idle.take(), self.main) {
-      if let Some(deadline) = self.deadline {
-        cx.wake_after(deadline.saturating_duration_since(dovetail::now()));
-      }
       let drawn: Vec<String> = before
         .iter()
         .filter_map(|&(w, at)| {
           let now = cx.window_stats(w)?.redraws;
-          (now - at > IDLE_REDRAWS).then(|| {
+          (now > at).then(|| {
             let title = cx.window_title(w).unwrap_or_default();
             format!("{title:?} drew {} times", now - at)
           })
         })
         .collect();
       if !drawn.is_empty() {
+        self.restless += 1;
+        if self.restless < IDLE_TRIES {
+          self.leave_alone(cx);
+          return;
+        }
         println!("FAIL  {}: {}", Step::Idle.says(), drawn.join(", "));
         cx.exit();
         return;
+      }
+      if let Some(deadline) = self.deadline {
+        cx.wake_after(deadline.saturating_duration_since(dovetail::now()));
       }
       println!("PASS  {}", Step::Idle.says());
       self.at += 1;
@@ -904,9 +919,10 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the windows are left alone to see whether they draw.
 const IDLE: Duration = Duration::from_secs(1);
 
-/// The most redraws a window left alone may ask for in that time: one or
-/// two may still be on their way when it begins.
-const IDLE_REDRAWS: u64 = 2;
+/// How many times they are left alone before one that still draws fails.
+/// The first time or two, a window that has just opened may still draw as
+/// the system shows it and moves the keyboard to it.
+const IDLE_TRIES: u32 = 5;
 
 pub fn run() -> ExitCode {
   let file = std::env::temp_dir().join(format!(
@@ -950,6 +966,7 @@ pub fn run() -> ExitCode {
     menu_open: false,
     deadline: None,
     idle: None,
+    restless: 0,
   };
   match dovetail::desktop::run(test) {
     Ok(()) if PASSED.load(Ordering::Relaxed) => ExitCode::SUCCESS,
