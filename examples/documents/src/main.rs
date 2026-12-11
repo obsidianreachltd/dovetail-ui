@@ -120,7 +120,7 @@ thread_local! {
 }
 
 /// How long each step of "Check board" takes.
-pub(crate) const CHECK_STEP: Duration = Duration::from_millis(40);
+pub(crate) const CHECK_STEP: Duration = Duration::from_millis(100);
 /// How many steps "Check board" has.
 pub(crate) const CHECK_STEPS: u32 = 40;
 

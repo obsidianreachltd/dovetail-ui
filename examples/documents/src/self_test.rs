@@ -326,6 +326,12 @@ impl Test {
       },
       Step::CheckRuns => c.run("board.check"),
       Step::CheckCancelled => {
+        // Where frames are slow, the check can end before Cancel is seen:
+        // then start another.
+        if p.check.map(Option::is_none) {
+          c.run("board.check");
+          return false;
+        }
         // Wait for some progress first.
         if !progress(&boxes).is_some_and(|v| v > 0.0) {
           return false;
