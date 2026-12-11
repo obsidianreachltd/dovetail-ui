@@ -33,6 +33,8 @@ Check that it works:
 dovetail --help
 ```
 
+`--help` after a command, such as `dovetail new --help`, shows that command's options.
+
 ### Once there is a release
 
 From the first release, one line installs the command. It installs it for you alone, with no administrator, and adds it to your `PATH`.

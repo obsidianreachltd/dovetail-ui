@@ -37,7 +37,7 @@ None.
 
 ## Built
 
-- `crates/dovetail-cli/src/main.rs`: hand-written argument parsing (no dependencies, [D0002](M00-workspace-foundation.md)); unknown commands or options print a clear message and the usage.
+- `crates/dovetail-cli/src/main.rs`: hand-written argument parsing (no dependencies, [D0002](M00-workspace-foundation.md)); unknown commands or options print a clear message and the usage. `--help` after a command, or `help` before it, shows that command's help ([#47](https://github.com/obsidianreachltd/dovetail-ui/issues/47)).
 - `crates/dovetail-cli/src/new.rs`: `dovetail new <name> [--path <repo>]`; `check_name` (valid crate name), refuses a non-empty folder; writes `Cargo.toml` (own empty `[workspace]`), `src/main.rs` (counter with a test), `messages/en.ftl`, `rust-toolchain.toml`, `AGENTS.md`, `CLAUDE.md`, `.gitignore` and `icon.svg`.
 - `new.rs` `Source`: a new project depends on `dovetail-ui` by path (a repository clone), by git tag (a released command), or by crates.io version (after R01) ([M31](M31-cli-releases.md)).
 - `crates/dovetail-cli/src/cargo.rs`: `dovetail build [--release]` runs `cargo build` with JSON messages, shows the compiler's messages unescaped and in colour, and prints `Built <path>`.

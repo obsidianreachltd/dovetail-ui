@@ -37,29 +37,139 @@ Commands:
   update [<version>]  Install the latest release of dovetail, or that one
                       --check  only say whether there is a newer one
   --version           Show the version, and the release it came from
-  --help              Show this help
+  --help              Show this help, or after a command, that command's
 
 Run `dev` and `build` inside a project folder (one with a Cargo.toml).
 Packaging reads [package.metadata.dovetail] in its Cargo.toml: the name, id,
 publisher, icon and file types (see the dovetail-package crate).";
 
+/// A command that has help of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Topic {
+  New,
+  Dev,
+  Build,
+  Update,
+}
+
+impl Topic {
+  /// The command called `name`.
+  fn of(name: &str) -> Option<Self> {
+    match name {
+      "new" => Some(Self::New),
+      "dev" => Some(Self::Dev),
+      "build" => Some(Self::Build),
+      "update" => Some(Self::Update),
+      _ => None,
+    }
+  }
+
+  /// Its help.
+  fn help(self) -> &'static str {
+    match self {
+      Self::New => NEW_HELP,
+      Self::Dev => DEV_HELP,
+      Self::Build => BUILD_HELP,
+      Self::Update => UPDATE_HELP,
+    }
+  }
+}
+
+const NEW_HELP: &str = "\
+Create a new application.
+
+Usage: dovetail new <name> [--path <dovetail>]
+       dovetail new .      [--path <dovetail>]
+
+Arguments:
+  <name>             The application's name, and the new folder to make it in.
+                     It starts with a letter, and may have letters, digits,
+                     `-` and `_`.
+  .                  Make it in this empty folder, named after the folder
+
+Options:
+  --path <dovetail>  Use the framework from that copy of the Dovetail
+                     repository
+  -h, --help         Show this help";
+
+const DEV_HELP: &str = "\
+Run the application, and rebuild and restart it whenever a file is saved.
+
+Usage: dovetail dev
+
+Run it inside a project folder (one with a Cargo.toml). It watches src,
+assets, messages and Cargo.toml.
+
+Options:
+  -h, --help  Show this help";
+
+const BUILD_HELP: &str = "\
+Build the application, or package it for installing.
+
+Usage: dovetail build [--release]
+       dovetail build --package [--target <rust-target>] [--no-sign]
+
+Run it inside a project folder (one with a Cargo.toml).
+
+Options:
+  -r, --release           Build in release mode: slower to build, faster to
+                          run
+  --package               Build in release mode and package it for installing
+                          on this system
+  --target <rust-target>  With --package, build for that target only
+  --no-sign               With --package, leave a macOS bundle unsigned (macOS
+                          refuses its notifications)
+  -h, --help              Show this help
+
+Packaging reads [package.metadata.dovetail] in Cargo.toml: the name, id,
+publisher, icon and file types.";
+
+const UPDATE_HELP: &str = "\
+Install the latest release of dovetail over this one.
+
+Usage: dovetail update [<version>] [--check]
+
+Arguments:
+  <version>   The release to install, such as 0.2.0, instead of the latest
+
+Options:
+  --check     Only say whether there is a newer release, and install nothing
+  -h, --help  Show this help";
+
 /// What the user asked for.
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
-  New { name: String, path: Option<PathBuf> },
+  New {
+    name: String,
+    path: Option<PathBuf>,
+  },
   Dev,
-  Build { release: bool },
+  Build {
+    release: bool,
+  },
   Package(package::Options),
   Update(update::Options),
   Version,
-  Help,
+  /// Help for one command, or for `dovetail` itself.
+  Help(Option<Topic>),
 }
 
 /// Turns the arguments (without the program name) into a command.
 fn parse(args: &[String]) -> Result<Command, String> {
   let words: Vec<&str> = args.iter().map(String::as_str).collect();
   match words.as_slice() {
-    [] | ["--help" | "-h" | "help"] => Ok(Command::Help),
+    [] | ["--help" | "-h" | "help"] => Ok(Command::Help(None)),
+    ["--help" | "-h" | "help", name] => match Topic::of(name) {
+      Some(topic) => Ok(Command::Help(Some(topic))),
+      None => Err(format!("`{name}` is not a dovetail command")),
+    },
+    // Wherever it comes, help is all that the command does.
+    [name, rest @ ..]
+      if Topic::of(name).is_some()
+        && rest.iter().any(|w| ["--help", "-h"].contains(w)) =>
+    {
+      Ok(Command::Help(Topic::of(name)))
+    },
     ["--version" | "-V"] => Ok(Command::Version),
     ["new", name] if !name.starts_with('-') => Ok(Command::New {
       name: (*name).to_owned(),
@@ -140,8 +250,8 @@ fn main() -> ExitCode {
     },
   };
   let result = match command {
-    Command::Help => {
-      println!("{USAGE}");
+    Command::Help(topic) => {
+      println!("{}", topic.map_or(USAGE, Topic::help));
       Ok(())
     },
     Command::Version => {
@@ -173,7 +283,7 @@ mod tests {
 
   #[test]
   fn commands_are_recognised() {
-    assert_eq!(parse(&args(&[])), Ok(Command::Help));
+    assert_eq!(parse(&args(&[])), Ok(Command::Help(None)));
     assert_eq!(parse(&args(&["--version"])), Ok(Command::Version));
     assert_eq!(
       parse(&args(&["new", "my-app"])),
@@ -233,6 +343,55 @@ mod tests {
         target: Some("x86_64-apple-darwin".into()),
         no_sign: true,
       }))
+    );
+  }
+
+  #[test]
+  fn every_command_has_help() {
+    for words in [["--help"], ["-h"], ["help"]] {
+      assert_eq!(parse(&args(&words)), Ok(Command::Help(None)));
+    }
+    for (name, topic) in [
+      ("new", Topic::New),
+      ("dev", Topic::Dev),
+      ("build", Topic::Build),
+      ("update", Topic::Update),
+    ] {
+      let help = Ok(Command::Help(Some(topic)));
+      assert_eq!(parse(&args(&[name, "--help"])), help);
+      assert_eq!(parse(&args(&[name, "-h"])), help);
+      assert_eq!(parse(&args(&["help", name])), help);
+      let usage = format!("Usage: dovetail {name}");
+      assert!(topic.help().contains(&usage), "{name}");
+      assert!(USAGE.contains(&format!("\n  {name} ")), "{name}");
+    }
+    // After other words, it still only shows help.
+    for words in [
+      vec!["new", "my-app", "--help"],
+      vec![
+        "new",
+        "my-app",
+        "--path",
+        "../dovetail-ui",
+        "-h",
+      ],
+      vec![
+        "build",
+        "--package",
+        "--target",
+        "--help",
+      ],
+      vec!["update", "--check", "--help"],
+    ] {
+      assert!(
+        matches!(parse(&args(&words)), Ok(Command::Help(Some(_)))),
+        "{words:?}"
+      );
+    }
+    assert!(
+      parse(&args(&["run", "--help"]))
+        .unwrap_err()
+        .contains("not a dovetail command")
     );
   }
 
