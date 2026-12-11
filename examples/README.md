@@ -22,21 +22,59 @@ cargo run -p example-counter -- --self-test
 cargo run --release -p example-data -- --bench
 ```
 
-Run every example's self-test after a change to windows, layout or painting (see [CONTRIBUTING.md](../CONTRIBUTING.md#other-tests-and-tools)). In a POSIX shell, from the repository root:
+### Running every self-test
+
+Run every example's self-test after a change to windows, layout or painting (see [CONTRIBUTING.md](../CONTRIBUTING.md#other-tests-and-tools)). The guide has a program for each chapter, so they are run apart. `cargo run -p example-guide` runs only the last, chapter 10.
+
+In a POSIX shell, from the repository root:
 
 ```sh
-for d in examples/*/; do cargo run -p "example-$(basename "$d")" -- --self-test || echo "FAILED: $d"; done
+export DOVETAIL_LOCALE=en-US
+for d in examples/*/; do
+  n=$(basename "$d")
+  [ "$n" = guide ] || cargo run -p "example-$n" -- --self-test || echo "FAILED: $n"
+done
+for n in 01 02 03 04 05 06 07 08 09 10; do
+  cargo run -p example-guide --bin "chapter-$n" -- --self-test || echo "FAILED: chapter-$n"
+done
 ```
 
 In PowerShell:
 
 ```powershell
-Get-ChildItem examples -Directory | ForEach-Object { cargo run -p "example-$($_.Name)" -- --self-test; if ($LASTEXITCODE) { "FAILED: $($_.Name)" } }
+$env:DOVETAIL_LOCALE = "en-US"
+Get-ChildItem examples -Directory -Exclude guide | ForEach-Object { cargo run -p "example-$($_.Name)" -- --self-test; if ($LASTEXITCODE) { "FAILED: $($_.Name)" } }
+1..10 | ForEach-Object { $n = "chapter-{0:00}" -f $_; cargo run -p example-guide --bin $n -- --self-test; if ($LASTEXITCODE) { "FAILED: $n" } }
+Remove-Item Env:DOVETAIL_LOCALE
 ```
 
-On Linux without a display, run them under `xvfb-run -a`. The multi-window self-test also needs a window manager, because maximising needs one: CI runs `xvfb-run -a sh -c 'openbox & sleep 1; cargo run -p example-multi-window -- --self-test'`.
-
 A self-test opens real windows and sends its clicks and keys to them through Dovetail, not through the system, so the mouse and keyboard stay free. Its windows can still come to the front while it runs.
+
+### The locale
+
+Run the self-tests in English, as the loops above do with `DOVETAIL_LOCALE=en-US`. Many look for English words, such as "Undo", which Dovetail shows in the system's language, so they fail in another. Only a self-test that says so, such as the controls one, passes in any locale.
+
+### On Linux
+
+The examples need the libraries for windows and the keyboard, a Vulkan driver and a font. On Debian and Ubuntu:
+
+```sh
+sudo apt install build-essential libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 libvulkan1 mesa-vulkan-drivers fonts-dejavu-core
+```
+
+Without a display, as in CI, install a display server and a small window manager too:
+
+```sh
+sudo apt install xvfb openbox
+```
+
+Then run each self-test under both. The window manager is needed to maximise a window, and by the examples with several windows:
+
+```sh
+DOVETAIL_LOCALE=en-US xvfb-run -a sh -c 'openbox & sleep 1; cargo run -p example-multi-window -- --self-test'
+```
+
+To run them all, put the two loops above in place of the `cargo run` command. They hold no single quotes, so they fit inside the quotes as they are.
 
 ## The examples
 
