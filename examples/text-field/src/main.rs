@@ -222,15 +222,26 @@ impl Application for SelfTest {
       let Some((caret, x, _)) = name_caret(cx.ui_boxes(window)) else {
         return;
       };
-      if walk.last().map(|w| w.0) != Some(caret) {
-        walk.push((caret, x));
-        cx.key(window, &KeyEvent::named(NamedKey::ArrowRight));
+      if walk.last().map(|w| w.0) == Some(caret) {
+        // This frame does not show the last press yet. The press is not
+        // sent again, so one that is lost times out.
         cx.request_redraw(window);
         return;
       }
-      // Right did nothing: the end of the line.
-      let walk = self.walk.take().unwrap();
+      walk.push((caret, x));
+      // The mixed text ends in English, so its end is the last place. Going
+      // round places seen before would never reach it.
       let stops = dovetail::text::grapheme_boundaries(MIXED).len();
+      if caret != MIXED.len() && walk.len() <= stops {
+        if !cx.key(window, &KeyEvent::named(NamedKey::ArrowRight)) {
+          println!("FAIL  Right was not used, after: {walk:?}");
+          cx.exit();
+          return;
+        }
+        cx.request_redraw(window);
+        return;
+      }
+      let walk = self.walk.take().unwrap();
       let mut places: Vec<usize> = walk.iter().map(|w| w.0).collect();
       places.sort_unstable();
       places.dedup();
@@ -437,6 +448,14 @@ impl Application for SelfTest {
     &mut self,
     cx: &mut Context<'_>,
   ) {
+    if let Some(walk) = &self.walk {
+      println!("FAIL  timed out waiting for Right to move on from: {walk:?}");
+      if let Some(window) = self.window {
+        println!("      the window has: {:?}", cx.window_stats(window));
+      }
+      cx.exit();
+      return;
+    }
     let waiting = STEPS
       .get(self.step)
       .copied()
