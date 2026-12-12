@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | R01 |
-| Status | Planned |
+| Status | In progress |
 | Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36 |
 | Last updated | 2026-12-12 |
 
@@ -47,7 +47,28 @@ Finish a validation editor, package it for all three systems, and publish the fi
 
 ## Decisions
 
-None yet. Publishing from a tag needs a decision record before work starts. [D0039](M31-cli-releases.md) already fixes how R01's tag is released.
+[D0039](M31-cli-releases.md) already fixes how R01's tag is released.
+
+### D0051 — Publishing the crates: one job in the release workflow, behind an approval, with trusted publishing after the first release (Accepted, 2026-12-12)
+
+- **Decision:** the crates are published only by a `publish-crates` job in `release.yml`, on a version tag, with `cargo publish --workspace`. The job runs in a protected GitHub environment that a maintainer approves. The first release uses a crates.io token; later releases use trusted publishing, and the token is deleted.
+- **Why:** publishing cannot be undone, so it must happen once, from the tagged commit, after every check has passed, and only when a person says so. A token kept for good can leak and publish anything.
+- **Consequences, the job:**
+  - it needs `check-tag` and `test`, and the `build` jobs need it, because their `try.sh --full` makes a project that depends on the crates on crates.io. The GitHub release's `publish` job needs it too;
+  - it runs in the environment `crates-io`, which accepts only `v*` tags and needs a maintainer's approval;
+  - `cargo publish --workspace` publishes the framework crates in dependency order and waits for each to appear. Examples, prototypes and tools keep `publish = false`, so it skips them;
+  - a trial run (`workflow_dispatch`) runs `cargo publish --workspace --dry-run` and publishes nothing;
+  - if it stops part-way, the crates already out stay. The rest are published from the same tag once the cause is fixed. A version cannot be used twice, so a broken crate is yanked and a patch version is tagged;
+  - if a `build` job fails after the crates are out, there is no GitHub release for that version. The fix is released as the next patch version.
+- **Consequences, keys and tags:**
+  - the first release uses a crates.io token with only the `publish-new` and `publish-update` scopes, limited to `dovetail-*`, with a short expiry, kept as a secret of the `crates-io` environment only;
+  - after it, each crate trusts `release.yml` in the `crates-io` environment on crates.io, the job gets a short-lived token from `rust-lang/crates-io-auth-action`, and the old token is deleted. A crate added later needs a token for its first publish;
+  - each crate has a second owner besides the maintainer's own account, so the crates do not depend on one account;
+  - a repository ruleset on `v*` tags lets only maintainers create them, and stops them being moved or deleted.
+- **Consequences, the manifests:**
+  - a dev-dependency on another workspace crate is written with a path and no version, for example `dovetail-testing = { path = "../dovetail-testing" }`. Cargo then leaves it out of the package. With a version it stays, and the loops it makes stop `cargo package` (see Notes);
+  - until the publish guard is removed, CI sets `publish = true` in its own checkout and runs `cargo package --workspace` on every pull request. After it is removed, CI runs `cargo publish --workspace --dry-run`. Both build each crate from its package, as crates.io will.
+- **Rejected:** publishing by hand from a maintainer's machine (a token on a laptop, and nothing checks the commit is the tag). `release-plz` or `cargo-release` (another tool; the shared version is already set by hand and checked against the tag). Publishing after the GitHub release, or from a workflow that the release starts (the `build` jobs need the crates first). Keeping a token for good (it can leak; trusted publishing tokens last minutes). A hand-kept list of crates in publishing order (`--workspace` orders them, and a list goes out of date). No approval step (a mistaken tag would publish for ever).
 
 ## Built
 
@@ -60,7 +81,7 @@ Nothing yet. What exists towards it:
 
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
-- [ ] A decision record for publishing the crates from a tag, from the proposal under Notes, accepted before the workflow changes ([#71](https://github.com/obsidianreachltd/dovetail-ui/issues/71)).
+- [ ] Carry out D0051: path-only dev-dependencies on workspace crates, the packaging check in CI on every pull request, and the `publish-crates` job. On GitHub, by a maintainer: the `crates-io` environment with its approval, the ruleset on `v*` tags, and a second owner ready for each crate.
 - [ ] Build the validation editor in `examples/document-editor` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)):
   - [ ] create it with `dovetail new`, and add it to the workspace (point 1);
   - [ ] a board on a GPU canvas, with shapes that can be selected and zoomed (points 2 to 4);
@@ -85,13 +106,7 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   - set the repository variable `DOVETAIL_RELEASE_SOURCE` to `crates-io` before it tags, so released commands make projects that depend on crates.io, not the git tag. No command code changes;
   - publish the crates before the workflow tries its archives, or the new-project check (`try.sh --full`) fails;
   - expect `cargo install dovetail-cli` to work afterwards. It builds from source, so it has `dovetail-installer` only if both programs are installed.
-- **Proposal for publishing from a tag:**
-  - a `publish-crates` job in `release.yml` runs `cargo publish --workspace`, which publishes in dependency order and waits for each crate;
-  - it runs after the tag checks and tests pass, and before the `build` jobs' `try.sh --full`, which needs the crates;
-  - it runs in a GitHub environment, such as `crates-io`, that accepts only `v*` tags and needs a maintainer's approval;
-  - the first publish of each crate uses a crates.io token kept in that environment. After that, trusted publishing through `rust-lang/crates-io-auth-action`, and the token is deleted;
-  - a repository ruleset on `v*` tags limits who may push them, and stops them being moved or deleted;
-  - CI runs `cargo publish --workspace --dry-run` on every pull request.
+- **Dev-dependencies make loops when packaging.** `dovetail-testing` depends on `dovetail-session`, which depends on `dovetail-locale`, and `dovetail-testing` has `dovetail-ui` as a dev-dependency. So a crate that `dovetail-ui` or `dovetail-session` depends on, and that has `dovetail-testing` as a dev-dependency, is in a loop. `cargo package --workspace` then stops with "no matching package named `dovetail-locale` found". With every dev-dependency on a workspace crate made path-only and the guard off, all the crates package. D0051 makes them path-only.
 - **Publishing cannot be undone.** A bad version can only be yanked, and its number cannot be used again.
 - **wgpu is a public dependency** ([D0036](M30-api-review.md)): each wgpu upgrade after R01 is a breaking release of `dovetail-render` and `dovetail-ui`.
 
