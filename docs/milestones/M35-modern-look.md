@@ -128,7 +128,7 @@ Pictures for criterion 4 (Windows, 1280 by 800):
 ## Left to do
 
 - [ ] Checks by hand on Windows: the looks at scales 1, 1.5 and 2, light and dark, both densities, high contrast, and less motion. Use `DOVETAIL_APPEARANCE` to choose the appearance. Already passed on macOS and Linux (X11 and Wayland).
-- [ ] Self-tests at both densities (criterion 6): add a way to choose density for a run, as `DOVETAIL_APPEARANCE` chooses light or dark, and run every example's self-test with compact.
+- [ ] Self-tests at both densities (criterion 6): add a way to choose density for a run, as `DOVETAIL_APPEARANCE` chooses light or dark, and run every example's self-test with compact ([#69](https://github.com/obsidianreachltd/dovetail-ui/issues/69)).
 
 ## Notes
 
