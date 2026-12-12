@@ -96,3 +96,4 @@ External dependencies:
 - `dovetail-macros` makes code that calls `dovetail-core`, but does not link against it.
 - Concrete widgets live outside `dovetail-core`.
 - A new package needs a reason in a milestone plan.
+- A dev-dependency on another workspace crate has a path and no version, such as `dovetail-testing = { path = "../dovetail-testing" }`. Cargo leaves it out of the published package, so it cannot make a loop ([D0051](../milestones/R01-first-release.md)).

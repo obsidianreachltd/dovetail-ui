@@ -53,6 +53,21 @@ jobs:
       - name: Test dovetail-macros
         run: cargo test -p dovetail-macros
 
+  # Builds each framework crate from the package crates.io would get, so
+  # publishing does not fail on a missing file or a dependency loop (R01,
+  # D0051). Until the publish guard is removed, this checkout turns it off.
+  crates-package:
+    name: crates package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Turn the publish guard off in this checkout
+        run: sed -i '/^\[workspace.package\]/,/^\[/s/^publish = false$/publish = true/' Cargo.toml
+      - name: Package and build each crate (a dry run of publishing)
+        run: cargo publish --workspace --dry-run --allow-dirty
+
   window-self-test:
     # Opens real windows and draws with the GPU (M01), and runs the GPU
     # painting tests (M04). It blocks on all three systems: it first passed

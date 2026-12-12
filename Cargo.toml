@@ -13,7 +13,8 @@ repository = "https://github.com/obsidianreachltd/dovetail-ui"
 readme = "README.md"
 keywords = ["gui", "desktop", "ui", "framework", "declarative"]
 categories = ["gui"]
-# Not published until the first release (R01), which publishes the crates in order.
+# The publish guard. While it is here, the release workflow publishes no
+# crates; R01 removes it, and the workflow then publishes them (D0051).
 publish = false
 
 [workspace.dependencies]

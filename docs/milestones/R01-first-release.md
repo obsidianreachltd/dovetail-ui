@@ -72,16 +72,19 @@ Finish a validation editor, package it for all three systems, and publish the fi
 
 ## Built
 
-Nothing yet. What exists towards it:
-
-- the publish guard, `publish = false`, in the root `Cargo.toml`;
+- The publish guard, `publish = false`, in the root `Cargo.toml`.
 - [M31](M31-cli-releases.md)'s `.github/workflows/release.yml`, which will publish `v0.1.0` as the first release.
+- D0051 in `release.yml`: `check-tag` says whether the crates are published (the guard is gone) and stops if `DOVETAIL_RELEASE_SOURCE` disagrees; `publish-crates` runs `cargo publish --workspace` in the `crates-io` environment, with a token or trusted publishing; `build` and `publish` wait for it.
+- CI's `crates package` job, a required check: it turns the guard off in its checkout and runs `cargo publish --workspace --dry-run`.
+- Dev-dependencies on workspace crates are path-only, a rule in [crates.md](../architecture/crates.md#rules).
+- The `v*` tag ruleset, `.github/rulesets/protect-release-tags.json`.
+- The steps for a maintainer, in [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates).
 
 ## Left to do
 
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
-- [ ] Carry out D0051: path-only dev-dependencies on workspace crates, the packaging check in CI on every pull request, and the `publish-crates` job. On GitHub, by a maintainer: the `crates-io` environment with its approval, the ruleset on `v*` tags, and a second owner ready for each crate.
+- [ ] On GitHub, by a maintainer: import `protect-main.json` again for the `crates package` check, and make the `crates-io` environment and its token, as [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates) says. Choose each crate's second owner.
 - [ ] Build the validation editor in `examples/document-editor` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)):
   - [ ] create it with `dovetail new`, and add it to the workspace (point 1);
   - [ ] a board on a GPU canvas, with shapes that can be selected and zoomed (points 2 to 4);
@@ -98,6 +101,7 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
 - [ ] Measure the editor's start time, frame time and memory with a large board on each system, and record them in Notes ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).
 - [ ] Checks by hand on a clean machine of each system: install the editor's package, run it, print, and save as PDF (criteria 3 and 7).
 - [ ] Set `DOVETAIL_RELEASE_SOURCE` to `crates-io`, remove the publish guard, and tag `v0.1.0`.
+- [ ] After it, set up trusted publishing for each crate, and delete the token.
 - [ ] Update this file and the matrix as each criterion is met.
 
 ## Notes
@@ -106,10 +110,10 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   - set the repository variable `DOVETAIL_RELEASE_SOURCE` to `crates-io` before it tags, so released commands make projects that depend on crates.io, not the git tag. No command code changes;
   - publish the crates before the workflow tries its archives, or the new-project check (`try.sh --full`) fails;
   - expect `cargo install dovetail-cli` to work afterwards. It builds from source, so it has `dovetail-installer` only if both programs are installed.
-- **Dev-dependencies make loops when packaging.** `dovetail-testing` depends on `dovetail-session`, which depends on `dovetail-locale`, and `dovetail-testing` has `dovetail-ui` as a dev-dependency. So a crate that `dovetail-ui` or `dovetail-session` depends on, and that has `dovetail-testing` as a dev-dependency, is in a loop. `cargo package --workspace` then stops with "no matching package named `dovetail-locale` found". With every dev-dependency on a workspace crate made path-only and the guard off, all the crates package. D0051 makes them path-only.
+- **Dev-dependencies make loops when packaging.** `dovetail-testing` depends on `dovetail-session`, which depends on `dovetail-locale`, and `dovetail-testing` has `dovetail-ui` as a dev-dependency. So a crate that `dovetail-ui` or `dovetail-session` depends on, and that has `dovetail-testing` as a dev-dependency, is in a loop. `cargo package --workspace` then stops with "no matching package named `dovetail-locale` found". So they are path-only (D0051).
 - **Publishing cannot be undone.** A bad version can only be yanked, and its number cannot be used again.
 - **wgpu is a public dependency** ([D0036](M30-api-review.md)): each wgpu upgrade after R01 is a breaking release of `dovetail-render` and `dovetail-ui`.
 
 ## Follow-up
 
-- None yet.
+- `Cargo.lock` holds yanked versions of `serde` (1.0.229), `pin-project-lite` and `owned_ttf_parser`, which `cargo publish` warns about. Update them before the release, as part of R01.

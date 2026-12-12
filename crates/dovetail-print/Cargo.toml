@@ -24,7 +24,7 @@ dovetail-text.workspace = true
 dovetail-theme.workspace = true
 
 [dev-dependencies]
-dovetail-testing.workspace = true
+dovetail-testing = { path = "../dovetail-testing" }
 
 [lints]
 workspace = true

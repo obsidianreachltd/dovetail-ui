@@ -22,8 +22,8 @@ dovetail-macros.workspace = true
 dovetail-theme.workspace = true
 
 [dev-dependencies]
-dovetail-layout.workspace = true
-dovetail-testing.workspace = true
+dovetail-layout = { path = "../dovetail-layout" }
+dovetail-testing = { path = "../dovetail-testing" }
 
 [lints]
 workspace = true
