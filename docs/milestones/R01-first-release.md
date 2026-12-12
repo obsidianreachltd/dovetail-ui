@@ -58,13 +58,13 @@ Nothing yet. What exists towards it:
 
 ## Left to do
 
-- [ ] Write a plan from the template.
-- [ ] A decision record for publishing the crates from a tag (proposal under Notes).
-- [ ] Build the validation editor in `examples/document-editor`, with a `--self-test`.
-- [ ] Package it in CI on all three systems, and check the packages by hand on a clean machine of each.
-- [ ] API documentation with examples for every published crate.
-- [ ] Write the publishing order and compatibility policy.
-- [ ] Record the editor's performance.
+- [ ] Write a plan from the template ([#70](https://github.com/obsidianreachltd/dovetail-ui/issues/70)).
+- [ ] A decision record for publishing the crates from a tag (proposal under Notes) ([#71](https://github.com/obsidianreachltd/dovetail-ui/issues/71)).
+- [ ] Build the validation editor in `examples/document-editor`, with a `--self-test` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)).
+- [ ] Package it in CI on all three systems, and check the packages by hand on a clean machine of each ([#73](https://github.com/obsidianreachltd/dovetail-ui/issues/73)).
+- [ ] API documentation with examples for every published crate ([#74](https://github.com/obsidianreachltd/dovetail-ui/issues/74)).
+- [ ] Write the publishing order and compatibility policy ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
+- [ ] Record the editor's performance ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).
 - [ ] Set `DOVETAIL_RELEASE_SOURCE` to `crates-io`, remove the publish guard, and tag `v0.1.0`.
 
 ## Notes
