@@ -1,18 +1,24 @@
 //! R01's validation editor: a small PCB-like board, drawn on a GPU canvas,
-//! with a docked inspector, undo, and saving. It was made with
-//! `dovetail new document-editor`, then joined to the workspace.
+//! with a docked inspector, undo, saving, printing and a long check. It
+//! was made with `dovetail new document-editor`, then joined to the
+//! workspace.
 //!
 //! - `cargo run -p example-document-editor` opens it. Click shapes on the
 //!   board to select them, drag a box to select several, drag with the
 //!   right button to pan and turn the wheel to zoom. The inspector edits
 //!   the selected shape. Every edit can be undone, and the board is saved
-//!   as a `.dpcb` file.
+//!   as a `.dpcb` file, printed, or saved as PDF. Board > Check board looks
+//!   for copper that overlaps, with its progress on the taskbar.
+//! - Its settings, the panels' layout, its window's place, unsaved work and
+//!   reports of a crash are kept in the user's settings folder.
 //! - `cargo run -p example-document-editor -- --self-test` does all of
 //!   that by itself, in a window of its own.
 
 mod board;
 mod canvas;
+mod check;
 mod inspector;
+mod print;
 mod render;
 mod self_test;
 
@@ -20,16 +26,26 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use dovetail::commands::{CommandButton, CommandScope, Commands, Toolbar};
-use dovetail::controls::Camera;
+use std::path::Path;
+
+use dovetail::commands::{
+  CommandButton, CommandScope, Commands, Menu, MenuBar, Toolbar,
+};
+use dovetail::controls::{Camera, CrashReportDialog};
 use dovetail::docking::{
   Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack,
 };
-use dovetail::documents::{Document, DocumentFrame};
+use dovetail::documents::{
+  Document, DocumentFrame, Recovery, TaskProgress, TaskbarTask,
+};
 use dovetail::locale::tr;
 use dovetail::prelude::*;
+use dovetail::print::{PrintDialogs, Printing};
 use dovetail::theme::{Density, Theme, ThemeData};
-use dovetail::{Align, Edges, Element, ElementKind, Length, Style};
+use dovetail::{
+  Align, Edges, Element, ElementKind, Length, Progress, SavedWindows, Settings,
+  Style, Task,
+};
 
 use crate::board::{Board, Kind, Shape};
 use crate::canvas::{BoardCanvas, fitted};
@@ -51,11 +67,18 @@ pub(crate) struct Editor {
   pub(crate) view: Signal<Option<Camera>>,
   /// The canvas's size in logical pixels.
   pub(crate) canvas_size: Signal<(f32, f32)>,
+  /// Print, Page Setup and Save as PDF.
+  pub(crate) printing: Printing,
+  /// The check while it runs, with the progress it last reported.
+  pub(crate) check: Signal<Option<(Task, Option<Progress>)>>,
+  /// The last thing done that the status line reports.
+  pub(crate) status: Signal<String>,
 }
 
 thread_local! {
-  /// The window's editor, for the self-test.
+  /// The window's editor and dock, for the self-test.
   pub(crate) static EDITOR: Cell<Option<Editor>> = const { Cell::new(None) };
+  pub(crate) static DOCK: Cell<Option<Dock>> = const { Cell::new(None) };
 }
 
 impl Editor {
@@ -267,7 +290,58 @@ fn define_commands(editor: Editor) {
     )
     .define("view.fit", tr!("command-fit"), Some("Mod+0"), move || {
       editor.view.set(None)
-    });
+    })
+    .define(
+      "board.check",
+      tr!("command-check"),
+      Some("Mod+Shift+C"),
+      move || check::start(editor),
+    )
+    .enabled_when("board.check", move || editor.check.map(Option::is_none));
+  editor.printing.add_commands(editor.commands);
+}
+
+/// The menus: every command, where users look for it.
+fn menus() -> Vec<Menu> {
+  vec![
+    Menu::new(tr!("menu-file"))
+      .command("file.new")
+      .command("file.open")
+      .command("file.save")
+      .command("file.save_as")
+      .separator()
+      .command("file.print")
+      .command("file.page_setup")
+      .command("file.save_pdf"),
+    Menu::new(tr!("menu-edit"))
+      .command("edit.undo")
+      .command("edit.redo")
+      .separator()
+      .command("board.delete")
+      .command("board.select_all"),
+    Menu::new(tr!("menu-board"))
+      .command("board.add_pad")
+      .command("board.add_via")
+      .command("board.add_trace")
+      .separator()
+      .command("board.check"),
+    Menu::new(tr!("menu-view"))
+      .command("view.zoom_in")
+      .command("view.zoom_out")
+      .command("view.fit"),
+  ]
+}
+
+/// The settings kept in `settings.txt` in `dir`. With no folder, as in a
+/// test that gives none, they last only while it runs.
+fn kept_settings(dir: Option<&Path>) -> Settings {
+  let kept = Settings::new();
+  if let Some(dir) = dir
+    && let Err(e) = kept.keep_in_file(dir.join("settings.txt"))
+  {
+    dovetail::warning!("settings", "some settings could not be read: {e}");
+  }
+  kept
 }
 
 /// The panels: the board, a list of its shapes, and the inspector.
@@ -342,8 +416,12 @@ fn panel(
   }
 }
 
+/// The editor. Its settings, the panels' layout and unsaved work are kept
+/// in `settings`, the user's settings folder; with none, as in a test,
+/// they last only while it runs.
 #[component]
-fn App() -> View {
+fn App(#[prop(default)] settings: Option<PathBuf>) -> View {
+  let kept = use_state(|| kept_settings(settings.as_deref())).get();
   let doc = use_state(|| Document::new(board::kind())).get();
   let editor = Editor {
     doc,
@@ -351,9 +429,39 @@ fn App() -> View {
     selected: use_state(Vec::new),
     view: use_state(|| None),
     canvas_size: use_state(|| (600.0, 400.0)),
+    printing: use_state(|| {
+      Printing::new(tr!("app-name"), print::BoardPages { doc })
+    })
+    .get(),
+    check: use_state(|| None),
+    status: use_state(|| tr!("status-ready")),
   };
-  use_state(move || define_commands(editor));
+  // A report the last run left when it panicked comes first (M29); the
+  // offer to recover unsaved work waits until it is closed.
+  let crash = use_state(|| dovetail::crash_reports().into_iter().next());
+  let recovery = settings
+    .as_ref()
+    .map(|dir| Recovery::new(dir.join("recovery")));
+  let keep = move || {
+    if let Some(recovery) = recovery.clone() {
+      doc.file().keep_recovery(recovery);
+    }
+  };
+  use_state({
+    let keep = keep.clone();
+    move || {
+      define_commands(editor);
+      if crash.map(Option::is_none) {
+        keep();
+      }
+    }
+  });
   EDITOR.set(Some(editor));
+  // Printing is titled after the board.
+  let name = doc.file().name();
+  if editor.printing.title() != name {
+    editor.printing.set_title(name);
+  }
   // Boards the system asks it to open: from a second copy, or the file
   // manager (M21).
   dovetail::on_open_files(move |files: Vec<PathBuf>| {
@@ -361,13 +469,21 @@ fn App() -> View {
       .into_iter()
       .find(|f| f.extension().is_some_and(|e| e == "dpcb"))
     {
+      dovetail::info!("files", "opening {} from the system", board.display());
       doc.file().open_file(board);
     }
   });
+  // The panels' layout, as the user left it last time (M34).
   let dock = use_state(move || {
-    Dock::new(panels(), default_layout(), move |id| panel(id, editor))
+    let dock =
+      Dock::new(panels(), default_layout(), move |id| panel(id, editor));
+    if let Some(layout) = kept.get::<DockLayout>("dock.layout") {
+      dock.set_layout(layout);
+    }
+    dock
   })
   .get();
+  DOCK.set(Some(dock));
 
   let commands = editor.commands;
   let toolbar = ui! {
@@ -381,15 +497,13 @@ fn App() -> View {
       CommandButton { commands: commands, id: "board.add_pad" }
       CommandButton { commands: commands, id: "board.add_via" }
       CommandButton { commands: commands, id: "board.add_trace" }
-      CommandButton { commands: commands, id: "board.delete" }
-      CommandButton { commands: commands, id: "view.zoom_in" }
-      CommandButton { commands: commands, id: "view.zoom_out" }
-      CommandButton { commands: commands, id: "view.fit" }
+      CommandButton { commands: commands, id: "board.check" }
     }
   };
   let status = ui! {
     Row {
       gap: 24.0,
+      Text { value: editor.status.get(), size: Some(13.0) }
       Text { value: tr!("status-zoom", percent = editor.zoom_percent().round() as i64), size: Some(13.0) }
       Text { value: tr!("status-selected", what = editor.selection_text()), size: Some(13.0) }
     }
@@ -404,6 +518,33 @@ fn App() -> View {
       .children([child])
       .into()
   };
+  let mut extra = Vec::new();
+  if let Some((task, progress)) = editor.check.get() {
+    extra.push(ui! {
+      TaskProgress {
+        title: tr!("check-title"),
+        progress: progress.clone(),
+        on_cancel: move |()| task.cancel(),
+      }
+    });
+    // On the taskbar button or dock icon too (M23).
+    extra.push(
+      ui! { TaskbarTask { progress: progress.or(Some(Progress::default())) } },
+    );
+  }
+  if let Some(report) = crash.get() {
+    extra.push(ui! {
+      CrashReportDialog {
+        report: report,
+        on_close: move |()| {
+          crash.set(None);
+          keep();
+        },
+      }
+    });
+  }
+  extra.push(ui! { PrintDialogs { printing: editor.printing } });
+  extra.push(ui! { KeepLayout { dock: dock, kept: kept } });
   let body: View = Element::new(ElementKind::Column)
     .style(Style {
       width: Length::Fill,
@@ -411,7 +552,11 @@ fn App() -> View {
       align: Align::Stretch,
       ..Style::default()
     })
+    // Busy while the check runs: the pointer shows that the editor is
+    // working, and it still answers (M32).
+    .busy(editor.check.map(Option::is_some))
     .children([
+      ui! { MenuBar { commands: commands, menus: menus() } },
       bar(toolbar),
       Element::new(ElementKind::Box)
         .style(Style {
@@ -424,6 +569,7 @@ fn App() -> View {
         .children([ui! { DockArea { dock: dock } }])
         .into(),
       bar(status),
+      View::fragment(extra),
     ])
     .into();
   // Light or dark as the system is, at the compact density that suits a
@@ -442,11 +588,58 @@ fn App() -> View {
   }
 }
 
+/// Keeps the panels' layout in the settings whenever it changes. A
+/// component of its own, so a splitter dragged builds only this again.
+#[component]
+fn KeepLayout(
+  dock: Dock,
+  kept: Settings,
+) -> View {
+  // The settings write only what is new.
+  kept.set("dock.layout", dock.layout());
+  View::Empty
+}
+
+/// The editor's window, at a size of its own, and where it was last time
+/// (M19).
+#[component]
+pub(crate) fn MainWindow(settings: Option<PathBuf>) -> View {
+  let saved = use_state(|| {
+    let saved = SavedWindows::new();
+    if let Some(dir) = &settings
+      && let Err(e) = saved.keep_in_file(dir.join("windows.txt"))
+    {
+      dovetail::warning!(
+        "settings",
+        "the saved windows could not be read: {e}"
+      );
+    }
+    saved
+  })
+  .get();
+  let open = use_state(|| true);
+  if !open.get() {
+    return View::Empty;
+  }
+  ui! {
+    Window {
+      title: tr!("app-name"),
+      name: "main",
+      saved: saved,
+      size: (1100.0, 700.0),
+      min_size: (720.0, 480.0),
+      on_close: move |()| open.set(false),
+      App { settings: settings }
+    }
+  }
+}
+
 fn main() -> ExitCode {
   // The name and id in Cargo.toml's [package.metadata.dovetail] (M27).
   dovetail::set_identity(dovetail::identity!());
-  if std::env::args().any(|a| a == "--self-test") {
-    return self_test::run();
+  let args: Vec<String> = std::env::args().collect();
+  if let Some(code) = self_test::run(&args) {
+    return code;
   }
   // One copy at a time: a board opened from the file manager while it
   // runs opens in the running one (M21).
@@ -454,7 +647,8 @@ fn main() -> ExitCode {
     return ExitCode::SUCCESS;
   }
   dovetail::queue_open_files(dovetail::args().files);
-  match dovetail::run("Board Designer", ui! { App {} }) {
+  let settings = dovetail::app_settings_dir();
+  match dovetail::run_windows(ui! { MainWindow { settings: settings } }) {
     Ok(()) => ExitCode::SUCCESS,
     Err(e) => {
       eprintln!("document-editor: {e}");
