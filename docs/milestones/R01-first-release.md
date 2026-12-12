@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | R01 |
-| Status | Planned |
+| Status | In progress |
 | Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36 |
 | Last updated | 2026-12-12 |
 
@@ -49,7 +49,7 @@ Finish a validation editor, package it for all three systems, and publish the fi
 
 [D0039](M31-cli-releases.md) already fixes how R01's tag is released.
 
-### D0051 — Publishing the crates: one job in the release workflow, behind an approval, with trusted publishing after the first release (Proposed, 2026-12-12)
+### D0051 — Publishing the crates: one job in the release workflow, behind an approval, with trusted publishing after the first release (Accepted, 2026-12-12)
 
 - **Decision:** the crates are published only by a `publish-crates` job in `release.yml`, on a version tag, with `cargo publish --workspace`. The job runs in a protected GitHub environment that a maintainer approves. The first release uses a crates.io token; later releases use trusted publishing, and the token is deleted.
 - **Why:** publishing cannot be undone, so it must happen once, from the tagged commit, after every check has passed, and only when a person says so. A token kept for good can leak and publish anything.
@@ -81,8 +81,7 @@ Nothing yet. What exists towards it:
 
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
-- [ ] Talk about D0051 in its pull request, and mark it Accepted before the workflow changes ([#71](https://github.com/obsidianreachltd/dovetail-ui/issues/71)).
-- [ ] Once D0051 is accepted, carry it out: path-only dev-dependencies on workspace crates, the packaging check in CI on every pull request, and the `publish-crates` job. On GitHub, by a maintainer: the `crates-io` environment with its approval, the ruleset on `v*` tags, and a second owner ready for each crate.
+- [ ] Carry out D0051: path-only dev-dependencies on workspace crates, the packaging check in CI on every pull request, and the `publish-crates` job. On GitHub, by a maintainer: the `crates-io` environment with its approval, the ruleset on `v*` tags, and a second owner ready for each crate.
 - [ ] Build the validation editor in `examples/document-editor` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)):
   - [ ] create it with `dovetail new`, and add it to the workspace (point 1);
   - [ ] a board on a GPU canvas, with shapes that can be selected and zoomed (points 2 to 4);
