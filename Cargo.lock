@@ -1004,6 +1004,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-document-editor"
+version = "0.1.0"
+dependencies = [
+ "dovetail-testing",
+ "dovetail-ui",
+]
+
+[[package]]
 name = "example-documents"
 version = "0.1.0"
 dependencies = [
