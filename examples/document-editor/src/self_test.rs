@@ -12,7 +12,9 @@ use std::rc::Rc;
 
 use dovetail::host::FileDialogs;
 use dovetail::prelude::*;
-use dovetail::{FileDialog, NamedKey, NoDialog, Role};
+use dovetail::{
+  FileDialog, KeyCode, KeyEvent, Modifiers, NamedKey, NoDialog, Role,
+};
 use dovetail_testing::windows::{TestWindow, TestWindows};
 use dovetail_testing::{label, role, text};
 
@@ -70,6 +72,19 @@ fn shape_point(
   board_point(t, w, ((x0 + x1) / 2.0, (y0 + y1) / 2.0))
 }
 
+/// Presses Redo's shortcut: Command+Shift+Z on macOS, Ctrl+Y elsewhere.
+fn redo(
+  t: &mut TestWindows,
+  w: TestWindow,
+) {
+  if cfg!(target_os = "macos") {
+    let keys = Modifiers { shift: true, ..Modifiers::COMMAND };
+    t.press(w, KeyEvent::new(KeyCode::Character("z".into()), keys));
+  } else {
+    t.shortcut(w, 'y');
+  }
+}
+
 fn wait_for(
   t: &mut TestWindows,
   w: TestWindow,
@@ -118,7 +133,7 @@ fn steps(
   t.wait_until("Undo to put P1 back", |_| {
     editor().doc.read(|b| b.shapes[0].position()) == (15.0, 12.0)
   });
-  t.shortcut(w, 'y');
+  redo(t, w);
   t.wait_until("Redo to move P1 again", |_| {
     editor().doc.read(|b| b.shapes[0].position()) == (20.0, 12.0)
   });
@@ -159,16 +174,18 @@ fn steps(
   t.find(w, text("2 shapes are selected. Select one to change it."));
   pass("a box dragged on the board selects the shapes it touches");
 
-  // Zoom in and out, and back to the whole board.
-  t.click(w, label("Zoom in"));
+  // Zoom in and out, and back to the whole board, with the shortcuts.
+  // The toolbar's last buttons may be in its overflow menu when the
+  // system's font is wider.
+  t.shortcut(w, '=');
   wait_for(t, w, "Zoom 125%");
-  t.click(w, label("Zoom in"));
+  t.shortcut(w, '=');
   wait_for(t, w, "Zoom 156%");
-  t.click(w, label("Zoom out"));
+  t.shortcut(w, '-');
   wait_for(t, w, "Zoom 125%");
-  t.click(w, label("Whole board"));
+  t.shortcut(w, '0');
   wait_for(t, w, "Zoom 100%");
-  pass("Zoom in, Zoom out and Whole board change the zoom");
+  pass("Zoom in, Zoom out and Whole board change the zoom by their shortcuts");
 
   // Add a via, from the list select it, and delete it.
   t.click(w, label("Add via"));
