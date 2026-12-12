@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | R01 |
-| Status | Not started |
+| Status | Planned |
 | Depends on | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-12 |
 
 ## Summary
 
@@ -58,14 +58,26 @@ Nothing yet. What exists towards it:
 
 ## Left to do
 
-- [ ] Write a plan from the template ([#70](https://github.com/obsidianreachltd/dovetail-ui/issues/70)).
-- [ ] A decision record for publishing the crates from a tag (proposal under Notes) ([#71](https://github.com/obsidianreachltd/dovetail-ui/issues/71)).
-- [ ] Build the validation editor in `examples/document-editor`, with a `--self-test` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)).
-- [ ] Package it in CI on all three systems, and check the packages by hand on a clean machine of each ([#73](https://github.com/obsidianreachltd/dovetail-ui/issues/73)).
-- [ ] API documentation with examples for every published crate ([#74](https://github.com/obsidianreachltd/dovetail-ui/issues/74)).
-- [ ] Write the publishing order and compatibility policy ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
-- [ ] Record the editor's performance ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).
+Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
+
+- [ ] A decision record for publishing the crates from a tag, from the proposal under Notes, accepted before the workflow changes ([#71](https://github.com/obsidianreachltd/dovetail-ui/issues/71)).
+- [ ] Build the validation editor in `examples/document-editor` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)):
+  - [ ] create it with `dovetail new`, and add it to the workspace (point 1);
+  - [ ] a board on a GPU canvas, with shapes that can be selected and zoomed (points 2 to 4);
+  - [ ] a docked inspector that edits the selected shape's properties, each change one undoable edit through `History` (points 5 and 6);
+  - [ ] saving and reopening the board as a `Document` (point 7);
+  - [ ] commands with keyboard shortcuts, and focus that moves as users expect between the canvas and the inspector (point 8);
+  - [ ] printing the board and saving it as PDF, a long task with its progress on the taskbar or dock icon, and a notification when it ends while hidden (criterion 7);
+  - [ ] settings, logs and panic reports, pointer cursors and the modern look, as Scope says;
+  - [ ] a `--self-test` that covers each of the above, run in CI on all three systems;
+  - [ ] a note in Notes on how quickly `dovetail dev` rebuilds it (point 9).
+- [ ] Package the editor in CI on all three systems, as `package` does for `examples/documents` ([#73](https://github.com/obsidianreachltd/dovetail-ui/issues/73)).
+- [ ] API documentation with examples for every published crate, built in CI with warnings as errors ([#74](https://github.com/obsidianreachltd/dovetail-ui/issues/74)).
+- [ ] Write the publishing order and compatibility policy, and run `cargo publish --workspace --dry-run` in CI ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
+- [ ] Measure the editor's start time, frame time and memory with a large board on each system, and record them in Notes ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).
+- [ ] Checks by hand on a clean machine of each system: install the editor's package, run it, print, and save as PDF (criteria 3 and 7).
 - [ ] Set `DOVETAIL_RELEASE_SOURCE` to `crates-io`, remove the publish guard, and tag `v0.1.0`.
+- [ ] Update this file and the matrix as each criterion is met.
 
 ## Notes
 
