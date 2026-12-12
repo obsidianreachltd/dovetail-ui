@@ -118,3 +118,8 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0044 | Scroll bars hide as each system's setting says, and fade and widen smoothly | Accepted | [M35](M35-modern-look.md) |
 | D0045 | A log of our own, and reports of panics caught by the desktop | Accepted | [M29](M29-diagnostics.md) |
 | D0046 | Timers and tasks belong to a component, and a late change to state that has gone is logged | Accepted | [M36](M36-callbacks-end-with-component.md) |
+| D0047 | A `Callback` stays one shared pointer, and `ui!` passes one on as it is | Accepted | [M37](M37-easier-app-code.md) |
+| D0048 | In a row or column, `Length::Fill` takes what the other children leave | Accepted | [M37](M37-easier-app-code.md) |
+| D0049 | `Signal` and `Setting` share a trait, and value controls take either through `bind` | Accepted | [M37](M37-easier-app-code.md) |
+| D0050 | `Settings` made with no component building last as long as the thread | Accepted | [M37](M37-easier-app-code.md) |
+| D0051 | Publishing the crates: one job in the release workflow, behind an approval, with trusted publishing after the first release | Proposed | [R01](R01-first-release.md) |
