@@ -34,6 +34,7 @@
           { "context": "ubuntu-latest", "integration_id": 15368 },
           { "context": "macos-latest", "integration_id": 15368 },
           { "context": "macro error messages (Rust 1.100.0)", "integration_id": 15368 },
+          { "context": "crates package", "integration_id": 15368 },
           { "context": "window self-test (windows-latest)", "integration_id": 15368 },
           { "context": "window self-test (ubuntu-latest)", "integration_id": 15368 },
           { "context": "window self-test (macos-latest)", "integration_id": 15368 },

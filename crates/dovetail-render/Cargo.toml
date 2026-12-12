@@ -20,7 +20,7 @@ dovetail-text.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
-dovetail-image.workspace = true
+dovetail-image = { path = "../dovetail-image" }
 
 [features]
 # Lets tests and examples cause a GPU device loss on purpose.

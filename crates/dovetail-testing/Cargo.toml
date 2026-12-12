@@ -24,7 +24,7 @@ dovetail-render = { workspace = true, optional = true }
 dovetail-desktop = { workspace = true, optional = true }
 
 [dev-dependencies]
-dovetail-ui.workspace = true
+dovetail-ui = { path = "../dovetail-ui" }
 
 [features]
 # Paints elements and compares them with saved pictures. Needs a GPU

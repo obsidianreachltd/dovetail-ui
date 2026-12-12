@@ -21,9 +21,9 @@ dovetail-theme.workspace = true
 dovetail-text.workspace = true
 
 [dev-dependencies]
-dovetail-image.workspace = true
-dovetail-layout.workspace = true
-dovetail-testing.workspace = true
+dovetail-image = { path = "../dovetail-image" }
+dovetail-layout = { path = "../dovetail-layout" }
+dovetail-testing = { path = "../dovetail-testing" }
 
 [lints]
 workspace = true

@@ -67,7 +67,7 @@ Some tests are left out of `cargo test --workspace`, because they need a GPU, ch
 
 ## Making a release
 
-The `dovetail` command is released by `.github/workflows/release.yml` when `main` is tagged ([M31](docs/milestones/M31-cli-releases.md), [D0039](docs/milestones/M31-cli-releases.md)).
+The `dovetail` command is released by `.github/workflows/release.yml` when `main` is tagged ([M31](docs/milestones/M31-cli-releases.md), [D0039](docs/milestones/M31-cli-releases.md)). Once the publish guard is removed, the same workflow publishes the crates ([D0051](docs/milestones/R01-first-release.md)).
 
 1. Change `version` in the root `Cargo.toml`'s `[workspace.package]`, and the `version` of each crate in `[workspace.dependencies]`, to the new version. Merge that to `main` as an ordinary change.
 2. Tag that commit on `main` and push the tag. Only repository admins can push `v*` tags:
@@ -77,9 +77,11 @@ The `dovetail` command is released by `.github/workflows/release.yml` when `main
    git push origin v0.2.0
    ```
 
-3. The workflow checks that the tag is on `main` and matches the version, runs CI's checks, builds and tries the command on each system, and publishes the release with the archives, `SHA256SUMS` and the install scripts.
+3. The workflow checks that the tag is on `main` and matches the version, and runs CI's checks.
+4. If the crates are to be published, it waits for a maintainer to approve the `publish the crates` job, then publishes them with `cargo publish --workspace`.
+5. It builds and tries the command on each system, and publishes the release with the archives, `SHA256SUMS` and the install scripts.
 
-If it fails, nothing is published. Fix the cause on `main`, delete the tag (`git push --delete origin v0.2.0`, then `git tag -d v0.2.0`), and tag again. Once a release is published, never move its tag: publish a new patch version instead.
+If it fails before step 4, nothing is published. Fix the cause on `main`, delete the tag (`git push --delete origin v0.2.0`, then `git tag -d v0.2.0`), and tag again. Once a release is published, never move its tag: publish a new patch version instead.
 
 To try the workflow without publishing, run it by hand from the Actions tab on any branch. It does everything but publish.
 
@@ -91,6 +93,19 @@ The macOS programs are signed with the developer's identity and notarised when t
 - `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_ISSUER`: the key's id and its issuer id.
 
 The repository variable `DOVETAIL_RELEASE_SOURCE` says where new projects get the framework from: `git` (the default) until the crates are published in R01, then `crates-io`.
+
+### Publishing the crates
+
+The crates are published only while `[workspace.package]` in the root `Cargo.toml` has no `publish = false`. The workflow stops if that and `DOVETAIL_RELEASE_SOURCE` disagree. Publishing cannot be undone: a version can be yanked, but its number cannot be used again. If publishing stops part-way, the crates already out stay; publish the rest from the tag once the cause is fixed. A broken crate is yanked, and the fix is a new patch version.
+
+On GitHub, before the first release:
+
+- an environment named `crates-io`, under Settings, then Environments, with a required reviewer and only `v*` tags allowed to deploy;
+- in it, a secret `CARGO_REGISTRY_TOKEN`: a crates.io token with only the `publish-new` and `publish-update` scopes, limited to `dovetail-*`, with a short expiry.
+
+After the first release, on crates.io, add a trusted publisher to each crate: this repository, the workflow `release.yml` and the environment `crates-io`. Then delete the secret and the token. The job then gets a short-lived token through `rust-lang/crates-io-auth-action`. A new crate needs the secret again for its first publish. Give each crate a second owner, so the crates do not depend on one account.
+
+CI's `crates package` job builds every crate from its package on each pull request, as crates.io will.
 
 ## Repository rules
 
