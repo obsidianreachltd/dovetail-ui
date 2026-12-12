@@ -1,0 +1,35 @@
+[package]
+name = "example-document-editor"
+description = "R01's validation editor: a small PCB-like board on a GPU canvas, with a docked inspector, undo, and saving."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "document-editor"
+path = "src/main.rs"
+
+[dependencies]
+dovetail-ui = { workspace = true, features = ["testing"] }
+dovetail-testing = { workspace = true, features = ["windows"] }
+
+# Who the application is, for `dovetail build --package` and for the
+# system while it runs (M27, D0035).
+[package.metadata.dovetail]
+name = "Board Designer"
+id = "dev.dovetailui.examples.document-editor"
+publisher = "Dovetail UI examples"
+icon = "icon.svg"
+description = "Small circuit boards, drawn and saved as documents"
+
+[[package.metadata.dovetail.file-types]]
+name = "Circuit board"
+extensions = ["dpcb"]
+mime = "application/x-dovetail-pcb"
+role = "editor"
+
+[lints]
+workspace = true

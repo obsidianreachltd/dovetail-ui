@@ -79,6 +79,12 @@ Finish a validation editor, package it for all three systems, and publish the fi
 - Dev-dependencies on workspace crates are path-only, a rule in [crates.md](../architecture/crates.md#rules).
 - The `v*` tag ruleset, `.github/rulesets/protect-release-tags.json`.
 - The steps for a maintainer, in [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates).
+- The validation editor, `example-document-editor` in `examples/document-editor`, "Board Designer". It was made with `dovetail new`, then joined to the workspace: its own `[workspace]`, toolchain, format settings and agent instructions were removed (point 1). Its words are in `messages/en.ftl`.
+  - `board.rs`: the document, `Board`, with pads, vias and traces in millimetres, its `.dpcb` text file, and finding shapes by point and by box.
+  - `canvas.rs` and `render.rs`: the board on a GPU canvas with the canvas example's pipeline. Click or Shift+click to select, drag a box, pan with the middle or right button, zoom with the wheel, move the selection with the arrow keys as one undoable step, and Escape (points 2 to 4).
+  - `inspector.rs`: a docked panel that edits the selected shape's name, position and size. Each field's run of changes is one step, through `Document::edit_joined` (points 5 and 6).
+  - `main.rs`: the editor's state outside the panels, the commands (Add pad, via and trace; Delete; Select all, Mod+A; Zoom in, Mod+=; Zoom out, Mod+-; Whole board, Mod+0; and the document's own), the dock of Shapes, Board and Inspector, and the document's frame, which saves and opens (points 7 and 8).
+  - Its `--self-test` selects by click, box and list, edits in the inspector, undoes and redoes, moves with the arrows, zooms, adds and deletes, and saves and opens. CI runs it on all three systems.
 
 ## Left to do
 
@@ -86,18 +92,13 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
 
 - [ ] On GitHub, by a maintainer: import `protect-main.json` again for the `crates package` check, and make the `crates-io` environment and its token, as [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates) says. Choose each crate's second owner.
 - [ ] Build the validation editor in `examples/document-editor` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)):
-  - [ ] create it with `dovetail new`, and add it to the workspace (point 1);
-  - [ ] a board on a GPU canvas, with shapes that can be selected and zoomed (points 2 to 4);
-  - [ ] a docked inspector that edits the selected shape's properties, each change one undoable edit through `History` (points 5 and 6);
-  - [ ] saving and reopening the board as a `Document` (point 7);
-  - [ ] commands with keyboard shortcuts, and focus that moves as users expect between the canvas and the inspector (point 8);
   - [ ] printing the board and saving it as PDF, a long task with its progress on the taskbar or dock icon, and a notification when it ends while hidden (criterion 7);
   - [ ] settings, logs and panic reports, pointer cursors and the modern look, as Scope says;
-  - [ ] a `--self-test` that covers each of the above, run in CI on all three systems;
+  - [ ] the self-test grows to cover each of the above;
   - [ ] a note in Notes on how quickly `dovetail dev` rebuilds it (point 9).
 - [ ] Package the editor in CI on all three systems, as `package` does for `examples/documents` ([#73](https://github.com/obsidianreachltd/dovetail-ui/issues/73)).
 - [ ] API documentation with examples for every published crate, built in CI with warnings as errors ([#74](https://github.com/obsidianreachltd/dovetail-ui/issues/74)).
-- [ ] Write the publishing order and compatibility policy, and run `cargo publish --workspace --dry-run` in CI ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
+- [ ] Write the publishing order and compatibility policy ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
 - [ ] Measure the editor's start time, frame time and memory with a large board on each system, and record them in Notes ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).
 - [ ] Checks by hand on a clean machine of each system: install the editor's package, run it, print, and save as PDF (criteria 3 and 7).
 - [ ] Set `DOVETAIL_RELEASE_SOURCE` to `crates-io`, remove the publish guard, and tag `v0.1.0`.

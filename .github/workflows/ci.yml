@@ -200,6 +200,14 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p example-files -- --self-test
+      # R01's validation editor: selecting on the GPU canvas, the docked
+      # inspector, undo, the keyboard, zoom, and saving and opening.
+      - name: Validation editor self-test (R01)
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p example-document-editor -- --self-test
       # Garden Planner as it stands at the end of each chapter of the
       # guide (M28). Chapter 7's settings window is modal, so Linux has a
       # window manager, as for the multi-window self-test.

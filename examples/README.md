@@ -103,6 +103,7 @@ In rough order, from the simplest:
 | [`example-guide`](guide/src/bin/) | M28 | Garden Planner, the [guide](../docs/guide/README.md)'s worked example: a program for each chapter, from an empty window to a packaged application. |
 | [`example-tray`](tray/src/main.rs) | M23 | A timer that runs from its tray icon, shows its progress on the taskbar or dock icon, and notifies when it ends. |
 | [`example-languages`](languages/src/main.rs) | M22 | A small seed shop in English, German and Arabic, with a menu to change language while it runs. |
+| [`example-document-editor`](document-editor/src/main.rs) | R01 | The validation editor, made with `dovetail new`: a small circuit board on a GPU canvas, with a docked inspector, undo, the keyboard and saving. It grows as R01 goes on. |
 
 ### window
 
