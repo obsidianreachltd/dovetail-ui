@@ -1,6 +1,6 @@
 # Crates
 
-Every crate is in `crates/`. All share one version and are released together.
+Every crate is in `crates/`. All share one version and are released together, in the order and by the rules in [releases](releases.md).
 
 ## Packages
 

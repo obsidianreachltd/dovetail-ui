@@ -536,6 +536,22 @@ pub enum Instance {
 /// A later copy whose first does not answer within a few seconds, or
 /// that cannot reach it at all, gets [`Instance::First`] and runs as a
 /// copy of its own, so a stuck copy never stops the application starting.
+///
+/// A `main` that hands files to a copy already running, or else runs:
+///
+/// ```no_run
+/// use dovetail_core::{View, Window, WindowProps};
+/// use dovetail_desktop::{Instance, run_windows, single_instance};
+///
+/// if single_instance(None) == Instance::HandedOver {
+///   return;
+/// }
+/// let root = View::component::<Window>(WindowProps {
+///   title: "Notes".into(),
+///   ..WindowProps::default()
+/// });
+/// run_windows(root).expect("the windows ran");
+/// ```
 pub fn single_instance(name: Option<&str>) -> Instance {
   let name = copy_name(name);
   let folder = std::env::current_dir().unwrap_or_default();

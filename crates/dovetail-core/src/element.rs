@@ -18,6 +18,19 @@ use crate::window::CloseGuard;
 
 /// A colour with red, green, blue and alpha parts, each from 0.0 to 1.0, in
 /// the sRGB colour space (as in CSS and most design tools).
+///
+/// Controls take their colours from the theme. An application's own
+/// drawing, such as a canvas, may name one:
+///
+/// ```
+/// use dovetail_core::Color;
+///
+/// let orange = Color::hex(0xff8000);
+/// assert_eq!(orange, Color::rgb(1.0, 128.0 / 255.0, 0.0));
+/// assert_eq!(orange.a, 1.0);
+/// let faint = Color { a: 0.25, ..orange };
+/// assert_ne!(faint, orange);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Color {
   /// Red, from 0.0 to 1.0.
@@ -739,6 +752,26 @@ pub struct TextCursor {
 }
 
 /// A box that layout places and painting draws.
+///
+/// Controls are made of elements. Each is made with [`Element::new`] and
+/// set up with its builder methods, then turned into a [`View`]:
+///
+/// ```
+/// use dovetail_core::{Edges, Element, ElementKind, Role, Style, View};
+///
+/// let save: View = Element::new(ElementKind::Row)
+///   .style(Style { padding: Edges::xy(12.0, 6.0), gap: 4.0, ..Style::default() })
+///   .role(Role::Button)
+///   .label("Save the board")
+///   .focusable(true)
+///   .children([View::text("Save")])
+///   .into();
+///
+/// let View::Element(element) = &save else { unreachable!() };
+/// assert_eq!(element.role, Role::Button);
+/// assert_eq!(element.label.as_deref(), Some("Save the board"));
+/// assert_eq!(element.children.len(), 1);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Element {

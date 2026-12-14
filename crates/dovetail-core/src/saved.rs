@@ -62,6 +62,28 @@ struct Inner {
 /// where it was saved, and saves its place when it changes.
 ///
 /// Copies share the same windows.
+///
+/// [`SavedWindows::keep_in_file`] keeps them between runs. The text it
+/// writes reads back the same:
+///
+/// ```
+/// use dovetail_core::{Point, SavedWindow, SavedWindows, Size, WindowState};
+///
+/// let saved = SavedWindows::new();
+/// saved.set("main", SavedWindow {
+///   position: Some(Point::new(120.0, 80.0)),
+///   size: Size::new(1024.0, 700.0),
+///   scale: 1.5,
+///   state: WindowState::Maximised,
+///   monitor: None,
+/// });
+/// assert_eq!(saved.names(), ["main"]);
+///
+/// let text = saved.to_text();
+/// assert!(text.starts_with("dovetail-windows 1\n"));
+/// let read = SavedWindows::from_text(&text).unwrap();
+/// assert_eq!(read.get("main"), saved.get("main"));
+/// ```
 #[derive(Clone, Default)]
 pub struct SavedWindows(Rc<RefCell<Inner>>);
 

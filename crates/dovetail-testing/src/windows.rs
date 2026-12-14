@@ -58,6 +58,30 @@ use crate::{Find, FindError, Found, PATIENCE, Show, ShowProps, find};
 pub struct TestWindow(WindowId);
 
 /// Real windows, driven by a test. One serves every test in a program.
+///
+/// This test opens a window with a text field, types in it, and checks
+/// the text. It does not run here, as it opens a window:
+///
+/// ```no_run
+/// use dovetail::prelude::*;
+/// use dovetail_core::Role;
+/// use dovetail_testing::role;
+/// use dovetail_testing::windows::TestWindows;
+///
+/// #[component]
+/// fn Search() -> View {
+///   let words = use_state(String::new);
+///   ui! { TextField { label: "Search", autofocus: true, bind: words } }
+/// }
+///
+/// fn types(t: &mut TestWindows) {
+///   let w = t.open("Search", (400.0, 120.0), ui! { Search {} });
+///   t.type_text(w, "parts");
+///   let field = t.find(w, role(Role::TextInput).label("Search"));
+///   assert_eq!(field.value(), Some("parts"));
+///   t.close(w);
+/// }
+/// ```
 #[derive(Debug)]
 pub struct TestWindows {
   pumped: Pumped,

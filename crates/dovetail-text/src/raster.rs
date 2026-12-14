@@ -69,6 +69,26 @@ pub fn embolden(
 /// Draws `outline` with `scale` pixels per font unit. `x_offset` is the
 /// pen's position inside its pixel, from 0 to 1, for placing glyphs on
 /// fractions of a pixel.
+///
+/// This draws a square 100 font units across at 0.04 pixels for each
+/// unit, which fills 4 × 4 pixels:
+///
+/// ```
+/// use dovetail_text::{Outline, Point, Segment, rasterize};
+///
+/// let p = Point::new;
+/// let corners = [p(0.0, 0.0), p(100.0, 0.0), p(100.0, 100.0), p(0.0, 100.0)];
+/// let square = Outline {
+///   segments: (0..4)
+///     .map(|i| Segment::Line(corners[i], corners[(i + 1) % 4]))
+///     .collect(),
+///   bounds: (corners[0], corners[2]),
+/// };
+///
+/// let glyph = rasterize(&square, 0.04, 0.0);
+/// assert_eq!((glyph.width, glyph.height, glyph.top), (4, 4, 4));
+/// assert!(glyph.coverage.iter().all(|&c| c == 255));
+/// ```
 pub fn rasterize(
   outline: &Outline,
   scale: f32,

@@ -48,6 +48,31 @@ use dovetail_theme::theme;
 ///
 /// With `bind`, it shows a `String` signal or setting and sets it as the
 /// text changes, and needs neither `value` nor `on_change`.
+///
+/// This field keeps its text in a signal. A test types in it and reads
+/// what it holds:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_controls::TextField;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Email() -> View {
+///   let email = use_state(String::new);
+///   ui! {
+///     TextField { label: "Email", placeholder: "name@example.com", bind: email }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Email {} });
+/// let field = role(Role::TextInput).label("Email");
+/// ui.focus(field.clone());
+/// ui.type_text("ada@example.com");
+/// assert_eq!(ui.find(field).value(), Some("ada@example.com"));
+/// ```
 #[component]
 pub fn TextField(
   #[prop(into, default)] value: String,

@@ -149,6 +149,19 @@ impl Default for Margins {
 }
 
 /// How pages are laid out: the paper, which way round, and the margins.
+///
+/// A4 on its side, with margins of 10 mm:
+///
+/// ```
+/// use dovetail_print::{Margins, Orientation, PageSetup, Paper, mm};
+///
+/// let setup = PageSetup::new(Paper::A4)
+///   .orientation(Orientation::Landscape)
+///   .margins(Margins::all(mm(10.0)));
+/// assert_eq!(setup.size().width, mm(297.0));
+/// assert_eq!(setup.content().x, mm(10.0));
+/// assert!((setup.content().width - mm(277.0)).abs() < 0.01);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PageSetup {
   /// The paper.

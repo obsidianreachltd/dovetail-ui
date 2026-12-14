@@ -79,6 +79,22 @@ enum Cmap {
 
 /// One TrueType font, read from file data that it shares. Cloning one is
 /// cheap: the clones share what was read.
+///
+/// This looks up a letter in the system's main font, and turns away data
+/// that is not a font:
+///
+/// ```
+/// use dovetail_text::{Font, FontError, Fonts};
+///
+/// if let Some(font) = Fonts::system().font(0) {
+///   let a = font.glyph_index('A').unwrap();
+///   assert!(font.advance(a) > 0.0);
+///   assert!(!font.outline(a).is_empty());
+/// }
+///
+/// let not_a_font = Font::from_data(b"hello".to_vec(), 0);
+/// assert!(matches!(not_a_font, Err(FontError::NotAFont)));
+/// ```
 #[derive(Clone)]
 pub struct Font(Arc<FontData>);
 

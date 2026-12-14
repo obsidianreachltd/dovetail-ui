@@ -35,6 +35,23 @@ pub struct IconOutline {
 
 /// An icon: outlines read from SVG (D0023), drawn in the colour of the text
 /// around it or one it is given. Cheap to clone.
+///
+/// This reads a square that fills the left half of its box, and draws it
+/// at 4 × 4 pixels:
+///
+/// ```
+/// use dovetail_image::Icon;
+///
+/// let icon = Icon::from_svg(
+///   r#"<svg viewBox="0 0 4 4"><path d="M0 0H2V4H0z"/></svg>"#,
+/// )
+/// .unwrap();
+/// assert_eq!(icon.aspect(), 1.0);
+///
+/// let drawn = icon.render(4, 4);
+/// assert_eq!(drawn.alpha[0], 255); // covered
+/// assert_eq!(drawn.alpha[3], 0); // empty
+/// ```
 #[derive(Clone)]
 pub struct Icon(Arc<Inner>);
 

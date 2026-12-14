@@ -7,6 +7,18 @@ use std::process::Command;
 
 /// Runs `c`, giving its output, or what went wrong.
 ///
+/// This asks Cargo for its version:
+///
+/// ```
+/// use std::process::Command;
+/// use dovetail_package::run_tool;
+///
+/// let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+/// let version = run_tool(Command::new(cargo).arg("--version"))?;
+/// assert!(version.starts_with("cargo"));
+/// # Ok::<(), dovetail_package::PackageError>(())
+/// ```
+///
 /// # Errors
 ///
 /// [`PackageErrorKind::Tool`](crate::PackageErrorKind::Tool), with the
@@ -71,6 +83,14 @@ pub(crate) fn hdiutil_text(
 }
 
 /// Whether a command is on the path.
+///
+/// Packaging skips a step whose tool is missing:
+///
+/// ```
+/// use dovetail_package::has_tool;
+///
+/// assert!(!has_tool("no-such-tool-for-dovetail"));
+/// ```
 pub fn has(tool: &str) -> bool {
   Command::new(if cfg!(windows) { "where" } else { "which" })
     .arg(tool)

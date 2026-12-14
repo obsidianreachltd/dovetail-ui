@@ -314,6 +314,54 @@ impl<T: Animate> Moving<T> {
 ///
 /// Animations that carry meaning, such as a progress bar's value, should
 /// still show their values with less motion set; they need no transition.
+///
+/// ```
+/// use std::cell::Cell;
+/// use std::time::Duration;
+/// use dovetail_core::{BuildContext, Component, Curve, Signal, Transition, Tree, View};
+/// use dovetail_core::host::{TestClock, start_frame};
+/// use dovetail_core::{frame_requested, use_animated};
+///
+/// thread_local! {
+///   static TARGET: Cell<Option<Signal<f32>>> = const { Cell::new(None) };
+/// }
+///
+/// struct Meter;
+///
+/// impl Component for Meter {
+///   type Props = ();
+///
+///   fn build(_: &(), cx: &mut BuildContext<'_>) -> View {
+///     let target = cx.use_state(|| 0.0);
+///     TARGET.set(Some(target));
+///     let linear = Transition::new(Duration::from_millis(100), Curve::Linear);
+///     let shown = use_animated(target.get(), linear);
+///     View::text(format!("{shown:.0}"))
+///   }
+/// }
+///
+/// let clock = TestClock::install();
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<Meter>(()));
+/// let root = tree.root().unwrap();
+/// TARGET.get().unwrap().set(100.0);
+/// tree.update();
+/// assert_eq!(tree.output(root), Some(&View::text("0")));
+///
+/// // Halfway there. A window starts a frame for each step; a test does it
+/// // as it moves its clock.
+/// clock.advance(Duration::from_millis(50));
+/// start_frame();
+/// tree.update();
+/// assert_eq!(tree.output(root), Some(&View::text("50")));
+///
+/// clock.advance(Duration::from_millis(50));
+/// start_frame();
+/// tree.update();
+/// assert_eq!(tree.output(root), Some(&View::text("100")));
+/// assert!(!frame_requested());
+/// # dovetail_core::host::set_clock(None);
+/// ```
 pub fn use_animated<T: Animate>(
   target: T,
   transition: Transition,

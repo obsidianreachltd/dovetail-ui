@@ -76,6 +76,30 @@ fn span_style(
 
 /// The text of `doc` with paragraphs joined by `\n`, and the spans and
 /// paragraph styles that show its styles, headings and lists.
+///
+/// This shows a bold word as one span, and gives each paragraph a style:
+///
+/// ```
+/// use dovetail_core::{Color, FontWeight};
+/// use dovetail_richtext::{Look, RichDocument, show};
+///
+/// let look = Look {
+///   size: 14.0,
+///   headings: [28.0, 24.0, 20.0, 18.0, 16.0, 14.0],
+///   link: Color::rgb(0.0, 0.3, 0.8),
+///   indent: 24.0,
+///   paragraph_space: 8.0,
+/// };
+/// let mut doc = RichDocument::plain("Hello world\nBye");
+/// doc.restyle(6..11, |s| s.bold = true);
+///
+/// let (text, rich) = show(&doc, &look);
+/// assert_eq!(text, "Hello world\nBye");
+/// assert_eq!(rich.paragraphs.len(), 2);
+/// assert_eq!(rich.spans.len(), 1);
+/// assert_eq!((rich.spans[0].start, rich.spans[0].end), (6, 11));
+/// assert_eq!(rich.spans[0].style.weight, Some(FontWeight::BOLD));
+/// ```
 pub fn show(
   doc: &RichDocument,
   look: &Look,

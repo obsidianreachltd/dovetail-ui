@@ -75,6 +75,47 @@ struct PrintState {
 /// with [`Printing::add_commands`], show [`PrintDialogs`](crate::PrintDialogs)
 /// in the window for its questions, and [`PrintPreview`](crate::PrintPreview)
 /// to show the pages.
+///
+/// A window with a preview of two pages, printed with the Print command.
+/// The test printer stands in for the system's print dialog:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Element, ElementKind, View, use_state};
+/// use dovetail_commands::Commands;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_print::testing::TestPrinter;
+/// use dovetail_print::{
+///   DrawnPages, PageCanvas, PageSetup, PrintDialogs, PrintPreview, Printing,
+/// };
+/// use dovetail_testing::TestUi;
+///
+/// # thread_local! {
+/// #   static MADE: std::cell::Cell<Option<Commands>> = const { std::cell::Cell::new(None) };
+/// # }
+/// #[component]
+/// fn App() -> View {
+///   let pages = DrawnPages::new(
+///     |_: &PageSetup| 2,
+///     |_: usize, _: &PageSetup, _: &mut PageCanvas| {},
+///   );
+///   let printing = use_state(|| Printing::new("Report", pages)).get();
+///   let commands = use_state(|| printing.add_commands(Commands::new())).get();
+/// #   MADE.set(Some(commands));
+///   Element::new(ElementKind::Column)
+///     .children([
+///       ui! { PrintPreview { printing: printing } },
+///       ui! { PrintDialogs { printing: printing } },
+///     ])
+///     .into()
+/// }
+///
+/// let printer = TestPrinter::install();
+/// let _ui = TestUi::new(ui! { App {} });
+/// let commands = MADE.get().unwrap();
+/// assert!(commands.run("file.print"));
+/// assert_eq!(printer.printed()[0].pages.len(), 2);
+/// ```
 #[derive(Clone, Copy, PartialEq)]
 pub struct Printing(Signal<PrintState>);
 

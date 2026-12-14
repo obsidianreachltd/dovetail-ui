@@ -17,6 +17,47 @@ use crate::document::{After, DocumentFile, Question};
 /// children, sets the window's title (the file's name, with `*` while
 /// there are unsaved changes, and `app`), asks before the window closes
 /// with unsaved changes, and shows the document's questions.
+///
+/// A notes editor's window: the frame round its content, with the file
+/// commands and their shortcuts:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Tree, View, use_state};
+/// use dovetail_commands::{CommandScope, Commands};
+/// use dovetail_controls::Text;
+/// use dovetail_documents::{Document, DocumentFrame};
+/// use dovetail_macros::{component, ui};
+/// # use dovetail_documents::DocumentKind;
+/// # fn notes() -> DocumentKind<Vec<String>> {
+/// #   DocumentKind::new("Notes", &["notes"], Vec::new, |n: &Vec<String>| {
+/// #     n.join("\n").into_bytes()
+/// #   }, |bytes| -> Result<Vec<String>, String> {
+/// #     let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+/// #     Ok(text.lines().map(str::to_owned).collect())
+/// #   })
+/// # }
+///
+/// #[component]
+/// fn Editor() -> View {
+///   let doc = use_state(|| Document::new(notes())).get();
+///   let commands =
+///     use_state(move || doc.file().add_commands(Commands::new())).get();
+///   ui! {
+///     DocumentFrame {
+///       file: doc.file(),
+///       app: "Notes",
+///       CommandScope {
+///         commands: commands,
+///         Text { value: format!("{} notes", doc.read(Vec::len)) }
+///       }
+///     }
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(ui! { Editor {} });
+/// ```
 #[component]
 pub fn DocumentFrame(
   file: DocumentFile,

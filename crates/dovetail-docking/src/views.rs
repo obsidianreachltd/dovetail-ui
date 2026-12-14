@@ -157,10 +157,49 @@ struct Quiet {
 }
 
 /// The docking state: the layout, the panels, and what they show. Make it
-/// once, while a component builds:
+/// once, while a component builds. Here the layout is kept in a file, so
+/// the panel shown is the same at the next start:
 ///
-/// ```ignore
-/// let dock = use_state(|| Dock::new(panels, default_layout, show_panel)).get();
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use std::path::PathBuf;
+///
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_docking::{
+///   Dock, DockArea, DockLayout, Node, PanelInfo, TabStack,
+/// };
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// fn layout_file() -> PathBuf {
+///   std::env::temp_dir().join(format!("dock-{}.txt", std::process::id()))
+/// }
+///
+/// #[component]
+/// fn Editor() -> View {
+///   let dock = use_state(|| {
+///     let panels = vec![
+///       PanelInfo::new("board", "Board"),
+///       PanelInfo::new("console", "Console"),
+///     ];
+///     let stack = TabStack::of(&["board", "console"]);
+///     let dock = Dock::new(panels, DockLayout::new(Node::Tabs(stack)), |id| {
+///       View::text(format!("{id} content"))
+///     });
+///     // A missing file is not an error; a damaged one is left alone.
+///     let _ = dock.keep_in_file(layout_file());
+///     dock
+///   })
+///   .get();
+///   ui! { DockArea { dock: dock } }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Editor {} });
+/// ui.click(role(Role::Tab).label("Console"));
+/// let saved = std::fs::read_to_string(layout_file()).unwrap();
+/// let layout = DockLayout::from_text(&saved).unwrap();
+/// assert_eq!(layout.stacks()[0].1.active_panel(), "console");
+/// # std::fs::remove_file(layout_file()).unwrap();
 /// ```
 ///
 /// A panel's content is built again whenever it moves to another stack or

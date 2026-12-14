@@ -146,6 +146,45 @@ impl Registry {
 ///
 /// Components that show commands (menus, buttons, command search) are
 /// built again when a command changes, such as when it is enabled.
+///
+/// Save, enabled only while there is a change to save:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_commands::{CommandButton, Commands};
+/// use dovetail_controls::Column;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Editor() -> View {
+///   let changed = use_state(|| false);
+///   let commands = use_state(move || {
+///     let change = move || changed.set(true);
+///     let save = move || changed.set(false);
+///     Commands::new()
+///       .define("edit.change", "Change", None, change)
+///       .define("file.save", "Save", Some("Mod+S"), save)
+///       .enabled_when("file.save", move || changed.get())
+///   })
+///   .get();
+///   ui! {
+///     Column {
+///       CommandButton { commands: commands, id: "edit.change" }
+///       CommandButton { commands: commands, id: "file.save" }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Editor {} });
+/// let save = || role(Role::Button).label("Save");
+/// assert!(ui.find(save()).is_disabled(), "nothing to save yet");
+/// ui.click(role(Role::Button).label("Change"));
+/// assert!(!ui.find(save()).is_disabled(), "a change to save");
+/// ui.click(save());
+/// assert!(ui.find(save()).is_disabled(), "saved");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Commands(Signal<RegistryCell>);
 

@@ -120,6 +120,37 @@ fn format(
 ///
 /// It writes and reads numbers in the locale's way (M22): `1,234.5` in
 /// English is `1.234,5` in German.
+///
+/// This field holds a number of copies from 1 to 10. The Up arrow adds
+/// one:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{NamedKey, Role, View, use_state};
+/// use dovetail_controls::NumberField;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Copies() -> View {
+///   let copies = use_state(|| 1.0);
+///   ui! {
+///     NumberField {
+///       value: copies.get(),
+///       on_change: move |n| copies.set(n),
+///       min: 1.0,
+///       max: 10.0,
+///       label: "Copies",
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Copies {} });
+/// let field = role(Role::TextInput).label("Copies");
+/// ui.focus(field.clone());
+/// ui.key(NamedKey::ArrowUp);
+/// assert_eq!(ui.find(field).value(), Some("2"));
+/// ```
 #[component]
 pub fn NumberField(
   value: f32,

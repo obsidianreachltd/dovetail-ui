@@ -15,6 +15,9 @@ categories.workspace = true
 [[bin]]
 name = "dovetail"
 path = "src/main.rs"
+# Its documentation is its `--help`: documented, it would take the place
+# of the `dovetail` library's API documentation.
+doc = false
 
 # The installer `dovetail build --package` puts the application in, on
 # Windows (M27, D0035). It is installed beside `dovetail`.

@@ -4,6 +4,21 @@
 //! - [`RichDocument`] holds paragraphs of runs. Each run has a style, and
 //!   each paragraph a format: a heading, a list item, an alignment.
 //! - [`show`] turns a document into the text and spans an element shows.
+//! - [`RichTextEditor`] edits a document, and [`RichTextView`] shows one.
+//!
+//! This makes a word bold and writes the document as Markdown:
+//!
+//! ```
+//! use dovetail_richtext::RichDocument;
+//!
+//! let mut doc = RichDocument::plain("Hello world");
+//! doc.restyle(0..5, |s| s.bold = true);
+//! assert_eq!(doc.paragraphs()[0].runs.len(), 2);
+//! assert_eq!(doc.to_markdown(), "**Hello** world\n");
+//!
+//! let read = RichDocument::from_markdown(&doc.to_markdown());
+//! assert_eq!(read, doc);
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;

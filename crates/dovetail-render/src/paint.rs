@@ -82,6 +82,21 @@ impl Canvas {
 }
 
 /// What [`Painter::paint`] draws.
+///
+/// Start from [`PaintInput::new`] and change what differs:
+///
+/// ```
+/// use dovetail_core::{Color, Rect};
+/// use dovetail_render::PaintInput;
+///
+/// let input = PaintInput {
+///   region: Some(Rect::new(0.0, 0.0, 40.0, 20.0)),
+///   background: Color::BLACK,
+///   ..PaintInput::new(&[], 2.0)
+/// };
+/// assert_eq!(input.scale, 2.0);
+/// assert!(input.caret_visible);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct PaintInput<'a> {
   /// The laid-out boxes, in painting order.
@@ -377,6 +392,26 @@ pub trait CanvasPainter {
 /// A canvas element's source, drawn by `painter`. Give it to
 /// `Element::canvas`. A new source repaints the canvas, so make one when
 /// what it shows changes.
+///
+/// This makes a canvas element whose painter starts a render pass set up
+/// for its box. A real painter sets a pipeline and draws in the pass:
+///
+/// ```
+/// use dovetail_core::{Element, ElementKind, View};
+/// use dovetail_render::{CanvasFrame, CanvasPainter, canvas};
+///
+/// struct Chart;
+///
+/// impl CanvasPainter for Chart {
+///   fn paint(&self, frame: &mut CanvasFrame<'_>) {
+///     let _pass = frame.begin("chart");
+///     // Set a pipeline and draw here.
+///   }
+/// }
+///
+/// let view = View::from(Element::new(ElementKind::Box).canvas(canvas(Chart)));
+/// assert!(matches!(view, View::Element(_)));
+/// ```
 pub fn canvas(
   painter: impl CanvasPainter + 'static
 ) -> dovetail_core::host::CanvasSource {
@@ -415,6 +450,42 @@ struct GpuImage {
 ///
 /// A painter belongs to one GPU device. After a device loss, make a new
 /// painter and new canvases (D0009).
+///
+/// After the first paint, paint only the region the layout says has
+/// changed. This needs a GPU, so it is only built here, not run:
+///
+/// ```no_run
+/// # use dovetail_core::{BuildContext, Component};
+/// # // Shows the view it is given.
+/// # struct Show;
+/// # impl Component for Show {
+/// #   type Props = View;
+/// #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+/// #     view.clone()
+/// #   }
+/// # }
+/// use dovetail_core::{Tree, View};
+/// use dovetail_layout::{FixedPitch, Layout};
+/// use dovetail_render::{Gpu, PaintInput, Painter};
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<Show>(View::text("Hello")));
+/// let mut layout = Layout::new();
+/// let gpu = Gpu::headless().expect("a GPU");
+/// let mut painter = Painter::new(&gpu);
+/// painter.use_built_in_font();
+/// let mut canvas = painter.canvas(&gpu, 200, 100);
+///
+/// let changes = layout.update(&tree, 200.0, 100.0, &FixedPitch::default());
+/// if let Some(region) = changes.damage_bounds() {
+///   let input = PaintInput {
+///     region: Some(region),
+///     ..PaintInput::new(layout.boxes(), 1.0)
+///   };
+///   let stats = painter.paint(&gpu, &mut canvas, &input);
+///   assert!(stats.glyphs > 0);
+/// }
+/// ```
 pub struct Painter {
   rect_pipeline: wgpu::RenderPipeline,
   glyph_pipeline: wgpu::RenderPipeline,

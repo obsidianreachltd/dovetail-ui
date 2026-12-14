@@ -37,6 +37,33 @@ fn by_letter(
 /// a signal or setting of the position itself, and needs neither. For
 /// options that stand for other values, such as an enum's, bind
 /// [`Binding::index_in`](dovetail::Binding::index_in).
+///
+/// This box chooses a size. A test opens its list and picks one:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_controls::Select;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Size() -> View {
+///   let size = use_state(|| Some(0));
+///   ui! {
+///     Select {
+///       options: vec!["Small".into(), "Medium".into(), "Large".into()],
+///       label: "Size",
+///       bind: size,
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Size {} });
+/// ui.click(role(Role::ComboBox).label("Size"));
+/// ui.click(role(Role::ListBoxOption).label("Large"));
+/// assert_eq!(ui.find(role(Role::ComboBox)).value(), Some("Large"));
+/// ```
 #[component]
 pub fn Select(
   options: Vec<String>,

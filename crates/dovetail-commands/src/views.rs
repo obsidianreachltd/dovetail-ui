@@ -737,6 +737,40 @@ fn open_menu(
 /// With the keyboard, F10 opens the first menu; the arrow keys move
 /// between items and menus, Enter chooses, and Escape closes. Items show
 /// their commands' shortcuts, and disabled commands are greyed out.
+///
+/// A File menu with Save, chosen with the pointer:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_commands::{Commands, Menu, MenuBar};
+/// use dovetail_controls::{Column, Text};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role, text};
+///
+/// #[component]
+/// fn App() -> View {
+///   let saved = use_state(|| 0);
+///   let commands = use_state(move || {
+///     Commands::new().define("file.save", "Save", Some("Mod+S"), move || {
+///       saved.update(|n| *n += 1)
+///     })
+///   })
+///   .get();
+///   let menus = vec![Menu::new("File").command("file.save")];
+///   ui! {
+///     Column {
+///       MenuBar { commands: commands, menus: menus }
+///       Text { value: format!("saved {}", saved.get()) }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { App {} });
+/// ui.click(role(Role::MenuItem).label("File"));
+/// ui.click(role(Role::MenuItem).label("Save"));
+/// assert!(ui.has(text("saved 1")));
+/// ```
 #[component]
 pub fn MenuBar(
   commands: Commands,
@@ -1170,6 +1204,42 @@ fn menu_key(
 /// box at the top of the window that finds commands by name as you type.
 /// Up and Down choose, Enter runs, and Escape or a click outside closes it.
 /// Disabled commands are listed greyed out, and cannot be run.
+///
+/// Finding a command by typing part of its name:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{View, use_state};
+/// use dovetail_commands::{CommandScope, CommandSearch, Commands, Shortcut};
+/// use dovetail_controls::{Column, Text};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, text};
+///
+/// #[component]
+/// fn App() -> View {
+///   let zoomed = use_state(|| false);
+///   let commands = use_state(move || {
+///     let zoom = move || zoomed.set(true);
+///     Commands::new().define("view.zoom", "Zoom in", None, zoom)
+///   })
+///   .get();
+///   ui! {
+///     CommandScope {
+///       commands: commands,
+///       Column {
+///         CommandSearch { commands: commands }
+///         Text { value: if zoomed.get() { "zoomed" } else { "not zoomed" } }
+///       }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { App {} });
+/// let open = Shortcut::parse("Mod+Shift+P").unwrap().menu_key();
+/// ui.press(open.key_event().unwrap());
+/// ui.type_text("zoom\n");
+/// assert!(ui.has(text("zoomed")));
+/// ```
 #[component]
 pub fn CommandSearch(commands: Commands) -> View {
   let open = use_state(|| false);

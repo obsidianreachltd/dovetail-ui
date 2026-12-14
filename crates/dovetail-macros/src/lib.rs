@@ -7,6 +7,24 @@
 //!
 //! Nothing is parsed at run time: both macros expand to plain M02 calls.
 //! See docs/architecture/syntax.md for the grammar and the expansion.
+//!
+//! A component, built in a tree with no window:
+//!
+//! ```
+//! # extern crate dovetail_core as dovetail;
+//! use dovetail::{Tree, View};
+//! use dovetail_macros::{component, ui};
+//!
+//! #[component]
+//! fn Greeting(name: &'static str) -> View {
+//!   ui! { { format!("Hello, {name}") } }
+//! }
+//!
+//! let mut tree = Tree::new();
+//! tree.mount(ui! { Greeting { name: "Ada" } });
+//! let root = tree.root().unwrap();
+//! assert_eq!(tree.output(root), Some(&View::text("Hello, Ada")));
+//! ```
 
 mod component;
 mod messages;
@@ -16,11 +34,28 @@ use proc_macro::TokenStream;
 
 /// Turns a function into a component.
 ///
-/// ```ignore
+/// A greeting with a required name and a choice that defaults to off:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Tree, View};
+/// use dovetail_macros::{component, ui};
+///
 /// #[component]
-/// pub fn Greeting(name: String, #[prop(default)] excited: bool) -> View {
-///     ui! { { format!("Hello, {name}{}", if excited { "!" } else { "" }) } }
+/// pub fn Greeting(
+///   #[prop(into)] name: String,
+///   #[prop(default)] excited: bool,
+/// ) -> View {
+///   ui! { { format!("Hello, {name}{}", if excited { "!" } else { "" }) } }
 /// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(ui! { Greeting { name: "Ada", excited: true } });
+/// let root = tree.root().unwrap();
+/// assert_eq!(tree.output(root), Some(&View::text("Hello, Ada!")));
+/// // The properties are a struct with one field for each.
+/// let props = tree.props::<Greeting>(root).unwrap();
+/// assert_eq!(props.name, "Ada");
 /// ```
 ///
 /// - The function's parameters are the component's properties. A property
@@ -45,16 +80,39 @@ pub fn component(
 
 /// Declares a view.
 ///
-/// ```ignore
-/// ui! {
-///     Column {
-///         Text { value: count.map(|value| format!("Count: {value}")) }
-///         Button {
-///             text: "Increment",
-///             on_click: move |_| count.update(|value| *value += 1),
-///         }
-///     }
+/// A component with children, text, a list made with `for` and a part
+/// shown with `if`:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Children, Tree, View};
+/// use dovetail_macros::{component, ui};
+///
+/// #[component]
+/// fn Group(children: Children) -> View {
+///   View::fragment(children)
 /// }
+///
+/// #[component]
+/// fn Item(name: &'static str) -> View {
+///   View::text(name)
+/// }
+///
+/// #[component]
+/// fn Shopping(items: Vec<&'static str>) -> View {
+///   ui! {
+///     Group {
+///       "To buy"
+///       for item in items.clone(), key = item { Item { name: item } }
+///       if items.is_empty() { "Nothing" }
+///     }
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(ui! { Shopping { items: vec!["Bread", "Milk"] } });
+/// // Shopping, Group and two of Item.
+/// assert_eq!(tree.len(), 4);
 /// ```
 #[proc_macro]
 pub fn ui(input: TokenStream) -> TokenStream {

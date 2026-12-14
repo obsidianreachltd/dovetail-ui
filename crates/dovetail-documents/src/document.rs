@@ -24,6 +24,29 @@ type FromBytes<T> = Rc<dyn Fn(&[u8]) -> Result<T, FormatError>>;
 /// A kind of document: its name, its file extensions, how to make an empty
 /// one, and how to turn it into bytes and back. The format is the
 /// application's own.
+///
+/// A kind for lists of lines, saved one to a line, that refuses a file
+/// that is not text:
+///
+/// ```
+/// use dovetail_documents::DocumentKind;
+///
+/// fn notes() -> DocumentKind<Vec<String>> {
+///   DocumentKind::new(
+///     "Notes",
+///     &["notes", "txt"],
+///     Vec::new,
+///     |notes: &Vec<String>| notes.join("\n").into_bytes(),
+///     |bytes| -> Result<Vec<String>, String> {
+///       let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+///       Ok(text.lines().map(str::to_owned).collect())
+///     },
+///   )
+/// }
+/// # use dovetail_documents::Document;
+/// # let (_tree, doc) = dovetail_documents::owned(|| Document::new(notes()));
+/// # assert_eq!(doc.file().kind(), "Notes");
+/// ```
 pub struct DocumentKind<T> {
   name: String,
   extensions: Vec<String>,
@@ -152,6 +175,32 @@ impl std::fmt::Debug for FileState {
 /// [`DocumentFrame`](crate::DocumentFrame) asks. It is a small handle
 /// that can be copied into closures, and does not depend on the data's
 /// type.
+///
+/// Saving gives the document its file and leaves nothing unsaved:
+///
+/// ```
+/// use dovetail_documents::Document;
+/// # use dovetail_documents::DocumentKind;
+/// # fn notes() -> DocumentKind<Vec<String>> {
+/// #   DocumentKind::new("Notes", &["notes"], Vec::new, |n: &Vec<String>| {
+/// #     n.join("\n").into_bytes()
+/// #   }, |bytes| -> Result<Vec<String>, String> {
+/// #     let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+/// #     Ok(text.lines().map(str::to_owned).collect())
+/// #   })
+/// # }
+/// # let (_tree, doc) = dovetail_documents::owned(|| Document::new(notes()));
+/// let file = doc.file();
+/// doc.edit("Add note", |n| n.push("Buy milk".into()));
+/// assert_eq!(file.path(), None);
+///
+/// let name = format!("shop-{}.notes", std::process::id());
+/// let path = std::env::temp_dir().join(name);
+/// file.save_to(&path).unwrap();
+/// assert_eq!(file.name(), path.file_name().unwrap().to_string_lossy());
+/// assert!(!file.is_dirty());
+/// # std::fs::remove_file(&path).unwrap();
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DocumentFile(Signal<FileState>);
 
@@ -160,6 +209,31 @@ pub struct DocumentFile(Signal<FileState>);
 /// small handle that can be copied into closures.
 ///
 /// Make it while a component builds: `use_state(|| Document::new(kind)).get()`.
+///
+/// Each edit is a step that Undo takes back, and undoing back to what was
+/// saved leaves no unsaved changes:
+///
+/// ```
+/// use dovetail_documents::Document;
+/// # use dovetail_documents::DocumentKind;
+/// # fn notes() -> DocumentKind<Vec<String>> {
+/// #   DocumentKind::new("Notes", &["notes"], Vec::new, |n: &Vec<String>| {
+/// #     n.join("\n").into_bytes()
+/// #   }, |bytes| -> Result<Vec<String>, String> {
+/// #     let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+/// #     Ok(text.lines().map(str::to_owned).collect())
+/// #   })
+/// # }
+/// # let (_tree, doc) = dovetail_documents::owned(|| Document::new(notes()));
+/// let file = doc.file();
+/// doc.edit("Add note", |n| n.push("Buy milk".into()));
+/// assert!(file.is_dirty());
+/// assert_eq!(file.history().undo_name().as_deref(), Some("Add note"));
+///
+/// file.history().undo();
+/// assert!(doc.read(Vec::is_empty));
+/// assert!(!file.is_dirty(), "back to the start");
+/// ```
 pub struct Document<T: 'static> {
   data: Signal<T>,
   file: DocumentFile,

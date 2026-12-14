@@ -21,6 +21,44 @@ use crate::selection::Selection;
 /// (see [`Selection`]). Enter or a double click calls `on_activate`. With
 /// `draggable`, rows can be dragged out, and with `on_drop`, rows dragged
 /// from this view or another are dropped in.
+///
+/// A list of fruit, with keys of their own, where a double click opens
+/// one:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{View, ViewKey, use_state};
+/// use dovetail_controls::{Column, Text};
+/// use dovetail_data::{DataList, RowState, Selection, SelectionMode};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, text};
+///
+/// const FRUIT: [&str; 3] = ["Apple", "Pear", "Plum"];
+///
+/// #[component]
+/// fn Fruit() -> View {
+///   let selection = use_state(|| Selection::new(SelectionMode::Single)).get();
+///   let opened = use_state(|| "nothing");
+///   ui! {
+///     Column {
+///       Text { value: format!("opened {}", opened.get()) }
+///       DataList {
+///         count: FRUIT.len(),
+///         row: |i: usize, _: &RowState| View::text(FRUIT[i]),
+///         key: |i: usize| ViewKey::from(FRUIT[i]),
+///         text: |i: usize| FRUIT[i].to_string(),
+///         selection: selection,
+///         on_activate: move |i: usize| opened.set(FRUIT[i]),
+///         label: "Fruit",
+///       }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Fruit {} });
+/// ui.double_click(text("Pear"));
+/// assert!(ui.has(text("opened Pear")));
+/// ```
 #[component]
 pub fn DataList(
   count: usize,

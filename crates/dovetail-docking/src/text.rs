@@ -56,6 +56,16 @@ impl std::error::Error for LayoutReadError {}
 /// Names a panel in the dock and in the saved layout. It is checked when
 /// it is made: not empty, not `-`, with no spaces, and not starting with
 /// `home=`, so the saved form can be read back.
+///
+/// Ids that can and cannot be used:
+///
+/// ```
+/// use dovetail_docking::PanelId;
+///
+/// assert!(PanelId::new("inspector").is_ok());
+/// assert!(PanelId::new("my panel").is_err(), "it has a space");
+/// assert!(PanelId::new("-").is_err());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PanelId(String);
 

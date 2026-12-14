@@ -23,6 +23,10 @@
 //! run(Hello).expect("event loop");
 //! ```
 //!
+//! Most applications are made of components instead, and run them with
+//! [`run_windows`]: each [`Window`](dovetail_core::Window) they show is
+//! one of the application's windows.
+//!
 //! Windows are drawn only when something asks for it (decision D0008): when
 //! a window opens, resizes, changes display scale, or when the application
 //! calls [`Context::request_redraw`].

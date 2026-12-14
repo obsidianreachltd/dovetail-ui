@@ -108,7 +108,7 @@ pub fn settings_dir(app: &str) -> Option<PathBuf> {
 }
 
 /// The application's own folder in the user's settings folder, which may
-/// not exist yet: [`settings_dir`] named by its [`identity`](crate::identity),
+/// not exist yet: [`settings_dir`] named by its [`identity`](fn@crate::identity),
 /// by its id, or by its name when it has no id. Keep the application's
 /// settings and other files here: its log is here too, in `logs`, so a
 /// user looks in one place.

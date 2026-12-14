@@ -8,6 +8,16 @@
 //!
 //! Every character is 0.6 em wide and a line is 1.25 em high, the same as
 //! `dovetail_layout::FixedPitch`. M06 replaces this font with real ones.
+//!
+//! This draws "A" at 20 pixels, which fills a cell 12 by 25:
+//!
+//! ```
+//! use dovetail_render::font::rasterize;
+//!
+//! let a = rasterize('A', 20.0);
+//! assert_eq!((a.width, a.height), (12, 25));
+//! assert!(a.coverage.iter().any(|&c| c > 0));
+//! ```
 
 /// Width of each character, as a share of the font size.
 pub const ADVANCE: f32 = 0.6;

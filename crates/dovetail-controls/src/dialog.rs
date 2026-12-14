@@ -77,6 +77,41 @@ impl DialogButton {
 ///
 /// An `icon`, such as `icons::warning()`, shows before the title (M17), in
 /// the title's colour, as decoration: the title says what it means.
+///
+/// This dialog asks before it deletes, and goes when either button is
+/// clicked:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_controls::{Column, Dialog, DialogButton, Text};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Ask() -> View {
+///   let open = use_state(|| true);
+///   let question = if open.get() {
+///     ui! { Dialog {
+///       title: "Delete the file?",
+///       message: "This cannot be undone.",
+///       buttons: vec![
+///         DialogButton::new("Delete", move || open.set(false)),
+///         DialogButton::new("Cancel", move || open.set(false)),
+///       ],
+///       on_cancel: move |()| open.set(false),
+///     } }
+///   } else {
+///     View::fragment([])
+///   };
+///   ui! { Column { Text { value: "report.txt" } { question } } }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Ask {} });
+/// assert!(ui.has(role(Role::Dialog)));
+/// ui.click(role(Role::Button).label("Delete"));
+/// assert!(!ui.has(role(Role::Dialog)));
+/// ```
 #[component]
 pub fn Dialog(
   #[prop(into)] title: String,

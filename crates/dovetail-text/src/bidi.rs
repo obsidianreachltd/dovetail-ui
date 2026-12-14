@@ -13,6 +13,20 @@ use BidiClass::*;
 const MAX_DEPTH: u8 = 125;
 
 /// A paragraph's levels: one for each character, in text order.
+///
+/// This puts English with a Hebrew word in it in the order it is shown:
+///
+/// ```
+/// use dovetail_text::{BidiLevels, visual_order};
+///
+/// let text = "ab \u{5d0}\u{5d1}"; // "ab", a space, then alef and bet
+/// let levels = BidiLevels::new(text, None);
+/// assert!(!levels.is_rtl());
+/// assert_eq!(levels.levels, [0, 0, 0, 1, 1]);
+///
+/// // Bet is shown before alef.
+/// assert_eq!(visual_order(&levels.levels), [0, 1, 2, 4, 3]);
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BidiLevels {
   /// The paragraph's level: 0 runs left to right, 1 right to left.
