@@ -144,7 +144,7 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   | Start it with the large board, to the board open and drawn | 1065 ms |
   | Memory in use, with the large board shown | 166 MB |
 
-  Start-up is the framework's, not the editor's: `example-window`, a bare window, takes 1059 ms to its first frame on the same machine.
+  Start-up is the framework's, not the editor's: `example-window`, a bare window, takes 1059 ms to its first frame on the same machine. Most of it was wgpu starting both Vulkan and Direct3D 12. Since [D0053](M01-window-and-gpu.md) asks for Direct3D 12 alone, the bare window takes 565 ms and the editor 661 ms, with the same frame times ([#88](https://github.com/obsidianreachltd/dovetail-ui/issues/88)).
 - **The editor's measurements in CI (criterion 6).** GitHub's hosted runners, from the `package` job's `--bench` on 2026-12-14, with the same board and steps. Their GPUs are software or shared, so frames are slower than on a desktop GPU, but every system is measured the same way.
 
   | Step | Windows | Linux | macOS |
@@ -172,7 +172,6 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
 
 ## Follow-up
 
-- A bare window takes about a second to its first frame on the Windows desktop in Notes (`example-window`, 1059 ms), but 260 ms on CI's Windows runner with a software GPU. Find how much of it is creating the NVIDIA Vulkan device, and whether another backend, or creating the device while the window opens, would help ([#88](https://github.com/obsidianreachltd/dovetail-ui/issues/88)).
 - Saving the large board took 220 ms on CI's Linux runner and 12 to 25 ms elsewhere. Find whether flushing the file to disk is the cause ([#89](https://github.com/obsidianreachltd/dovetail-ui/issues/89)).
 - After R01, run `cargo-semver-checks` in CI against the last published version, so a pull request that breaks the API is found before review (D0052).
 - `Cargo.lock` holds yanked versions of `serde` (1.0.229), `pin-project-lite` and `owned_ttf_parser`, which `cargo publish` warns about. Update them before the release, as part of R01.

@@ -124,3 +124,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0050 | `Settings` made with no component building last as long as the thread | Accepted | [M37](M37-easier-app-code.md) |
 | D0051 | Publishing the crates: one job in the release workflow, behind an approval, with trusted publishing after the first release | Accepted | [R01](R01-first-release.md) |
 | D0052 | One version for every crate, published in dependency order, with Cargo's SemVer rules from the first release | Accepted | [R01](R01-first-release.md) |
+| D0053 | On Windows, ask wgpu for Direct3D 12 alone first | Accepted | [M01](M01-window-and-gpu.md) |

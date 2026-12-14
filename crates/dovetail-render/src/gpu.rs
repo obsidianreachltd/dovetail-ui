@@ -110,6 +110,10 @@ impl Gpu {
   /// Sets up the GPU together with the surface of the first window, so
   /// the adapter chosen is one that can draw into that window.
   ///
+  /// On Windows it tries Direct3D 12 alone first, which starts in about
+  /// half the time of every backend at once, and every backend if that
+  /// fails (D0053). `WGPU_BACKEND` chooses instead, when it is set.
+  ///
   /// `display` is the platform's display connection (from winit,
   /// `OwnedDisplayHandle`). Some backends need it, such as OpenGL on Wayland.
   ///
@@ -120,10 +124,39 @@ impl Gpu {
   /// [`GpuError::NoDevice`] when the adapter will not make a device.
   pub fn with_window(
     display: Box<dyn WgpuHasDisplayHandle>,
-    window: impl DisplayAndWindowHandle + 'static,
+    window: impl DisplayAndWindowHandle + Clone + 'static,
     size: PhysicalSize,
   ) -> Result<(Self, WindowSurface), GpuError> {
     let setup = setup_lock();
+    if let Some(backends) = first_choice() {
+      // Direct3D 12 needs no display connection; only OpenGL does.
+      let mut options =
+        wgpu::InstanceDescriptor::new_without_display_handle().with_env();
+      options.backends = backends;
+      let instance = wgpu::Instance::new(options);
+      let made = instance
+        .create_surface(window.clone())
+        .map_err(GpuError::Surface)
+        .and_then(|surface| {
+          request_device(&instance, Some(&surface)).map(|d| (surface, d))
+        });
+      match made {
+        Ok((surface, current)) => {
+          drop(setup);
+          let gpu = Self {
+            instance,
+            current,
+            generation: GpuGeneration(0),
+          };
+          let surface = WindowSurface::from_raw(&gpu, surface, size);
+          return Ok((gpu, surface));
+        },
+        Err(e) => dovetail_core::info!(
+          "gpu",
+          "{backends:?} could not be used, so every backend is tried: {e}"
+        ),
+      }
+    }
     let instance = wgpu::Instance::new(
       wgpu::InstanceDescriptor::new_with_display_handle_from_env(display),
     );
@@ -149,6 +182,25 @@ impl Gpu {
   /// [`GpuError::NoDevice`] when the adapter will not make a device.
   pub fn headless() -> Result<Self, GpuError> {
     let _setup = setup_lock();
+    // As for a window: the first choice alone, then every backend.
+    if let Some(backends) = first_choice() {
+      let mut options = headless_instance();
+      options.backends = backends;
+      let instance = wgpu::Instance::new(options);
+      match request_device(&instance, None) {
+        Ok(current) => {
+          return Ok(Self {
+            instance,
+            current,
+            generation: GpuGeneration(0),
+          });
+        },
+        Err(e) => dovetail_core::info!(
+          "gpu",
+          "{backends:?} could not be used, so every backend is tried: {e}"
+        ),
+      }
+    }
     let instance = wgpu::Instance::new(headless_instance());
     let current = request_device(&instance, None)?;
     Ok(Self {
@@ -265,6 +317,19 @@ fn headless_instance() -> wgpu::InstanceDescriptor {
   options.with_env()
 }
 
+/// The backends tried alone before every backend, unless `WGPU_BACKEND`
+/// chooses (D0053). Making an instance starts every backend it has, so on
+/// Windows, with Vulkan and Direct3D 12 both there, asking for one saves
+/// about half a second. Other systems have one backend that matters
+/// already: Metal on macOS, and on Linux, Vulkan, or OpenGL where there is
+/// no Vulkan.
+fn first_choice() -> Option<wgpu::Backends> {
+  if std::env::var_os("WGPU_BACKEND").is_some() {
+    return None;
+  }
+  cfg!(windows).then_some(wgpu::Backends::DX12)
+}
+
 /// Held while a GPU instance, device or the painter's pipelines are made,
 /// so only one thread does it at a time. NVIDIA's Vulkan driver on Windows
 /// has hung when several threads did it at once.
@@ -321,6 +386,15 @@ fn request_device(
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn windows_tries_direct3d_12_alone_first() {
+    if std::env::var_os("WGPU_BACKEND").is_some() {
+      return;
+    }
+    let expected = cfg!(windows).then_some(wgpu::Backends::DX12);
+    assert_eq!(first_choice(), expected);
+  }
 
   #[test]
   fn headless_gpus_do_not_name_their_objects() {
