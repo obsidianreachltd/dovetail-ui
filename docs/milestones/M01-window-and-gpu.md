@@ -59,6 +59,19 @@ Opens windows with winit and draws into them with wgpu on Windows, Linux and mac
 - **Rejected:** leaking old surfaces: a window can have only one swapchain.
 - **Rejected:** one device per window: no shared resources and more memory.
 
+### D0053 — On Windows, ask wgpu for Direct3D 12 alone first (Accepted, 2026-12-14)
+
+- **Decision:** on Windows, `Gpu::with_window` and `Gpu::headless` make a wgpu instance with only Direct3D 12. If no adapter or device comes from it, they make one with every backend, as before, and log why. `WGPU_BACKEND`, when set, chooses as it did. Other systems keep wgpu's default.
+- **Why:** a wgpu instance starts every backend it has, and on Windows that is both Vulkan and Direct3D 12. On the NVIDIA desktop in [R01](R01-first-release.md)'s Notes, a bare window took 1059 ms to its first frame with every backend. It takes 565 ms with Direct3D 12 alone, and 810 ms with Vulkan alone ([#88](https://github.com/obsidianreachltd/dovetail-ui/issues/88)). Frame times are the same on both.
+- **Consequences:**
+  - Windows draws with Direct3D 12 where it used to choose Vulkan, as CI's Windows runner already did. Every example's self-test, and the GPU image tests, pass on both;
+  - a machine whose Direct3D 12 cannot be used still starts, on whatever wgpu finds, after the time the first try took;
+  - the first try has no display connection, which only OpenGL needs, so the fallback keeps it.
+- **Rejected:**
+  - Vulkan alone on Windows: 250 ms slower than Direct3D 12 to start, because making a Vulkan instance loads the driver's layers;
+  - one backend alone on every system: macOS has only Metal anyway, and on Linux, Vulkan alone would leave the machines that have only OpenGL to the fallback, for a start that is already about 150 ms in CI;
+  - making the GPU on another thread while the window opens: the window is made in 30 to 50 ms, so it would hide little, and the GPU must be made with the window's surface.
+
 ## Built
 
 - `Cargo.toml`: winit `=0.30.13` and wgpu `=30.0.2`, used only by `dovetail-desktop` and `dovetail-render` (and by applications through `dovetail::render::wgpu`).
@@ -71,6 +84,7 @@ Opens windows with winit and draws into them with wgpu on Windows, Linux and mac
 - `examples/window`: clears a window to a colour. Keys: `N` new window, `C` colour, `L` simulate device loss, `Esc` close.
 - `examples/window/src/self_test.rs`: `--self-test` runs checklist items 1, 2 and 4–7 below.
 - CI `window-self-test` job: runs the window self-test and `cargo test -p dovetail-render --features device-loss-testing -- --ignored` on all three systems.
+- `Gpu::with_window` and `Gpu::headless` try Direct3D 12 alone first on Windows, then every backend ([D0053](#d0053--on-windows-ask-wgpu-for-direct3d-12-alone-first)).
 
 ## Left to do
 
@@ -88,7 +102,7 @@ Checklist, for `cargo run -p example-window`:
 
 ## Notes
 
-- wgpu chooses its default backend; `WGPU_BACKEND` overrides it. Seen: Vulkan on Windows (NVIDIA), Metal on the macOS runner (Apple Paravirtual device), software Vulkan (lavapipe) on the Linux runner.
+- wgpu chooses its default backend, except that Windows tries Direct3D 12 alone first ([D0053](#d0053--on-windows-ask-wgpu-for-direct3d-12-alone-first)); `WGPU_BACKEND` overrides both. Seen before D0053: Vulkan on Windows (NVIDIA), Metal on the macOS runner (Apple Paravirtual device), software Vulkan (lavapipe) on the Linux runner.
 - The self-test passes on both Vulkan and DX12 on Windows.
 - A real driver reset has not been tested, only the simulated loss.
 - macOS trap: a frame asked for straight after restoring a window is skipped, because the window still counts as hidden. Windows now draw again when they become visible, and the self-test asks for a frame every half second after restoring.
