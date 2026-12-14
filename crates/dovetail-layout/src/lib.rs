@@ -548,6 +548,9 @@ pub struct Layout {
   layers: Vec<usize>,
   /// The window's direction, where nothing in the tree gives one.
   direction: LayoutDirection,
+  /// What the last update laid out, while nothing has changed since: the
+  /// tree's revision, the window's size and its direction.
+  done: Option<(u64, f32, f32, LayoutDirection)>,
 }
 
 impl Layout {
@@ -586,6 +589,14 @@ impl Layout {
     height: f32,
     measure: &dyn Measure,
   ) -> LayoutChanges {
+    // Nothing has changed since the last update, so every box would be
+    // reused and nothing painted again.
+    let now = (tree.revision(), width, height, self.direction);
+    if self.done == Some(now) {
+      let boxes = self.boxes.len();
+      let stats = LayoutStats { boxes, laid_out: 0, reused: boxes };
+      return LayoutChanges { damage: Vec::new(), stats };
+    }
     // Children are built before their parent, so the root is the last box.
     let mut nodes = Vec::new();
     let mut root_box = None;
@@ -713,7 +724,8 @@ impl Layout {
         *c = order[*c];
       }
     }
-    self.scroll = scroll::settle(&mut boxes, &self.scroll, measure);
+    let old_scroll = std::mem::take(&mut self.scroll);
+    self.scroll = scroll::settle(&mut boxes, &old_scroll, measure);
 
     // Damage: what moved, changed size or changed look, added or removed.
     let mut damage = Vec::new();
@@ -760,6 +772,8 @@ impl Layout {
     self.boxes = boxes;
     self.cache = cache;
     self.painted = painted;
+    // Settling may have changed an offset, which the next update places.
+    self.done = (self.scroll == old_scroll).then_some(now);
     LayoutChanges { damage, stats }
   }
 
