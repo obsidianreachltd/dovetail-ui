@@ -236,8 +236,10 @@ jobs:
 
   # Packages the documents example with `dovetail build --package`,
   # installs it as a user would, checks what was installed, runs the
-  # installed copy's self-test, and uninstalls it (M27). The packages are
-  # kept as artifacts.
+  # installed copy's self-test, and uninstalls it (M27). Then the same for
+  # R01's validation editor. Each is checked before the next is packaged,
+  # because package-check takes the newest package. The packages are kept
+  # as artifacts.
   package:
     name: package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -282,6 +284,25 @@ jobs:
             target/dovetail/package/*.dmg
             target/dovetail/package/*.tar.gz
             target/dovetail/package/*.AppImage
+          if-no-files-found: error
+      - name: Package the validation editor (R01)
+        shell: bash
+        working-directory: examples/document-editor
+        run: cargo run -p dovetail-cli --bin dovetail -- build --package
+      - name: Install, check, self-test and uninstall the editor
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run -p package-check -- --project examples/document-editor --open examples/document-editor/sample.dpcb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: board-designer-${{ runner.os }}
+          path: |
+            target/dovetail/package/Board?Designer*setup.exe
+            target/dovetail/package/Board?Designer*.dmg
+            target/dovetail/package/document-editor-*.tar.gz
+            target/dovetail/package/document-editor-*.AppImage
           if-no-files-found: error
 
   # Builds the `dovetail` command's release archive for this system, then
