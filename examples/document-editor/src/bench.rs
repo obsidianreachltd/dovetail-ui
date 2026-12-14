@@ -225,6 +225,39 @@ fn frames_part(file: &Path) -> ExitCode {
       .collect(),
   );
   row("Save the large board's file", save);
+  // The parts of a save: the same bytes written whole, as a save writes
+  // them, and written and renamed without being flushed to the disk.
+  let bytes = std::fs::read(&saved).expect("the saved board reads back");
+  let time_writes = |write: &dyn Fn() -> std::io::Result<()>| {
+    median(
+      (0..5)
+        .map(|_| {
+          let start = Instant::now();
+          write().expect("the board's bytes are written");
+          start.elapsed()
+        })
+        .collect(),
+    )
+  };
+  let whole = time_writes(&|| dovetail::write_whole(&saved, &bytes));
+  row(
+    "Of a save: its bytes written whole, flushed to the disk",
+    whole,
+  );
+  let fresh = saved.with_file_name("unflushed.dpcb");
+  let unflushed = time_writes(&|| {
+    std::fs::write(&fresh, &bytes)?;
+    std::fs::rename(&fresh, &saved)
+  });
+  row(
+    "Of a save: its bytes written and renamed, not flushed",
+    unflushed,
+  );
+  let text = time_writes(&|| {
+    std::hint::black_box(editor().doc.read(crate::board::Board::to_text));
+    Ok(())
+  });
+  row("Of a save: the board made into text", text);
   ExitCode::SUCCESS
 }
 
