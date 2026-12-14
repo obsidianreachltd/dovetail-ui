@@ -6,6 +6,37 @@
 //! component, and are built on elements (`dovetail_core::Element`). Their
 //! colours, text and shapes come from the nearest theme (M14,
 //! `dovetail_theme::theme`).
+//!
+//! This form asks for a name and greets it. The test drives it as a user
+//! would, with no window, through `dovetail-testing`:
+//!
+//! ```
+//! # extern crate dovetail_core as dovetail;
+//! use dovetail::{Role, View, use_state};
+//! use dovetail_controls::{Button, Column, Text, TextField};
+//! use dovetail_macros::{component, ui};
+//! use dovetail_testing::{TestUi, role, text};
+//!
+//! #[component]
+//! fn Greeting() -> View {
+//!   let name = use_state(String::new);
+//!   let greeting = use_state(String::new);
+//!   let greet = move |()| greeting.set(format!("Hello, {}", name.get()));
+//!   ui! {
+//!     Column {
+//!       TextField { label: "Name", bind: name }
+//!       Button { text: "Greet", on_click: greet }
+//!       Text { value: greeting.get() }
+//!     }
+//!   }
+//! }
+//!
+//! let mut ui = TestUi::new(ui! { Greeting {} });
+//! ui.focus(role(Role::TextInput).label("Name"));
+//! ui.type_text("Ada");
+//! ui.click(role(Role::Button).label("Greet"));
+//! assert!(ui.has(text("Hello, Ada")));
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;
@@ -131,6 +162,32 @@ pub fn Text(
 ///
 /// `kind` says how much it stands out (M35): outlined by default, filled
 /// with the accent for the main action, or quiet.
+///
+/// This button counts its clicks:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_controls::{Button, ButtonKind};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Counter() -> View {
+///   let clicks = use_state(|| 0);
+///   ui! {
+///     Button {
+///       text: format!("Clicked {}", clicks.get()),
+///       kind: ButtonKind::Filled,
+///       on_click: move |()| clicks.update(|n| *n += 1),
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Counter {} });
+/// ui.click(role(Role::Button).label("Clicked 0"));
+/// assert!(ui.has(role(Role::Button).label("Clicked 1")));
+/// ```
 #[component]
 pub fn Button(
   #[prop(into)] text: String,

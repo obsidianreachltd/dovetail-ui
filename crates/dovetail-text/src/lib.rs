@@ -13,6 +13,23 @@
 //!   directions is put in order by the bidirectional algorithm (M13,
 //!   D0018).
 //!
+//! This shapes a word with the system's fonts. A system with no fonts
+//! that can be read gives a line with no glyphs:
+//!
+//! ```
+//! use dovetail_text::Fonts;
+//!
+//! let fonts = Fonts::system();
+//! let line = fonts.shape("Hello", 16.0);
+//! assert_eq!(line.len, 5);
+//! if !fonts.is_empty() {
+//!   assert_eq!(line.glyphs.len(), 5);
+//!   assert!(line.width > 0.0);
+//!   // The caret after the last letter is at the end of the line.
+//!   assert_eq!(line.caret_x(5), line.width);
+//! }
+//! ```
+//!
 //! [D0002]: https://github.com/obsidianreachltd/dovetail-ui/blob/main/docs/decisions/D0002-build-own-stack.md
 
 mod bidi;

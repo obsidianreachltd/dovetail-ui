@@ -107,6 +107,8 @@ After the first release, on crates.io, add a trusted publisher to each crate: th
 
 CI's `crates package` job builds every crate from its package on each pull request, as crates.io will.
 
+The order the crates are published in, and what each kind of release may change, are in [releases](docs/architecture/releases.md). Choose the version from it before tagging. A pull request that breaks the API says so in its description.
+
 ## Repository rules
 
 GitHub rulesets protect `main` and the release tags. They are kept in `.github/rulesets/`, and imported in the repository's Settings, under Rules, then Rulesets, with "Import a ruleset". GitHub does not read the files from there: after changing one, import it again and remove the old ruleset.

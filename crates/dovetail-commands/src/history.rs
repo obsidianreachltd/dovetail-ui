@@ -47,6 +47,44 @@ impl std::fmt::Debug for Steps {
 ///
 /// Components that show it (such as the Undo menu item) are built again
 /// when it changes.
+///
+/// An edit done through the history, then undone and redone:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_commands::History;
+/// use dovetail_controls::{Button, Column, Text};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role, text};
+///
+/// #[component]
+/// fn Name() -> View {
+///   let name = use_state(|| "Ann".to_string());
+///   let history = use_state(History::new).get();
+///   let rename = move |()| {
+///     let set = move || name.set("Bob".into());
+///     let back = move || name.set("Ann".into());
+///     history.apply("Rename", set, back);
+///   };
+///   ui! {
+///     Column {
+///       Text { value: name.get() }
+///       Button { text: "Rename", on_click: rename }
+///       Button { text: "Undo", on_click: move |()| { history.undo(); } }
+///       Button { text: "Redo", on_click: move |()| { history.redo(); } }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Name {} });
+/// ui.click(role(Role::Button).label("Rename"));
+/// assert!(ui.has(text("Bob")));
+/// ui.click(role(Role::Button).label("Undo"));
+/// assert!(ui.has(text("Ann")));
+/// ui.click(role(Role::Button).label("Redo"));
+/// assert!(ui.has(text("Bob")));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct History(Signal<Steps>);
 

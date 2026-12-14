@@ -231,6 +231,24 @@ pub struct Styles {
 
 /// A rich text document: paragraphs of runs. There is always at least
 /// one paragraph.
+///
+/// This types a second paragraph, makes the first a heading, and writes
+/// the document as HTML:
+///
+/// ```
+/// use dovetail_richtext::{Block, RichDocument, RunStyle};
+///
+/// let mut doc = RichDocument::plain("Notes");
+/// let end = doc.len();
+/// doc.insert(end, "\nBuy milk", &RunStyle::default());
+/// assert_eq!(doc.paragraphs().len(), 2);
+///
+/// doc.reformat(0..0, |f| f.block = Block::Heading(1));
+/// assert_eq!(doc.to_html(), "<h1>Notes</h1><p>Buy milk</p>");
+///
+/// doc.delete(0..6);
+/// assert_eq!(doc.text(), "Buy milk");
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct RichDocument {
   /// The paragraphs, in order. Never empty.

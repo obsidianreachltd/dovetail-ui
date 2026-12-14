@@ -106,6 +106,13 @@ pub struct TextLines {
 }
 
 /// Each paragraph of `text` with the byte it starts at.
+///
+/// ```
+/// use dovetail_layout::paragraphs;
+///
+/// let found: Vec<_> = paragraphs("ab\n\ncd").collect();
+/// assert_eq!(found, [(0, "ab"), (3, ""), (4, "cd")]);
+/// ```
 pub fn paragraphs(text: &str) -> impl Iterator<Item = (usize, &str)> {
   let mut start = 0;
   text.split('\n').map(move |p| {
@@ -540,6 +547,27 @@ fn spans_by_paragraph(
 /// lines up across `box_width` when given (otherwise across the widest
 /// line). Paragraphs that have not changed since they were last laid out
 /// are reused.
+///
+/// This wraps text to 45 pixels, where each character is 6 pixels wide:
+///
+/// ```
+/// use dovetail_layout::{FixedPitch, TextStyle, lay_out};
+///
+/// let text = "one two three";
+/// let lines = lay_out(
+///   text,
+///   TextStyle::from(10.0),
+///   None,
+///   Some(45.0),
+///   None,
+///   &FixedPitch::default(),
+/// );
+/// let shown: Vec<_> =
+///   lines.lines.iter().map(|l| text[l.range.clone()].trim()).collect();
+/// assert_eq!(shown, ["one two", "three"]);
+/// assert_eq!(lines.height, 25.0);
+/// assert_eq!(lines.line_of(9), Some(1));
+/// ```
 pub fn lay_out(
   text: impl Into<std::rc::Rc<str>>,
   base: TextStyle,

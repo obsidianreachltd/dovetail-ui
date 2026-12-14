@@ -17,6 +17,42 @@
 //!   each change in the application's `History`, so it can be undone.
 //! - Assistive tools are told where each row is in the whole collection,
 //!   not only among the rows made.
+//!
+//! A list of a hundred thousand rows makes only the few in sight. A click
+//! selects a row, and Down moves to the next:
+//!
+//! ```
+//! # extern crate dovetail_core as dovetail;
+//! use dovetail::{NamedKey, Role, View, use_state};
+//! use dovetail_controls::{Column, Text};
+//! use dovetail_data::{DataList, RowState, Selection, SelectionMode};
+//! use dovetail_macros::{component, ui};
+//! use dovetail_testing::{TestUi, role, text};
+//!
+//! #[component]
+//! fn Numbers() -> View {
+//!   let selection = use_state(|| Selection::new(SelectionMode::Single)).get();
+//!   // Rows have no keys of their own here, so a row's key is its index.
+//!   let on = selection.current_index(100_000, &|i| i.into());
+//!   ui! {
+//!     Column {
+//!       Text { value: format!("on {on:?}") }
+//!       DataList {
+//!         count: 100_000,
+//!         row: |i: usize, _: &RowState| View::text(format!("Row {i}")),
+//!         selection: selection,
+//!         label: "Numbers",
+//!       }
+//!     }
+//!   }
+//! }
+//!
+//! let mut ui = TestUi::new(ui! { Numbers {} });
+//! assert!(ui.find_all(role(Role::ListBoxOption)).len() < 100);
+//! ui.click(text("Row 2"));
+//! ui.key(NamedKey::ArrowDown);
+//! assert!(ui.has(text("on Some(3)")));
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;

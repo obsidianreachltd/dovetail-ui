@@ -502,6 +502,22 @@ pub struct RowLook {
 
 /// Values an application adds to a theme for its own widgets, by type,
 /// as Flutter's `ThemeExtension`.
+///
+/// The look of an application's own gauge, kept in the theme:
+///
+/// ```
+/// use dovetail_theme::ThemeData;
+///
+/// #[derive(Debug, PartialEq)]
+/// struct GaugeTheme {
+///   needle_width: f32,
+/// }
+///
+/// let data = ThemeData::light().with_extension(GaugeTheme { needle_width: 2.0 });
+/// let gauge = data.extensions.get::<GaugeTheme>();
+/// assert_eq!(gauge, Some(&GaugeTheme { needle_width: 2.0 }));
+/// assert_eq!(ThemeData::light().extensions.get::<GaugeTheme>(), None);
+/// ```
 #[derive(Clone, Default)]
 pub struct Extensions(Rc<Vec<(TypeId, Rc<dyn Any>)>>);
 
@@ -830,6 +846,22 @@ pub struct RichTextLook {
 
 /// Everything a theme holds: colours, text, shapes, spacing, the look of
 /// each kind of control, and the application's own extensions.
+///
+/// A dark, compact theme from a purple seed colour, whose text can be read
+/// on its background:
+///
+/// ```
+/// use dovetail_core::Color;
+/// use dovetail_theme::color::contrast;
+/// use dovetail_theme::{Brightness, Density, TEXT_CONTRAST, ThemeData};
+///
+/// let data = ThemeData::from_seed(Color::hex(0x8839ef), Brightness::Dark)
+///   .with_density(Density::Compact);
+/// assert!(data.is_dark());
+/// assert_eq!(data.text.ui.size, 13.0);
+/// let c = &data.colors;
+/// assert!(contrast(c.on_surface, c.surface) >= TEXT_CONTRAST);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThemeData {
   /// The colours, by role.

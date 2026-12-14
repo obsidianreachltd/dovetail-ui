@@ -35,7 +35,30 @@ pub struct FileType {
   pub role: String,
 }
 
-/// An application's identity, as packaging needs it.
+/// An application's identity, as packaging needs it. It is usually read
+/// with [`Identity::read`], but can be made by hand:
+///
+/// ```
+/// use std::path::PathBuf;
+/// use dovetail_package::Identity;
+///
+/// let identity = Identity {
+///   package: "board-editor".into(),
+///   program: "board-editor".into(),
+///   name: "Board Editor".into(),
+///   id: "com.example.board-editor".into(),
+///   publisher: "Example Ltd".into(),
+///   version: "1.2.0-beta".into(),
+///   description: "Boards of parts".into(),
+///   icon: None,
+///   file_types: Vec::new(),
+///   folder: PathBuf::from("."),
+/// };
+/// // Windows wants four numbers; a part that is not one counts as 0.
+/// assert_eq!(identity.version_numbers(), [1, 2, 0, 0]);
+/// // The same id always gives the same activator.
+/// assert_eq!(identity.activator(), identity.clone().activator());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
   /// The Cargo package.
@@ -70,6 +93,19 @@ impl Identity {
   /// [`PackageErrorKind::Identity`](crate::PackageErrorKind::Identity) when
   /// Cargo fails, there is no such package, or its identity is missing or
   /// wrong.
+  ///
+  /// This reads the identity of the package `board-editor` in the project
+  /// in the current folder. It does not run here, as it needs that
+  /// project:
+  ///
+  /// ```no_run
+  /// use std::path::Path;
+  /// use dovetail_package::Identity;
+  ///
+  /// let identity = Identity::read(Path::new("."), Some("board-editor"))?;
+  /// assert_eq!(identity.package, "board-editor");
+  /// # Ok::<(), dovetail_package::PackageError>(())
+  /// ```
   pub fn read(
     project: &Path,
     package: Option<&str>,

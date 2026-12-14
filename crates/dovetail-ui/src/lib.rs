@@ -26,6 +26,57 @@
 //! dovetail::run("Greeting", ui! { Greeting { name: "Ada" } }).expect("window");
 //! ```
 //!
+//! # A whole application
+//!
+//! A component keeps its state with [`use_state`]. Its view reads the
+//! state, so it is built again when the state changes. The `main` of a
+//! small counter is one call:
+//!
+//! ```no_run
+//! use dovetail::prelude::*;
+//!
+//! #[component]
+//! fn Counter() -> View {
+//!   let count = use_state(|| 0);
+//!   ui! {
+//!     Column {
+//!       Text { value: count.map(|n| format!("Count: {n}")) }
+//!       Button { text: "Add one", on_click: move |_| count.update(|n| *n += 1) }
+//!     }
+//!   }
+//! }
+//!
+//! fn main() -> Result<(), dovetail::desktop::Error> {
+//!   dovetail::run("Counter", ui! { Counter {} })
+//! }
+//! ```
+//!
+//! The same component runs with no window in a test, through
+//! `dovetail-testing`. The test finds the button as a screen reader would,
+//! clicks it, and checks the text:
+//!
+//! ```
+//! use dovetail::Role;
+//! use dovetail::prelude::*;
+//! use dovetail_testing::{TestUi, role, text};
+//!
+//! # #[component]
+//! # fn Counter() -> View {
+//! #   let count = use_state(|| 0);
+//! #   ui! {
+//! #     Column {
+//! #       Text { value: count.map(|n| format!("Count: {n}")) }
+//! #       Button { text: "Add one", on_click: move |_| count.update(|n| *n += 1) }
+//! #     }
+//! #   }
+//! # }
+//! let mut ui = TestUi::new(ui! { Counter {} });
+//! ui.find(text("Count: 0"));
+//! ui.click(role(Role::Button).label("Add one"));
+//! ui.click(role(Role::Button).label("Add one"));
+//! ui.find(text("Count: 2"));
+//! ```
+//!
 //! The code that `#[component]` and `ui!` generate refers to this crate as
 //! `::dovetail`. The core API is re-exported at the root for that reason.
 

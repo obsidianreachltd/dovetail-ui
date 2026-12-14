@@ -8,6 +8,19 @@
 //! right-to-left layout (M22). The alignment icons are not: they show the
 //! left and right of the text, which stay where they are. Nor is the
 //! numbered list, whose numbers would be drawn backwards.
+//!
+//! This finds icons by name and shows that each is made once:
+//!
+//! ```
+//! use dovetail_image::icons;
+//!
+//! assert_eq!(icons::save(), icons::save());
+//! assert!(icons::undo().points());
+//!
+//! let (_, open) = icons::ALL.iter().find(|(n, _)| *n == "open").unwrap();
+//! assert_eq!(open(), icons::open());
+//! assert!(icons::svg("open").unwrap().starts_with("<svg"));
+//! ```
 
 use std::sync::OnceLock;
 

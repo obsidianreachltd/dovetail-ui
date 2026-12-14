@@ -127,6 +127,24 @@ pub fn stroke_of(width: f32) -> Stroke {
 /// Draw in points from the page's top-left corner, with y down. Text is
 /// shaped with the system's fonts, as on the screen, and kept as text.
 /// Colours come from the application, usually its theme.
+///
+/// A filled box, a line and a circle, in the theme's colours:
+///
+/// ```
+/// use dovetail_layout::Rect;
+/// use dovetail_print::{PageCanvas, PageSetup, circle_path};
+/// use dovetail_theme::ThemeData;
+///
+/// let colors = ThemeData::light().colors;
+/// let mut canvas = PageCanvas::new(PageSetup::default().size());
+/// let bar = Rect::new(36.0, 36.0, 200.0, 40.0);
+/// canvas.fill_rect(bar, colors.primary_container);
+/// canvas.line((36.0, 90.0), (236.0, 90.0), 0.5, colors.outline);
+/// canvas.stroke(circle_path((136.0, 160.0), 40.0), 1.0, colors.primary);
+/// let page = canvas.finish();
+/// assert_eq!(page.size, PageSetup::default().size());
+/// assert_eq!(page.commands.len(), 3);
+/// ```
 #[derive(Debug)]
 pub struct PageCanvas {
   size: (f32, f32),

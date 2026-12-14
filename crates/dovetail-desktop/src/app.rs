@@ -147,6 +147,19 @@ impl From<GpuError> for Error {
 pub struct WindowId(winit::window::WindowId);
 
 /// How a new window should look.
+///
+/// These options open a window titled "Tools", 300 by 500, near the top
+/// left of the screen:
+///
+/// ```
+/// use dovetail_desktop::{Size, WindowOptions};
+///
+/// let options = WindowOptions::new("Tools")
+///   .with_size((300.0, 500.0))
+///   .with_position((40.0, 40.0));
+/// assert_eq!(options.size, Size::new(300.0, 500.0));
+/// assert!(!options.modal);
+/// ```
 #[derive(Clone, Debug)]
 pub struct WindowOptions {
   /// The title shown in the title bar.

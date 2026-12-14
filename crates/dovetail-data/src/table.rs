@@ -117,6 +117,62 @@ fn next_sort(
 /// narrower and wider. `on_resize` is told each column's new width.
 ///
 /// Rows are chosen as in [`DataList`](crate::DataList).
+///
+/// A table that sorts its rows when a header is pressed:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, SortOrder, View, use_state};
+/// use dovetail_data::{
+///   DataTable, RowState, Selection, SelectionMode, Sort, TableColumn,
+/// };
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role, text};
+///
+/// #[component]
+/// fn Files() -> View {
+///   let files = use_state(|| vec![("b.txt", 20), ("a.txt", 10)]);
+///   let sort = use_state(|| None::<Sort>);
+///   let selection = use_state(|| Selection::new(SelectionMode::Single)).get();
+///   let on_sort = move |s: Sort| {
+///     files.update(|f| {
+///       match s.column {
+///         0 => f.sort_by_key(|row| row.0),
+///         _ => f.sort_by_key(|row| row.1),
+///       }
+///       if s.order == SortOrder::Descending {
+///         f.reverse();
+///       }
+///     });
+///     sort.set(Some(s));
+///   };
+///   ui! {
+///     DataTable {
+///       columns: vec![
+///         TableColumn::new("Name", 120.0),
+///         TableColumn::new("Size", 80.0),
+///       ],
+///       count: files.get().len(),
+///       cell: move |row: usize, column: usize, _: &RowState| {
+///         let (name, size) = files.get()[row];
+///         match column {
+///           0 => View::text(name),
+///           _ => View::text(format!("{size} kB")),
+///         }
+///       },
+///       selection: selection,
+///       sort: sort.get(),
+///       on_sort: on_sort,
+///       label: "Files",
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Files {} });
+/// ui.click(role(Role::ColumnHeader).label("Name"));
+/// let top = |name: &str| ui.find(text(name)).rect().y;
+/// assert!(top("a.txt") < top("b.txt"), "sorted by name");
+/// ```
 #[component]
 pub fn DataTable(
   columns: Vec<TableColumn>,

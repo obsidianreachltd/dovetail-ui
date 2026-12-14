@@ -14,6 +14,41 @@
 //! [`Layout::set_direction`] for the window, from a component that
 //! provides a [`LayoutDirection`], such as `Localised`, and from
 //! [`Element::direction`].
+//!
+//! This lays out a row of two squares, 10 pixels apart, in a window 200 by
+//! 100:
+//!
+//! ```
+//! # use dovetail_core::{BuildContext, Component};
+//! # // Shows the view it is given.
+//! # struct Show;
+//! # impl Component for Show {
+//! #   type Props = View;
+//! #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+//! #     view.clone()
+//! #   }
+//! # }
+//! use dovetail_core::{Element, ElementKind, Length, Style, Tree, View};
+//! use dovetail_layout::{FixedPitch, Layout};
+//!
+//! let square = |side| {
+//!   let size = Length::Fixed(side);
+//!   let style = Style { width: size, height: size, ..Style::default() };
+//!   View::from(Element::new(ElementKind::Box).style(style))
+//! };
+//! let row = Element::new(ElementKind::Row)
+//!   .style(Style { gap: 10.0, ..Style::default() })
+//!   .children([square(20.0), square(30.0)]);
+//! let mut tree = Tree::new();
+//! tree.mount(View::component::<Show>(row.into()));
+//!
+//! let mut layout = Layout::new();
+//! layout.update(&tree, 200.0, 100.0, &FixedPitch::default());
+//! let rects: Vec<_> = layout.boxes().iter().map(|b| b.rect).collect();
+//! assert_eq!((rects[0].width, rects[0].height), (200.0, 100.0));
+//! assert_eq!((rects[1].x, rects[1].width), (0.0, 20.0));
+//! assert_eq!((rects[2].x, rects[2].width), (30.0, 30.0));
+//! ```
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -44,6 +79,17 @@ pub const DEFAULT_FONT_SIZE: f32 = 14.0;
 
 /// The font text is shown in: its size and weight (M14), and whether it is
 /// italic and its family (M26).
+///
+/// A size alone makes regular text in the sans-serif family:
+///
+/// ```
+/// use dovetail_layout::{FontFamily, FontWeight, TextStyle};
+///
+/// let bold = TextStyle { weight: FontWeight::BOLD, ..TextStyle::from(16.0) };
+/// assert_eq!(bold.size, 16.0);
+/// assert!(!bold.italic);
+/// assert_eq!(bold.family, FontFamily::SansSerif);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
   /// Font size in logical pixels.
@@ -79,6 +125,32 @@ pub struct LineMetrics {
 }
 
 /// Measures text for layout.
+///
+/// Only [`Measure::text`] must be written; the rest follow from it. This
+/// measure makes every character as wide as the font is tall:
+///
+/// ```
+/// use dovetail_core::Size;
+/// use dovetail_layout::{Measure, TextStyle};
+///
+/// struct Square;
+///
+/// impl Measure for Square {
+///   fn text(&self, text: &str, font: TextStyle) -> Size {
+///     let widest = text.split('\n').map(|l| l.chars().count()).max();
+///     let lines = text.split('\n').count();
+///     Size::new(
+///       widest.unwrap_or(0) as f32 * font.size,
+///       lines as f32 * font.size,
+///     )
+///   }
+/// }
+///
+/// let font = TextStyle::from(10.0);
+/// assert_eq!(Square.text("abc\nd", font), Size::new(30.0, 20.0));
+/// assert_eq!(Square.caret_x("abc", font, 2), 20.0);
+/// assert_eq!(Square.byte_at("abc", font, 12.0), 1);
+/// ```
 pub trait Measure {
   /// The width and height of `text` in `font`. Each `\n` starts a new
   /// line; lines do not wrap.
@@ -198,6 +270,18 @@ pub trait Measure {
 /// Fixed-pitch measuring, as the built-in M04 font draws (D0012): every
 /// character is `advance` × the font size wide, and a line is `line` × the
 /// font size high.
+///
+/// It needs no fonts, so tests use it to lay out text the same way on every
+/// system:
+///
+/// ```
+/// use dovetail_core::Size;
+/// use dovetail_layout::{FixedPitch, Measure, TextStyle};
+///
+/// let measure = FixedPitch::default(); // 0.6 wide, 1.25 high
+/// let size = measure.text("Hello\nyou", TextStyle::from(10.0));
+/// assert_eq!(size, Size::new(30.0, 25.0));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FixedPitch {
   /// Width of each character, as a share of the font size.
@@ -419,6 +503,37 @@ struct Node {
 }
 
 /// The box tree and its cached layout.
+///
+/// An update that changes nothing reuses every box and paints nothing
+/// again:
+///
+/// ```
+/// # use dovetail_core::{BuildContext, Component};
+/// # // Shows the view it is given.
+/// # struct Show;
+/// # impl Component for Show {
+/// #   type Props = View;
+/// #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+/// #     view.clone()
+/// #   }
+/// # }
+/// use dovetail_core::{Element, ElementKind, Tree, View};
+/// use dovetail_layout::{FixedPitch, Layout};
+///
+/// let mut tree = Tree::new();
+/// let column = Element::new(ElementKind::Column)
+///   .children([View::text("One"), View::text("Two")]);
+/// tree.mount(View::component::<Show>(column.into()));
+///
+/// let mut layout = Layout::new();
+/// let first = layout.update(&tree, 300.0, 200.0, &FixedPitch::default());
+/// assert_eq!(first.stats.boxes, 3);
+/// assert!(first.damage_bounds().is_some());
+///
+/// let again = layout.update(&tree, 300.0, 200.0, &FixedPitch::default());
+/// assert_eq!(again.stats.laid_out, 0);
+/// assert_eq!(again.damage_bounds(), None);
+/// ```
 #[derive(Debug, Default)]
 pub struct Layout {
   boxes: Vec<LayoutBox>,
@@ -650,6 +765,38 @@ impl Layout {
 
   /// The press handler of the element under the point, if any: the topmost
   /// box there, or the nearest element above it that has one.
+  ///
+  /// This finds what is under a press, and calls its handler:
+  ///
+  /// ```
+  /// # use dovetail_core::{BuildContext, Component};
+  /// # struct Show;
+  /// # impl Component for Show {
+  /// #   type Props = View;
+  /// #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+  /// #     view.clone()
+  /// #   }
+  /// # }
+  /// use std::cell::Cell;
+  /// use std::rc::Rc;
+  ///
+  /// use dovetail_core::{Callback, Element, ElementKind, Tree, View};
+  /// use dovetail_layout::{FixedPitch, Layout};
+  ///
+  /// let pressed = Rc::new(Cell::new(false));
+  /// let p = Rc::clone(&pressed);
+  /// let button = Element::new(ElementKind::Box)
+  ///   .on_press(Callback::new(move |()| p.set(true)))
+  ///   .children([View::text("OK")]);
+  /// let mut tree = Tree::new();
+  /// tree.mount(View::component::<Show>(button.into()));
+  /// let mut layout = Layout::new();
+  /// layout.update(&tree, 100.0, 50.0, &FixedPitch::default());
+  ///
+  /// layout.hit_test(5.0, 5.0).unwrap().call(());
+  /// assert!(pressed.get());
+  /// assert!(layout.hit_test(500.0, 5.0).is_none());
+  /// ```
   pub fn hit_test(
     &self,
     x: f32,

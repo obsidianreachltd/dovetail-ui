@@ -26,6 +26,24 @@ pub(super) const ROOT_SIZE: (f32, f32) = (1.0, 1.0);
 ///
 /// When the system has no event loop or windows to give, or the GPU cannot
 /// be set up.
+///
+/// This application has one window, which says hello. It ends when the
+/// window closes, except on macOS:
+///
+/// ```no_run
+/// use dovetail_core::{View, Window, WindowProps};
+///
+/// let root = View::component::<Window>(WindowProps {
+///   title: "Hello".into(),
+///   size: (480.0, 320.0).into(),
+///   children: vec![View::text("Hello, world")],
+///   ..WindowProps::default()
+/// });
+/// dovetail_desktop::run_windows(root).expect("the windows ran");
+/// ```
+///
+/// With `ui!` the root is usually a component of the application's own,
+/// such as `ui! { App {} }`, which shows its `Window`s.
 pub fn run_windows(root: View) -> Result<(), Error> {
   super::run(Root { root, policy: ExitPolicy::default() })
 }
@@ -35,6 +53,20 @@ pub fn run_windows(root: View) -> Result<(), Error> {
 /// # Errors
 ///
 /// As [`run_windows`].
+///
+/// This application keeps running with no window open, on every system,
+/// as one that lives in the tray does:
+///
+/// ```no_run
+/// use dovetail_core::{View, Window, WindowProps};
+/// use dovetail_desktop::{ExitPolicy, run_windows_with};
+///
+/// let root = View::component::<Window>(WindowProps {
+///   title: "Clock".into(),
+///   ..WindowProps::default()
+/// });
+/// run_windows_with(root, ExitPolicy::KeepRunning).expect("the windows ran");
+/// ```
 pub fn run_windows_with(
   root: View,
   policy: ExitPolicy,

@@ -238,6 +238,25 @@ const EDGE_SHARE: f32 = 0.25;
 
 /// The whole docking layout: the main window's tree, and the floating
 /// stacks.
+///
+/// A layout changed and saved as text, with no windows:
+///
+/// ```
+/// use dovetail_docking::{
+///   Axis, DockLayout, Node, Place, Side, StackAt, TabStack,
+/// };
+///
+/// let mut layout = DockLayout::new(Node::split(Axis::Horizontal, vec![
+///   (0.25, Node::Tabs(TabStack::one("files"))),
+///   (0.75, Node::Tabs(TabStack::of(&["board", "console"]))),
+/// ]));
+/// layout.move_panel("console", Place::Edge(Side::Bottom));
+/// assert_eq!(layout.panels(), ["files", "board", "console"]);
+/// assert_eq!(layout.find("console"), Some((StackAt::Docked(vec![1]), 0)));
+///
+/// let saved = layout.to_text();
+/// assert_eq!(DockLayout::from_text(&saved), Ok(layout));
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DockLayout {
   /// The main window's layout; `None` when every panel floats.

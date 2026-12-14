@@ -35,6 +35,23 @@ struct Recent {
 /// `use_state(|| RecentFiles::new("my-app", 10)).get()`. Give it to a
 /// document with [`DocumentFile::use_recent`](crate::DocumentFile::use_recent),
 /// and show it with [`RecentFiles::menu`].
+///
+/// A list of two, kept only while the program runs:
+///
+/// ```
+/// use std::path::{Path, PathBuf};
+///
+/// use dovetail_documents::RecentFiles;
+///
+/// # let (_tree, recent) =
+/// #   dovetail_documents::owned(|| RecentFiles::kept_in(None, 2));
+/// recent.add(Path::new("a.notes"));
+/// recent.add(Path::new("b.notes"));
+/// recent.add(Path::new("a.notes"));
+/// recent.add(Path::new("c.notes"));
+/// let files: Vec<PathBuf> = ["c.notes", "a.notes"].map(PathBuf::from).into();
+/// assert_eq!(recent.files(), files);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RecentFiles(Signal<Recent>);
 

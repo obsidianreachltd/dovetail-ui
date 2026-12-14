@@ -22,6 +22,16 @@ pub enum PackageErrorKind {
 /// Why packaging, installing or reading an identity failed. Its text is
 /// for the developer, or the person installing, and names the file or
 /// tool.
+///
+/// A caller can tell the kinds apart:
+///
+/// ```
+/// use dovetail_package::{PackageError, PackageErrorKind};
+///
+/// let error = PackageError::new(PackageErrorKind::Icon, "icon.svg: not found");
+/// assert_eq!(error.kind(), PackageErrorKind::Icon);
+/// assert!(error.to_string().contains("icon.svg"));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackageError {
   kind: PackageErrorKind,

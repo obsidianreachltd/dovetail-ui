@@ -68,6 +68,21 @@ pub use pictures::{ODD_PIXELS_PER_THOUSAND, TOLERANCE};
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
 /// How a [`TestUi`] is set up.
+///
+/// This test runs in a small window with a title of its own:
+///
+/// ```
+/// use dovetail::prelude::*;
+/// use dovetail_testing::{Options, TestUi};
+///
+/// let options = Options {
+///   size: (320.0, 240.0).into(),
+///   title: "Board".into(),
+///   ..Options::default()
+/// };
+/// let ui = TestUi::with_options(ui! { Text { value: "Empty" } }, options);
+/// assert!(ui.describe().starts_with("Window \"Board\""));
+/// ```
 pub struct Options {
   /// The window's size, in logical pixels.
   pub size: Size,
@@ -676,6 +691,19 @@ impl TestUi {
   ///
   /// When nothing or more than one matches. The message names the search,
   /// and lists the matches or what the window has.
+  ///
+  /// What it finds tells the test what assistive tools are told, such as
+  /// whether a button can be used:
+  ///
+  /// ```
+  /// use dovetail::prelude::*;
+  /// use dovetail_core::Role;
+  /// use dovetail_testing::{TestUi, role};
+  ///
+  /// let ui = TestUi::new(ui! { Button { text: "Save", enabled: false } });
+  /// let save = ui.find(role(Role::Button).label("Save"));
+  /// assert!(save.is_disabled());
+  /// ```
   #[track_caller]
   pub fn find(
     &self,
@@ -1118,6 +1146,26 @@ impl TestUi {
 
   /// Types `text` one character at a time; `\n` presses Enter and `\t`
   /// presses Tab.
+  ///
+  /// Keys go to the element with focus, so a test focuses a field first:
+  ///
+  /// ```
+  /// use dovetail::prelude::*;
+  /// use dovetail_core::Role;
+  /// use dovetail_testing::{TestUi, role};
+  ///
+  /// #[component]
+  /// fn Search() -> View {
+  ///   let words = use_state(String::new);
+  ///   ui! { TextField { label: "Search", bind: words } }
+  /// }
+  ///
+  /// let mut ui = TestUi::new(ui! { Search {} });
+  /// let field = role(Role::TextInput).label("Search");
+  /// ui.focus(field.clone());
+  /// ui.type_text("parts");
+  /// assert_eq!(ui.find(field).value(), Some("parts"));
+  /// ```
   pub fn type_text(
     &mut self,
     text: &str,
@@ -1193,6 +1241,30 @@ impl TestUi {
   ///   scroll bars hide.
   ///
   /// Then the window lays out again.
+  ///
+  /// This notice hides itself after five seconds. The test moves the clock
+  /// instead of waiting:
+  ///
+  /// ```
+  /// use std::time::Duration;
+  /// use dovetail::prelude::*;
+  /// use dovetail::Task;
+  /// use dovetail_testing::{TestUi, text};
+  ///
+  /// #[component]
+  /// fn Notice() -> View {
+  ///   let shown = use_state(|| true);
+  ///   // Started once, in the first build, so it ends with `Notice`.
+  ///   use_state(|| Task::after(Duration::from_secs(5), Callback::new(move |()| shown.set(false))));
+  ///   if shown.get() { ui! { Text { value: "Saved" } } } else { View::fragment([]) }
+  /// }
+  ///
+  /// let mut ui = TestUi::new(ui! { Notice {} });
+  /// ui.advance(Duration::from_secs(4));
+  /// assert!(ui.has(text("Saved")));
+  /// ui.advance(Duration::from_secs(1));
+  /// assert!(!ui.has(text("Saved")));
+  /// ```
   pub fn advance(
     &mut self,
     time: Duration,

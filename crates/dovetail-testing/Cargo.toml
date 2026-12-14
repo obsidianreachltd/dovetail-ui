@@ -40,5 +40,10 @@ name = "windows"
 harness = false
 required-features = ["windows"]
 
+
+# docs.rs documents what these features add, as CI's `API docs` job does.
+[package.metadata.docs.rs]
+features = ["windows", "pictures"]
+
 [lints]
 workspace = true

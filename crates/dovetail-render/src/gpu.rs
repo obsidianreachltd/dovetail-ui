@@ -73,6 +73,20 @@ impl GpuGeneration {
 /// `Gpu` owns the wgpu instance, the adapter and the current device. When
 /// windows are open and the device is lost, the whole `Gpu` and every
 /// surface are replaced; see [`Gpu::replacing`].
+///
+/// This sets up a GPU with no window, and replaces its device if it is
+/// lost. It needs a GPU, so it is only built here, not run:
+///
+/// ```no_run
+/// use dovetail_render::Gpu;
+///
+/// let mut gpu = Gpu::headless().expect("a GPU");
+/// let first = gpu.generation();
+/// if gpu.is_lost() {
+///   gpu.recover(None).expect("a new device");
+///   assert!(gpu.generation() > first);
+/// }
+/// ```
 pub struct Gpu {
   instance: wgpu::Instance,
   current: DeviceSet,

@@ -221,6 +221,48 @@ fn flatten(
 /// as in [`DataList`](crate::DataList). A click on the arrow, a double
 /// click, or Enter opens and closes a node, and Enter and a double click
 /// also call `on_activate` with the node.
+///
+/// A folder whose file is made only when the folder opens:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{NamedKey, View, ViewKey, use_state};
+/// use dovetail_data::{DataTree, RowState, Selection, SelectionMode};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, text};
+///
+/// /// The nodes under `parent`, or at the top for `None`.
+/// fn children(parent: Option<&ViewKey>) -> Vec<ViewKey> {
+///   match parent.and_then(ViewKey::text) {
+///     None => vec!["src".into()],
+///     Some("src") => vec!["src/main.rs".into()],
+///     Some(_) => Vec::new(),
+///   }
+/// }
+///
+/// #[component]
+/// fn Files() -> View {
+///   let selection = use_state(|| Selection::new(SelectionMode::Single)).get();
+///   ui! {
+///     DataTree {
+///       nodes: children,
+///       has_children: |key: &ViewKey| key.text() == Some("src"),
+///       row: |key: &ViewKey, _: &RowState| {
+///         let path = key.text().unwrap_or_default();
+///         View::text(path.rsplit('/').next().unwrap_or(path))
+///       },
+///       selection: selection,
+///       label: "Files",
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Files {} });
+/// assert!(!ui.has(text("main.rs")), "closed");
+/// ui.click(text("src"));
+/// ui.key(NamedKey::ArrowRight);
+/// assert!(ui.has(text("main.rs")), "open");
+/// ```
 #[component]
 pub fn DataTree(
   #[prop(into)] nodes: ChildrenFn,

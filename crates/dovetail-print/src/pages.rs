@@ -17,6 +17,42 @@ use crate::setup::PageSetup;
 ///
 /// The page count may change with the setup, as text flows onto more
 /// pages.
+///
+/// A list of lines, as many to a page as fit inside its margins:
+///
+/// ```
+/// use dovetail_layout::TextStyle;
+/// use dovetail_print::{PageCanvas, PageSetup, Pages, Paper, render};
+/// use dovetail_theme::ThemeData;
+///
+/// /// Lines of text, 20 points apart.
+/// struct Lines(Vec<String>);
+///
+/// fn per_page(setup: &PageSetup) -> usize {
+///   (setup.content().height / 20.0) as usize
+/// }
+///
+/// impl Pages for Lines {
+///   fn count(&self, setup: &PageSetup) -> usize {
+///     self.0.len().div_ceil(per_page(setup))
+///   }
+///
+///   fn draw(&self, index: usize, setup: &PageSetup, canvas: &mut PageCanvas) {
+///     let (area, n) = (setup.content(), per_page(setup));
+///     let ink = ThemeData::light().colors.on_surface;
+///     for (i, line) in self.0.iter().skip(index * n).take(n).enumerate() {
+///       let baseline = area.y + 20.0 * (i + 1) as f32;
+///       canvas.text(line, (area.x, baseline), TextStyle::from(12.0), ink);
+///     }
+///   }
+/// }
+///
+/// let lines = Lines((1..=100).map(|n| format!("Line {n}")).collect());
+/// // A4 holds 38 lines inside its margins.
+/// let a4 = PageSetup::new(Paper::A4);
+/// assert_eq!(lines.count(&a4), 3);
+/// assert_eq!(render(&lines, &a4, "Lines").pages.len(), 3);
+/// ```
 pub trait Pages {
   /// How many pages there are for `setup`.
   fn count(
@@ -168,6 +204,33 @@ pub type Decoration = dyn Fn(&mut PageCanvas, usize, usize, &PageSetup);
 /// The view is built in a tree of its own, with the light theme unless it
 /// brings a theme of its own, or [`ViewPages::within`] names a component
 /// whose context it sees.
+///
+/// A report too long for one page, with a page number under each:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Element, ElementKind, View};
+/// use dovetail_layout::TextStyle;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_print::{PageSetup, Pages, Paper, ViewPages};
+/// use dovetail_theme::ThemeData;
+///
+/// #[component]
+/// fn Report(rows: usize) -> View {
+///   let rows = (1..=rows).map(|i| View::text(format!("Row {i}")));
+///   Element::new(ElementKind::Column).children(rows).into()
+/// }
+///
+/// let pages = ViewPages::new(|| ui! { Report { rows: 200 } }).decorate(
+///   |canvas, page, count, setup| {
+///     let ink = ThemeData::light().colors.on_surface_variant;
+///     let at = (setup.margins.left, setup.size().height - 18.0);
+///     let text = format!("Page {} of {count}", page + 1);
+///     canvas.text(&text, at, TextStyle::from(9.0), ink);
+///   },
+/// );
+/// assert!(pages.count(&PageSetup::new(Paper::A4)) > 1);
+/// ```
 pub struct ViewPages {
   make: Maker,
   outer: Option<ComponentId>,

@@ -6,6 +6,19 @@
 //! - [`Icon`] is an outline read from a small subset of SVG, drawn in one
 //!   colour at the size it is shown. [`icons`] is Dovetail's own set.
 //! - Both become a [`dovetail_core::Picture`] to show in a view.
+//!
+//! This writes one red pixel as a PNG file and reads it back:
+//!
+//! ```
+//! use dovetail_image::{Bitmap, Rgba, encode_png};
+//!
+//! let red = Rgba::new(1, 1, vec![255, 0, 0, 255]).unwrap();
+//! let png = encode_png(&red);
+//!
+//! let bitmap = Bitmap::decode(&png).unwrap();
+//! assert_eq!((bitmap.width(), bitmap.height()), (1, 1));
+//! assert_eq!(bitmap.to_rgba().at(0, 0), Some([255, 0, 0, 255]));
+//! ```
 
 extern crate dovetail_core as dovetail;
 
@@ -38,6 +51,23 @@ pub const MAX_PIXELS: u64 = 1 << 27;
 /// sRGB and not premultiplied.
 ///
 /// Its pixels always fit its size: four bytes for each.
+///
+/// This makes an image two pixels wide, then reads and changes a pixel:
+///
+/// ```
+/// use dovetail_image::Rgba;
+///
+/// let mut image = Rgba::new(2, 1, vec![0, 0, 0, 255, 255, 255, 255, 255])
+///   .unwrap();
+/// assert_eq!(image.at(1, 0), Some([255, 255, 255, 255]));
+/// assert_eq!(image.at(2, 0), None);
+///
+/// image.pixels_mut()[0] = 255;
+/// assert_eq!(image.at(0, 0), Some([255, 0, 0, 255]));
+///
+/// // Three bytes are not one pixel.
+/// assert!(Rgba::new(1, 1, vec![0, 0, 0]).is_err());
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rgba {
   width: u32,
@@ -203,6 +233,17 @@ impl std::error::Error for Error {
 /// Decodes PNG, JPEG or GIF data into straight sRGB pixels, without making a
 /// [`Bitmap`].
 ///
+/// This reads back a PNG file, and turns away data that is not an image:
+///
+/// ```
+/// use dovetail_image::{Error, Rgba, decode_rgba, encode_png};
+///
+/// let image = Rgba::new(1, 1, vec![10, 20, 30, 40]).unwrap();
+/// assert_eq!(decode_rgba(&encode_png(&image)).unwrap(), image);
+///
+/// assert!(matches!(decode_rgba(b"hello"), Err(Error::NotAnImage)));
+/// ```
+///
 /// # Errors
 ///
 /// As [`Bitmap::decode`].
@@ -221,6 +262,16 @@ pub fn decode_rgba(data: &[u8]) -> Result<Rgba, Error> {
 
 /// Writes straight sRGB pixels as a PNG file, compressed with Dovetail's
 /// deflate: for icons in packages (M27), and for tests and tools.
+///
+/// This writes a clear image and checks that the file starts as PNG files
+/// do:
+///
+/// ```
+/// use dovetail_image::{Rgba, encode_png};
+///
+/// let png = encode_png(&Rgba::clear(16, 16));
+/// assert!(png.starts_with(b"\x89PNG"));
+/// ```
 pub fn encode_png(image: &Rgba) -> Vec<u8> {
   png::encode(image)
 }
@@ -245,6 +296,18 @@ use dovetail::{Picture, PictureKind, View};
 
 impl Bitmap {
   /// The image as a picture to show, one image pixel to one logical pixel.
+  ///
+  /// A bitmap also becomes a view on its own, with `View::from`:
+  ///
+  /// ```
+  /// use dovetail_core::View;
+  /// use dovetail_image::{Bitmap, Rgba};
+  ///
+  /// let bitmap = Bitmap::from_rgba(Rgba::clear(8, 4));
+  /// let picture = bitmap.picture();
+  /// let view = View::from(bitmap);
+  /// assert!(matches!(view, View::Picture(p) if p == picture));
+  /// ```
   pub fn picture(&self) -> Picture {
     self.picture_at(1.0)
   }

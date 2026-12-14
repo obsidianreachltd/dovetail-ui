@@ -80,6 +80,25 @@ impl Step {
 /// Positions are byte offsets into the text, always on grapheme cluster
 /// boundaries. The selection runs between the `anchor`, where it started,
 /// and the `caret`, which moves.
+///
+/// This types, deletes a word, and undoes the deletion:
+///
+/// ```
+/// use dovetail_text::{Direction, Extend, Step, TextBuffer};
+///
+/// let mut buffer = TextBuffer::new("Hello", false);
+/// buffer.insert(" world");
+/// assert_eq!(buffer.text(), "Hello world");
+///
+/// buffer.backspace(Step::Word);
+/// assert_eq!(buffer.text(), "Hello ");
+/// assert!(buffer.undo());
+/// assert_eq!(buffer.text(), "Hello world");
+///
+/// // Select the last character, as Shift+Left does.
+/// buffer.move_by(Direction::Backward, Step::Character, Extend::Select);
+/// assert_eq!(buffer.selected_text(), "d");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextBuffer {
   text: String,

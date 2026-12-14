@@ -233,6 +233,44 @@ fn record(
 /// field changes the value as it goes, and is kept as one step when Enter
 /// is pressed, focus leaves the field, or another property is changed or
 /// focused.
+///
+/// A shape's properties, whose changes can be undone:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_commands::History;
+/// use dovetail_controls::{Button, Column, Text};
+/// use dovetail_data::{Property, PropertyGrid, PropertySection};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role, text};
+///
+/// #[component]
+/// fn Inspector() -> View {
+///   let history = use_state(History::new).get();
+///   let visible = use_state(|| false);
+///   let width = use_state(|| 10.0_f32);
+///   let sections = vec![PropertySection::new("Shape", vec![
+///     Property::check("Visible", visible.get(), move |v| visible.set(v)),
+///     Property::number("Width", width.get(), (0.0, 100.0, 1.0), 0, move |w| {
+///       width.set(w)
+///     }),
+///   ])];
+///   ui! {
+///     Column {
+///       PropertyGrid { sections: sections, history: history }
+///       Text { value: format!("visible {}", visible.get()) }
+///       Button { text: "Undo", on_click: move |()| { history.undo(); } }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Inspector {} });
+/// ui.click(role(Role::CheckBox).label("Visible"));
+/// assert!(ui.has(text("visible true")));
+/// ui.click(role(Role::Button).label("Undo"));
+/// assert!(ui.has(text("visible false")));
+/// ```
 #[component]
 pub fn PropertyGrid(
   sections: Vec<PropertySection>,

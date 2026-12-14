@@ -25,6 +25,31 @@ struct Inner {
 /// An image's frames: one for a still image, several for an animation.
 /// Cheap to clone and safe to send between threads, so it can be decoded
 /// in a task.
+///
+/// This writes a GIF file of two frames that plays for ever, and reads it
+/// back:
+///
+/// ```
+/// use std::time::Duration;
+///
+/// use dovetail_image::{Animation, GifFrame, Rgba, encode_gif};
+///
+/// let frame = |r| GifFrame {
+///   image: Rgba::new(1, 1, vec![r, 0, 0, 255]).unwrap(),
+///   left: 0,
+///   top: 0,
+///   delay: Duration::from_millis(100),
+///   disposal: 1,
+///   interlaced: false,
+/// };
+/// let gif = encode_gif(1, 1, &[frame(0), frame(255)], None).unwrap();
+///
+/// let animation = Animation::decode(&gif).unwrap();
+/// assert!(animation.is_animated());
+/// assert_eq!(animation.frames().len(), 2);
+/// assert_eq!(animation.frames()[1].delay, Duration::from_millis(100));
+/// assert_eq!(animation.plays(), None);
+/// ```
 #[derive(Clone, Debug)]
 pub struct Animation(Arc<Inner>);
 

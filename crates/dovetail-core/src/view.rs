@@ -14,6 +14,31 @@ use crate::tree::BuildContext;
 /// [`View`] from them. It keeps state between builds with
 /// [`BuildContext::use_state`]. Built-in and third-party components use this
 /// same trait.
+///
+/// `#[component]` writes this for a function. By hand it looks like this:
+///
+/// ```
+/// use dovetail_core::{BuildContext, Component, Tree, View};
+///
+/// #[derive(PartialEq)]
+/// struct GreetingProps {
+///   name: String,
+/// }
+///
+/// struct Greeting;
+///
+/// impl Component for Greeting {
+///   type Props = GreetingProps;
+///
+///   fn build(props: &GreetingProps, _: &mut BuildContext<'_>) -> View {
+///     View::text(format!("Hello, {}", props.name))
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<Greeting>(GreetingProps { name: "Ada".into() }));
+/// assert_eq!(tree.output(tree.root().unwrap()), Some(&View::text("Hello, Ada")));
+/// ```
 pub trait Component: 'static {
   /// The component's inputs. Children are passed as a property of type
   /// [`Children`]. A component is built again only when its properties
@@ -90,6 +115,44 @@ impl From<String> for ViewKey {
 }
 
 /// A description of part of a UI. Cheap to clone.
+///
+/// A component's build returns one. Lists are fragments, and a key keeps
+/// each item's state when the list changes:
+///
+/// ```
+/// use dovetail_core::{BuildContext, Component, Tree, View};
+///
+/// struct Item;
+///
+/// impl Component for Item {
+///   type Props = String;
+///
+///   fn build(name: &String, _: &mut BuildContext<'_>) -> View {
+///     View::text(name.as_str())
+///   }
+/// }
+///
+/// struct List;
+///
+/// impl Component for List {
+///   type Props = Vec<String>;
+///
+///   fn build(names: &Vec<String>, _: &mut BuildContext<'_>) -> View {
+///     View::fragment([
+///       View::when(names.is_empty(), || View::text("No layers")),
+///       View::fragment(names.iter().map(|name| {
+///         View::component::<Item>(name.clone()).keyed(name.as_str())
+///       })),
+///     ])
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<List>(vec!["Top".into(), "Bottom".into()]));
+/// let items = tree.children(tree.root().unwrap());
+/// assert_eq!(items.len(), 2);
+/// assert_eq!(tree.output(items[1]), Some(&View::text("Bottom")));
+/// ```
 #[derive(Clone, PartialEq, Debug, Default)]
 pub enum View {
   /// Nothing.
@@ -253,6 +316,54 @@ fn props_eq_erased<C: Component>(
 ///
 /// Two callbacks are equal only if they are the same handler, so a parent
 /// that makes a new handler in each build also builds its child again.
+///
+/// ```
+/// use dovetail_core::{BuildContext, Callback, Component, Element, ElementKind};
+/// use dovetail_core::{Role, Tree, View};
+///
+/// // A child that sends 1 to its parent when it is pressed.
+/// struct AddOne;
+///
+/// impl Component for AddOne {
+///   type Props = Callback<u32>;
+///
+///   fn build(on_add: &Callback<u32>, _: &mut BuildContext<'_>) -> View {
+///     let on_add = on_add.clone();
+///     Element::new(ElementKind::Box)
+///       .role(Role::Button)
+///       .on_press(Callback::new(move |()| on_add.call(1)))
+///       .children([View::text("Add one")])
+///       .into()
+///   }
+/// }
+///
+/// struct Total;
+///
+/// impl Component for Total {
+///   type Props = ();
+///
+///   fn build(_: &(), cx: &mut BuildContext<'_>) -> View {
+///     let total = cx.use_state(|| 0);
+///     View::fragment([
+///       View::text(format!("Total: {}", total.get())),
+///       View::component::<AddOne>(Callback::new(move |n: u32| {
+///         total.update(|t| *t += n);
+///       })),
+///     ])
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<Total>(()));
+/// let root = tree.root().unwrap();
+/// // Press the button, as a window does on a click.
+/// let add = tree.children(root)[0];
+/// let Some(View::Element(button)) = tree.output(add) else { panic!() };
+/// button.on_press.as_ref().unwrap().call(());
+/// tree.update();
+/// let Some(View::Fragment(parts)) = tree.output(root) else { panic!() };
+/// assert_eq!(parts[0], View::text("Total: 1"));
+/// ```
 ///
 /// [`owner`]: crate::owner
 pub struct Callback<T>(Rc<Owned<dyn Fn(T)>>);

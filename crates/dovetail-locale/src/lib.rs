@@ -13,6 +13,35 @@
 //!   times in a locale's way.
 //! - The data comes from the Unicode CLDR, version [`CLDR_VERSION`],
 //!   through `tools/cldr-gen`.
+//!
+//! A message in English and German, with a form for one and for more.
+//! A package usually writes its messages in files and embeds them with
+//! [`messages!`]:
+//!
+//! ```
+//! use dovetail_locale::{Arg, Locale, Messages};
+//!
+//! const EN: &str = "
+//! files = { $count ->
+//!     [one] One file
+//!    *[other] { $count } files
+//! }
+//! ";
+//! const DE: &str = "
+//! files = { $count ->
+//!     [one] Eine Datei
+//!    *[other] { $count } Dateien
+//! }
+//! ";
+//! static MESSAGES: Messages = Messages::new("example", &[("en", EN), ("de", DE)]);
+//!
+//! let (en, de) = (Locale::parse("en").unwrap(), Locale::parse("de").unwrap());
+//! let files = |locale, count: u32| {
+//!   MESSAGES.format(locale, "files", &[("count", Arg::from(count))])
+//! };
+//! assert_eq!(files(en, 1), "One file");
+//! assert_eq!(files(de, 1200), "1.200 Dateien");
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;
@@ -49,7 +78,8 @@ pub mod __private {
 
 /// Embeds the package's messages: one file for each language in its
 /// `messages` folder, such as `messages/en.ftl` and `messages/de.ftl`.
-/// Call it once, at the root of the crate, before using [`tr!`].
+/// Call it once, at the root of the crate, before using [`tr!`]. The
+/// example is not run, as this package has no `messages` folder.
 ///
 /// ```ignore
 /// dovetail::locale::messages!();
@@ -88,6 +118,7 @@ macro_rules! messages {
 /// Makes the message files in `folder`, relative to the package, override
 /// `package`'s, such as `dovetail-controls`. Call it when the application
 /// starts. A message the files lack comes from the package as before.
+/// The example is not run, as this package has no such folder.
 ///
 /// ```ignore
 /// dovetail::locale::override_messages!("dovetail-controls", "messages/controls");
@@ -104,7 +135,8 @@ macro_rules! override_messages {
 }
 
 /// The text of one of the package's messages in the locale of the
-/// component that is building, with values for its placeholders.
+/// component that is building, with values for its placeholders. The
+/// example is not run, as this package has no `messages` folder.
 ///
 /// ```ignore
 /// tr!("save")

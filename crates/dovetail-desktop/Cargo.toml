@@ -34,5 +34,10 @@ testing = []
 # lasting interface: applications do not turn it on.
 prototypes = []
 
+
+# docs.rs documents what these features add, as CI's `API docs` job does.
+[package.metadata.docs.rs]
+features = ["testing"]
+
 [lints]
 workspace = true

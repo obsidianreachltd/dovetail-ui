@@ -14,6 +14,41 @@
 //! window surface, make a new GPU and new surfaces, and call
 //! [`Gpu::replacing`]. Its documentation gives the steps. Painters and
 //! canvases belong to one device too: make new ones.
+//!
+//! This paints a red box into a canvas with no window, and reads its
+//! pixels back. It needs a GPU, so it is only built here, not run:
+//!
+//! ```no_run
+//! # use dovetail_core::{BuildContext, Component};
+//! # // Shows the view it is given.
+//! # struct Show;
+//! # impl Component for Show {
+//! #   type Props = View;
+//! #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+//! #     view.clone()
+//! #   }
+//! # }
+//! use dovetail_core::{Color, Element, ElementKind, Style, Tree, View};
+//! use dovetail_layout::{FixedPitch, Layout};
+//! use dovetail_render::{Gpu, PaintInput, Painter};
+//!
+//! let red = Element::new(ElementKind::Box).style(Style {
+//!   background: Color::rgb(1.0, 0.0, 0.0),
+//!   ..Style::default()
+//! });
+//! let mut tree = Tree::new();
+//! tree.mount(View::component::<Show>(red.into()));
+//! let mut layout = Layout::new();
+//! layout.update(&tree, 50.0, 50.0, &FixedPitch::default());
+//!
+//! let gpu = Gpu::headless().expect("a GPU");
+//! let mut painter = Painter::new(&gpu);
+//! let mut canvas = painter.canvas(&gpu, 50, 50);
+//! painter.paint(&gpu, &mut canvas, &PaintInput::new(layout.boxes(), 1.0));
+//!
+//! let pixels = painter.read_pixels(&gpu, &canvas);
+//! assert_eq!(pixels.at(25, 25), Some([255, 0, 0, 255]));
+//! ```
 
 use dovetail_layout::TextStyle;
 mod block_on;
@@ -34,6 +69,22 @@ pub use surface::{FrameOutcome, PhysicalSize, WindowSurface};
 /// Measures text the way the [`Painter`] draws it: with the system fonts
 /// ([`dovetail_text::Fonts::system`]), or with the built-in stroke font
 /// (D0012) when no font can be read.
+///
+/// Give it to [`dovetail_layout::Layout::update`], so text is laid out as
+/// it will be drawn:
+///
+/// ```
+/// use dovetail_layout::{Measure, TextStyle};
+/// use dovetail_render::font_measure;
+///
+/// let measure = font_measure();
+/// let font = TextStyle::from(14.0);
+/// let one = measure.text("Hi", font);
+/// let two = measure.text("Hi\nHi", font);
+/// assert!(one.width > 0.0);
+/// assert_eq!(two.width, one.width);
+/// assert!(two.height > one.height);
+/// ```
 #[derive(Debug, Clone)]
 pub struct TextMeasure {
   pub(crate) fonts: dovetail_text::Fonts,

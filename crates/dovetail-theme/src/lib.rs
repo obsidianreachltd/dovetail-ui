@@ -14,6 +14,39 @@
 //!
 //! Every built-in control reads the theme. Without a [`Theme`], they use
 //! [`ThemeData::light`].
+//!
+//! A theme made from a green seed colour, read by a component inside it:
+//!
+//! ```
+//! # extern crate dovetail_core as dovetail;
+//! use dovetail::{Color, Tree, View};
+//! use dovetail_macros::{component, ui};
+//! use dovetail_theme::{Brightness, Theme, ThemeData, ThemeMode, theme};
+//! # thread_local! {
+//! #   static SEEN: std::cell::Cell<Option<Color>> = const { std::cell::Cell::new(None) };
+//! # }
+//!
+//! fn green() -> ThemeData {
+//!   ThemeData::from_seed(Color::hex(0x40a02b), Brightness::Light)
+//! }
+//!
+//! /// Reads the theme, as every control does.
+//! #[component]
+//! fn Swatch() -> View {
+//!   let primary = theme().colors.primary;
+//! #   SEEN.set(Some(primary));
+//!   View::Empty
+//! }
+//!
+//! #[component]
+//! fn App() -> View {
+//!   ui! { Theme { data: green(), mode: ThemeMode::Light, Swatch {} } }
+//! }
+//!
+//! let mut tree = Tree::new();
+//! tree.mount(ui! { App {} });
+//! assert_eq!(SEEN.get(), Some(green().colors.primary));
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;
@@ -71,6 +104,36 @@ pub struct ThemeSignal(pub Signal<ThemeData>);
 ///
 /// With no [`Theme`], its text styles follow the system's text size, as
 /// the outermost `Theme`'s do.
+///
+/// A card that takes its colour, corners and padding from the theme:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Children, Element, ElementKind, Style, Tree, View};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_theme::{ThemeData, theme};
+///
+/// #[component]
+/// fn Card(children: Children) -> View {
+///   let t = theme();
+///   Element::new(ElementKind::Box)
+///     .style(Style {
+///       background: t.colors.surface_container_high,
+///       radius: t.shapes.medium.into(),
+///       padding: t.spacing.of(2.0).into(),
+///       ..Style::default()
+///     })
+///     .children(children)
+///     .into()
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(ui! { Card { "Hello" } });
+/// let card = tree.output(tree.root().unwrap());
+/// let Some(View::Element(card)) = card else { panic!("a card") };
+/// let light = ThemeData::light().colors;
+/// assert_eq!(card.style.background, light.surface_container_high);
+/// ```
 pub fn theme() -> ThemeData {
   match use_context::<ThemeSignal>() {
     Some(ThemeSignal(signal)) => signal.get(),
@@ -141,12 +204,40 @@ pub fn window_style(theme: &ThemeData) -> WindowStyle {
 ///   a window's root, it fills the window; anywhere else, it is as large
 ///   as what is inside it.
 /// - The outermost `Theme` multiplies its text styles by the system's text
-///   size, [`text_scale`](dovetail::text_scale) (M18), so the text of
+///   size, [`text_scale`] (M18), so the text of
 ///   every control grows with it. Like high contrast, it is applied once:
 ///   a nested theme built from [`theme()`] has it already. A size an
 ///   application gives text itself is not scaled.
 /// - The outermost `Theme` fades its colours from one theme to the next,
 ///   over the theme's medium [`Motion`] time, unless less motion is set.
+///
+/// The dark theme always, whatever the system shows, painted behind the
+/// window's content:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Tree, View};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_theme::{Theme, ThemeData, ThemeMode};
+///
+/// #[component]
+/// fn App() -> View {
+///   ui! {
+///     Theme {
+///       data: ThemeData::light(),
+///       dark: Some(ThemeData::dark()),
+///       mode: ThemeMode::Dark,
+///       "Hello"
+///     }
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(ui! { App {} });
+/// let theme = tree.children(tree.root().unwrap())[0];
+/// let Some(View::Element(window)) = tree.output(theme) else { panic!() };
+/// assert_eq!(window.style.background, ThemeData::dark().colors.surface);
+/// ```
 #[component]
 pub fn Theme(
   data: ThemeData,

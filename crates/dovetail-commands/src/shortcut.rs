@@ -20,6 +20,18 @@ pub enum ShortcutKey {
 /// `primary` is the platform's main shortcut modifier: Command on macOS,
 /// Ctrl on Windows and Linux. Shortcuts are written with `Mod` for it, so
 /// one definition suits every system.
+///
+/// A shortcut read from text, and written back for a file:
+///
+/// ```
+/// use dovetail_commands::{Shortcut, ShortcutError, ShortcutKey};
+///
+/// let find = Shortcut::parse("Mod+Shift+F").unwrap();
+/// assert!(find.primary && find.shift && !find.alt);
+/// assert_eq!(find.key, ShortcutKey::Char('f'));
+/// assert_eq!(find.portable(), "Mod+Shift+F");
+/// assert_eq!(Shortcut::parse("Mod+Shift"), Err(ShortcutError::NoKey));
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Shortcut {
   /// The key.

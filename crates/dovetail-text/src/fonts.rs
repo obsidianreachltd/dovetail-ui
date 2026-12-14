@@ -181,6 +181,21 @@ impl Inner {
 /// Fonts are read from their files only when first needed.
 ///
 /// Cloning is cheap: clones share the fonts.
+///
+/// This finds where a click puts the caret in a line of text, and where
+/// the caret then goes:
+///
+/// ```
+/// use dovetail_text::Fonts;
+///
+/// let fonts = Fonts::system();
+/// if !fonts.is_empty() {
+///   let after_two = fonts.caret_x("abc", 20.0, 2);
+///   assert!(after_two > fonts.caret_x("abc", 20.0, 1));
+///   assert_eq!(fonts.byte_at("abc", 20.0, after_two), 2);
+///   assert!(fonts.line_metrics(20.0).line_height() > 0.0);
+/// }
+/// ```
 #[derive(Clone, Default)]
 pub struct Fonts {
   inner: Rc<RefCell<Inner>>,

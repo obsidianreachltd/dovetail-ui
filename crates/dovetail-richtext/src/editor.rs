@@ -162,6 +162,45 @@ impl std::fmt::Debug for EditorState {
 /// closures. Make it while a component builds, with `use_state`, and give
 /// it to a [`RichTextEditor`](crate::RichTextEditor), the formatting
 /// toolbar and the formatting commands.
+///
+/// This tests an editor, with the toolbar and the commands that change
+/// it, in a window with no screen:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_commands::{CommandScope, Commands};
+/// use dovetail_controls::Column;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_richtext::{
+///   FormattingToolbar, RichDocument, RichEditor, RichTextEditor,
+///   define_format_commands,
+/// };
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Notes() -> View {
+///   let editor = use_state(|| RichEditor::new(RichDocument::new())).get();
+///   let commands =
+///     use_state(move || define_format_commands(Commands::new(), editor))
+///       .get();
+///   ui! {
+///     CommandScope {
+///       commands: commands,
+///       Column {
+///         FormattingToolbar { commands: commands, editor: editor }
+///         RichTextEditor { editor: editor, label: "Notes" }
+///       }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Notes {} });
+/// let notes = role(Role::MultilineTextInput).label("Notes");
+/// ui.focus(notes.clone());
+/// ui.type_text("Hello");
+/// assert_eq!(ui.find(notes).value(), Some("Hello"));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RichEditor(Signal<EditorState>);
 

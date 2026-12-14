@@ -36,10 +36,20 @@ dovetail-print.workspace = true
 dovetail-package.workspace = true
 dovetail-richtext.workspace = true
 
+[dev-dependencies]
+# For the crate documentation's headless test. Path only, so publishing
+# leaves it out.
+dovetail-testing = { path = "../dovetail-testing" }
+
 [features]
 # The desktop's `Context` methods that drive a window as the user would,
 # for self-tests (`dovetail-desktop/testing`).
 testing = ["dovetail-desktop/testing"]
+
+
+# docs.rs documents what these features add, as CI's `API docs` job does.
+[package.metadata.docs.rs]
+features = ["testing"]
 
 [lints]
 workspace = true

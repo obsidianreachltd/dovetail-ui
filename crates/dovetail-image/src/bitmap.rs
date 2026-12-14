@@ -47,6 +47,20 @@ enum Whole {
 
 /// A decoded image with its smaller copies. Cheap to clone and safe to
 /// send between threads, so it can be decoded in a task (M11).
+///
+/// This makes a bitmap from pixels and looks at its smaller copies:
+///
+/// ```
+/// use dovetail_image::{Bitmap, Rgba};
+///
+/// let bitmap = Bitmap::from_rgba(Rgba::clear(4, 2));
+/// assert_eq!((bitmap.width(), bitmap.height()), (4, 2));
+///
+/// // 4 × 2, 2 × 1 and 1 × 1.
+/// let sizes: Vec<_> =
+///   bitmap.levels().iter().map(|l| (l.width, l.height)).collect();
+/// assert_eq!(sizes, [(4, 2), (2, 1), (1, 1)]);
+/// ```
 #[derive(Clone)]
 pub struct Bitmap(Arc<Inner>);
 

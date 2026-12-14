@@ -438,6 +438,16 @@ fn between(
 /// end, in order, each with whether it must (after a line break, LB4 and
 /// LB5). The end of the text is always the last, and must (LB3); the
 /// start never is (LB2).
+///
+/// ```
+/// use dovetail_text::line_breaks;
+///
+/// // A line may end after "one ", and must after the line break.
+/// assert_eq!(
+///   line_breaks("one two\nthree"),
+///   [(4, false), (8, true), (13, true)]
+/// );
+/// ```
 pub fn line_breaks(text: &str) -> Vec<(usize, bool)> {
   let t = items(text);
   let mut out = Vec::new();

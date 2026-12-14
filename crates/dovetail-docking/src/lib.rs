@@ -19,6 +19,43 @@
 //! - drag the lines between panels to resize them;
 //! - F6 and Shift+F6 move between panels, Ctrl+Page Down and Ctrl+Page Up
 //!   between tabs, and Left and Right along a tab bar.
+//!
+//! A board beside two panels that share a stack. Pressing a tab shows its
+//! panel:
+//!
+//! ```
+//! # extern crate dovetail_core as dovetail;
+//! use dovetail::{Role, View, use_state};
+//! use dovetail_docking::{
+//!   Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack,
+//! };
+//! use dovetail_macros::{component, ui};
+//! use dovetail_testing::{TestUi, role, text};
+//!
+//! #[component]
+//! fn Editor() -> View {
+//!   let dock = use_state(|| {
+//!     let panels = vec![
+//!       PanelInfo::new("board", "Board"),
+//!       PanelInfo::new("inspector", "Inspector"),
+//!       PanelInfo::new("console", "Console"),
+//!     ];
+//!     let layout = DockLayout::new(Node::split(Axis::Horizontal, vec![
+//!       (0.7, Node::Tabs(TabStack::one("board"))),
+//!       (0.3, Node::Tabs(TabStack::of(&["inspector", "console"]))),
+//!     ]));
+//!     Dock::new(panels, layout, |id| View::text(format!("{id} content")))
+//!   })
+//!   .get();
+//!   ui! { DockArea { dock: dock } }
+//! }
+//!
+//! let mut ui = TestUi::new(ui! { Editor {} });
+//! assert!(ui.has(text("inspector content")));
+//! ui.click(role(Role::Tab).label("Console"));
+//! assert!(ui.has(text("console content")));
+//! assert!(!ui.has(text("inspector content")), "behind the console");
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;

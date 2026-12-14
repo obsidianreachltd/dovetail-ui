@@ -147,6 +147,15 @@ fn advance(
 
 /// The byte offsets where grapheme clusters start, and the end of the
 /// text: always starts with 0 and ends with `text.len()`.
+///
+/// An "e" with an accent written after it is one character to the reader:
+///
+/// ```
+/// use dovetail_text::grapheme_boundaries;
+///
+/// let text = "e\u{301}x"; // é, then x
+/// assert_eq!(grapheme_boundaries(text), [0, 3, 4]);
+/// ```
 pub fn grapheme_boundaries(text: &str) -> Vec<usize> {
   let mut out = vec![0];
   let mut context = Context::default();

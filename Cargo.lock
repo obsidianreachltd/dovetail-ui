@@ -888,6 +888,7 @@ dependencies = [
  "dovetail-print",
  "dovetail-render",
  "dovetail-richtext",
+ "dovetail-testing",
  "dovetail-text",
  "dovetail-theme",
 ]

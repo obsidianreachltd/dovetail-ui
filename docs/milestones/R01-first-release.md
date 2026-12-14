@@ -40,7 +40,7 @@ Finish a validation editor, package it for all three systems, and publish the fi
 | 1 | The validation editor meets all ten acceptance points above. | Met | `examples/document-editor` and its `--self-test` in CI on all three systems; point 9 in Notes. |
 | 2 | CI builds and packages the editor for Windows, Linux and macOS. | Met | CI's `package` job, on all three systems: `package-check` installs the editor, runs its self-test, opens `sample.dpcb` through the system and uninstalls it. |
 | 3 | The packages install and run on a clean machine with each operating system. | Not met | — |
-| 4 | Every published crate has API documentation. | Not met | — |
+| 4 | Every published crate has API documentation. | Met | `missing_docs` on every crate, a doc-test example for each crate's main types, and CI's `API docs` job with warnings as errors. |
 | 5 | The crates are published in the documented order, with one shared version, by the release workflow when `main` is tagged. | Not met | — |
 | 6 | Performance results for the editor are recorded. | Not met | — |
 | 7 | The editor prints its board and saves it as PDF, and shows a long task's progress on the taskbar or dock icon, on Windows, Linux and macOS. | Not met | — |
@@ -70,6 +70,21 @@ Finish a validation editor, package it for all three systems, and publish the fi
   - until the publish guard is removed, CI sets `publish = true` in its own checkout and runs `cargo package --workspace` on every pull request. After it is removed, CI runs `cargo publish --workspace --dry-run`. Both build each crate from its package, as crates.io will.
 - **Rejected:** publishing by hand from a maintainer's machine (a token on a laptop, and nothing checks the commit is the tag). `release-plz` or `cargo-release` (another tool; the shared version is already set by hand and checked against the tag). Publishing after the GitHub release, or from a workflow that the release starts (the `build` jobs need the crates first). Keeping a token for good (it can leak; trusted publishing tokens last minutes). A hand-kept list of crates in publishing order (`--workspace` orders them, and a list goes out of date). No approval step (a mistaken tag would publish for ever).
 
+### D0052 — One version for every crate, published in dependency order, with Cargo's SemVer rules from the first release (Accepted, 2026-12-14)
+
+- **Decision:** all framework crates share one version and are released together. `cargo publish --workspace` publishes them in the order of their dependencies, written down as tiers in [releases](../architecture/releases.md#the-publishing-order). From `v0.1.0`, versions follow Cargo's SemVer rules, before 1.0 with the minor version as the breaking one. [Releases](../architecture/releases.md#what-a-release-may-change) lists what needs a breaking release.
+- **Why:** once a version is published, applications depend on it, and a change that breaks them must show in the version number. One version for all crates means an application never has to find out which `dovetail-*` versions fit together.
+- **Consequences:**
+  - a breaking change to any crate is a breaking release of all of them, and raises every crate's version;
+  - upgrading wgpu to an incompatible version is a breaking release ([D0036](M30-api-review.md)). Upgrading winit or AccessKit is not, unless something public changes;
+  - raising `rust-version` is done only in a breaking release;
+  - a renamed item keeps its old name, deprecated, until the next breaking release;
+  - every release reads the files earlier releases wrote. A format that older releases cannot read gets a new number in its header, and only in a breaking release;
+  - pull requests that break the API say so, and the maintainer chooses the version from them before tagging.
+- **Rejected:**
+  - a version for each crate: fewer releases of crates that did not change, but applications would have to match versions by hand, and the release workflow would have to work out which crates changed;
+  - checking breaking changes with `cargo-semver-checks` in CI now: it is a new tool to install in CI, and it needs a published version to compare with. It can be added after R01 (see Follow-up).
+
 ## Built
 
 - The publish guard, `publish = false`, in the root `Cargo.toml`.
@@ -89,14 +104,14 @@ Finish a validation editor, package it for all three systems, and publish the fi
   - The window keeps its place in `SavedWindows`, and the panels' layout is kept in `Settings` as `dock.layout`. Unsaved work is kept for recovery in the settings folder; after a panic, the next start shows the report, then offers the work back. Its pointer grabs while panning. It uses the modern look at the compact density.
   - Its `--self-test` runs in three copies of the program, each with a settings folder of the test's own. The first selects by click, box and list, edits in the inspector, undoes and redoes, moves with the arrows, zooms, adds and deletes, saves and opens, prints through a test printer, saves a PDF and reads it back, runs the check to its end, cancels it, and runs it minimised for a notification. Then the layout comes back in a new window. The second edits and panics; the third shows its report and recovers the work. CI runs it on all three systems. Under Xvfb, where a window cannot be minimised, the minimised run is skipped.
 - CI's `package` job packages the editor after the documents example, on all three systems. `package-check` installs it, runs the installed copy's self-test, hands it `sample.dpcb` as the system does, and uninstalls it. The packages are kept as the `board-designer-<system>` artifacts. The editor writes the file it opened where `PACKAGE_CHECK_OPENED` says, and a test keeps `sample.dpcb` equal to `Board::sample()`.
+- API documentation: every public item of every crate is documented (the `missing_docs` lint), each crate's main types have an example that runs as a doc test, and CI's `API docs` job builds the documentation as docs.rs would, with every warning an error. The `dovetail` command's binary is left out of the documentation, so it does not take the `dovetail` library's place.
+- The publishing order and what a release may change, in [releases](../architecture/releases.md) (D0052). CONTRIBUTING.md points to it.
 
 ## Left to do
 
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
 - [ ] On GitHub, by a maintainer: import `protect-main.json` again for the `crates package` check, and make the `crates-io` environment and its token, as [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates) says. Choose each crate's second owner.
-- [ ] API documentation with examples for every published crate, built in CI with warnings as errors ([#74](https://github.com/obsidianreachltd/dovetail-ui/issues/74)).
-- [ ] Write the publishing order and compatibility policy ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
 - [ ] Measure the editor's start time, frame time and memory with a large board on each system, and record them in Notes ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).
 - [ ] Checks by hand on a clean machine of each system: install the editor's package, run it, print, and save as PDF (criteria 3 and 7).
 - [ ] Set `DOVETAIL_RELEASE_SOURCE` to `crates-io`, remove the publish guard, and tag `v0.1.0`.
@@ -112,8 +127,9 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
 - **Dev-dependencies make loops when packaging.** `dovetail-testing` depends on `dovetail-session`, which depends on `dovetail-locale`, and `dovetail-testing` has `dovetail-ui` as a dev-dependency. So a crate that `dovetail-ui` or `dovetail-session` depends on, and that has `dovetail-testing` as a dev-dependency, is in a loop. `cargo package --workspace` then stops with "no matching package named `dovetail-locale` found". So they are path-only (D0051).
 - **How quickly `dovetail dev` rebuilds the editor (point 9).** On Windows 11, with a debug build and the first build done, saving a file in `src/` or `messages/` restarted the editor with its window shown in 7 to 9 s: 4.5 to 6.5 s to build and about 2.4 s to start. A start with nothing to build took 2.9 s. That is usable, but the start is slow for a debug build; [#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76) measures start time in release builds.
 - **Publishing cannot be undone.** A bad version can only be yanked, and its number cannot be used again.
-- **wgpu is a public dependency** ([D0036](M30-api-review.md)): each wgpu upgrade after R01 is a breaking release of `dovetail-render` and `dovetail-ui`.
+- **wgpu is a public dependency** ([D0036](M30-api-review.md)): each incompatible wgpu upgrade after R01 is a breaking release, of every crate, since they share one version (D0052, above).
 
 ## Follow-up
 
+- After R01, run `cargo-semver-checks` in CI against the last published version, so a pull request that breaks the API is found before review (D0052).
 - `Cargo.lock` holds yanked versions of `serde` (1.0.229), `pin-project-lite` and `owned_ttf_parser`, which `cargo publish` warns about. Update them before the release, as part of R01.

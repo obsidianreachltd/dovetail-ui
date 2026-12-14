@@ -389,6 +389,49 @@ impl<T> fmt::Debug for Signal<T> {
 /// [`BuildContext::use_state`](crate::BuildContext::use_state) instead, which
 /// keeps the same state between builds.
 ///
+/// An object that keeps its state in a signal makes it here, and is itself
+/// made once with `use_state`:
+///
+/// ```
+/// use dovetail_core::{BuildContext, Component, Signal, Tree, View, create_signal};
+/// use std::cell::Cell;
+///
+/// #[derive(Clone, Copy, PartialEq)]
+/// struct Clicks(Signal<u32>);
+///
+/// impl Clicks {
+///   fn new() -> Self {
+///     Clicks(create_signal(0))
+///   }
+///
+///   fn add(self) {
+///     self.0.update(|n| *n += 1);
+///   }
+/// }
+///
+/// thread_local! {
+///   static KEPT: Cell<Option<Clicks>> = const { Cell::new(None) };
+/// }
+///
+/// struct App;
+///
+/// impl Component for App {
+///   type Props = ();
+///
+///   fn build(_: &(), cx: &mut BuildContext<'_>) -> View {
+///     let clicks = cx.use_state(Clicks::new).get();
+///     KEPT.set(Some(clicks));
+///     View::text(format!("{} clicks", clicks.0.get()))
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<App>(()));
+/// KEPT.get().unwrap().add();
+/// tree.update();
+/// assert_eq!(tree.output(tree.root().unwrap()), Some(&View::text("1 clicks")));
+/// ```
+///
 /// # Panics
 ///
 /// If no component is building.

@@ -257,6 +257,40 @@ impl AccessNode {
 }
 
 /// A window's accessibility tree.
+///
+/// What a screen reader is told of a window with one button:
+///
+/// ```
+/// use dovetail_core::{Element, ElementKind, Role, View};
+/// use dovetail_layout::FixedPitch;
+/// use dovetail_session::{Session, SessionOptions};
+/// # use dovetail_core::{BuildContext, Component};
+/// # /// Shows a fixed view.
+/// # struct Show;
+/// # impl Component for Show {
+/// #   type Props = View;
+/// #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+/// #     view.clone()
+/// #   }
+/// # }
+///
+/// let save = Element::new(ElementKind::Box)
+///   .role(Role::Button)
+///   .label("Save")
+///   .focusable(true)
+///   .into();
+/// let mut session = Session::new(
+///   View::component::<Show>(save),
+///   Box::new(FixedPitch::default()),
+///   SessionOptions { title: "Editor".into(), ..SessionOptions::default() },
+/// );
+/// session.update(Some((200.0, 100.0)));
+///
+/// let tree = session.access_tree();
+/// assert_eq!(tree.root().label.as_deref(), Some("Editor"));
+/// let button = tree.nodes().iter().find(|n| n.role() == Some(Role::Button));
+/// assert_eq!(button.unwrap().label.as_deref(), Some("Save"));
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccessTree {
   nodes: Vec<AccessNode>,

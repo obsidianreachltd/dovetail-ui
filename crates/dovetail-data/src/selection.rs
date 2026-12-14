@@ -56,6 +56,43 @@ fn find(
 /// is on. It is `Copy`: make it while a component builds, with
 /// `use_state(|| Selection::new(SelectionMode::Multiple)).get()`, and give
 /// it to the view.
+///
+/// Shift+Down adds the next row, and Ctrl+A (Command+A on macOS) selects
+/// every row:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{KeyCode, KeyEvent, Modifiers, NamedKey, View, use_state};
+/// use dovetail_controls::{Column, Text};
+/// use dovetail_data::{DataList, RowState, Selection, SelectionMode};
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, text};
+///
+/// #[component]
+/// fn Files() -> View {
+///   let selection =
+///     use_state(|| Selection::new(SelectionMode::Multiple)).get();
+///   ui! {
+///     Column {
+///       Text { value: format!("{} selected", selection.len()) }
+///       DataList {
+///         count: 10,
+///         row: |i: usize, _: &RowState| View::text(format!("File {i}")),
+///         selection: selection,
+///         label: "Files",
+///       }
+///     }
+///   }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Files {} });
+/// ui.click(text("File 1"));
+/// let shift = Modifiers { shift: true, ..Modifiers::default() };
+/// ui.press(KeyEvent::new(KeyCode::Named(NamedKey::ArrowDown), shift));
+/// assert!(ui.has(text("2 selected")));
+/// ui.shortcut('a');
+/// assert!(ui.has(text("10 selected")));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Selection(Signal<State>);
 

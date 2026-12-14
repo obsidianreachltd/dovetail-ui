@@ -32,6 +32,26 @@ impl Default for PdfOptions {
 }
 
 /// Writes `doc` as a PDF.
+///
+/// Two blank pages, read back with [`PdfReader`](crate::testing::PdfReader):
+///
+/// ```
+/// use dovetail_print::testing::PdfReader;
+/// use dovetail_print::{
+///   DrawnPages, PageCanvas, PageSetup, Paper, render, write_pdf,
+/// };
+///
+/// let blank = DrawnPages::new(
+///   |_: &PageSetup| 2,
+///   |_: usize, _: &PageSetup, _: &mut PageCanvas| {},
+/// );
+/// let doc = render(&blank, &PageSetup::new(Paper::Letter), "Blank");
+/// let pdf = write_pdf(&doc);
+/// assert!(pdf.starts_with(b"%PDF"));
+/// let reader = PdfReader::new(&pdf).unwrap();
+/// assert_eq!(reader.page_count(), 2);
+/// assert_eq!(reader.title().as_deref(), Some("Blank"));
+/// ```
 pub fn write_pdf(doc: &PrintDocument) -> Vec<u8> {
   write_pdf_with(doc, PdfOptions::default(), &mut |_| true).unwrap_or_default()
 }

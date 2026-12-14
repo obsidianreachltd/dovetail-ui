@@ -439,6 +439,26 @@ pub fn RichTextEditor(
 /// be selected and copied, and its links followed with a click, or with
 /// Tab to reach them and Enter to follow. `on_link` is given a followed
 /// link; by default a web address opens in the browser.
+///
+/// This shows release notes read from Markdown, in a window with no
+/// screen:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::Role;
+/// use dovetail_macros::ui;
+/// use dovetail_richtext::{RichDocument, RichTextView};
+/// use dovetail_testing::{TestUi, role};
+///
+/// let notes =
+///   RichDocument::from_markdown("# Version 2\n\nFaster **saving**.");
+/// let ui = TestUi::new(ui! {
+///   RichTextView { document: notes, label: "Release notes" }
+/// });
+///
+/// let view = ui.find(role(Role::MultilineTextInput).label("Release notes"));
+/// assert_eq!(view.value(), Some("Version 2\nFaster saving."));
+/// ```
 #[component]
 pub fn RichTextView(
   document: RichDocument,

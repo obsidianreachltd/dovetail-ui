@@ -248,6 +248,22 @@ pub(crate) struct Rule {
 
 /// A language's plural rules, for whole sets ("2 files") or for order
 /// ("2nd").
+///
+/// Arabic has six forms for counting, and English four for order:
+///
+/// ```
+/// use dovetail_locale::{PluralCategory, PluralRules};
+///
+/// let arabic = PluralRules::cardinal("ar");
+/// assert_eq!(arabic.category(0), PluralCategory::Zero);
+/// assert_eq!(arabic.category(2), PluralCategory::Two);
+/// assert_eq!(arabic.category(11), PluralCategory::Many);
+/// assert_eq!(arabic.category(100), PluralCategory::Other);
+///
+/// // "22nd"
+/// let order = PluralRules::ordinal("en");
+/// assert_eq!(order.category(22), PluralCategory::Two);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct PluralRules {
   rules: &'static [Rule],

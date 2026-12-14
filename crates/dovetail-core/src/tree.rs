@@ -27,6 +27,39 @@ thread_local! {
 /// makes it with `init`; later builds return the same state. This is what
 /// `#[component]` functions call (M03).
 ///
+/// ```
+/// use dovetail_core::{BuildContext, Component, Signal, Tree, View, use_state};
+/// use std::cell::Cell;
+///
+/// thread_local! {
+///   static COUNT: Cell<Option<Signal<u32>>> = const { Cell::new(None) };
+///   static MADE: Cell<u32> = const { Cell::new(0) };
+/// }
+///
+/// struct Counter;
+///
+/// impl Component for Counter {
+///   type Props = ();
+///
+///   fn build(_: &(), _: &mut BuildContext<'_>) -> View {
+///     let count = use_state(|| {
+///       MADE.set(MADE.get() + 1);
+///       0
+///     });
+///     COUNT.set(Some(count));
+///     View::text(format!("Count: {}", count.get()))
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<Counter>(()));
+/// COUNT.get().unwrap().update(|n| *n += 1);
+/// tree.update();
+/// assert_eq!(tree.output(tree.root().unwrap()), Some(&View::text("Count: 1")));
+/// // Built twice, but the state was made once.
+/// assert_eq!(MADE.get(), 1);
+/// ```
+///
 /// # Panics
 ///
 /// - If no component is building.
@@ -87,6 +120,45 @@ pub fn current_component() -> Option<ComponentId> {
 ///
 /// To let readers be built again when the value changes, provide a
 /// [`Signal`] and change the signal.
+///
+/// ```
+/// use dovetail_core::{BuildContext, Component, Tree, View};
+/// use dovetail_core::{provide_context, use_context};
+///
+/// #[derive(Clone)]
+/// struct Units(&'static str);
+///
+/// struct Length;
+///
+/// impl Component for Length {
+///   type Props = f32;
+///
+///   fn build(value: &f32, _: &mut BuildContext<'_>) -> View {
+///     let units = use_context::<Units>().map_or("mm", |u| u.0);
+///     View::text(format!("{value} {units}"))
+///   }
+/// }
+///
+/// struct Board;
+///
+/// impl Component for Board {
+///   type Props = ();
+///
+///   fn build(_: &(), _: &mut BuildContext<'_>) -> View {
+///     provide_context(Units("mil"));
+///     View::component::<Length>(40.0)
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<Board>(()));
+/// let length = tree.children(tree.root().unwrap())[0];
+/// assert_eq!(tree.output(length), Some(&View::text("40 mil")));
+///
+/// // Outside a `Board`, nothing is provided.
+/// tree.mount(View::component::<Length>(40.0));
+/// assert_eq!(tree.output(tree.root().unwrap()), Some(&View::text("40 mm")));
+/// ```
 ///
 /// # Panics
 ///
@@ -305,6 +377,44 @@ struct Instance {
 /// Each instance has an identity that is never reused. State changes mark
 /// the components that read the state, and [`Tree::update`] builds only
 /// those again.
+///
+/// A window holds a tree for its content. Tests can hold one too:
+///
+/// ```
+/// use dovetail_core::{BuildContext, Component, Tree, View};
+///
+/// struct Item;
+///
+/// impl Component for Item {
+///   type Props = &'static str;
+///
+///   fn build(name: &&'static str, _: &mut BuildContext<'_>) -> View {
+///     View::text(*name)
+///   }
+/// }
+///
+/// struct List;
+///
+/// impl Component for List {
+///   type Props = ();
+///
+///   fn build(_: &(), _: &mut BuildContext<'_>) -> View {
+///     View::fragment(["Pads", "Tracks"].map(View::component::<Item>))
+///   }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(View::component::<List>(()));
+/// let root = tree.root().unwrap();
+/// assert_eq!(tree.len(), 3);
+/// let first = tree.children(root)[0];
+/// assert_eq!(tree.parent(first), Some(root));
+/// assert_eq!(tree.output(first), Some(&View::text("Pads")));
+/// assert!(!tree.needs_update());
+///
+/// tree.unmount();
+/// assert!(tree.is_empty());
+/// ```
 #[derive(Default)]
 pub struct Tree {
   root: Option<ComponentId>,

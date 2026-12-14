@@ -21,6 +21,45 @@
 //!
 //! Open and Save As use the system's file dialogs where there are some,
 //! and a dialog of Dovetail's own elsewhere.
+//!
+//! A document of notes, one to a line: edited, undone, saved and opened
+//! again.
+//!
+//! ```
+//! use dovetail_documents::{Document, DocumentKind};
+//!
+//! /// Notes are saved one to a line.
+//! fn notes() -> DocumentKind<Vec<String>> {
+//!   DocumentKind::new(
+//!     "Notes",
+//!     &["notes"],
+//!     Vec::new,
+//!     |notes: &Vec<String>| notes.join("\n").into_bytes(),
+//!     |bytes| -> Result<Vec<String>, String> {
+//!       let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+//!       Ok(text.lines().map(str::to_owned).collect())
+//!     },
+//!   )
+//! }
+//!
+//! // An application makes it while a component builds, with
+//! // `use_state(|| Document::new(notes())).get()`.
+//! # let (_tree, doc) = dovetail_documents::owned(|| Document::new(notes()));
+//! doc.edit("Add note", |n| n.push("Buy milk".into()));
+//! doc.edit("Add note", |n| n.push("Call Ann".into()));
+//! doc.file().history().undo();
+//! assert_eq!(doc.get(), ["Buy milk"]);
+//!
+//! let name = format!("todo-{}.notes", std::process::id());
+//! let path = std::env::temp_dir().join(name);
+//! doc.file().save_to(&path).unwrap();
+//! assert!(!doc.file().is_dirty());
+//!
+//! # let (_other, other) = dovetail_documents::owned(|| Document::new(notes()));
+//! other.file().open_from(&path).unwrap();
+//! assert_eq!(other.get(), doc.get());
+//! # std::fs::remove_file(&path).unwrap();
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;

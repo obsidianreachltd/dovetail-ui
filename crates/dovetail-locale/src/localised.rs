@@ -37,6 +37,33 @@ struct Given(Signal<Locales>);
 ///   components that read it.
 /// - Inside another `Localised`, it overrides the locale for its
 ///   children, and adds nothing to the layout.
+///
+/// A price written in German, whatever the system's locale:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Locale, Tree, View};
+/// use dovetail_locale::{Localised, NumberFormat};
+/// use dovetail_macros::{component, ui};
+///
+/// /// Writes a price in the locale around it.
+/// #[component]
+/// fn Price(amount: f64) -> View {
+///   View::text(NumberFormat::current().fixed(amount, 2))
+/// }
+///
+/// #[component]
+/// fn App() -> View {
+///   let german = Locale::parse("de").unwrap();
+///   ui! { Localised { locale: Some(german), Price { amount: 1234.5 } } }
+/// }
+///
+/// let mut tree = Tree::new();
+/// tree.mount(ui! { App {} });
+/// let localised = tree.children(tree.root().unwrap())[0];
+/// let price = tree.children(localised)[0];
+/// assert_eq!(tree.output(price), Some(&View::text("1.234,50")));
+/// ```
 #[component]
 pub fn Localised(
   #[prop(default)] locale: Option<Locale>,
@@ -104,6 +131,19 @@ pub fn layout_direction() -> LayoutDirection {
 /// Read the direction while the control builds, with
 /// [`layout_direction`], and swap each key in its handler:
 /// `let event = &mirror_key(event, direction);`.
+///
+/// In Arabic, which runs right to left, Left is read as Right:
+///
+/// ```
+/// use dovetail_core::{KeyCode, KeyEvent, NamedKey};
+/// use dovetail_locale::{Locale, direction_of, mirror_key};
+///
+/// let arabic = direction_of(Locale::parse("ar").unwrap());
+/// assert!(arabic.is_right_to_left());
+/// let left = KeyEvent::named(NamedKey::ArrowLeft);
+/// let read = mirror_key(&left, arabic);
+/// assert_eq!(read.key, KeyCode::Named(NamedKey::ArrowRight));
+/// ```
 pub fn mirror_key(
   event: &KeyEvent,
   direction: LayoutDirection,

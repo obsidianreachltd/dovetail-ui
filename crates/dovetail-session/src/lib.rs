@@ -10,6 +10,50 @@
 //!
 //! What a session would read from the system is given to it instead, in
 //! [`Settings`] and the [`Measure`] it lays text out with.
+//!
+//! A window with one box that counts its presses, clicked with no window:
+//!
+//! ```
+//! use std::cell::Cell;
+//! use std::rc::Rc;
+//!
+//! use dovetail_core::{
+//!   BuildContext, Callback, Component, Element, ElementKind, Modifiers,
+//!   PointerButton, View,
+//! };
+//! use dovetail_layout::FixedPitch;
+//! use dovetail_session::{Session, SessionOptions};
+//!
+//! /// A box that counts its presses.
+//! struct Counter;
+//!
+//! impl Component for Counter {
+//!   type Props = Rc<Cell<u32>>;
+//!
+//!   fn build(presses: &Rc<Cell<u32>>, _: &mut BuildContext<'_>) -> View {
+//!     let presses = Rc::clone(presses);
+//!     Element::new(ElementKind::Box)
+//!       .on_press(Callback::new(move |()| presses.set(presses.get() + 1)))
+//!       .children([View::text("Press me")])
+//!       .into()
+//!   }
+//! }
+//!
+//! let presses = Rc::new(Cell::new(0));
+//! let mut session = Session::new(
+//!   View::component::<Counter>(Rc::clone(&presses)),
+//!   Box::new(FixedPitch::default()),
+//!   SessionOptions::default(),
+//! );
+//! session.update(Some((200.0, 100.0)));
+//!
+//! let none = Modifiers::default();
+//! session.set_pointer((5.0, 5.0));
+//! session.pointer_moved(none);
+//! session.press(none, PointerButton::Primary);
+//! session.release(none, PointerButton::Primary);
+//! assert_eq!(presses.get(), 1);
+//! ```
 
 use dovetail_core::{Axis, Point, WheelSource};
 use std::collections::{HashMap, HashSet};
@@ -110,6 +154,31 @@ const LAYOUT_PASSES: usize = 4;
 /// What a session is told about the system, instead of asking it. The
 /// window gives it new settings with [`Session::set_settings`] when the
 /// system's change (M18).
+///
+/// A session told that the caret does not blink and motion is reduced:
+///
+/// ```
+/// # use dovetail_core::View;
+/// # use dovetail_core::{BuildContext, Component};
+/// # /// Shows a fixed view.
+/// # struct Show;
+/// # impl Component for Show {
+/// #   type Props = View;
+/// #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+/// #     view.clone()
+/// #   }
+/// # }
+/// use dovetail_layout::FixedPitch;
+/// use dovetail_session::{Session, SessionOptions, Settings};
+///
+/// let mut settings = Settings::default();
+/// settings.caret_blink = None;
+/// settings.reduce_motion = true;
+/// let options = SessionOptions { settings, ..SessionOptions::default() };
+/// let view = View::component::<Show>(View::text("Hello"));
+/// let session = Session::new(view, Box::new(FixedPitch::default()), options);
+/// assert_eq!(session.settings().caret_blink, None);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Settings {
@@ -176,6 +245,52 @@ pub struct Update {
 }
 
 /// One window's component tree, layout, focus and input state.
+///
+/// Two buttons: Tab moves focus to the first, and Enter presses it.
+///
+/// ```
+/// use std::cell::Cell;
+/// use std::rc::Rc;
+///
+/// use dovetail_core::{
+///   Callback, Element, ElementKind, KeyEvent, NamedKey, Role, View,
+/// };
+/// use dovetail_layout::FixedPitch;
+/// use dovetail_session::{Session, SessionOptions};
+/// # use dovetail_core::{BuildContext, Component};
+/// # /// Shows a fixed view.
+/// # struct Show;
+/// # impl Component for Show {
+/// #   type Props = View;
+/// #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+/// #     view.clone()
+/// #   }
+/// # }
+///
+/// let pressed = Rc::new(Cell::new(None));
+/// let button = |name: &'static str| -> View {
+///   let pressed = Rc::clone(&pressed);
+///   Element::new(ElementKind::Box)
+///     .role(Role::Button)
+///     .focusable(true)
+///     .on_press(Callback::new(move |()| pressed.set(Some(name))))
+///     .children([View::text(name)])
+///     .into()
+/// };
+/// let view = Element::new(ElementKind::Row)
+///   .children([button("Open"), button("Save")])
+///   .into();
+/// let mut session = Session::new(
+///   View::component::<Show>(view),
+///   Box::new(FixedPitch::default()),
+///   SessionOptions::default(),
+/// );
+/// session.update(Some((300.0, 100.0)));
+///
+/// assert!(session.key(&KeyEvent::named(NamedKey::Tab)));
+/// assert!(session.key(&KeyEvent::named(NamedKey::Enter)));
+/// assert_eq!(pressed.get(), Some("Open"));
+/// ```
 pub struct Session {
   /// The drop target that files from another program are over, which
   /// assistive tools are told (M21). Set through a shared reference, by

@@ -15,6 +15,21 @@
 //!   packaging and its checks use.
 //!
 //! Every function that can fail gives a [`PackageError`].
+//!
+//! This reads an application's identity and packages its release build
+//! for Linux. It does not run here, as it needs the built program:
+//!
+//! ```no_run
+//! use std::path::Path;
+//! use dovetail_package::{Identity, package_linux};
+//!
+//! let identity = Identity::read(Path::new("."), Some("board-editor"))?;
+//! let program = std::fs::read(format!("target/release/{}", identity.program))?;
+//! let packaged = package_linux(&identity, &program, Path::new("target/package"))?;
+//! // The package comes first: the `.tar.gz`.
+//! assert_eq!(packaged.files[0].extension(), Some("gz".as_ref()));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 mod archive;
 mod error;

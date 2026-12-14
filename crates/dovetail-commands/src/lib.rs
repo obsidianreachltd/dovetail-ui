@@ -15,6 +15,51 @@
 //!   menu of commands (M23).
 //!
 //! On macOS the menu bar goes to the system's own menu bar.
+//!
+//! A counter whose one command is run by a button and by a shortcut, with
+//! Undo from [`History`]:
+//!
+//! ```
+//! # extern crate dovetail_core as dovetail;
+//! use dovetail::{Role, View, use_state};
+//! use dovetail_commands::{CommandButton, CommandScope, Commands, History};
+//! use dovetail_controls::{Column, Text};
+//! use dovetail_macros::{component, ui};
+//! use dovetail_testing::{TestUi, role, text};
+//!
+//! #[component]
+//! fn Counter() -> View {
+//!   let count = use_state(|| 0);
+//!   let history = use_state(History::new).get();
+//!   let commands = use_state(move || {
+//!     let add = move || {
+//!       let up = move || count.update(|n| *n += 1);
+//!       let down = move || count.update(|n| *n -= 1);
+//!       history.apply("Add one", up, down);
+//!     };
+//!     history
+//!       .add_commands(Commands::new())
+//!       .define("count.add", "Add one", Some("Mod+K"), add)
+//!   })
+//!   .get();
+//!   ui! {
+//!     CommandScope {
+//!       commands: commands,
+//!       Column {
+//!         Text { value: format!("{} counted", count.get()) }
+//!         CommandButton { commands: commands, id: "count.add" }
+//!       }
+//!     }
+//!   }
+//! }
+//!
+//! let mut ui = TestUi::new(ui! { Counter {} });
+//! ui.click(role(Role::Button).label("Add one"));
+//! ui.shortcut('k');
+//! assert!(ui.has(text("2 counted")));
+//! ui.shortcut('z');
+//! assert!(ui.has(text("1 counted")));
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;

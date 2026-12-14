@@ -21,6 +21,35 @@ use dovetail_locale::tr;
 const HEADER: &str = "dovetail-recovery 1";
 
 /// The folder where unsaved work is kept, and how often it is written.
+///
+/// A document that keeps its unsaved work in a recovery folder. Saving
+/// removes the snapshot:
+///
+/// ```
+/// use dovetail_documents::{Document, Recovery};
+/// # use dovetail_documents::DocumentKind;
+/// # fn notes() -> DocumentKind<Vec<String>> {
+/// #   DocumentKind::new("Notes", &["notes"], Vec::new, |n: &Vec<String>| {
+/// #     n.join("\n").into_bytes()
+/// #   }, |bytes| -> Result<Vec<String>, String> {
+/// #     let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+/// #     Ok(text.lines().map(str::to_owned).collect())
+/// #   })
+/// # }
+/// # let (_tree, doc) = dovetail_documents::owned(|| Document::new(notes()));
+/// let name = format!("notes-{}", std::process::id());
+/// let dir = std::env::temp_dir().join(name);
+/// doc.file().keep_recovery(Recovery::new(dir.join("recovery")));
+/// doc.edit("Add note", |n| n.push("Buy milk".into()));
+///
+/// // Written by itself once edits stop; here, at once.
+/// doc.file().write_snapshot();
+/// assert!(doc.file().snapshot_file().is_some_and(|f| f.exists()));
+///
+/// doc.file().save_to(&dir.join("shop.notes")).unwrap();
+/// assert_eq!(doc.file().snapshot_file(), None);
+/// # std::fs::remove_dir_all(&dir).unwrap();
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recovery {
   dir: PathBuf,

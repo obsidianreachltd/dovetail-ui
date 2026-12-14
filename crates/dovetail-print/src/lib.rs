@@ -20,6 +20,28 @@
 //! - The system's print dialog is reached through a [`Printer`] that the
 //!   desktop crate installs. Tests install [`testing::TestPrinter`], and
 //!   read PDFs with [`testing::PdfReader`].
+//!
+//! Three pages, each with a bar across the top, written as a PDF:
+//!
+//! ```
+//! use dovetail_layout::Rect;
+//! use dovetail_print::{
+//!   DrawnPages, PageCanvas, PageSetup, Paper, render, write_pdf,
+//! };
+//! use dovetail_theme::ThemeData;
+//!
+//! let ink = ThemeData::light().colors.primary;
+//! let pages = DrawnPages::new(
+//!   |_: &PageSetup| 3,
+//!   move |_: usize, setup: &PageSetup, canvas: &mut PageCanvas| {
+//!     let area = setup.content();
+//!     canvas.fill_rect(Rect::new(area.x, area.y, area.width, 20.0), ink);
+//!   },
+//! );
+//! let doc = render(&pages, &PageSetup::new(Paper::A4), "Report");
+//! assert_eq!(doc.pages.len(), 3);
+//! assert!(write_pdf(&doc).starts_with(b"%PDF"));
+//! ```
 
 // The macros refer to the core as `::dovetail`.
 extern crate dovetail_core as dovetail;

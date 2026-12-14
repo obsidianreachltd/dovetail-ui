@@ -14,6 +14,19 @@ use super::Shell;
 type WinitId = winit::window::WindowId;
 
 /// Whether the application ends when its last window closes (M19).
+///
+/// The default is what users of each system expect:
+///
+/// ```
+/// use dovetail_desktop::ExitPolicy;
+///
+/// let expected = if cfg!(target_os = "macos") {
+///   ExitPolicy::KeepRunning
+/// } else {
+///   ExitPolicy::AfterLastWindow
+/// };
+/// assert_eq!(ExitPolicy::default(), expected);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExitPolicy {
   /// It ends when its last window closes.

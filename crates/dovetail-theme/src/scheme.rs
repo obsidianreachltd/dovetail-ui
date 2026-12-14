@@ -24,6 +24,20 @@ pub const TEXT_CONTRAST: f32 = 4.5;
 
 /// The colours of a theme, by role. Each `on_` colour is for text and
 /// icons on the colour of the same name.
+///
+/// A scheme from an orange seed colour. Its text can be read on every
+/// background it is for:
+///
+/// ```
+/// use dovetail_core::Color;
+/// use dovetail_theme::color::contrast;
+/// use dovetail_theme::{Brightness, ColorScheme, TEXT_CONTRAST};
+///
+/// let scheme = ColorScheme::from_seed(Color::hex(0xdf8e1d), Brightness::Light);
+/// for (name, text, background) in scheme.text_pairs() {
+///   assert!(contrast(text, background) >= TEXT_CONTRAST, "{name}");
+/// }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColorScheme {
   /// Light or dark.

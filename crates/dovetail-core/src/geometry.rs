@@ -74,6 +74,18 @@ pub enum Axis {
 }
 
 /// A rectangle in logical pixels.
+///
+/// ```
+/// use dovetail_core::Rect;
+///
+/// let a = Rect::new(0.0, 0.0, 100.0, 50.0);
+/// let b = Rect::new(50.0, 25.0, 100.0, 50.0);
+/// assert_eq!(a.intersect(&b), Rect::new(50.0, 25.0, 50.0, 25.0));
+/// assert_eq!(a.union(&b), Rect::new(0.0, 0.0, 150.0, 75.0));
+/// assert!(a.contains(10.0, 10.0));
+/// // The right and bottom edges are outside.
+/// assert!(!a.contains(100.0, 10.0));
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
   /// Left edge.

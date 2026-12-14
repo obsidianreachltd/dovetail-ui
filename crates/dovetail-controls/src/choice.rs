@@ -55,6 +55,28 @@ fn label_ink(
 /// The fill and the tick fade in and out over the theme's short
 /// [`Motion`](dovetail_theme::Motion) time, unless less motion is set
 /// (M18).
+///
+/// This box is bound to a signal. Clicking it ticks it:
+///
+/// ```
+/// # extern crate dovetail_core as dovetail;
+/// use dovetail::{Role, View, use_state};
+/// use dovetail_controls::CheckBox;
+/// use dovetail_macros::{component, ui};
+/// use dovetail_testing::{TestUi, role};
+///
+/// #[component]
+/// fn Options() -> View {
+///   let backup = use_state(|| false);
+///   ui! { CheckBox { label: "Keep a backup", bind: backup } }
+/// }
+///
+/// let mut ui = TestUi::new(ui! { Options {} });
+/// let backup = role(Role::CheckBox).label("Keep a backup");
+/// assert_eq!(ui.find(backup.clone()).is_on(), Some(false));
+/// ui.click(backup.clone());
+/// assert_eq!(ui.find(backup).is_on(), Some(true));
+/// ```
 #[component]
 pub fn CheckBox(
   #[prop(into, default)] value: CheckState,
