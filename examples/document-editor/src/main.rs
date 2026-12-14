@@ -572,6 +572,14 @@ fn App(#[prop(default)] settings: Option<PathBuf>) -> View {
       View::fragment(extra),
     ])
     .into();
+  // package-check (M27) hands the installed copy a board as the system
+  // does, and asks which file it opened.
+  if let (Some(report), Some(path)) =
+    (std::env::var_os("PACKAGE_CHECK_OPENED"), doc.file().path())
+  {
+    let _ = std::fs::write(report, path.display().to_string());
+    std::process::exit(0);
+  }
   // Light or dark as the system is, at the compact density that suits a
   // window of tools (M35).
   let compact = |data: ThemeData| data.with_density(Density::Compact);

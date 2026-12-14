@@ -38,7 +38,7 @@ Finish a validation editor, package it for all three systems, and publish the fi
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
 | 1 | The validation editor meets all ten acceptance points above. | Met | `examples/document-editor` and its `--self-test` in CI on all three systems; point 9 in Notes. |
-| 2 | CI builds and packages the editor for Windows, Linux and macOS. | Not met | — |
+| 2 | CI builds and packages the editor for Windows, Linux and macOS. | Met | CI's `package` job, on all three systems: `package-check` installs the editor, runs its self-test, opens `sample.dpcb` through the system and uninstalls it. |
 | 3 | The packages install and run on a clean machine with each operating system. | Not met | — |
 | 4 | Every published crate has API documentation. | Not met | — |
 | 5 | The crates are published in the documented order, with one shared version, by the release workflow when `main` is tagged. | Not met | — |
@@ -88,13 +88,13 @@ Finish a validation editor, package it for all three systems, and publish the fi
   - `check.rs`: Check board, a task on another thread that looks for copper that overlaps. Its progress shows in a dialog with Cancel and on the taskbar button or dock icon, the pointer is busy while it runs, its result is logged, and a notification gives it when the window is not in front (criterion 7).
   - The window keeps its place in `SavedWindows`, and the panels' layout is kept in `Settings` as `dock.layout`. Unsaved work is kept for recovery in the settings folder; after a panic, the next start shows the report, then offers the work back. Its pointer grabs while panning. It uses the modern look at the compact density.
   - Its `--self-test` runs in three copies of the program, each with a settings folder of the test's own. The first selects by click, box and list, edits in the inspector, undoes and redoes, moves with the arrows, zooms, adds and deletes, saves and opens, prints through a test printer, saves a PDF and reads it back, runs the check to its end, cancels it, and runs it minimised for a notification. Then the layout comes back in a new window. The second edits and panics; the third shows its report and recovers the work. CI runs it on all three systems. Under Xvfb, where a window cannot be minimised, the minimised run is skipped.
+- CI's `package` job packages the editor after the documents example, on all three systems. `package-check` installs it, runs the installed copy's self-test, hands it `sample.dpcb` as the system does, and uninstalls it. The packages are kept as the `board-designer-<system>` artifacts. The editor writes the file it opened where `PACKAGE_CHECK_OPENED` says, and a test keeps `sample.dpcb` equal to `Board::sample()`.
 
 ## Left to do
 
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
 - [ ] On GitHub, by a maintainer: import `protect-main.json` again for the `crates package` check, and make the `crates-io` environment and its token, as [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates) says. Choose each crate's second owner.
-- [ ] Package the editor in CI on all three systems, as `package` does for `examples/documents` ([#73](https://github.com/obsidianreachltd/dovetail-ui/issues/73)).
 - [ ] API documentation with examples for every published crate, built in CI with warnings as errors ([#74](https://github.com/obsidianreachltd/dovetail-ui/issues/74)).
 - [ ] Write the publishing order and compatibility policy ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
 - [ ] Measure the editor's start time, frame time and memory with a large board on each system, and record them in Notes ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).

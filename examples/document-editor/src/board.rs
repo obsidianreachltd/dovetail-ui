@@ -324,6 +324,20 @@ pub fn kind() -> DocumentKind<Board> {
 mod tests {
   use super::*;
 
+  /// `sample.dpcb`, which packaging hands to the installed editor, is
+  /// the sample board. `SAMPLE=write` writes it again.
+  #[test]
+  fn the_sample_file_is_the_sample_board() {
+    let path =
+      std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample.dpcb");
+    let text = Board::sample().to_text();
+    if std::env::var_os("SAMPLE").is_some_and(|v| v == "write") {
+      std::fs::write(&path, &text).expect("sample.dpcb is written");
+    }
+    let file = std::fs::read_to_string(&path).expect("sample.dpcb");
+    assert_eq!(file.replace("\r\n", "\n"), text);
+  }
+
   #[test]
   fn a_board_comes_back_from_its_file() {
     let board = Board::sample();
