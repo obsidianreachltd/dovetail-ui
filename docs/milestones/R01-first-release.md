@@ -165,13 +165,12 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   | Memory in use, with the large board shown | 68 MB | 127 MB | 112 MB |
 
   - Frames on the software GPUs take 28 to 63 ms, because the processor paints the 1600 × 1000 pixels. On the Metal device and the desktop GPU they take under 9 ms.
-  - Saving took 220 ms on Linux and 12 to 25 ms elsewhere. The file is written whole and flushed to disk, so the runner's disk is the likely cause; not yet looked into.
+  - Saving took 220 ms on Linux and 12 to 25 ms elsewhere. It did not happen again: in a later run on the same runners, with the save split into its parts by `--bench`, it took 8.3 ms on Linux, 13.0 ms on macOS and 20.9 ms on Windows. Most of each save is the editor making the board into text (6.5 to 11.9 ms); flushing to the disk costs at most 7 ms. The 220 ms was the runner's disk at that moment ([#89](https://github.com/obsidianreachltd/dovetail-ui/issues/89)).
   - The Windows runner starts in 260 ms, and the desktop with the NVIDIA GPU in 1089 ms. So most of the desktop's second is the GPU driver's set-up, not the framework's own work.
 - **Publishing cannot be undone.** A bad version can only be yanked, and its number cannot be used again.
 - **wgpu is a public dependency** ([D0036](M30-api-review.md)): each incompatible wgpu upgrade after R01 is a breaking release, of every crate, since they share one version (D0052, above).
 
 ## Follow-up
 
-- Saving the large board took 220 ms on CI's Linux runner and 12 to 25 ms elsewhere. Find whether flushing the file to disk is the cause ([#89](https://github.com/obsidianreachltd/dovetail-ui/issues/89)).
 - After R01, run `cargo-semver-checks` in CI against the last published version, so a pull request that breaks the API is found before review (D0052).
 - `Cargo.lock` holds yanked versions of `serde` (1.0.229), `pin-project-lite` and `owned_ttf_parser`, which `cargo publish` warns about. Update them before the release, as part of R01.
