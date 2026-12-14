@@ -42,7 +42,7 @@ Finish a validation editor, package it for all three systems, and publish the fi
 | 3 | The packages install and run on a clean machine with each operating system. | Not met | — |
 | 4 | Every published crate has API documentation. | Met | `missing_docs` on every crate, a doc-test example for each crate's main types, and CI's `API docs` job with warnings as errors. |
 | 5 | The crates are published in the documented order, with one shared version, by the release workflow when `main` is tagged. | Not met | — |
-| 6 | Performance results for the editor are recorded. | Not met | — |
+| 6 | Performance results for the editor are recorded. | Met | Notes: Windows on a desktop, and Windows, Linux and macOS in CI, from the editor's `--bench`. |
 | 7 | The editor prints its board and saves it as PDF, and shows a long task's progress on the taskbar or dock icon, on Windows, Linux and macOS. | Not met | — |
 
 ## Decisions
@@ -114,7 +114,6 @@ Finish a validation editor, package it for all three systems, and publish the fi
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
 - [ ] On GitHub, by a maintainer: import `protect-main.json` again for the `crates package` check, and make the `crates-io` environment and its token, as [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates) says. Choose each crate's second owner.
-- [ ] Record the editor's measurements on Linux and macOS in Notes, from CI's `package` job, which prints them in its summary ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)). Windows is recorded.
 - [ ] Checks by hand on a clean machine of each system: install the editor's package, run it, print, and save as PDF (criteria 3 and 7).
 - [ ] Set `DOVETAIL_RELEASE_SOURCE` to `crates-io`, remove the publish guard, and tag `v0.1.0`.
 - [ ] After it, set up trusted publishing for each crate, and delete the token.
@@ -128,7 +127,7 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   - expect `cargo install dovetail-cli` to work afterwards. It builds from source, so it has `dovetail-installer` only if both programs are installed.
 - **Dev-dependencies make loops when packaging.** `dovetail-testing` depends on `dovetail-session`, which depends on `dovetail-locale`, and `dovetail-testing` has `dovetail-ui` as a dev-dependency. So a crate that `dovetail-ui` or `dovetail-session` depends on, and that has `dovetail-testing` as a dev-dependency, is in a loop. `cargo package --workspace` then stops with "no matching package named `dovetail-locale` found". So they are path-only (D0051).
 - **How quickly `dovetail dev` rebuilds the editor (point 9).** On Windows 11, with a debug build and the first build done, saving a file in `src/` or `messages/` restarted the editor with its window shown in 7 to 9 s: 4.5 to 6.5 s to build and about 2.4 s to start. A start with nothing to build took 2.9 s. That is usable, but the start is slow for a debug build; [#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76) measures start time in release builds.
-- **The editor's measurements (criterion 6), on Windows.** Windows 11 Pro, Intel Core i9-10980XE (18 cores, 36 threads), 128 GB, NVIDIA TITAN RTX on Vulkan; release build, `--bench`, a board of 10,000 shapes (0.3 MB as a file). Frames are 1600 × 1000 with no window, wait for the GPU, and are the median of 15. Start-up is the median of 5.
+- **The editor's measurements (criterion 6), on a Windows desktop.** Windows 11 Pro, Intel Core i9-10980XE (18 cores, 36 threads), 128 GB, NVIDIA TITAN RTX on Vulkan; release build, `--bench`, a board of 10,000 shapes (0.3 MB as a file). Frames are 1600 × 1000 with no window, wait for the GPU, and are the median of 15. Start-up is the median of 5.
 
   | Step | Time |
   |---|---|
@@ -146,12 +145,35 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   | Memory in use, with the large board shown | 166 MB |
 
   Start-up is the framework's, not the editor's: `example-window`, a bare window, takes 1059 ms to its first frame on the same machine.
+- **The editor's measurements in CI (criterion 6).** GitHub's hosted runners, from the `package` job's `--bench` on 2026-12-14, with the same board and steps. Their GPUs are software or shared, so frames are slower than on a desktop GPU, but every system is measured the same way.
+
+  | Step | Windows | Linux | macOS |
+  |---|---|---|---|
+  | Runner | `windows-latest`, x86_64, 4 processors | `ubuntu-latest`, x86_64, 4 processors, under Xvfb | `macos-latest`, Apple silicon, 3 processors |
+  | GPU | Microsoft Basic Render Driver (software), Direct3D 12 | llvmpipe (software), Vulkan | Apple Paravirtual device, Metal |
+  | First frame, with the sample board | 77.2 ms | 183.6 ms | 202.6 ms |
+  | Open the large board's file | 5.0 ms | 3.9 ms | 4.1 ms |
+  | First frame of the large board | 45.8 ms | 33.9 ms | 6.4 ms |
+  | Zoom by one wheel notch | 41.7 ms | 31.0 ms | 4.9 ms |
+  | Pan with an arrow key | 36.1 ms | 28.1 ms | 4.6 ms |
+  | Select all or none | 62.7 ms | 40.3 ms | 8.1 ms |
+  | Move every shape with an arrow key (one undoable step) | 41.2 ms | 29.1 ms | 5.3 ms |
+  | Nothing changed | 0.2 ms | 0.2 ms | 0.2 ms |
+  | Save the large board's file | 25.2 ms | 220.3 ms | 12.2 ms |
+  | Start the program, to its first frame | 260 ms | 148 ms | 778 ms |
+  | Start it with the large board, to the board open and drawn | 259 ms | 151 ms | 703 ms |
+  | Memory in use, with the large board shown | 68 MB | 127 MB | 112 MB |
+
+  - Frames on the software GPUs take 28 to 63 ms, because the processor paints the 1600 × 1000 pixels. On the Metal device and the desktop GPU they take under 9 ms.
+  - Saving took 220 ms on Linux and 12 to 25 ms elsewhere. The file is written whole and flushed to disk, so the runner's disk is the likely cause; not yet looked into.
+  - The Windows runner starts in 260 ms, and the desktop with the NVIDIA GPU in 1089 ms. So most of the desktop's second is the GPU driver's set-up, not the framework's own work.
 - **Publishing cannot be undone.** A bad version can only be yanked, and its number cannot be used again.
 - **wgpu is a public dependency** ([D0036](M30-api-review.md)): each incompatible wgpu upgrade after R01 is a breaking release, of every crate, since they share one version (D0052, above).
 
 ## Follow-up
 
 - A layout update costs time for every box even when nothing changed: about 2.7 µs a box in release, so 55 ms for 20,000 boxes (found with the editor's old Shapes panel). Updates with nothing changed could skip the boxes whose part of the tree did not change.
-- A bare window takes about a second to its first frame on Windows (`example-window`, 1059 ms on the machine in Notes). Find where the time goes, such as creating the GPU device, before R01's performance results are final.
+- A bare window takes about a second to its first frame on the Windows desktop in Notes (`example-window`, 1059 ms), but 260 ms on CI's Windows runner with a software GPU. Find how much of it is creating the NVIDIA Vulkan device, and whether another backend, or creating the device while the window opens, would help.
+- Saving the large board took 220 ms on CI's Linux runner and 12 to 25 ms elsewhere. Find whether flushing the file to disk is the cause.
 - After R01, run `cargo-semver-checks` in CI against the last published version, so a pull request that breaks the API is found before review (D0052).
 - `Cargo.lock` holds yanked versions of `serde` (1.0.229), `pin-project-lite` and `owned_ttf_parser`, which `cargo publish` warns about. Update them before the release, as part of R01.
