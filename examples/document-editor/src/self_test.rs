@@ -213,7 +213,7 @@ fn steps(
       .doc
       .read(|b| b.shapes.iter().all(|s| s.name != "V3"))
   });
-  t.click(w, label("T2"));
+  t.click(w, text("T2"));
   wait_for(t, w, "Selected: T2");
   t.find(w, role(Role::TextInput).label("End X (mm)"));
   pass("Add via adds one, Delete deletes it, and the list selects a trace");
@@ -484,7 +484,7 @@ fn report_part(settings: &Path) {
 /// The variable that names the user's settings folder on this system, so
 /// a copy keeps its settings, log and reports in a folder of the test's
 /// own.
-fn settings_variable() -> &'static str {
+pub(crate) fn settings_variable() -> &'static str {
   if cfg!(windows) {
     "APPDATA"
   } else if cfg!(target_os = "macos") {

@@ -132,6 +132,72 @@ pub(crate) fn num(v: f32) -> String {
 }
 
 impl Board {
+  /// A large board of `count` shapes, for measuring. It is made of cells
+  /// 8 by 6 mm, 50 to a row, each with two pads, the trace between them, a
+  /// trace down from the second pad, and a via at its end. A count that is
+  /// not a multiple of 5 leaves the last cell part-made.
+  pub fn large(count: usize) -> Board {
+    let cells = count.div_ceil(5);
+    let rows = cells.div_ceil(50);
+    let mut board = Board {
+      size: (400.0, 6.0 * rows.max(1) as f32),
+      shapes: Vec::with_capacity(count),
+    };
+    let (mut pads, mut traces, mut vias) = (0, 0, 0);
+    for i in 0..count {
+      let cell = i / 5;
+      let x = 8.0 * (cell % 50) as f32;
+      let y = 6.0 * (cell / 50) as f32;
+      let (prefix, n, kind) = match i % 5 {
+        0 | 1 => {
+          pads += 1;
+          let left = if i % 5 == 0 { 1.5 } else { 6.5 };
+          (
+            "P",
+            pads,
+            Kind::Pad {
+              centre: (x + left, y + 1.5),
+              size: (2.0, 1.5),
+            },
+          )
+        },
+        2 => {
+          traces += 1;
+          let kind = Kind::Trace {
+            from: (x + 2.5, y + 1.5),
+            to: (x + 5.5, y + 1.5),
+            width: 0.4,
+          };
+          ("T", traces, kind)
+        },
+        3 => {
+          traces += 1;
+          let kind = Kind::Trace {
+            from: (x + 6.5, y + 2.25),
+            to: (x + 6.5, y + 4.5),
+            width: 0.4,
+          };
+          ("T", traces, kind)
+        },
+        _ => {
+          vias += 1;
+          (
+            "V",
+            vias,
+            Kind::Via {
+              centre: (x + 6.5, y + 4.5),
+              diameter: 1.0,
+            },
+          )
+        },
+      };
+      board
+        .shapes
+        .push(Shape { name: format!("{prefix}{n}"), kind });
+    }
+    board
+  }
+
   /// A small board to start with: a chip's pads, a connector's pads, the
   /// traces between them, and two vias.
   pub fn sample() -> Board {
@@ -323,6 +389,15 @@ pub fn kind() -> DocumentKind<Board> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_large_board_has_its_count_and_comes_back_from_its_file() {
+    let board = Board::large(10_000);
+    assert_eq!(board.shapes.len(), 10_000);
+    assert_eq!(board.size, (400.0, 240.0));
+    assert!(crate::check::problems(&board).is_empty());
+    assert_eq!(Board::from_text(&board.to_text()), Ok(board));
+  }
 
   /// `sample.dpcb`, which packaging hands to the installed editor, is
   /// the sample board. `SAMPLE=write` writes it again.

@@ -15,7 +15,7 @@ Most examples also take options after `--`:
 | Option | What it does |
 |---|---|
 | `--self-test` | Drives the example's window by itself, checks what it shows, and exits with a failure code if a check fails. Every example has one. |
-| `--bench` | Measures speed, without a window. Use it with `--release`. Only `example-data` and `example-gpu-canvas` have it. |
+| `--bench` | Measures speed. Use it with `--release`. Only `example-data`, `example-gpu-canvas` and `example-document-editor` have it. The editor's also starts its window, to time start-up and read the memory in use. |
 
 ```sh
 cargo run -p example-counter -- --self-test
