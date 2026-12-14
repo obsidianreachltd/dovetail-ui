@@ -123,7 +123,7 @@ impl Default for Board {
 const HEADER: &str = "dovetail-pcb 1";
 
 /// Numbers in the file: no more decimals than needed.
-fn num(v: f32) -> String {
+pub(crate) fn num(v: f32) -> String {
   let text = format!("{v:.3}");
   text
     .trim_end_matches('0')

@@ -37,7 +37,7 @@ Finish a validation editor, package it for all three systems, and publish the fi
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| 1 | The validation editor meets all ten acceptance points above. | Not met | — |
+| 1 | The validation editor meets all ten acceptance points above. | Met | `examples/document-editor` and its `--self-test` in CI on all three systems; point 9 in Notes. |
 | 2 | CI builds and packages the editor for Windows, Linux and macOS. | Not met | — |
 | 3 | The packages install and run on a clean machine with each operating system. | Not met | — |
 | 4 | Every published crate has API documentation. | Not met | — |
@@ -83,19 +83,17 @@ Finish a validation editor, package it for all three systems, and publish the fi
   - `board.rs`: the document, `Board`, with pads, vias and traces in millimetres, its `.dpcb` text file, and finding shapes by point and by box.
   - `canvas.rs` and `render.rs`: the board on a GPU canvas with the canvas example's pipeline. Click or Shift+click to select, drag a box, pan with the middle or right button, zoom with the wheel, move the selection with the arrow keys as one undoable step, and Escape (points 2 to 4).
   - `inspector.rs`: a docked panel that edits the selected shape's name, position and size. Each field's run of changes is one step, through `Document::edit_joined` (points 5 and 6).
-  - `main.rs`: the editor's state outside the panels, the commands (Add pad, via and trace; Delete; Select all, Mod+A; Zoom in, Mod+=; Zoom out, Mod+-; Whole board, Mod+0; and the document's own), the dock of Shapes, Board and Inspector, and the document's frame, which saves and opens (points 7 and 8).
-  - Its `--self-test` selects by click, box and list, edits in the inspector, undoes and redoes, moves with the arrows, zooms, adds and deletes, and saves and opens. CI runs it on all three systems.
+  - `main.rs`: the editor's state outside the panels, the commands (Add pad, via and trace; Delete; Select all, Mod+A; Zoom in, Mod+=; Zoom out, Mod+-; Whole board, Mod+0; Check board, Mod+Shift+C; printing's; and the document's own), a menu bar, the dock of Shapes, Board and Inspector, and the document's frame, which saves and opens (points 7 and 8).
+  - `print.rs`: the board on one page, fitted, with its name, its pads' names and its size. Print (Mod+P), Page Setup and Save as PDF draw it when they run (criterion 7).
+  - `check.rs`: Check board, a task on another thread that looks for copper that overlaps. Its progress shows in a dialog with Cancel and on the taskbar button or dock icon, the pointer is busy while it runs, its result is logged, and a notification gives it when the window is not in front (criterion 7).
+  - The window keeps its place in `SavedWindows`, and the panels' layout is kept in `Settings` as `dock.layout`. Unsaved work is kept for recovery in the settings folder; after a panic, the next start shows the report, then offers the work back. Its pointer grabs while panning. It uses the modern look at the compact density.
+  - Its `--self-test` runs in three copies of the program, each with a settings folder of the test's own. The first selects by click, box and list, edits in the inspector, undoes and redoes, moves with the arrows, zooms, adds and deletes, saves and opens, prints through a test printer, saves a PDF and reads it back, runs the check to its end, cancels it, and runs it minimised for a notification. Then the layout comes back in a new window. The second edits and panics; the third shows its report and recovers the work. CI runs it on all three systems. Under Xvfb, where a window cannot be minimised, the minimised run is skipped.
 
 ## Left to do
 
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
 - [ ] On GitHub, by a maintainer: import `protect-main.json` again for the `crates package` check, and make the `crates-io` environment and its token, as [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates) says. Choose each crate's second owner.
-- [ ] Build the validation editor in `examples/document-editor` ([#72](https://github.com/obsidianreachltd/dovetail-ui/issues/72)):
-  - [ ] printing the board and saving it as PDF, a long task with its progress on the taskbar or dock icon, and a notification when it ends while hidden (criterion 7);
-  - [ ] settings, logs and panic reports, pointer cursors and the modern look, as Scope says;
-  - [ ] the self-test grows to cover each of the above;
-  - [ ] a note in Notes on how quickly `dovetail dev` rebuilds it (point 9).
 - [ ] Package the editor in CI on all three systems, as `package` does for `examples/documents` ([#73](https://github.com/obsidianreachltd/dovetail-ui/issues/73)).
 - [ ] API documentation with examples for every published crate, built in CI with warnings as errors ([#74](https://github.com/obsidianreachltd/dovetail-ui/issues/74)).
 - [ ] Write the publishing order and compatibility policy ([#75](https://github.com/obsidianreachltd/dovetail-ui/issues/75)).
@@ -112,6 +110,7 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   - publish the crates before the workflow tries its archives, or the new-project check (`try.sh --full`) fails;
   - expect `cargo install dovetail-cli` to work afterwards. It builds from source, so it has `dovetail-installer` only if both programs are installed.
 - **Dev-dependencies make loops when packaging.** `dovetail-testing` depends on `dovetail-session`, which depends on `dovetail-locale`, and `dovetail-testing` has `dovetail-ui` as a dev-dependency. So a crate that `dovetail-ui` or `dovetail-session` depends on, and that has `dovetail-testing` as a dev-dependency, is in a loop. `cargo package --workspace` then stops with "no matching package named `dovetail-locale` found". So they are path-only (D0051).
+- **How quickly `dovetail dev` rebuilds the editor (point 9).** On Windows 11, with a debug build and the first build done, saving a file in `src/` or `messages/` restarted the editor with its window shown in 7 to 9 s: 4.5 to 6.5 s to build and about 2.4 s to start. A start with nothing to build took 2.9 s. That is usable, but the start is slow for a debug build; [#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76) measures start time in release builds.
 - **Publishing cannot be undone.** A bad version can only be yanked, and its number cannot be used again.
 - **wgpu is a public dependency** ([D0036](M30-api-review.md)): each wgpu upgrade after R01 is a breaking release of `dovetail-render` and `dovetail-ui`.
 
