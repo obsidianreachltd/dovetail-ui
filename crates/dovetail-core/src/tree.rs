@@ -422,7 +422,13 @@ pub struct Tree {
   /// The component, in another tree, whose provided values this tree's
   /// root sees.
   outer: Option<ComponentId>,
+  /// Changes with every component made, built again or removed.
+  revision: u64,
 }
+
+/// The last revision given to any tree.
+static REVISION: std::sync::atomic::AtomicU64 =
+  std::sync::atomic::AtomicU64::new(0);
 
 impl std::fmt::Debug for Tree {
   fn fmt(
@@ -549,6 +555,36 @@ impl Tree {
     self.root
   }
 
+  /// A number that changes whenever a component is made, built again or
+  /// removed, so whenever a view in the tree may have changed. No two trees
+  /// have had the same one, so an equal revision is the same tree, as it
+  /// was.
+  ///
+  /// A layout that has seen this revision can skip its work:
+  ///
+  /// ```
+  /// # use dovetail_core::{BuildContext, Component, Tree, View};
+  /// # struct Show;
+  /// # impl Component for Show {
+  /// #   type Props = View;
+  /// #   fn build(view: &View, _: &mut BuildContext<'_>) -> View {
+  /// #     view.clone()
+  /// #   }
+  /// # }
+  /// let mut tree = Tree::new();
+  /// tree.mount(View::component::<Show>(View::text("One")));
+  /// let seen = tree.revision();
+  /// tree.update();
+  /// assert_eq!(tree.revision(), seen);
+  ///
+  /// let mut other = Tree::new();
+  /// other.mount(View::component::<Show>(View::text("One")));
+  /// assert_ne!(other.revision(), seen);
+  /// ```
+  pub fn revision(&self) -> u64 {
+    self.revision
+  }
+
   /// How many component instances the tree holds.
   pub fn len(&self) -> usize {
     self.instances.len()
@@ -605,6 +641,12 @@ impl Tree {
       .and_then(|i| i.view.props::<C>())
   }
 
+  /// Gives the tree a revision no tree has had.
+  fn changed(&mut self) {
+    self.revision =
+      REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+  }
+
   fn create(
     &mut self,
     view: ComponentView,
@@ -624,6 +666,7 @@ impl Tree {
         },
       )
     });
+    self.changed();
     self.instances.insert(
       id,
       Instance {
@@ -645,6 +688,7 @@ impl Tree {
     id: ComponentId,
     update: &mut Update,
   ) {
+    self.changed();
     update.rebuilt.push(id);
     let old_output = self.instances[&id].output.clone();
     self.build(id, update);
@@ -726,6 +770,7 @@ impl Tree {
     let Some(instance) = self.instances.remove(&id) else {
       return;
     };
+    self.changed();
     for child in &instance.children {
       self.remove(*child, update);
     }

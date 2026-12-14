@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// What layout remembers about one scrolling element.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ScrollState {
   /// How far the children are moved left and up: right and up in a
   /// right-to-left element, which scrolls from its right.
@@ -454,6 +454,7 @@ impl Layout {
       return false;
     }
     state.offset = moved.into();
+    self.done = None;
     true
   }
 
@@ -492,6 +493,7 @@ impl Layout {
       );
       if moved != Point::new(ox, oy) {
         state.offset = moved;
+        self.done = None;
         return true;
       }
     }

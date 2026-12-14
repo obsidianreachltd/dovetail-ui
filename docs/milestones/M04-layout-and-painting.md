@@ -76,6 +76,7 @@ Builds Dovetail's own layout engine and GPU 2D painting, plus Button, Toggle and
 - `dovetail-controls`: `Button` (`on_click`), `Toggle` (`on`, `on_change`), `Text`, `Column`, `Row`, `Stack`; also in `dovetail::prelude`.
 - `examples/counter`: the syntax document's Counter; `--self-test` clicks through the window and checks the count. Run in CI.
 - `crates/dovetail-layout/tests/layout.rs`: layout cases, and incremental layout compared with a full layout.
+- `Tree::revision`, which changes whenever a component is made, built again or removed. `Layout::update` does nothing when the tree's revision, the window's size and its direction are as at the last update and nothing has scrolled since, so an idle frame costs the same however many boxes there are (`crates/dovetail-layout/tests/unchanged.rs`).
 - `crates/dovetail-render/tests/paint.rs`: GPU image tests (ignored without a GPU; `cargo test -p dovetail-render -- --ignored`).
 - `crates/dovetail-render/examples/scene_1000.rs`: frame times (`cargo run --release -p dovetail-render --example scene_1000`).
 - `crates/dovetail-render/examples/snapshot.rs`: saves a PNG of the painter's output.
@@ -95,3 +96,4 @@ Nothing.
 - Run the counter under Wayland by hand on Linux (CI runs only X11 under Xvfb).
 - Rounded clipping, when a milestone needs it.
 - Measure frame times on Linux and macOS on real GPUs.
+- A layout update after any change still visits every box, about 2.5 µs a box in release: 50 ms for 20,000 boxes. A long list should be a `DataList`, which makes only the rows in sight. Laying out only the part that changed needs the box tree kept between updates, not built again.
