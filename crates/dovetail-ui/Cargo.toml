@@ -46,5 +46,10 @@ dovetail-testing = { path = "../dovetail-testing" }
 # for self-tests (`dovetail-desktop/testing`).
 testing = ["dovetail-desktop/testing"]
 
+
+# docs.rs documents what these features add, as CI's `API docs` job does.
+[package.metadata.docs.rs]
+features = ["testing"]
+
 [lints]
 workspace = true
