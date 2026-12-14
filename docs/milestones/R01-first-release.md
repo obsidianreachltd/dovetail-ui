@@ -172,8 +172,8 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
 
 ## Follow-up
 
-- A layout update costs time for every box even when nothing changed: about 2.7 µs a box in release, so 55 ms for 20,000 boxes (found with the editor's old Shapes panel). Updates with nothing changed could skip the boxes whose part of the tree did not change.
-- A bare window takes about a second to its first frame on the Windows desktop in Notes (`example-window`, 1059 ms), but 260 ms on CI's Windows runner with a software GPU. Find how much of it is creating the NVIDIA Vulkan device, and whether another backend, or creating the device while the window opens, would help.
-- Saving the large board took 220 ms on CI's Linux runner and 12 to 25 ms elsewhere. Find whether flushing the file to disk is the cause.
+- A layout update costs time for every box even when nothing changed: about 2.7 µs a box in release, so 55 ms for 20,000 boxes (found with the editor's old Shapes panel). Updates with nothing changed could skip the boxes whose part of the tree did not change ([#87](https://github.com/obsidianreachltd/dovetail-ui/issues/87)).
+- A bare window takes about a second to its first frame on the Windows desktop in Notes (`example-window`, 1059 ms), but 260 ms on CI's Windows runner with a software GPU. Find how much of it is creating the NVIDIA Vulkan device, and whether another backend, or creating the device while the window opens, would help ([#88](https://github.com/obsidianreachltd/dovetail-ui/issues/88)).
+- Saving the large board took 220 ms on CI's Linux runner and 12 to 25 ms elsewhere. Find whether flushing the file to disk is the cause ([#89](https://github.com/obsidianreachltd/dovetail-ui/issues/89)).
 - After R01, run `cargo-semver-checks` in CI against the last published version, so a pull request that breaks the API is found before review (D0052).
 - `Cargo.lock` holds yanked versions of `serde` (1.0.229), `pin-project-lite` and `owned_ttf_parser`, which `cargo publish` warns about. Update them before the release, as part of R01.
