@@ -13,7 +13,11 @@
 //!   reports of a crash are kept in the user's settings folder.
 //! - `cargo run -p example-document-editor -- --self-test` does all of
 //!   that by itself, in a window of its own.
+//! - `cargo run --release -p example-document-editor -- --bench` measures
+//!   it with a board of 10,000 shapes: start-up, opening and saving,
+//!   frames while zooming, panning and selecting, and memory.
 
+mod bench;
 mod board;
 mod canvas;
 mod check;
@@ -32,6 +36,7 @@ use dovetail::commands::{
   CommandButton, CommandScope, Commands, Menu, MenuBar, Toolbar,
 };
 use dovetail::controls::{Camera, CrashReportDialog};
+use dovetail::data::{DataList, RowState, Selection, SelectionMode};
 use dovetail::docking::{
   Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack,
 };
@@ -366,43 +371,57 @@ fn default_layout() -> DockLayout {
   ))
 }
 
-/// The list of shapes: clicking one selects it.
-fn shape_list(editor: Editor) -> View {
-  let chosen = editor.selection();
-  let names: Vec<String> = editor
-    .doc
-    .read(|b| b.shapes.iter().map(|s| s.name.clone()).collect());
-  let rows: Vec<View> = names
-    .into_iter()
-    .enumerate()
-    .map(|(i, name)| {
-      let kind = if chosen.contains(&i) {
-        ButtonKind::Filled
-      } else {
-        ButtonKind::Quiet
-      };
-      ui! {
-        Button {
-          text: name,
-          kind: kind,
-          on_click: move |_| editor.select(vec![i], false, false),
-        }
-      }
-    })
+/// The list of shapes. It makes only the rows in sight, so a board of
+/// thousands of shapes costs no more than a small one. Clicking a row
+/// selects its shape, with Shift and Ctrl as in other lists, and choosing
+/// on the board selects the rows.
+#[component]
+fn ShapeList(editor: Editor) -> View {
+  let selection = use_state(|| Selection::new(SelectionMode::Multiple)).get();
+  // What the two selections last agreed on, to tell which one changed.
+  // Shared, not copied: `get` gives the same cell each build.
+  let agreed = use_state(|| {
+    std::rc::Rc::new(std::cell::RefCell::new(Vec::<usize>::new()))
+  })
+  .get();
+  let names: std::rc::Rc<Vec<String>> = std::rc::Rc::new(
+    editor
+      .doc
+      .read(|b| b.shapes.iter().map(|s| s.name.clone()).collect()),
+  );
+  let count = names.len();
+  let keys: std::collections::HashSet<ViewKey> =
+    selection.keys().into_iter().collect();
+  let in_list: Vec<usize> = (0..count)
+    .filter(|&i| keys.contains(&ViewKey::from(i)))
     .collect();
-  Element::new(ElementKind::Column)
-    .style(Style {
-      padding: Edges::all(8.0),
-      gap: 2.0,
-      width: Length::Fill,
-      height: Length::Fill,
-      align: Align::Stretch,
-      scroll: true,
-      ..Style::default()
-    })
-    .label(tr!("panel-shapes"))
-    .children(rows)
-    .into()
+  let mut on_board = editor.selection();
+  on_board.sort_unstable();
+  if in_list != on_board {
+    if in_list != *agreed.borrow() {
+      // A click in the list.
+      editor.select(in_list.clone(), false, false);
+      *agreed.borrow_mut() = in_list;
+    } else {
+      selection.set(on_board.iter().map(|&i| ViewKey::from(i)));
+      *agreed.borrow_mut() = on_board;
+    }
+  }
+  let row = {
+    let names = std::rc::Rc::clone(&names);
+    move |i: usize, _: &RowState| View::text(names[i].clone())
+  };
+  let text = move |i: usize| names[i].clone();
+  ui! {
+    DataList {
+      count: count,
+      row: row,
+      key: |i: usize| ViewKey::from(i),
+      text: text,
+      selection: selection,
+      label: tr!("panel-shapes"),
+    }
+  }
 }
 
 fn panel(
@@ -412,7 +431,7 @@ fn panel(
   match id {
     "board" => ui! { BoardCanvas { editor: editor } },
     "inspector" => inspector::inspector(editor),
-    _ => shape_list(editor),
+    _ => ui! { ShapeList { editor: editor } },
   }
 }
 
@@ -649,6 +668,9 @@ fn main() -> ExitCode {
   if let Some(code) = self_test::run(&args) {
     return code;
   }
+  if let Some(code) = bench::run(&args) {
+    return code;
+  }
   // One copy at a time: a board opened from the file manager while it
   // runs opens in the running one (M21).
   if dovetail::single_instance(None) == dovetail::Instance::HandedOver {
@@ -674,7 +696,7 @@ mod tests {
   fn clicking_a_shape_in_the_list_shows_it_in_the_inspector() {
     let mut ui = TestUi::new(ui! { App {} });
     ui.find(text("Nothing is selected. Click a shape on the board."));
-    ui.click(label("P1"));
+    ui.click(text("P1"));
     ui.find(text("Pad"));
     ui.find(label("Name"));
     ui.find(text("Selected: P1"));

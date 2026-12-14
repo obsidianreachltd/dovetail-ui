@@ -106,13 +106,15 @@ Finish a validation editor, package it for all three systems, and publish the fi
 - CI's `package` job packages the editor after the documents example, on all three systems. `package-check` installs it, runs the installed copy's self-test, hands it `sample.dpcb` as the system does, and uninstalls it. The packages are kept as the `board-designer-<system>` artifacts. The editor writes the file it opened where `PACKAGE_CHECK_OPENED` says, and a test keeps `sample.dpcb` equal to `Board::sample()`.
 - API documentation: every public item of every crate is documented (the `missing_docs` lint), each crate's main types have an example that runs as a doc test, and CI's `API docs` job builds the documentation as docs.rs would, with every warning an error. The `dovetail` command's binary is left out of the documentation, so it does not take the `dovetail` library's place.
 - The publishing order and what a release may change, in [releases](../architecture/releases.md) (D0052). CONTRIBUTING.md points to it.
+- The editor's `--bench` (`bench.rs`): `cargo run --release -p example-document-editor -- --bench` measures it with a board of 10,000 shapes (`Board::large`). With no window, it times opening and saving, and frames while zooming, panning, selecting and moving every shape. As users run it, it times start-up and reads the memory in use. CI's `package` job runs it on all three systems and puts the table in the job's summary.
+- The Shapes panel is a `DataList`, which makes only the rows in sight. As one button per shape, a board of 10,000 shapes took 56 ms to lay out each frame when nothing changed, and 235 MB of memory.
 
 ## Left to do
 
 Steps in order. Publishing cannot be undone, so the decision and the policy come before the guard is removed.
 
 - [ ] On GitHub, by a maintainer: import `protect-main.json` again for the `crates package` check, and make the `crates-io` environment and its token, as [CONTRIBUTING.md](../../CONTRIBUTING.md#publishing-the-crates) says. Choose each crate's second owner.
-- [ ] Measure the editor's start time, frame time and memory with a large board on each system, and record them in Notes ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)).
+- [ ] Record the editor's measurements on Linux and macOS in Notes, from CI's `package` job, which prints them in its summary ([#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76)). Windows is recorded.
 - [ ] Checks by hand on a clean machine of each system: install the editor's package, run it, print, and save as PDF (criteria 3 and 7).
 - [ ] Set `DOVETAIL_RELEASE_SOURCE` to `crates-io`, remove the publish guard, and tag `v0.1.0`.
 - [ ] After it, set up trusted publishing for each crate, and delete the token.
@@ -126,10 +128,30 @@ Steps in order. Publishing cannot be undone, so the decision and the policy come
   - expect `cargo install dovetail-cli` to work afterwards. It builds from source, so it has `dovetail-installer` only if both programs are installed.
 - **Dev-dependencies make loops when packaging.** `dovetail-testing` depends on `dovetail-session`, which depends on `dovetail-locale`, and `dovetail-testing` has `dovetail-ui` as a dev-dependency. So a crate that `dovetail-ui` or `dovetail-session` depends on, and that has `dovetail-testing` as a dev-dependency, is in a loop. `cargo package --workspace` then stops with "no matching package named `dovetail-locale` found". So they are path-only (D0051).
 - **How quickly `dovetail dev` rebuilds the editor (point 9).** On Windows 11, with a debug build and the first build done, saving a file in `src/` or `messages/` restarted the editor with its window shown in 7 to 9 s: 4.5 to 6.5 s to build and about 2.4 s to start. A start with nothing to build took 2.9 s. That is usable, but the start is slow for a debug build; [#76](https://github.com/obsidianreachltd/dovetail-ui/issues/76) measures start time in release builds.
+- **The editor's measurements (criterion 6), on Windows.** Windows 11 Pro, Intel Core i9-10980XE (18 cores, 36 threads), 128 GB, NVIDIA TITAN RTX on Vulkan; release build, `--bench`, a board of 10,000 shapes (0.3 MB as a file). Frames are 1600 × 1000 with no window, wait for the GPU, and are the median of 15. Start-up is the median of 5.
+
+  | Step | Time |
+  |---|---|
+  | First frame, with the sample board | 28.4 ms |
+  | Open the large board's file | 4.7 ms |
+  | First frame of the large board | 4.7 ms |
+  | Zoom by one wheel notch | 2.0 ms |
+  | Pan with an arrow key | 1.6 ms |
+  | Select all or none | 6.1 ms |
+  | Move every shape with an arrow key (one undoable step) | 3.9 ms |
+  | Nothing changed | 0.2 ms |
+  | Save the large board's file | 19.9 ms |
+  | Start the program, to its first frame | 1089 ms |
+  | Start it with the large board, to the board open and drawn | 1065 ms |
+  | Memory in use, with the large board shown | 166 MB |
+
+  Start-up is the framework's, not the editor's: `example-window`, a bare window, takes 1059 ms to its first frame on the same machine.
 - **Publishing cannot be undone.** A bad version can only be yanked, and its number cannot be used again.
 - **wgpu is a public dependency** ([D0036](M30-api-review.md)): each incompatible wgpu upgrade after R01 is a breaking release, of every crate, since they share one version (D0052, above).
 
 ## Follow-up
 
+- A layout update costs time for every box even when nothing changed: about 2.7 µs a box in release, so 55 ms for 20,000 boxes (found with the editor's old Shapes panel). Updates with nothing changed could skip the boxes whose part of the tree did not change.
+- A bare window takes about a second to its first frame on Windows (`example-window`, 1059 ms on the machine in Notes). Find where the time goes, such as creating the GPU device, before R01's performance results are final.
 - After R01, run `cargo-semver-checks` in CI against the last published version, so a pull request that breaks the API is found before review (D0052).
 - `Cargo.lock` holds yanked versions of `serde` (1.0.229), `pin-project-lite` and `owned_ttf_parser`, which `cargo publish` warns about. Update them before the release, as part of R01.

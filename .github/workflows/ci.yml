@@ -312,6 +312,12 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
           $RUN cargo run -p package-check -- --project examples/document-editor --open examples/document-editor/sample.dpcb
+      - name: Measure the validation editor (R01)
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then RUN="xvfb-run -a"; else RUN=""; fi
+          $RUN cargo run --release -p example-document-editor -- --bench | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: board-designer-${{ runner.os }}
