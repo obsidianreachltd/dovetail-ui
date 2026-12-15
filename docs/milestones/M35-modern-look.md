@@ -35,7 +35,7 @@ Gives Dovetail's controls the look of a modern professional application, such as
 | 3 | Menus, tooltips, dialogs, pop-ups and a dragged tab's preview stand out by elevation, not by a border, in the default themes. | Met | `dovetail-controls/tests/elevation.rs`, `an_open_menu_floats_with_a_shadow_and_no_line` in `dovetail-commands/tests/looks.rs`. There is no dragged tab preview (see Notes). Check by hand on Windows still to do |
 | 4 | Every control in the controls, docking, data and commands examples has the new look, shown by screenshots in light and dark, before and after. | Met | Pictures below. Docking and commands had no dark mode before, so have no dark picture before |
 | 5 | Text and the focus ring in the default light and dark themes meet WCAG AA contrast, checked by a test, and the high contrast theme still outlines every control. | Met | `dovetail-theme/tests/contrast.rs` |
-| 6 | Compact density makes the docking example's tabs, rows and buttons smaller, checked by a test, and every example's self-test passes in both densities. | Not met | Heights: `modern.rs`, `rows_are_as_tall_as_the_density_says`, the themes self-test's compact step. Only the docking and themes examples run compact |
+| 6 | Compact density makes the docking example's tabs, rows and buttons smaller, checked by a test, and every example's self-test passes in both densities. | Met | Heights: `modern.rs`, `rows_are_as_tall_as_the_density_says`, the themes self-test's compact step. Every example's self-test passed with `DOVETAIL_DENSITY=compact` on Windows on 2026-12-15; CI runs them compact on Linux |
 | 7 | M04's 1,000-element scene, with a shadow and rounded corners on every element, paints its first frame in no more than twice the time it takes without them, measured and recorded on Windows. | Met | `scene_1000`: 3.38 ms without, 3.55 ms with (see Notes) |
 
 Pictures for criterion 4 (Windows, 1280 by 800):
@@ -121,14 +121,14 @@ Pictures for criterion 4 (Windows, 1280 by 800):
 - `dovetail-session`: fades and widens bars; `Session::scrollbars` gives `ShownScrollbar`s; `dovetail_session::Settings::reduce_motion`.
 - `dovetail-desktop` `system_settings.rs`: reads `DynamicScrollbars` and `overlay-scrolling`.
 - `dovetail-desktop`: `DOVETAIL_APPEARANCE` (`light`, `dark`, `high-contrast`) overrides the system's appearance at start.
+- `dovetail-theme`: `chosen_density`, from `DOVETAIL_DENSITY` (`comfortable`, `compact`), which the outermost `Theme` applies in place of the application's density. CI's "Compact self-tests" step runs the window self-tests with it on Linux, where density changes only sizes, to keep the job short.
 - Examples: docking and commands follow the system's light or dark mode; docking is compact and flat; the main action is `ButtonKind::Filled` in the counter, form, controls, languages and multi-window examples and in `dovetail new`'s project; the themes example has Compact, Islands and Flat switches, with a self-test step for all three.
 - Guide: chapter 1 explains `kind`; chapter 3 explains `Corners`, `shadow` and why Remove is filled.
 - Tests: `dovetail-theme/tests/modern.rs`, `contrast.rs`, `no_fixed_colours.rs`; `dovetail-controls/tests/elevation.rs`, `buttons_and_fields.rs`; `dovetail-docking/tests/islands.rs`; `dovetail-data/tests/modern_rows.rs`; `dovetail-session/tests/scroll_bars.rs`; scroll bar settings in `system_settings.rs`.
 
 ## Left to do
 
-- [ ] Checks by hand on Windows: the looks at scales 1, 1.5 and 2, light and dark, both densities, high contrast, and less motion. Use `DOVETAIL_APPEARANCE` to choose the appearance. Already passed on macOS and Linux (X11 and Wayland).
-- [ ] Self-tests at both densities (criterion 6): add a way to choose density for a run, as `DOVETAIL_APPEARANCE` chooses light or dark, and run every example's self-test with compact ([#69](https://github.com/obsidianreachltd/dovetail-ui/issues/69)).
+- [ ] Checks by hand on Windows: the looks at scales 1, 1.5 and 2, light and dark, both densities, high contrast, and less motion. Use `DOVETAIL_APPEARANCE` to choose the appearance and `DOVETAIL_DENSITY` the density. Already passed on macOS and Linux (X11 and Wayland).
 
 ## Notes
 

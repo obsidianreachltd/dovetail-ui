@@ -244,6 +244,28 @@ jobs:
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "Failed chapters:$failed"; exit 1; fi
+      # The self-tests above again in compact density (M35). On Linux
+      # only, to keep the job short: density changes sizes, not anything
+      # a system does.
+      - name: Compact self-tests (M35)
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        shell: bash
+        env:
+          DOVETAIL_DENSITY: compact
+        run: |
+          failed=""
+          for n in counter motion themes documents multi-window docking tray printing files document-editor; do
+            echo "::group::$n"
+            xvfb-run -a sh -c "openbox & sleep 1; cargo run -q -p example-$n -- --self-test" || failed="$failed $n"
+            echo "::endgroup::"
+          done
+          for n in 01 02 03 04 05 06 07 08 09 10; do
+            echo "::group::chapter-$n"
+            xvfb-run -a sh -c "openbox & sleep 1; cargo run -q -p example-guide --bin chapter-$n -- --self-test" || failed="$failed chapter-$n"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "Failed in compact density:$failed"; exit 1; fi
       - name: Window self-test (M01)
         timeout-minutes: 3
         shell: bash
