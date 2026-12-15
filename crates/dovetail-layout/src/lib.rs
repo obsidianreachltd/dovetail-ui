@@ -617,7 +617,9 @@ impl Layout {
         },
       );
       root_box = match roots[..] {
-        [] => None,
+        // Only layers, such as a dialog alone: they still need the window
+        // to be placed against, so an empty one is made.
+        [] if builder.layers.is_empty() => None,
         [only] => Some(only),
         // Several top-level boxes are placed in one stack.
         _ => Some(builder.push_key(

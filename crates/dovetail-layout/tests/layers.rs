@@ -138,6 +138,32 @@ fn layers_stay_inside_the_window() {
 }
 
 #[test]
+fn a_view_of_only_layers_is_still_placed() {
+  // Nothing in the flow: a backdrop that fills the window and a panel
+  // above it, as a dialog is.
+  let layout = lay_out(View::fragment([
+    el(
+      Style {
+        layer: Some(Layer::Fill),
+        ..Style::default()
+      },
+      [],
+    ),
+    el(layer(Layer::TopCentre(40.0), 200.0, 100.0), []),
+  ]));
+  assert_eq!(layout.layers().len(), 2);
+  assert!(
+    layout
+      .boxes()
+      .iter()
+      .any(|b| b.rect == Rect::new(0.0, 0.0, 400.0, 300.0)),
+    "the backdrop fills the window"
+  );
+  let panel = rect_sized(&layout, 200.0, 100.0);
+  assert_eq!((panel.x, panel.y), (100.0, 40.0));
+}
+
+#[test]
 fn the_topmost_box_gets_the_pointer() {
   let pressed = Rc::new(Cell::new(""));
   let press = |name: &'static str| {
