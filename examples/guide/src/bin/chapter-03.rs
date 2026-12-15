@@ -305,11 +305,12 @@ mod self_test {
             t.find(w, role(Role::ComboBox).label("Theme")).value() == Some("Dark")
         });
         println!("PASS  the theme can be made dark");
-        for i in 1..=14 {
+        // Enough to overflow the panel at either density (M35).
+        for i in 1..=30 {
             add(&mut t, w, &format!("Plant {i}"));
         }
         let list = t.find(w, role(Role::ListBox).label("Plants")).rect();
-        let last = || role(Role::ListBoxOption).label("Plant 14");
+        let last = || role(Role::ListBoxOption).label("Plant 30");
         assert!(
             t.find(w, last()).rect().y > list.y + list.height,
             "the last row is out of sight"

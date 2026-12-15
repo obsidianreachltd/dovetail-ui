@@ -29,7 +29,7 @@ use std::time::Duration;
 use dovetail::desktop::{Application, Context, Frame, WindowId, WindowOptions};
 use dovetail::layout::{Content, LayoutBox};
 use dovetail::prelude::*;
-use dovetail::theme::{ThemeData, choose, window_style};
+use dovetail::theme::{ThemeData, choose, chosen_density, window_style};
 use dovetail::{Role, SystemAppearance, set_system_appearance};
 
 use crate::{Badge, Choice, Look, SETTINGS, chosen, themes};
@@ -281,7 +281,13 @@ impl Step {
     };
     set_system_appearance(appearance);
     let (data, dark, mode) = themes(self.choice(), self.look());
-    choose(&data, dark.as_ref(), mode)
+    let t = choose(&data, dark.as_ref(), mode);
+    // A run with `DOVETAIL_DENSITY` set is at that density, whatever the
+    // switch says.
+    match chosen_density() {
+      Some(density) => t.with_density(density),
+      None => t,
+    }
   }
 }
 

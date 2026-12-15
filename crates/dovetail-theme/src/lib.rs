@@ -138,7 +138,7 @@ pub fn theme() -> ThemeData {
   match use_context::<ThemeSignal>() {
     Some(ThemeSignal(signal)) => signal.get(),
     None => {
-      let mut light = ThemeData::light();
+      let mut light = with_chosen_density(ThemeData::light());
       let scale = text_scale();
       if scale != 1.0 {
         light.text = light.text.scaled(scale);
@@ -172,6 +172,31 @@ pub fn choose(
       }
     },
   }
+}
+
+/// The density `DOVETAIL_DENSITY` chooses for this run, `comfortable` or
+/// `compact` (M35), or `None` when it is not set or not known. It lets a
+/// developer, or a test run, see an application at each density without
+/// changing the application. The outermost [`Theme`] applies it, in place
+/// of the density the application gives its theme.
+pub fn chosen_density() -> Option<Density> {
+  thread_local! {
+    static CHOSEN: Option<Density> =
+      parse_density(std::env::var("DOVETAIL_DENSITY").ok().as_deref());
+  }
+  CHOSEN.with(|c| *c)
+}
+
+/// `theme` at the [`chosen_density`], or as it is.
+fn with_chosen_density(theme: ThemeData) -> ThemeData {
+  match chosen_density() {
+    Some(density) => theme.with_density(density),
+    None => theme,
+  }
+}
+
+fn parse_density(chosen: Option<&str>) -> Option<Density> {
+  chosen?.trim().parse().ok()
 }
 
 /// How the window looks under `theme`.
@@ -249,7 +274,7 @@ pub fn Theme(
   // one provides its own.
   let outermost = use_state(|| use_context::<ThemeSignal>().is_none()).get();
   let chosen = if outermost {
-    let mut chosen = choose(&data, dark.as_ref(), mode);
+    let mut chosen = with_chosen_density(choose(&data, dark.as_ref(), mode));
     let scale = text_scale();
     if scale != 1.0 {
       chosen.text = chosen.text.scaled(scale);
@@ -299,4 +324,20 @@ pub fn Theme(
     .window_style(window_style(&chosen))
     .children(children)
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn the_density_chosen_for_a_run_is_read_in_any_case() {
+    assert_eq!(parse_density(Some("compact")), Some(Density::Compact));
+    assert_eq!(
+      parse_density(Some(" Comfortable ")),
+      Some(Density::Comfortable)
+    );
+    assert_eq!(parse_density(Some("tiny")), None);
+    assert_eq!(parse_density(None), None);
+  }
 }
