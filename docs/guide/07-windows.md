@@ -81,6 +81,12 @@ let area: View = Element::new(ElementKind::Box)
 
 With the mouse, drag a tab to another stack or to a panel's side. A tab dragged out of its tab bar floats in a window of its own, which follows the pointer: let it go over a panel to add it to that panel's tabs, near a panel's edge to dock it beside it, or outside the window to leave it floating. Escape puts it back. A tab's menu, opened with a right-click or Shift+F10, floats it or docks it again. Drag the line between panels to resize them. With the keyboard, F6 and Shift+F6 move between panels, and Ctrl+Page Down and Ctrl+Page Up between tabs.
 
+### Panels that come and go
+
+Garden Planner's panels are always there. An application that opens a panel for each document or sheet changes them while it runs: `dock.add_panel(PanelInfo::new(id, title), place)` adds one and shows it, and `dock.remove_panel(id)` takes it out. The other panels stay where they are. Both say whether they did anything, so opening something that is already open can go to it with `dock.focus_panel(id)` instead.
+
+A saved layout gives back the places only of panels the dock has when the layout is read. To bring back what was open in the last run, keep the list of open panels in `Settings`, and give them to `Dock::new` before `keep_in_file`.
+
 ### Panels are built again
 
 Dovetail builds a panel's content again whenever the panel moves, such as when it floats into a window of its own. Anything kept only in the content would be lost. So each panel is a component that reads all it needs from state it is given. Chapter 6's `Parts` grows to hold it all, and each panel is given a copy:

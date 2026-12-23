@@ -5,7 +5,7 @@
 | ID | M10 |
 | Status | In progress |
 | Depends on | M08 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-23 |
 
 ## Summary
 
@@ -57,9 +57,9 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - `crates/dovetail-desktop/src/app/multi.rs`: drags across Dovetail windows (floating windows looked at first); Escape gives up a drag; host windows open, close, report moves and close requests, and close with the first window; size handlers and focus requests run after layout, and a window that takes focus comes to the front. AccessKit roles for tabs and splitters.
 - `crates/dovetail-docking/src/model.rs`: `DockLayout` with `move_panel` (to a side, into tabs, along an edge, out to float), `dock_floating`, `set_shares`, `keep_known`, `activate`, `remove`; tidying (empty stacks go, one-part splits give way, same-axis splits merge). `TabStack`, `Split`, `Node`, `Axis`.
 - `crates/dovetail-docking/src/text.rs`: the text format, `PanelId`, `LayoutReadError`.
-- `crates/dovetail-docking/src/views.rs`: `Dock` (made with `use_state`; `keep_in_file`; `layout`), `DockArea`, `FloatingStack`. Tabs drag; drop indicators on stacks, tab bars, tabs and dock edges; splitters; Float and Dock buttons; floating stacks shown as `Window` components ([M19](M19-window-management.md)).
+- `crates/dovetail-docking/src/views.rs`: `Dock` (made with `use_state`; `keep_in_file`; `layout`), `DockArea`, `FloatingStack`. `add_panel` and `remove_panel` change the panels while the program runs: the others stay, focus in a removed panel goes to the one shown in its place, and a saved layout gives back the places only of panels the dock has when it is read. Tabs drag; drop indicators on stacks, tab bars, tabs and dock edges; splitters; Float and Dock buttons; floating stacks shown as `Window` components ([M19](M19-window-management.md)).
 - Keys: F6 and Shift+F6 move between stacks; Ctrl+Page Down and Ctrl+Page Up change tab; Left and Right move along a tab bar.
-- `crates/dovetail-docking/tests/`: `islands.rs`, `kept_file.rs`, `splitter.rs`, `tear_off.rs`, plus model and format unit tests.
+- `crates/dovetail-docking/tests/`: `islands.rs`, `kept_file.rs`, `panels.rs`, `splitter.rs`, `tear_off.rs`, plus model and format unit tests.
 - `crates/dovetail-layout/tests/drop.rs`: drop and focus targets without a window.
 - `examples/docking`: files, layers, board, console and inspector panels, state in application signals; layout kept in the settings folder or `DOVETAIL_DOCK_FILE`. `--self-test` drags tabs to every side and into stacks, gives up a drag with Escape, resizes a split, floats Console and docks it back, cycles F6, uses Ctrl+Page Down, and reads the saved file back. While Console floats, it leaves both windows alone until neither draws for a second, and fails after five tries ([#41](https://github.com/obsidianreachltd/dovetail-ui/issues/41), [#64](https://github.com/obsidianreachltd/dovetail-ui/issues/64)). CI runs it on Linux, under Xvfb with Openbox.
 
