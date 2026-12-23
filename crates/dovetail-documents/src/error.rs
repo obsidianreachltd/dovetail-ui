@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use dovetail_locale::tr;
 
-/// What a document's kind says is wrong with bytes it cannot read.
+/// What a document's kind says is wrong with bytes it cannot read, or with
+/// a document it cannot save.
 pub type FormatError = Box<dyn std::error::Error + Send + Sync>;
 
 /// Why saving, opening or recovering a document failed. Nothing about the
@@ -23,6 +24,14 @@ pub enum DocumentError {
     path: PathBuf,
     /// What the system said.
     source: Arc<std::io::Error>,
+  },
+  /// The document cannot be saved as it is, as its kind's `to_bytes` said.
+  /// The file was not touched.
+  Refused {
+    /// The file it was to be saved to.
+    path: PathBuf,
+    /// Why the kind refused.
+    source: Arc<dyn std::error::Error + Send + Sync>,
   },
   /// The file could not be read.
   Open {
@@ -44,9 +53,9 @@ impl DocumentError {
   /// The file the error is about, if there is one.
   pub fn path(&self) -> Option<&Path> {
     match self {
-      DocumentError::Save { path, .. } | DocumentError::Open { path, .. } => {
-        Some(path)
-      },
+      DocumentError::Save { path, .. }
+      | DocumentError::Refused { path, .. }
+      | DocumentError::Open { path, .. } => Some(path),
       DocumentError::Format { path, .. } => path.as_deref(),
     }
   }
@@ -56,7 +65,9 @@ impl DocumentError {
   /// developers, goes below it.
   pub(crate) fn summary(&self) -> String {
     match self {
-      DocumentError::Save { .. } => tr!("error-save"),
+      DocumentError::Save { .. } | DocumentError::Refused { .. } => {
+        tr!("error-save")
+      },
       DocumentError::Open { .. } => tr!("error-open"),
       DocumentError::Format { path: Some(_), .. } => tr!("error-read"),
       DocumentError::Format { path: None, .. } => tr!("error-recover"),
@@ -83,6 +94,9 @@ impl fmt::Display for DocumentError {
       DocumentError::Save { path, source } => {
         write!(f, "{} could not be saved: {source}", path.display())
       },
+      DocumentError::Refused { path, source } => {
+        write!(f, "{} could not be saved: {source}", path.display())
+      },
       DocumentError::Open { path, source } => {
         write!(f, "{} could not be opened: {source}", path.display())
       },
@@ -101,7 +115,8 @@ impl std::error::Error for DocumentError {
     match self {
       DocumentError::Save { source, .. }
       | DocumentError::Open { source, .. } => Some(source.as_ref()),
-      DocumentError::Format { source, .. } => Some(source.as_ref()),
+      DocumentError::Refused { source, .. }
+      | DocumentError::Format { source, .. } => Some(source.as_ref()),
     }
   }
 }
@@ -120,6 +135,10 @@ impl PartialEq for DocumentError {
       | (
         DocumentError::Open { path: a, source: x },
         DocumentError::Open { path: b, source: y },
+      ) => a == b && Arc::ptr_eq(x, y),
+      (
+        DocumentError::Refused { path: a, source: x },
+        DocumentError::Refused { path: b, source: y },
       ) => a == b && Arc::ptr_eq(x, y),
       (
         DocumentError::Format { path: a, source: x },

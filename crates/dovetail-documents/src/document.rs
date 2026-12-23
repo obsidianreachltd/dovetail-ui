@@ -16,10 +16,34 @@ use crate::error::{DocumentError, FormatError};
 use crate::recent::RecentFiles;
 use crate::recovery::{Recovered, Recovery, Snapshots};
 
-/// Turns a document into bytes.
-type ToBytes<T> = Rc<dyn Fn(&T) -> Vec<u8>>;
+/// Turns a document into bytes, or says why it cannot be saved.
+type ToBytes<T> = Rc<dyn Fn(&T) -> Result<Vec<u8>, FormatError>>;
 /// Reads a document from bytes, or says what is wrong with them.
 type FromBytes<T> = Rc<dyn Fn(&[u8]) -> Result<T, FormatError>>;
+
+/// What a kind's `to_bytes` gives: the bytes to save, or a `Result` when
+/// the document may have to refuse. Its error can be any error type, or a
+/// `String` or `&str`. See [`DocumentKind::new`].
+pub trait IntoSaved {
+  /// The bytes, or why there are none.
+  ///
+  /// # Errors
+  ///
+  /// When the document cannot be saved as it is.
+  fn into_saved(self) -> Result<Vec<u8>, FormatError>;
+}
+
+impl IntoSaved for Vec<u8> {
+  fn into_saved(self) -> Result<Vec<u8>, FormatError> {
+    Ok(self)
+  }
+}
+
+impl<E: Into<FormatError>> IntoSaved for Result<Vec<u8>, E> {
+  fn into_saved(self) -> Result<Vec<u8>, FormatError> {
+    self.map_err(Into::into)
+  }
+}
 
 /// A kind of document: its name, its file extensions, how to make an empty
 /// one, and how to turn it into bytes and back. The format is the
@@ -73,14 +97,55 @@ impl<T> DocumentKind<T> {
   /// document; `to_bytes` and `from_bytes` write and read the format, and
   /// `from_bytes` says what is wrong with a file it cannot read. Its error
   /// can be any error type, or a `String` or `&str`.
-  pub fn new<E>(
+  ///
+  /// `to_bytes` gives the bytes, or a `Result` when the document may hold
+  /// something the format cannot write. When it gives an error, nothing is
+  /// saved: the file on disk stays as it was, the document keeps its
+  /// unsaved changes, and the user is told why.
+  ///
+  /// Recovery snapshots are written with `to_bytes` too. While it refuses,
+  /// the last snapshot is kept, but newer changes are not in it. So refuse
+  /// only what cannot be written, not work that is merely unfinished.
+  ///
+  /// Notes are saved one to a line, so a note of two lines is refused:
+  ///
+  /// ```
+  /// use dovetail_documents::{Document, DocumentError, DocumentKind};
+  ///
+  /// fn notes() -> DocumentKind<Vec<String>> {
+  ///   DocumentKind::new(
+  ///     "Notes",
+  ///     &["notes"],
+  ///     Vec::new,
+  ///     |notes: &Vec<String>| -> Result<Vec<u8>, String> {
+  ///       match notes.iter().find(|n| n.contains('\n')) {
+  ///         Some(note) => Err(format!("{note:?} has more than one line")),
+  ///         None => Ok(notes.join("\n").into_bytes()),
+  ///       }
+  ///     },
+  ///     |bytes| -> Result<Vec<String>, String> {
+  ///       let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+  ///       Ok(text.lines().map(str::to_owned).collect())
+  ///     },
+  ///   )
+  /// }
+  ///
+  /// # let (_tree, doc) = dovetail_documents::owned(|| Document::new(notes()));
+  /// doc.edit("Add note", |n| n.push("Buy milk\nand eggs".into()));
+  /// let path = std::env::temp_dir().join("refused.notes");
+  /// let error = doc.file().save_to(&path).unwrap_err();
+  /// assert!(matches!(error, DocumentError::Refused { .. }));
+  /// assert!(doc.file().is_dirty());
+  /// ```
+  pub fn new<B, E>(
     name: impl Into<String>,
     extensions: &[&str],
     new: impl Fn() -> T + 'static,
-    to_bytes: impl Fn(&T) -> Vec<u8> + 'static,
+    to_bytes: impl Fn(&T) -> B + 'static,
     from_bytes: impl Fn(&[u8]) -> Result<T, E> + 'static,
   ) -> DocumentKind<T>
   where
+    B: IntoSaved,
     E: Into<FormatError>,
   {
     DocumentKind {
@@ -90,7 +155,7 @@ impl<T> DocumentKind<T> {
         .map(|e| e.trim_start_matches('.').to_owned())
         .collect(),
       new: Rc::new(new),
-      to_bytes: Rc::new(to_bytes),
+      to_bytes: Rc::new(move |data| to_bytes(data).into_saved()),
       from_bytes: Rc::new(move |bytes| from_bytes(bytes).map_err(Into::into)),
     }
   }
@@ -125,7 +190,7 @@ pub enum Question {
 
 /// The type-free parts of a document, which views and commands work with.
 struct Ops {
-  bytes: Rc<dyn Fn() -> Vec<u8>>,
+  bytes: Rc<dyn Fn() -> Result<Vec<u8>, FormatError>>,
   load: FromBytes<()>,
   reset: Rc<dyn Fn()>,
 }
@@ -484,13 +549,18 @@ impl DocumentFile {
   ///
   /// # Errors
   ///
-  /// [`DocumentError::Save`] when the file cannot be written.
+  /// [`DocumentError::Refused`] when the document's kind says it cannot be
+  /// saved, and [`DocumentError::Save`] when the file cannot be written.
   pub fn save_to(
     self,
     path: &Path,
   ) -> Result<(), DocumentError> {
     let bytes = self.0.map(|s| Rc::clone(&s.ops.bytes));
-    dovetail::write_whole(path, &bytes()).map_err(|e| DocumentError::Save {
+    let bytes = bytes().map_err(|e| DocumentError::Refused {
+      path: path.to_owned(),
+      source: Arc::from(e),
+    })?;
+    dovetail::write_whole(path, &bytes).map_err(|e| DocumentError::Save {
       path: path.to_owned(),
       source: Arc::new(e),
     })?;
@@ -760,6 +830,7 @@ impl DocumentFile {
 
   /// Takes back the newest recovered work: the document then holds it,
   /// with unsaved changes, and the snapshots it came from are removed.
+  /// They are kept if a new snapshot of it could not be written.
   ///
   /// # Errors
   ///
@@ -778,9 +849,10 @@ impl DocumentFile {
     // Unsaved: the work is newer than the file, if there is one.
     let version = self.new_version();
     self.set_version(version);
-    self.write_snapshot();
-    for r in found {
-      r.discard();
+    if self.try_snapshot() {
+      for r in found {
+        r.discard();
+      }
     }
     self.set_question(None);
     Ok(())
@@ -844,22 +916,46 @@ impl DocumentFile {
     }
   }
 
-  /// Writes a snapshot now, if there are unsaved changes.
+  /// Writes a snapshot now, if there are unsaved changes. When it cannot
+  /// be written, or the document's kind refuses, the last one is kept and
+  /// the reason is logged.
   pub fn write_snapshot(self) {
+    self.try_snapshot();
+  }
+
+  /// Writes a snapshot as [`DocumentFile::write_snapshot`] does. False when
+  /// one was needed and could not be written.
+  fn try_snapshot(self) -> bool {
     if !self.is_dirty() {
-      return;
+      return true;
     }
     let (bytes, kind, path) = self
       .0
       .map(|s| (Rc::clone(&s.ops.bytes), s.kind.clone(), s.path.clone()));
     let bytes = bytes();
+    let mut kept = true;
     self.0.update(|s| {
-      if let Some(snaps) = s.snapshots.as_mut()
-        && let Err(e) = snaps.write(&kind, path.as_deref(), &bytes)
-      {
-        dovetail::warning!("documents", "unsaved work could not be kept: {e}");
+      let Some(snaps) = s.snapshots.as_mut() else {
+        return;
+      };
+      let written = bytes
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| {
+          snaps
+            .write(&kind, path.as_deref(), &bytes)
+            .map_err(|e| e.to_string())
+        });
+      if let Err(why) = written {
+        // Tried again once edits stop, not at every edit from now on.
+        snaps.pending_since = None;
+        kept = false;
+        dovetail::warning!(
+          "documents",
+          "unsaved work could not be kept: {why}"
+        );
       }
     });
+    kept
   }
 
   /// Writes a snapshot after a panic, if there are unsaved changes, and
@@ -881,7 +977,14 @@ impl DocumentFile {
     if !dirty {
       return None;
     }
-    let bytes = bytes();
+    let bytes = match bytes() {
+      Ok(bytes) => bytes,
+      Err(why) => {
+        return Some(format!(
+          "a recovery copy of a {kind} could not be written: {why}"
+        ));
+      },
+    };
     let mut written = Err("the document was in use".to_owned());
     let _ = self.0.try_update(|s| {
       let Some(recovery) = &s.recovery else {

@@ -74,7 +74,7 @@ mod taskbar;
 mod views;
 
 pub use document::{
-  After, Document, DocumentFile, DocumentKind, FileState, Question,
+  After, Document, DocumentFile, DocumentKind, FileState, IntoSaved, Question,
 };
 pub use error::{DocumentError, FormatError};
 pub use recent::{MENU_FILES, RecentFiles};

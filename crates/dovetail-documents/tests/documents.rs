@@ -682,3 +682,158 @@ fn save_as_from_a_question_that_closes_still_saves() {
   set_file_dialogs(None);
   let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A list that refuses to be saved while it holds an item starting with
+/// `?`, though it can read one.
+fn refusing_kind() -> DocumentKind<List> {
+  DocumentKind::new(
+    "List",
+    &["list"],
+    Vec::new,
+    |l: &List| -> Result<Vec<u8>, String> {
+      match l.iter().find(|i| i.starts_with('?')) {
+        Some(item) => Err(format!("{item} is not decided")),
+        None => Ok(l.join("\n").into_bytes()),
+      }
+    },
+    |bytes| -> Result<List, String> {
+      let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+      Ok(text.lines().map(str::to_owned).collect())
+    },
+  )
+}
+
+/// A refusing list that keeps its unsaved work in `recovery`.
+fn refusing_with(recovery: &Recovery) -> (dovetail_core::Tree, Document<List>) {
+  let recovery = recovery.clone();
+  owned(move || {
+    let doc = Document::new(refusing_kind());
+    doc.file().keep_recovery(recovery);
+    doc
+  })
+}
+
+#[test]
+fn a_refused_save_changes_nothing_and_says_why() {
+  let dir = folder("refused");
+  let path = dir.join("a.list");
+  let (_tree, doc) = owned(|| Document::new(refusing_kind()));
+  let file = doc.file();
+  add(doc, "milk");
+  file.save_to(&path).unwrap();
+  add(doc, "?eggs");
+
+  let e = file.save_to(&path).unwrap_err();
+  assert!(matches!(
+    e,
+    dovetail_documents::DocumentError::Refused { .. }
+  ));
+  assert_eq!(e.path(), Some(path.as_path()));
+  assert!(
+    e.to_string()
+      .ends_with("could not be saved: ?eggs is not decided"),
+    "{e}"
+  );
+  assert_eq!(e, e.clone());
+  assert_eq!(std::fs::read_to_string(&path).unwrap(), "milk");
+  assert!(file.is_dirty());
+
+  // Save As to a new file leaves no file, and keeps the old path.
+  let other = dir.join("b.list");
+  assert!(file.save_to(&other).is_err());
+  assert!(!other.exists());
+  assert_eq!(file.path().as_deref(), Some(path.as_path()));
+
+  // Once the reason is gone, it saves.
+  file.history().undo();
+  add(doc, "eggs");
+  file.save_to(&path).unwrap();
+  assert_eq!(std::fs::read_to_string(&path).unwrap(), "milk\neggs");
+  assert!(!file.is_dirty());
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_refused_save_does_not_close_the_window() {
+  let dir = folder("refused-close");
+  let (_tree, doc) = owned(|| Document::new(refusing_kind()));
+  let file = doc.file();
+  file.save_to(&dir.join("a.list")).unwrap();
+  add(doc, "?eggs");
+  take_close_requests();
+  file.ask(After::Close);
+  // As the question's Save button does.
+  file.save(Some(After::Close));
+  assert!(take_close_requests().is_empty(), "the window stays");
+  assert!(
+    matches!(
+      file.question(),
+      Some(Question::Failed(
+        dovetail_documents::DocumentError::Refused { .. }
+      ))
+    ),
+    "{:?}",
+    file.question()
+  );
+  assert!(file.is_dirty());
+  assert_eq!(doc.get(), ["?eggs"]);
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// While the document refuses, its last good snapshot is kept, through a
+/// refused save and a panic too.
+#[test]
+fn a_refusal_keeps_the_last_snapshot() {
+  let dir = folder("refused-snapshot");
+  let recovery = Recovery::new(dir.join("recovery"))
+    .with_delays(Duration::from_secs(600), Duration::from_secs(600));
+  let (tree, doc) = refusing_with(&recovery);
+  let file = doc.file();
+  add(doc, "milk");
+  file.write_snapshot();
+  assert!(file.snapshot_file().is_some());
+
+  add(doc, "?eggs");
+  file.write_snapshot();
+  assert!(file.save_to(&dir.join("a.list")).is_err());
+  assert_eq!(
+    run_rescues(),
+    ["a recovery copy of a List could not be written: ?eggs is not decided"]
+  );
+  drop(tree);
+  let found = recovery.found();
+  assert_eq!(found.len(), 1);
+  assert_eq!(found[0].bytes, b"milk");
+  let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Recovered work that cannot be kept again stays in the snapshot it came
+/// from, so another crash does not lose it.
+#[test]
+fn recovered_work_that_is_refused_keeps_its_old_snapshot() {
+  let dir = folder("refused-recover");
+  let recovery = Recovery::new(dir.join("recovery"))
+    .with_delays(Duration::from_secs(600), Duration::from_secs(600));
+  // Written by a kind that allows it, such as an older version.
+  let (tree, old) = {
+    let recovery = recovery.clone();
+    owned(move || {
+      let doc = Document::new(kind());
+      doc.file().keep_recovery(recovery);
+      doc
+    })
+  };
+  add(old, "?eggs");
+  old.file().write_snapshot();
+  drop(tree);
+
+  let (_tree, doc) = refusing_with(&recovery);
+  let Some(Question::Recover(offered)) = doc.file().question() else {
+    panic!("recovery offered: {:?}", doc.file().question());
+  };
+  doc.file().recover(&offered).unwrap();
+  assert_eq!(doc.get(), ["?eggs"]);
+  assert_eq!(doc.file().question(), None);
+  assert!(offered[0].file.exists(), "the only copy on disk is kept");
+  let _ = std::fs::remove_dir_all(&dir);
+}

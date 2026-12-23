@@ -5,7 +5,7 @@
 | ID | M11 |
 | Status | In progress |
 | Depends on | M08 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-23 |
 
 ## Summary
 
@@ -62,9 +62,10 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 - AccessKit: progress bars carry a value 0–100; dialogs are modal.
 - `dovetail-controls`: `ProgressBar`; `Dialog` with `DialogButton`s (first button takes focus, Escape calls `on_cancel`).
 - `crates/dovetail-documents/src/document.rs`: `Document<T>` (`edit`; each state numbered, so undoing to the saved state counts as saved), `DocumentFile`, `DocumentKind` (the format), `FileState`, `Question`, `After`. Saving writes `NAME.saving` and renames it over the old file.
+- `DocumentKind::new` takes a `to_bytes` that gives bytes or a `Result` (`IntoSaved`). An error refuses the save with `DocumentError::Refused`: the file, the unsaved changes and the last snapshot stay, the frame shows the reason, and what was to follow does not happen. Recovered work that is refused keeps the snapshot it came from.
 - `crates/dovetail-documents/src/recovery.rs`: `Recovery`, `Recovered`; `NAME.recover` (written through a new file) and `NAME.lock` held by `File::try_lock`; `found` skips held files and removes stray locks.
 - `crates/dovetail-documents/src/views.rs`: `DocumentFrame` (questions for unsaved changes, failure and recovery; the drawn file dialog), `TaskProgress`; `add_commands` defines New, Open, Save, Save As, Undo and Redo.
-- `crates/dovetail-documents/tests/documents.rs`: model, saving, failures that change nothing, commands and questions, closing, recovery.
+- `crates/dovetail-documents/tests/documents.rs`: model, saving, failures that change nothing, commands and questions, closing, recovery, refused saves.
 - `examples/documents`: a board of parts in its own text format (`dovetail-board 1`); add, delete, move and rename are commands; "Check board" is a 40-step task with progress and Cancel; recovery in the settings folder or `DOVETAIL_RECOVERY_DIR`. `--self-test` runs the whole lifecycle with a test file-dialog host, including killing a child copy and recovering its work.
 
 ## Left to do
