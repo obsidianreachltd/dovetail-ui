@@ -107,6 +107,8 @@ fn kind() -> DocumentKind<Garden> {
 
 Garden Planner writes plain text, a line for each plant, so a garden file can be read and compared in version control. Any format works: JSON through a crate such as `serde_json`, or a binary format of your own. Reading must check what it reads, and say what is wrong rather than panic, because people open the wrong files.
 
+Every garden can be written, so `to_bytes` here gives plain bytes. If your document can hold something its format cannot write, return a `Result` instead, as `from_bytes` does. An error refuses the save: the file on disk is not touched, the changes stay unsaved, and `DocumentFrame` shows the reason. Recovery copies are written the same way, so while a document refuses, the last copy is kept but newer changes are not in it. Refuse only what cannot be written, not work that is merely unfinished.
+
 Start the file with a header that names the format and its version, as `dovetail-garden 1` does. When the format changes, the version tells new code how to read old files.
 
 ## The document
