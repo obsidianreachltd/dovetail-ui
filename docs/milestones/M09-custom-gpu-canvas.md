@@ -32,7 +32,7 @@ Gives applications a canvas element that takes part in layout, clipping, focus a
 
 ## Decisions
 
-### D0054 — Moves with no button held go to a handler of their own (Proposed, 2026-12-23)
+### D0054 — Moves with no button held go to a handler of their own (Accepted, 2026-12-23)
 
 - **Decision:** `Element::on_pointer_move` is told where the pointer is over the element while no button is held. `on_pointer` stays as it was.
 - **Decision:** only the nearest element under the pointer with such a handler is told, as with `on_pointer`.
