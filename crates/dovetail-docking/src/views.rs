@@ -154,6 +154,9 @@ struct Quiet {
   file: Option<(PathBuf, String)>,
   /// Why the file could not be written the last time.
   write_error: Option<Arc<std::io::Error>>,
+  /// A panel in the stack that holds focus, which names the stack: its
+  /// path changes when others go.
+  focused: Option<String>,
 }
 
 /// The docking state: the layout, the panels, and what they show. Make it
@@ -337,12 +340,182 @@ impl Dock {
     })
   }
 
-  /// Moves `panel` to `place`.
+  /// True when the dock has a panel called `panel`.
+  fn has_panel(
+    self,
+    panel: &str,
+  ) -> bool {
+    self
+      .shown
+      .map(|s| s.panels.iter().any(|p| p.id == panel))
+  }
+
+  /// Adds `panel` at `place` and shows it, as when the user opens
+  /// something. `content` from [`Dock::new`] builds it from its id. False,
+  /// changing nothing, when the dock already has a panel with that id: use
+  /// [`Dock::focus_panel`] to go to it.
+  ///
+  /// A `place` that names a stack which is not there puts it in the first
+  /// docked stack. Focus stays where it is.
+  ///
+  /// A saved layout keeps the places only of panels the dock has when the
+  /// layout is read. To bring back panels that were open in the last run,
+  /// give them to [`Dock::new`], or add them, before
+  /// [`Dock::keep_in_file`] or [`Dock::set_layout`].
+  ///
+  /// ```
+  /// use dovetail_docking::{
+  ///   Dock, DockLayout, Node, PanelInfo, Place, TabStack,
+  /// };
+  ///
+  /// # use dovetail::View;
+  /// # extern crate dovetail_core as dovetail;
+  /// # fn open_and_close(dock: Dock) {
+  /// // As a tab after the others in the board's stack.
+  /// let (stack, _) = dock.layout().find("board").unwrap();
+  /// let place = Place::Tabs { stack, index: usize::MAX };
+  /// assert!(dock.add_panel(PanelInfo::new("sheet-2", "Sheet 2"), place));
+  /// assert_eq!(dock.layout().panels(), ["board", "sheet-2"]);
+  ///
+  /// assert!(dock.remove_panel("sheet-2"));
+  /// assert_eq!(dock.layout().panels(), ["board"]);
+  /// # }
+  /// # #[dovetail_macros::component]
+  /// # fn App() -> View {
+  /// #   let dock = dovetail::use_state(|| {
+  /// #     let layout = DockLayout::new(Node::Tabs(TabStack::one("board")));
+  /// #     let panels = vec![PanelInfo::new("board", "Board")];
+  /// #     let dock =
+  /// #       Dock::new(panels, layout, |id| View::text(id.to_string()));
+  /// #     open_and_close(dock);
+  /// #     dock
+  /// #   });
+  /// #   assert_eq!(dock.get().layout().panels(), ["board"]);
+  /// #   View::Empty
+  /// # }
+  /// # dovetail_testing::TestUi::new(dovetail_macros::ui! { App {} });
+  /// ```
+  pub fn add_panel(
+    self,
+    panel: PanelInfo,
+    place: Place,
+  ) -> bool {
+    let id = panel.id.as_str().to_owned();
+    if self.has_panel(&id) {
+      return false;
+    }
+    self
+      .shown
+      .update(|s| s.panels = s.panels.iter().cloned().chain([panel]).collect());
+    self.change(|l| {
+      l.move_panel(&id, place);
+      if l.find(&id).is_none() {
+        let mut known = l.panels();
+        known.push(id.clone());
+        let known: Vec<&str> = known.iter().map(String::as_str).collect();
+        l.keep_known(&known);
+        l.activate(&id);
+      }
+    });
+    true
+  }
+
+  /// Takes `panel` out of the dock, as when the user closes it. A stack it
+  /// leaves empty goes, with its window if it floats. False when the dock
+  /// has no such panel.
+  ///
+  /// When focus was in it, focus goes to the panel shown in its place, or
+  /// to the nearest stack's when its own stack went.
+  pub fn remove_panel(
+    self,
+    panel: &str,
+  ) -> bool {
+    if !self.has_panel(panel) {
+      return false;
+    }
+    let before = self.shown.map(|s| s.layout.stacks());
+    let index = before
+      .iter()
+      .position(|(_, t)| t.panels.iter().any(|p| p == panel))
+      .unwrap_or(0);
+    let holds =
+      |stack: &crate::TabStack, p: &str| stack.panels.iter().any(|q| q == p);
+    let focused = self.quiet.map(|q| q.focused.clone());
+    let stack = before.get(index).map(|(_, t)| t);
+    let had_focus = stack.is_some_and(|t| {
+      t.active_panel() == panel
+        && focused.as_deref().is_some_and(|f| holds(t, f))
+    });
+    let sibling =
+      stack.and_then(|t| t.panels.iter().find(|p| *p != panel).cloned());
+
+    self.shown.update(|s| {
+      s.panels = s
+        .panels
+        .iter()
+        .filter(|p| p.id != panel)
+        .cloned()
+        .collect();
+    });
+    self.change(|l| {
+      l.remove(panel);
+    });
+    // Its window may have been following the pointer.
+    self.shown.update(|s| {
+      let floating = &s.layout.floating;
+      if let Some(torn) = &s.torn
+        && !floating.iter().any(|f| f.id == torn.id)
+      {
+        s.torn = None;
+      }
+    });
+
+    if focused.as_deref() == Some(panel) {
+      self.quiet.update(|q| q.focused = sibling.clone());
+    }
+    if had_focus {
+      let after = self.shown.map(|s| s.layout.stacks());
+      let next = after
+        .iter()
+        .find(|(_, t)| sibling.as_deref().is_some_and(|s| holds(t, s)))
+        .or_else(|| after.get(index.min(after.len().saturating_sub(1))));
+      if let Some((_, t)) = next {
+        panel_target(t.active_panel()).focus();
+      }
+    }
+    true
+  }
+
+  /// Focus came into the stack that shows `active`, or left it.
+  fn focus_within(
+    self,
+    active: &str,
+    within: bool,
+  ) {
+    let layout = self.shown.map(|s| s.layout.clone());
+    self.quiet.update(|q| {
+      if within {
+        q.focused = Some(active.to_owned());
+      } else if let Some(f) = &q.focused
+        && layout.find(f).map(|(at, _)| at)
+          == layout.find(active).map(|(at, _)| at)
+      {
+        // Another stack may have said it has focus first.
+        q.focused = None;
+      }
+    });
+  }
+
+  /// Moves `panel` to `place`. A panel the dock does not have is ignored:
+  /// add it with [`Dock::add_panel`].
   pub fn move_panel(
     self,
     panel: &str,
     place: Place,
   ) {
+    if !self.has_panel(panel) {
+      return;
+    }
     self.change(|l| l.move_panel(panel, place));
   }
 
@@ -816,6 +989,7 @@ fn fill() -> Style {
 #[component]
 pub fn DockArea(dock: Dock) -> View {
   let root = dock.shown.map(|s| s.layout.root.is_some());
+  let bare = dock.shown.map(|s| s.panels.is_empty());
   let preview = dock.shown.map(|s| s.preview.clone().map(|p| p.1));
   let edge = |side: Side| -> View {
     let lit = preview == Some(Preview::Edge(side));
@@ -838,7 +1012,8 @@ pub fn DockArea(dock: Dock) -> View {
   let middle: View = if root {
     ui! { DockNode { dock: dock, path: Vec::new() } }
   } else {
-    // Every panel floats: the whole area takes a panel back.
+    // Every panel floats: the whole area takes a panel back. With no
+    // panels at all, there is nothing to drag here.
     Element::new(ElementKind::Box)
       .style(Style {
         grow: 1.0,
@@ -853,7 +1028,11 @@ pub fn DockArea(dock: Dock) -> View {
       .on_drop(dock.drop_handler("empty".into(), |_| {
         Some((Preview::Edge(Side::Left), Place::Edge(Side::Left)))
       }))
-      .children([View::text(tr!("drop-hint"))])
+      .children([if bare {
+        View::Empty
+      } else {
+        View::text(tr!("drop-hint"))
+      }])
       .into()
   };
   let row: View = Element::new(ElementKind::Row)
@@ -1495,7 +1674,10 @@ fn DockStack(
     .children(layers)
     .into();
   let mut parts = vec![bar, body];
-  if let Some((panel, at)) = menu.get() {
+  // A menu goes with its tab, when the panel is removed.
+  if let Some((panel, at)) = menu.get()
+    && tabs.panels.contains(&panel)
+  {
     parts.extend(tab_menu(dock, panel, at, floating, menu));
   }
   Element::new(ElementKind::Column)
@@ -1515,8 +1697,11 @@ fn DockStack(
       clip: true,
       ..fill()
     })
-    .on_key(dock.stack_keys(active))
-    .on_focus_within(Callback::new(move |within| focused.set(within)))
+    .on_key(dock.stack_keys(active.clone()))
+    .on_focus_within(Callback::new(move |within| {
+      focused.set(within);
+      dock.focus_within(&active, within);
+    }))
     .children(parts)
     .into()
 }

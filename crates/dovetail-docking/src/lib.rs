@@ -6,6 +6,7 @@
 //!   saved as text ([`DockLayout::to_text`], [`DockLayout::from_text`]).
 //! - [`Dock`] holds the layout and the panels while the program runs.
 //!   [`Dock::keep_in_file`] saves the layout whenever it changes.
+//!   [`Dock::add_panel`] and [`Dock::remove_panel`] change its panels.
 //! - [`DockArea`] shows the main window's panels. Floating stacks open in
 //!   windows of their own.
 //!
