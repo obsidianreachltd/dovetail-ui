@@ -125,3 +125,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0051 | Publishing the crates: one job in the release workflow, behind an approval, with trusted publishing after the first release | Accepted | [R01](R01-first-release.md) |
 | D0052 | One version for every crate, published in dependency order, with Cargo's SemVer rules from the first release | Accepted | [R01](R01-first-release.md) |
 | D0053 | On Windows, ask wgpu for Direct3D 12 alone first | Accepted | [M01](M01-window-and-gpu.md) |
+| D0054 | Moves with no button held go to a handler of their own | Proposed | [M09](M09-custom-gpu-canvas.md) |

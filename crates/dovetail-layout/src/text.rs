@@ -264,6 +264,21 @@ impl Layout {
     )?;
     Some(self.boxes[i].key.clone())
   }
+
+  /// The element to tell of moves with no button held, under the point:
+  /// the topmost box there, or the nearest element above it, that has a
+  /// handler for them.
+  pub fn pointer_move_target_at(
+    &self,
+    x: f32,
+    y: f32,
+  ) -> Option<BoxKey> {
+    let i = self.above(self.top_at(x, y)?, |b| {
+      matches!(&b.content, Content::Element(e) if e.on_pointer_move.is_some())
+    })?;
+    Some(self.boxes[i].key.clone())
+  }
+
   /// The elements with a hover handler under the point, nearest first:
   /// every one from the topmost box there out (M15). A layer counts as
   /// inside the element it belongs to.

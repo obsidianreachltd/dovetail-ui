@@ -59,7 +59,7 @@ Give every control a role and a label, as AGENTS.md asks. A test that cannot fin
 
 All input goes to the window, never through the system. A test cannot type into another program, and needs no window in front.
 
-- The pointer: `click`, `double_click`, `right_click`, `hover`, `leave`, `drag`, `scroll`, and `click_at`, `move_to`, `pointer_down` and `pointer_up` at points.
+- The pointer: `click`, `double_click`, `right_click`, `hover`, `leave`, `drag`, `scroll`, and `click_at`, `move_to`, `pointer_down` and `pointer_up` at points. `hover` and `move_to` reach `on_pointer_move`, as no button is held.
 - A click on an element must reach it. `click`, `double_click` and `right_click` panic when the middle of the element is outside the window, covered, or scrolled away, and say which. `click_at` clicks a point whatever is there.
 - The keyboard: `key(NamedKey::Tab)`, `type_text("Ann\n")`, `shortcut('s')` (Command on macOS, Ctrl elsewhere), `press(event)`.
 - `focus(..)` gives focus as an assistive tool would.

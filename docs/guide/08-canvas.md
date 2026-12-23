@@ -562,6 +562,12 @@ Last, the plan is an element that fills its panel, clips what is drawn outside i
 
 The plan goes in the dock as a third panel, `"plan" => ui! { Plan { parts: parts } }`, between the plants and the details.
 
+## Following the pointer
+
+`on_pointer` gets moves only while a button is held. To follow the pointer with no button down, as for a preview of what a click would place or a status bar that shows where the pointer is, give the element an `on_pointer_move`. Its events have the same fields, with `x` and `y` from the element's corner. `on_hover` says when the pointer leaves, so what follows it can be hidden.
+
+Whatever reads the place is built again as the pointer moves. Keep it in a signal of its own, read by a small component.
+
 ## The pointer's shape
 
 Over most of a window the pointer is the system's arrow. An element asks for another shape with `cursor`, as the plan does while a plant is held. The plan is built again when the drag starts and when it ends, so the shape follows the drag. On Windows the closed hand is the four-way arrow, because Windows has no hand of its own.

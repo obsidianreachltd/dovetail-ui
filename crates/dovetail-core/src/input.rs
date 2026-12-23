@@ -254,7 +254,8 @@ impl fmt::Debug for KeyHandler {
 pub enum PointerKind {
   /// The main button went down over the element.
   Down,
-  /// The pointer moved while the button was held.
+  /// The pointer moved: while the button was held, for `on_pointer`, or
+  /// while none was, for `on_pointer_move`.
   Move,
   /// The button was let go.
   Up,
@@ -272,13 +273,15 @@ pub enum PointerButton {
   Secondary,
 }
 
-/// The pointer, as an element with an `on_pointer` handler receives it.
+/// The pointer, as an element with an `on_pointer` or `on_pointer_move`
+/// handler receives it.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct PointerEvent {
   /// What happened.
   pub kind: PointerKind,
-  /// The button pressed, held or let go (M09).
+  /// The button pressed, held or let go (M09). It says nothing in a move
+  /// with no button held.
   pub button: PointerButton,
   /// Position from the element's left edge, in logical pixels.
   pub x: f32,
@@ -296,7 +299,8 @@ pub struct PointerEvent {
   /// The modifier keys held.
   pub modifiers: Modifiers,
   /// 1 for a single click, 2 for a double click, and so on. Moves and
-  /// releases repeat the count of the press.
+  /// releases repeat the count of the press. 0 in a move with no button
+  /// held.
   pub clicks: u32,
 }
 
