@@ -433,7 +433,7 @@ impl Shell {
               if let Some(drag) = &mut self.drag {
                 drag.forget_window(w);
               }
-              self.windows.remove(&w);
+              self.remove_window(w);
             }
           },
           HostRequest::Focus(id) => {
@@ -482,6 +482,14 @@ impl Shell {
   /// Closes the windows opened through the host, as when the first window
   /// closes.
   pub(super) fn close_hosted(&mut self) {
-    self.windows.retain(|_, e| e.hosted.is_none());
+    let hosted: Vec<WinitId> = self
+      .windows
+      .iter()
+      .filter(|(_, e)| e.hosted.is_some())
+      .map(|(w, _)| *w)
+      .collect();
+    for w in hosted {
+      self.remove_window(w);
+    }
   }
 }

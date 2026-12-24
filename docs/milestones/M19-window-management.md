@@ -111,12 +111,13 @@ Accepted once the prototype's checks by hand on Windows are done (see Left to do
 - `run_windows`, `run_windows_with`: `crates/dovetail-desktop/src/app/root.rs`. `ExitPolicy`: `app/manage.rs`.
 - Quitting: `crates/dovetail-desktop/src/app/quit.rs` asks the windows, and `platform/macos_quit.rs` takes the system's request. `Context::request_quit` asks as the system does; `CloseGuard::keep_open` gives it up.
 - Platform: `work_area` and `make_owned` in `crates/dovetail-desktop/src/platform/mod.rs`, with `windows.rs`, `macos_windows.rs` (also the Dock reopen delegate method) and `x11_windows.rs`.
+- Closing a window while it changes to or from full screen on macOS: `crates/dovetail-desktop/src/app/closing.rs` keeps the system's window until the change ends, then closes it. `watch_full_screen` and `changing_full_screen` in `macos_windows.rs` follow the changes from AppKit's notifications.
 - `DevState` in `crates/dovetail-desktop/src/dev.rs`: `dovetail dev` keeps every window in a `SavedWindows` file (`DOVETAIL_DEV_STATE`), named by opening order.
 - Docking: `DockArea` shows a `Window` per floating stack; the dock layout still keeps their places.
 - `add_full_screen`, `FULL_SCREEN`: `crates/dovetail-commands/src/window.rs`, with three unit tests.
 - `TestUi` window host: `crates/dovetail-testing/src/host.rs`; `windows`, `window`, `switch_to`, `switch_to_main`, `close_window`, `set_window_state`, `move_window`; blocks modal owners.
 - `TestWindows` additions: `set_root`, `window_titled`, `request_close`, `request_quit`, `blocked_by`, `set_state`, `set_position`, `move_to`.
-- Tests: `crates/dovetail-testing/tests/toplevel.rs` (headless), `tests/windows.rs` (real windows: limits, maximise and restore, open maximised, full screen; `--features windows`, `--ignored`), `tests/quit.rs` (macOS's own Quit and log-out events, each in a program of its own), eleven `fit` tests and four text tests in core.
+- Tests: `crates/dovetail-testing/tests/toplevel.rs` (headless), `tests/windows.rs` (real windows: limits, maximise and restore, open maximised, full screen, closed while leaving full screen; `--features windows`, `--ignored`), `tests/quit.rs` (macOS's own Quit and log-out events, each in a program of its own), eleven `fit` tests and four text tests in core.
 - `examples/multi-window`: main window, document windows, modal settings window, full-screen command; windows kept in `windows.txt` in its settings folder; self-test in `src/self_test.rs`.
 - CI: the multi-window self-test on all three systems; on Linux under Xvfb with Openbox.
 - Prototype: `prototypes/window-modal` (`--block both|dovetail|system`, `--check`).
@@ -137,7 +138,8 @@ Accepted once the prototype's checks by hand on Windows are done (see Left to do
 ## Notes
 
 - **Alt press on Windows:** winit's `focus_window` sends a left Alt press with `SendInput` to be allowed to change the front window; some layouts report it as `AltGraph`. The window that comes to the front gets it, about 11 ms later. The desktop's `bring_to_front` ignores it for 250 ms.
-- **States can be missed:** under Openbox when a window opens maximised, and on macOS when leaving full screen just after entering it. The desktop asks again every 300 ms, up to eight times. On macOS it reads the real full-screen state from the `NSWindow`, and leaves full screen itself when AppKit refused.
+- **States can be missed:** under Openbox when a window opens maximised, and on macOS when leaving full screen just after entering it. The desktop asks again every 300 ms, up to eight times. On macOS it reads the real full-screen state from the `NSWindow`, and leaves full screen itself when AppKit refused. A state counts as reached only once the window has stopped changing, because AppKit refuses full screen, after seeming to start, while another window is changing.
+- **A window closed during a full-screen change came back on macOS:** AppKit ended the change by showing the closed window again, with nothing left to close it. It covered the next window, which was hidden and drew nothing. A window reaches its own size about half a second before it has left full screen, so its size does not show that the change is over.
 - **State before place:** the desktop tells the state before the new place, so a window being maximised is not saved at its maximised size.
 - **Windows does not hold a program-set size to the minimum,** so `set_window_size` applies the limits itself.
 - **X11 cannot read a window's title back,** so the desktop keeps each title itself.

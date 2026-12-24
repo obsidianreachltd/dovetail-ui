@@ -26,6 +26,7 @@ use winit::keyboard::{Key as WinitKey, NamedKey as WinitNamedKey};
 use winit::window::{Window, WindowAttributes};
 
 mod caught;
+mod closing;
 mod cursor;
 mod lifecycle;
 mod manage;
@@ -1004,7 +1005,7 @@ impl Context<'_> {
     window: WindowId,
   ) {
     self.shell.forget_files_over(window.0);
-    self.shell.windows.remove(&window.0);
+    self.shell.remove_window(window.0);
     // Without a root, the first window's own windows close with it. With
     // one, each window closes when its component goes (M19).
     if self.shell.primary == Some(window.0) && self.shell.root.is_none() {
@@ -1355,6 +1356,8 @@ struct Shell {
   /// Shared by every UI window; made for the current GPU device.
   painter: Option<Painter>,
   windows: HashMap<winit::window::WindowId, WindowEntry>,
+  /// Windows closed while changing to or from full screen (M19).
+  closing: Vec<closing::Closing>,
   /// Set by the state-change hook; UI windows redraw when it is.
   state_changed: Rc<Cell<bool>>,
   /// The modifier keys held now.
@@ -2336,6 +2339,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
     if self.shell.state_changed.replace(false) {
       self.shell.redraw_ui_windows();
     }
+    let closing = self.shell.finish_closing();
     // Sleep until the application's timer or the next caret blink.
     let next = self
       .shell
@@ -2349,6 +2353,8 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
       .chain(frame_at)
       // States asked for that the system has not shown yet (M19).
       .chain(self.shell.ask_wanted_states())
+      // Windows that close when their full-screen change ends (M19).
+      .chain(closing)
       // The pointer while files are over a window, on X11 (M21).
       .chain(poll_files)
       .min();
@@ -2792,11 +2798,13 @@ fn start(
     dovetail_text::Fonts::system()
       .set_language(dovetail_text::Language::from_tag(&tag));
   }
+  crate::platform::watch_full_screen();
   let shell = Shell {
     display: event_loop.owned_display_handle(),
     gpu: None,
     painter: None,
     windows: HashMap::new(),
+    closing: Vec::new(),
     state_changed,
     primary: None,
     modifiers: Modifiers::default(),
@@ -2879,6 +2887,7 @@ fn finish<A: Application>(runner: &mut Runner<A>) {
   // Component trees, canvases and surfaces must go before the GPU.
   runner.shell.root = None;
   runner.shell.windows.clear();
+  runner.shell.closing.clear();
   runner.shell.painter = None;
 }
 
