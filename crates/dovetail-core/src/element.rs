@@ -397,6 +397,11 @@ pub enum Layer {
   /// Below its parent element, lined up with its left edge, as a drop-down
   /// menu. It moves to fit inside the window.
   Below,
+  /// After its parent element, on the right with their tops lined up, as a
+  /// group of tools beside its button. It goes on the left where only that
+  /// side has room, and moves to fit inside the window. Right to left, it
+  /// tries the left first.
+  Beside,
   /// Centred across the window, this many logical pixels from the top, as
   /// command search.
   TopCentre(f32),

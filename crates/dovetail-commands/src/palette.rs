@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use dovetail::{
   Align, Callback, CheckState, Color, Edges, Element, ElementKind, FocusTarget,
-  Justify, KeyCode, KeyHandler, Layer, Length, NamedKey, PointerButton,
-  PointerHandler, PointerKind, Role, Size, Style, Task, View,
+  Justify, KeyCode, KeyHandler, Layer, LayoutDirection, Length, NamedKey,
+  PointerButton, PointerHandler, PointerKind, Role, Size, Style, Task, View,
   current_component, use_state,
 };
 use dovetail_controls::Tooltip;
@@ -28,6 +28,9 @@ const ICON: f32 = 20.0;
 const PAD: f32 = 6.0;
 /// The space between tools.
 const GAP: f32 = 2.0;
+/// How far the area that opens a group reaches from the button's corner.
+/// It is larger than the mark drawn there, so it is easy to click.
+const MARK_AREA: f32 = 14.0;
 
 /// The tool a slot shows: the one of its tools that is chosen, or else the
 /// one used last.
@@ -61,8 +64,10 @@ fn letter(info: &CommandInfo) -> Option<char> {
 /// `tools` are slots of command ids, each a choice of one group, so one
 /// tool is chosen (see [`Commands::define_choice`]). A slot with one id is
 /// one tool. A slot with several is a group: its button shows the tool of
-/// the group used last, with a mark in its corner, and a long press, a
-/// right-click, the Menu key or Alt+Down opens the rest of the group.
+/// the group used last, with a mark in its corner. A click on the mark, a
+/// long press, a right-click, the Menu key or Alt+Down opens the rest of
+/// the group: beside a palette of one column, and otherwise below the
+/// button.
 ///
 /// Each tool runs from its own shortcut, such as `B`, from anywhere but a
 /// text field. Shift with the first tool's letter goes through a group's
@@ -90,7 +95,10 @@ pub fn ToolPalette(
   let at = use_state(|| None::<usize>);
   let width = use_state(|| f32::INFINITY);
   let held = use_state(|| None::<Task>);
-  let long_pressed = use_state(|| false);
+  // The release of this press must not choose the tool.
+  let opened = use_state(|| false);
+  // The press in progress started on the mark in the button's corner.
+  let on_mark = use_state(|| false);
   // Shift and a group's letter goes through its tools.
   {
     let tools = tools.clone();
@@ -158,11 +166,14 @@ pub fn ToolPalette(
 
   let open_group = move |s: usize, from: &[Vec<String>]| {
     if from.get(s).is_some_and(|slot| slot.len() > 1) {
+      // The Tab stop goes with it, so focus can come back to the button.
+      at.set(Some(s));
       lit.set(0);
       open.set(Some(s));
     }
   };
 
+  let direction = dovetail_locale::layout_direction();
   let mut buttons: Vec<View> = Vec::with_capacity(slots);
   for (s, slot) in tools.iter().enumerate() {
     let Some(id) = slot.get(shows[s]).cloned() else {
@@ -212,9 +223,6 @@ pub fn ToolPalette(
           .into(),
       );
     }
-    if open.get() == Some(s) {
-      inside.push(group_layer(commands, slot, s, lit, open, target));
-    }
     let stack: View = Element::new(ElementKind::Stack)
       .style(Style {
         width: Length::Fixed(ICON),
@@ -224,6 +232,15 @@ pub fn ToolPalette(
       })
       .children(inside)
       .into();
+    let mut in_button = vec![stack];
+    if open.get() == Some(s) {
+      let place = if across == 1 {
+        Layer::Beside
+      } else {
+        Layer::Below
+      };
+      in_button.push(group_layer(commands, slot, s, place, lit, open, target));
+    }
     let run_id = id.clone();
     let mut button = Element::new(ElementKind::Box)
       .style(Style {
@@ -237,10 +254,11 @@ pub fn ToolPalette(
       .label(info.name.clone())
       .toggled(on)
       .focus_target(target(s))
-      .children([stack]);
+      .children(in_button);
     if grouped {
       let from = tools.clone();
       let from_menu = tools.clone();
+      let enabled = info.enabled;
       button = button
         .expanded(open.get() == Some(s))
         .on_pointer(PointerHandler::new(move |e| {
@@ -248,8 +266,11 @@ pub fn ToolPalette(
             return;
           }
           match e.kind {
+            // A press in the open group comes here too.
+            PointerKind::Down if open.get().is_some() => {},
             PointerKind::Down => {
-              long_pressed.set(false);
+              opened.set(false);
+              on_mark.set(is_on_mark(e.x, e.y, direction));
               let from = from.clone();
               held.set(Some(Task::after(
                 LONG_PRESS,
@@ -258,7 +279,7 @@ pub fn ToolPalette(
                   if held.try_update(|h| *h = None).is_err() {
                     return;
                   }
-                  long_pressed.set(true);
+                  opened.set(true);
                   open_group(s, &from);
                 }),
               )));
@@ -267,6 +288,14 @@ pub fn ToolPalette(
               if let Some(task) = held.get() {
                 task.cancel();
                 held.set(None);
+              }
+              if on_mark.get() {
+                on_mark.set(false);
+                if open.get().is_none() && is_on_mark(e.x, e.y, direction) {
+                  // A disabled tool is not pressed after this.
+                  opened.set(enabled);
+                  open_group(s, &from);
+                }
               }
             },
             _ => {},
@@ -278,9 +307,9 @@ pub fn ToolPalette(
       button = button
         .focusable(s == tab_stop)
         .on_press(Callback::new(move |()| {
-          // The release after a long press only ends it.
-          if long_pressed.get() {
-            long_pressed.set(false);
+          // The press opened the group instead.
+          if opened.get() {
+            opened.set(false);
             return;
           }
           // Focus first, so the tool's command can send it elsewhere.
@@ -324,7 +353,6 @@ pub fn ToolPalette(
   let keys = {
     let tools = tools.clone();
     // Left and Right swap right to left (M22).
-    let direction = dovetail_locale::layout_direction();
     KeyHandler::new(move |event| {
       let event = &dovetail_locale::mirror_key(event, direction);
       if slots == 0 || open.get().is_some() {
@@ -390,11 +418,29 @@ pub fn ToolPalette(
     .into()
 }
 
-/// The open group of slot `s`: its tools, beside the button.
+/// Whether a point in a grouped tool's button is on the mark in its corner:
+/// at the bottom right, or the bottom left right to left.
+fn is_on_mark(
+  x: f32,
+  y: f32,
+  direction: LayoutDirection,
+) -> bool {
+  let side = ICON + 2.0 * PAD;
+  let x = if direction.is_right_to_left() {
+    side - x
+  } else {
+    x
+  };
+  let corner = side - MARK_AREA..=side;
+  corner.contains(&x) && corner.contains(&y)
+}
+
+/// The open group of slot `s`: its tools, at `place` by the button.
 fn group_layer(
   commands: Commands,
   slot: &[String],
   s: usize,
+  place: Layer,
   lit: dovetail::Signal<usize>,
   open: dovetail::Signal<Option<usize>>,
   target: impl Fn(usize) -> FocusTarget + Copy + 'static,
@@ -404,8 +450,9 @@ fn group_layer(
   let count = slot.len();
   let choose = move |id: &str| {
     open.set(None);
-    commands.run(id);
+    // Focus first, so the tool's command can send it elsewhere.
     target(s).focus();
+    commands.run(id);
   };
   let rows: Vec<View> = slot
     .iter()
@@ -505,7 +552,7 @@ fn group_layer(
     .into();
   let menu: View = Element::new(ElementKind::Column)
     .style(Style {
-      layer: Some(Layer::Below),
+      layer: Some(place),
       padding: Edges::all(4.0),
       gap: 2.0,
       align: Align::Stretch,

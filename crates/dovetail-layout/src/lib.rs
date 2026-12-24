@@ -909,6 +909,18 @@ fn layer_position(
       };
       fit(x, y)
     },
+    Some(Layer::Beside) => {
+      let p = parent.unwrap_or_default();
+      let (left, right) = (p.x - w, p.x + p.width);
+      let left_fits = left >= 0.0;
+      let right_fits = right + w <= window.width;
+      let on_left = if direction.is_right_to_left() {
+        left_fits || !right_fits
+      } else {
+        left_fits && !right_fits
+      };
+      fit(if on_left { left } else { right }, p.y)
+    },
   }
 }
 
