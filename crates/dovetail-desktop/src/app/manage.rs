@@ -164,7 +164,11 @@ impl Shell {
       let Some(mut wanted) = entry.wanted.get() else {
         continue;
       };
-      let reached = super::state_of(&entry.window) == wanted.state;
+      // While a window changes to full screen it can say it is there, and
+      // AppKit still refuse: it does while another window is changing. So
+      // the state counts once the change has ended.
+      let reached = super::state_of(&entry.window) == wanted.state
+        && !crate::platform::changing_full_screen(&entry.window);
       // Back in the normal state, but not at its normal place (M19).
       let misplaced = reached
         && PUT_BACK_NORMAL

@@ -488,6 +488,36 @@ pub(crate) fn leave_full_screen(window: &winit::window::Window) {
   }
 }
 
+/// Starts noting which windows are changing to or from full screen, for
+/// [`changing_full_screen`]. Only macOS needs it.
+pub(crate) fn watch_full_screen() {
+  #[cfg(target_os = "macos")]
+  macos_windows::watch_full_screen();
+}
+
+/// Whether the window is part-way through changing to or from full screen,
+/// where closing it then goes wrong (M19). Always false but on macOS.
+pub(crate) fn changing_full_screen(window: &winit::window::Window) -> bool {
+  #[cfg(target_os = "macos")]
+  {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    window
+      .window_handle()
+      .is_ok_and(|h| match h.as_raw() {
+        RawWindowHandle::AppKit(h) => macos_windows::changing_full_screen(
+          h.ns_view.as_ptr(),
+          window.fullscreen().is_some(),
+        ),
+        _ => false,
+      })
+  }
+  #[cfg(not(target_os = "macos"))]
+  {
+    let _ = window;
+    false
+  }
+}
+
 /// Gives a shortcut of the system menu bar to `hook` before its command
 /// runs, with the command's id; [`choose_menu_item`] runs it. Only macOS
 /// has a menu bar whose shortcuts come before the window's keys.
