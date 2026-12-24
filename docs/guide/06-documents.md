@@ -368,7 +368,7 @@ ui! {
 It:
 
 - sets the window's title to the file's name and the application's, as in `vegetables.garden* - Garden Planner`;
-- asks whether to save when the window is closed with unsaved changes;
+- asks whether to save when the window is closed, or the application quits, with unsaved changes;
 - shows the document's questions, such as "Save changes?", and says when a file cannot be opened or saved.
 
 ## Recent files

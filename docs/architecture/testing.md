@@ -169,7 +169,7 @@ The counter's and the form's `--self-test` are written this way, as an example.
 
 `TestWindows` has `cursor_over` and `cursor_icon` too, for a window: they read the cursor the window's session chose, which the window then shows (M32).
 
-A whole application, with its own windows, runs with `set_root`, as `run_windows` runs it (M19). `window_titled` waits for a window a component opened. `set_state`, `set_size` and `set_position` change a window as the system would, and `request_close` asks it to close as its close button does. The multi-window example's `--self-test` closes its windows and starts the application again, to check that they come back where they were.
+A whole application, with its own windows, runs with `set_root`, as `run_windows` runs it (M19). `window_titled` waits for a window a component opened. `set_state`, `set_size` and `set_position` change a window as the system would, and `request_close` asks it to close as its close button does. `request_quit` asks the whole application to quit, as macOS's menu does, and `would_end` is true once every window has agreed. The multi-window example's `--self-test` closes its windows and starts the application again, to check that they come back where they were.
 
 ## Dovetail's own tests
 

@@ -10,6 +10,7 @@
 //! the report beside the log, and ends the program, dropping nothing.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use dovetail_core::PanicReport;
@@ -26,6 +27,17 @@ pub(super) type Payload = Box<dyn Any + Send>;
 /// `catch_unwind`.
 pub(super) struct Caught<'r, A: Application>(pub(super) &'r mut Runner<A>);
 
+thread_local! {
+  /// Whether one of the runner's methods is running.
+  static HANDLING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// True while an event is being handled, as when a system dialog runs a
+/// loop of its own: winit then holds back events.
+pub(super) fn handling() -> bool {
+  HANDLING.get()
+}
+
 impl<A: Application> Caught<'_, A> {
   /// Runs `work`, unless a panic has happened already. A panic is kept in
   /// the runner, and the loop told to end.
@@ -39,8 +51,13 @@ impl<A: Application> Caught<'_, A> {
       return;
     }
     let runner = &mut *self.0;
-    if let Err(payload) = catch_unwind(AssertUnwindSafe(|| work(runner))) {
+    HANDLING.set(true);
+    let done = catch_unwind(AssertUnwindSafe(|| work(runner)));
+    HANDLING.set(false);
+    if let Err(payload) = done {
       self.0.panicked = Some(payload);
+      // The loop cannot end while the system waits for an answer.
+      self.0.shell.give_up_quit();
       event_loop.exit();
     }
   }
@@ -84,6 +101,13 @@ impl<A: Application> ApplicationHandler<UserEvent> for Caught<'_, A> {
     event_loop: &ActiveEventLoop,
   ) {
     self.guard(event_loop, |r| r.about_to_wait(event_loop));
+  }
+
+  fn exiting(
+    &mut self,
+    event_loop: &ActiveEventLoop,
+  ) {
+    self.guard(event_loop, |r| r.exiting(event_loop));
   }
 }
 

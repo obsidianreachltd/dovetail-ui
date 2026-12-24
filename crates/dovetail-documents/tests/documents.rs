@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use dovetail_commands::Commands;
 use dovetail_core::host::{
   FileDialogs, run_rescues, run_task_messages, set_file_dialogs,
-  take_close_requests,
+  take_close_requests, take_kept_open,
 };
 use dovetail_core::{Callback, FileDialog, NoDialog};
 use dovetail_documents::{
@@ -537,6 +537,24 @@ fn dialog_in(
     ids.extend_from_slice(tree.children(id));
   }
   None
+}
+
+/// Cancel in the question tells an application that is quitting to stay.
+#[test]
+fn cancelling_the_question_keeps_the_window_open() {
+  let mut tree = dovetail_core::Tree::new();
+  tree.mount(dovetail_macros::ui! { Shown {} });
+  let doc = SHOWN.get().expect("shown");
+  let file = doc.file();
+  add(doc, "x");
+  file.ask(After::Close);
+  tree.update();
+  take_kept_open();
+  let asked = dialog_in(&tree).expect("asked");
+  asked.on_cancel.call(());
+  assert_eq!(file.question(), None);
+  assert_eq!(take_kept_open(), [file.close_guard()]);
+  assert!(take_close_requests().is_empty());
 }
 
 /// The frame's questions in German and Arabic (M22): whole sentences,

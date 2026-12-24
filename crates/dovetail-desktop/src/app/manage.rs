@@ -345,6 +345,8 @@ impl Shell {
   pub(super) fn should_end(&self) -> bool {
     self.windows.is_empty()
       && !self.pumped
+      // The system ends it, once told (D0055).
+      && self.quitting != Some(super::quit::Quitting::BySystem)
       && self.exit_policy == ExitPolicy::AfterLastWindow
       // An application with a tray icon runs on from it (M23).
       && !dovetail_core::tray_shown()

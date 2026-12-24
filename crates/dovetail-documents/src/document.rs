@@ -685,6 +685,13 @@ impl DocumentFile {
     }
   }
 
+  /// Takes the question away because the user chose to stay: the window
+  /// does not close, and the application does not quit.
+  pub(crate) fn keep_open(self) {
+    self.set_question(None);
+    self.close_guard().keep_open();
+  }
+
   /// Does `after`, without asking.
   pub fn carry_out(
     self,
@@ -794,10 +801,9 @@ impl DocumentFile {
     // answers through a task, must not end with it.
     let owner = self.0.map(|s| s.owner);
     dovetail::with_owner(owner, || {
-      let done = Callback::new(move |path: Option<PathBuf>| {
-        if let Some(path) = path {
-          chosen(path);
-        }
+      let done = Callback::new(move |path: Option<PathBuf>| match path {
+        Some(path) => chosen(path),
+        None => self.close_guard().keep_open(),
       });
       self.set_question(None);
       if show_file_dialog(dialog.clone(), done.clone()).is_err() {

@@ -318,6 +318,15 @@ impl TestWindows {
     self.with(move |cx| cx.request_close(w.0));
   }
 
+  /// Asks the application to quit, as Quit in macOS's menu does: each
+  /// window's components are asked first (D0055). Once all agree, the
+  /// windows close and [`would_end`](Self::would_end) is true.
+  pub fn request_quit(&mut self) {
+    self.with(|cx| cx.request_quit());
+    // One more turn, in which the windows are asked.
+    self.with(|_| ());
+  }
+
   /// The modal window that blocks a window, if one does (M19).
   pub fn blocked_by(
     &mut self,
@@ -854,7 +863,8 @@ impl TestWindows {
 
   /// True when the application, if it were not a test, would end now: no
   /// windows are open, its exit policy ends it after its last, and no
-  /// tray icon keeps it running.
+  /// tray icon keeps it running; or it was asked to quit, and every window
+  /// agreed.
   pub fn would_end(&mut self) -> bool {
     self.with(|cx| cx.would_end())
   }

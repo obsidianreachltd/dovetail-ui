@@ -67,7 +67,7 @@ struct NsRect {
   height: f64,
 }
 
-fn sel(name: &CStr) -> Sel {
+pub(super) fn sel(name: &CStr) -> Sel {
   // SAFETY: the name is a valid C string; selectors live for the process.
   unsafe { sel_registerName(name.as_ptr()) }
 }
@@ -77,7 +77,7 @@ fn sel(name: &CStr) -> Sel {
 /// # Safety
 ///
 /// `to` must be an object, or null, that answers `name` with an object.
-unsafe fn send_id(
+pub(super) unsafe fn send_id(
   to: Id,
   name: &CStr,
 ) -> Id {

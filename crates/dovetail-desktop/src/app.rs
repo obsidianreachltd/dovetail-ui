@@ -32,6 +32,7 @@ mod lifecycle;
 mod manage;
 mod multi;
 mod pumped;
+mod quit;
 mod root;
 mod system_drop;
 
@@ -556,12 +557,13 @@ impl Context<'_> {
   }
 
   /// True when no windows are open and the exit policy ends the
-  /// application after its last window: what a program that is not a test
-  /// would do now (M19).
+  /// application after its last window, or when it was asked to quit and
+  /// every window agreed: a program that is not a test would end now (M19).
   pub fn would_end(&self) -> bool {
     self.shell.windows.is_empty()
-      && self.shell.exit_policy == ExitPolicy::AfterLastWindow
-      && !dovetail_core::tray_shown()
+      && (self.shell.quitting.is_some()
+        || self.shell.exit_policy == ExitPolicy::AfterLastWindow
+          && !dovetail_core::tray_shown())
   }
 
   /// The modal window that blocks a window's input, if one does (M19).
@@ -1026,6 +1028,7 @@ impl Context<'_> {
     if self.refused(window, true) {
       return;
     }
+    self.shell.give_up_quit();
     if self.shell.ask_guard(window.0) {
       return;
     }
@@ -1039,6 +1042,40 @@ impl Context<'_> {
       return;
     }
     self.close_window(window);
+  }
+
+  /// Asks the application to quit, as Quit in macOS's menu does (D0055).
+  /// It happens on the next turn of the event loop: each window's close
+  /// guard is asked (see `Element::close_guard`), and nothing closes until
+  /// all agree. Then [`Application::close_requested`] is called for each
+  /// window that no component opened, and the application ends unless one
+  /// of those stays open. A window that keeps its user's work open gives
+  /// the quit up.
+  pub fn request_quit(&self) {
+    let _ = self
+      .shell
+      .proxy
+      .send_event(UserEvent::Quit { system_waits: false });
+  }
+
+  /// Has the system ask the application to quit: as Quit in the Dock's
+  /// menu, or, with `logging_out`, as when the user logs out. Elsewhere
+  /// than on macOS, where no system asks, it is [`Self::request_quit`].
+  /// For tests.
+  #[cfg(feature = "testing")]
+  pub fn quit_from_system(
+    &self,
+    logging_out: bool,
+  ) {
+    #[cfg(target_os = "macos")]
+    {
+      crate::platform::quit_from_system(logging_out);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+      let _ = logging_out;
+      self.request_quit();
+    }
   }
 
   /// Asks for a window to be drawn again.
@@ -1360,6 +1397,10 @@ struct Shell {
   /// and whether it asked for attention, so it is shown again when any
   /// changes.
   taskbar_shown: (u64, usize, bool),
+  /// A request to quit that waits for an answer (D0055).
+  quit: Option<quit::Quit>,
+  /// How the application ends, once every window has agreed to quit.
+  quitting: Option<quit::Quitting>,
 }
 
 impl Shell {
@@ -1410,6 +1451,10 @@ impl Shell {
     mut options: WindowOptions,
     visible: bool,
   ) -> Result<WindowId, Error> {
+    // A test's loop goes on after a quit, with the next test's windows.
+    if self.pumped {
+      self.quitting = None;
+    }
     // Under `dovetail dev`, each window opens where it was before the
     // restart (M19).
     let dev_name = self.dev.next_name();
@@ -1847,6 +1892,9 @@ pub(crate) enum UserEvent {
   /// the window in front, and the command with this id runs if the window
   /// does not use it.
   MenuShortcut(String, KeyEvent),
+  /// The application is asked to quit (D0055). When `system_waits`, the
+  /// system waits for the answer.
+  Quit { system_waits: bool },
 }
 
 impl From<accesskit_winit::Event> for UserEvent {
@@ -2156,6 +2204,17 @@ impl<A: Application> Runner<A> {
 }
 
 impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
+  /// The loop is ending. When the system ends the process itself, `run`
+  /// never goes on, so what it does afterwards is done here.
+  fn exiting(
+    &mut self,
+    _: &ActiveEventLoop,
+  ) {
+    if self.shell.quitting == Some(quit::Quitting::BySystem) {
+      finish(self);
+    }
+  }
+
   fn user_event(
     &mut self,
     event_loop: &ActiveEventLoop,
@@ -2185,6 +2244,10 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
         if !self.shell.window_key(&key) {
           crate::platform::choose_menu_item(&id);
         }
+        return;
+      },
+      UserEvent::Quit { system_waits } => {
+        self.quit(event_loop, system_waits);
         return;
       },
     };
@@ -2236,6 +2299,8 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
     if self.started && self.shell.should_end() {
       event_loop.exit();
     }
+    // A quit that waits for a window's answer goes on, or is given up.
+    self.go_on_quitting(event_loop);
     // Components whose close guard agreed close their windows. A window
     // a `Window` component opened is closed as its close button closes
     // it, through its `on_close`, so the component's state follows and
@@ -2421,6 +2486,8 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
         self.check_state(event_loop, id);
       },
       WindowEvent::CloseRequested => {
+        // This is about one window, so a quit that waited is given up.
+        self.shell.give_up_quit();
         // A component that guards the window is asked first.
         if self.shell.ask_guard(id) {
           return;
@@ -2470,6 +2537,7 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
         // Settings may have changed while another window was in front.
         if active {
           self.shell.refresh_system();
+          self.shell.used_while_quitting(id);
         }
         if active && let Some(entry) = self.shell.windows.get(&id) {
           self
@@ -2703,6 +2771,9 @@ fn start(
       },
       None => crate::platform::choose_menu_item(&id),
     })));
+    // Quit in the system's menus, and logging out, ask the windows first.
+    let proxy = event_loop.create_proxy();
+    crate::platform::on_quit(Some(quit::answer(proxy)));
     // Open and Save As use the system's dialogs, owned by the window in
     // front.
     dovetail_core::host::set_file_dialogs(crate::platform::file_dialogs(
@@ -2753,6 +2824,8 @@ fn start(
     root: None,
     system_shell: None,
     taskbar_shown: (0, 0, false),
+    quit: None,
+    quitting: None,
   };
   let mut shell = shell;
   // Notifications, the tray icon and the taskbar reach the system, except
@@ -2800,6 +2873,7 @@ fn finish<A: Application>(runner: &mut Runner<A>) {
   dovetail_core::host::set_clipboard(None);
   dovetail_core::host::set_native_menus(None);
   crate::platform::on_menu_shortcut(None);
+  crate::platform::on_quit(None);
   dovetail_core::host::set_date_source(None);
   dovetail_core::host::set_url_opener(None);
   dovetail_core::host::set_folder_opener(None);

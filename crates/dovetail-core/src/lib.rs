@@ -184,6 +184,6 @@ pub mod host {
   pub use crate::tree::provided_by;
   pub use crate::window::{
     WindowHost, WindowRequest, set_app_windows, set_window_host,
-    take_close_requests, window_host,
+    take_close_request, take_close_requests, take_kept_open, window_host,
   };
 }

@@ -22,6 +22,8 @@ pub(crate) mod macos_print;
 #[cfg(target_os = "macos")]
 mod macos_printer;
 #[cfg(target_os = "macos")]
+mod macos_quit;
+#[cfg(target_os = "macos")]
 pub(crate) mod macos_shell;
 #[cfg(target_os = "macos")]
 mod macos_windows;
@@ -557,6 +559,56 @@ pub(crate) fn on_reopen(reopen: Box<dyn Fn()>) {
   {
     let _ = reopen;
   }
+}
+
+/// What the system is told when it asks the application to quit (D0055).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) enum QuitAnswer {
+  /// Quit at once.
+  Now,
+  /// Do not quit: the application does it itself.
+  Cancel,
+  /// Wait for [`answer_quit`].
+  Wait,
+}
+
+/// Decides how a request to quit is answered. It is given true when the
+/// user is logging out, restarting or shutting down.
+pub(crate) type OnQuit = Box<dyn Fn(bool) -> QuitAnswer>;
+
+/// Calls `quit` when the system asks the application to quit, and `None`
+/// stops that (D0055). Only macOS asks: Quit in the application's menu or
+/// its Dock menu, and logging out. Call it after the event loop is made.
+pub(crate) fn on_quit(quit: Option<OnQuit>) {
+  #[cfg(target_os = "macos")]
+  {
+    macos_quit::on_quit(quit);
+  }
+  #[cfg(not(target_os = "macos"))]
+  {
+    let _ = quit;
+  }
+}
+
+/// Answers a request to quit that was told to wait. With `true` the system
+/// ends the process soon after, and the event loop does not return.
+pub(crate) fn answer_quit(quit: bool) {
+  #[cfg(target_os = "macos")]
+  {
+    macos_quit::answer_quit(quit);
+  }
+  #[cfg(not(target_os = "macos"))]
+  {
+    let _ = quit;
+  }
+}
+
+/// Asks this program to quit as the system does: as the Dock's Quit, or as
+/// logging out. For tests.
+#[cfg(all(feature = "testing", target_os = "macos"))]
+pub(crate) fn quit_from_system(logging_out: bool) {
+  macos_quit::quit_from_system(logging_out);
 }
 
 /// Adds `path` to the system's list of recent files (M21): the jump list

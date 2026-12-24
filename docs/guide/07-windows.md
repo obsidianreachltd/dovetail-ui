@@ -530,6 +530,8 @@ When the last window closes, what happens depends on the system, as users expect
 
 `ExitPolicy` names the two. To choose one on every system, start with `dovetail::desktop::run_windows_with(root, policy)`.
 
+Quitting on macOS, from the application's menu, from the Dock or by logging out, asks about unsaved changes in every window first. Nothing closes until every window agrees, so **Cancel** keeps them all. `DocumentFrame` does this for you.
+
 Garden Planner keeps the default. On macOS it keeps running after its window closes, and a click on its Dock icon opens a new one.
 
 The [multi-window example](../../examples/multi-window/src/main.rs) shows windows for documents, full screen, and bringing a window to the front with `bring_to_front`.

@@ -275,6 +275,7 @@ pub struct CloseGuard(u64);
 thread_local! {
   static NEXT_GUARD: std::cell::Cell<u64> = const { std::cell::Cell::new(1) };
   static CLOSE_NOW: RefCell<Vec<CloseGuard>> = const { RefCell::new(Vec::new()) };
+  static KEEP_OPEN: RefCell<Vec<CloseGuard>> = const { RefCell::new(Vec::new()) };
 }
 
 impl CloseGuard {
@@ -297,10 +298,38 @@ impl CloseGuard {
     });
     crate::reactive::notify_change();
   }
+
+  /// Says that the user chose to keep the window open, as with Cancel in
+  /// a question about unsaved changes. If the application was asked to
+  /// quit and waits for this guard, it no longer quits (D0055). Otherwise
+  /// it does nothing: the window is open already.
+  pub fn keep_open(self) {
+    KEEP_OPEN.with_borrow_mut(|k| {
+      if !k.contains(&self) {
+        k.push(self);
+      }
+    });
+    crate::reactive::notify_change();
+  }
 }
 
 /// The guards whose windows should close now. The desktop crate takes them
 /// after layout.
 pub fn take_close_requests() -> Vec<CloseGuard> {
   CLOSE_NOW.with_borrow_mut(std::mem::take)
+}
+
+/// Takes `guard`'s request to close its window, if it made one, and leaves
+/// the others'.
+pub fn take_close_request(guard: CloseGuard) -> bool {
+  CLOSE_NOW.with_borrow_mut(|c| {
+    let before = c.len();
+    c.retain(|g| *g != guard);
+    c.len() != before
+  })
+}
+
+/// The guards whose users chose to keep their windows open.
+pub fn take_kept_open() -> Vec<CloseGuard> {
+  KEEP_OPEN.with_borrow_mut(std::mem::take)
 }

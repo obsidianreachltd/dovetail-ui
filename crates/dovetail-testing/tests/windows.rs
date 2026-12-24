@@ -222,6 +222,121 @@ fn a_guarded_window_component_closes_through_on_close(t: &mut TestWindows) {
   t.set_root(View::Empty);
 }
 
+thread_local! {
+  /// How many times `Pair`'s windows were asked, and how many it showed
+  /// were closed by their `on_close`.
+  static ASKED: Cell<[u32; 2]> = const { Cell::new([0; 2]) };
+  static CLOSED: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Two windows with work to keep. The first agrees to close at once, and
+/// the second asks its user.
+#[component]
+fn Pair() -> View {
+  let guards = [
+    use_state(CloseGuard::new).get(),
+    use_state(CloseGuard::new).get(),
+  ];
+  let asking = use_state(|| false);
+  let count = |i: usize| {
+    let mut asked = ASKED.get();
+    asked[i] += 1;
+    ASKED.set(asked);
+  };
+  let clean: View = Element::new(ElementKind::Column)
+    .close_guard(
+      guards[0],
+      Callback::new(move |()| {
+        count(0);
+        guards[0].close_now();
+      }),
+    )
+    .children([ui! { Text { value: "Saved" } }])
+    .into();
+  let stay = move |_| {
+    asking.set(false);
+    guards[1].keep_open();
+  };
+  let changed: View = Element::new(ElementKind::Column)
+    .close_guard(
+      guards[1],
+      Callback::new(move |()| {
+        count(1);
+        asking.set(true);
+      }),
+    )
+    .children([
+      ui! { Text { value: if asking.get() { "Asked" } else { "Changed" } } },
+      ui! { Button { text: "Cancel", on_click: stay } },
+      ui! { Button { text: "Lose it", on_click: move |_| guards[1].close_now() } },
+    ])
+    .into();
+  let closed = move |()| CLOSED.set(CLOSED.get() + 1);
+  ui! {
+    Column {
+      Window { title: "Clean", size: (300.0, 200.0), on_close: closed, { clean } }
+      Window { title: "Changed", size: (300.0, 200.0), on_close: closed, { changed } }
+    }
+  }
+}
+
+fn open_pair(
+  t: &mut TestWindows
+) -> [dovetail_testing::windows::TestWindow; 2] {
+  ASKED.set([0; 2]);
+  CLOSED.set(0);
+  t.set_root(ui! { Pair {} });
+  let pair = [
+    t.window_titled("Clean"),
+    t.window_titled("Changed"),
+  ];
+  t.find(pair[0], text("Saved"));
+  t.find(pair[1], text("Changed"));
+  pair
+}
+
+/// D0055: quitting asks as a close button does, and Cancel keeps every
+/// window, also those that agreed.
+fn cancelling_a_quit_keeps_every_window(t: &mut TestWindows) {
+  let [clean, changed] = open_pair(t);
+  t.request_quit();
+  t.find(changed, text("Asked"));
+  assert!(t.is_open(clean), "nothing closes while one is asked");
+  t.click(changed, role(Role::Button).label("Cancel"));
+  t.find(changed, text("Changed"));
+  // The quit is given up: agreeing later closes that window alone.
+  t.click(changed, role(Role::Button).label("Lose it"));
+  t.wait_until("the window asks to close", |_| CLOSED.get() == 1);
+  assert!(t.is_open(clean) && !t.would_end());
+  t.set_root(View::Empty);
+}
+
+fn a_quit_ends_the_application_once_every_window_agrees(t: &mut TestWindows) {
+  let [clean, changed] = open_pair(t);
+  t.request_quit();
+  t.find(changed, text("Asked"));
+  let asked = ASKED.get()[0];
+  t.click(changed, role(Role::Button).label("Lose it"));
+  t.wait_until("the application ends", |t| t.would_end());
+  assert!(!t.is_open(clean) && !t.is_open(changed));
+  // The first window's user could have changed it during the question.
+  assert!(ASKED.get()[0] > asked, "the clean window is asked again");
+  assert_eq!(ASKED.get()[1], 1, "one question is asked once");
+  assert_eq!(CLOSED.get(), 0, "windows go with the application");
+}
+
+/// Closing one window with its button is not an answer to a quit.
+fn a_close_button_gives_up_a_quit(t: &mut TestWindows) {
+  let [clean, changed] = open_pair(t);
+  t.request_quit();
+  t.find(changed, text("Asked"));
+  t.request_close(changed);
+  t.click(changed, role(Role::Button).label("Lose it"));
+  t.wait_until("the window asks to close", |_| CLOSED.get() == 1);
+  assert!(t.is_open(clean) && !t.would_end());
+  t.set_root(View::Empty);
+}
+
 /// A box that takes files from other programs, and says how many came
 /// (M21).
 #[component]
@@ -468,6 +583,18 @@ fn main() -> ExitCode {
     (
       "a_guarded_window_component_closes_through_on_close",
       a_guarded_window_component_closes_through_on_close,
+    ),
+    (
+      "cancelling_a_quit_keeps_every_window",
+      cancelling_a_quit_keeps_every_window,
+    ),
+    (
+      "a_quit_ends_the_application_once_every_window_agrees",
+      a_quit_ends_the_application_once_every_window_agrees,
+    ),
+    (
+      "a_close_button_gives_up_a_quit",
+      a_close_button_gives_up_a_quit,
     ),
     (
       "size_limits_hold_in_a_real_window",
