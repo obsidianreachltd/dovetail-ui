@@ -38,7 +38,7 @@ impl Shell {
   }
 
   /// The close guard of a window, if one of its elements has one.
-  fn guard_of(
+  pub(super) fn guard_of(
     &self,
     id: winit::window::WindowId,
   ) -> Option<(CloseGuard, Callback<()>)> {

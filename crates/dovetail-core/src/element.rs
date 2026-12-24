@@ -1311,7 +1311,9 @@ impl Element {
   }
 
   /// Asks `on_request` before the window that shows the element closes.
-  /// Call [`CloseGuard::close_now`] to close it.
+  /// Call [`CloseGuard::close_now`] to close it, or
+  /// [`CloseGuard::keep_open`] when the user chooses not to. It is asked
+  /// in the same way when the application is asked to quit.
   pub fn close_guard(
     mut self,
     guard: CloseGuard,

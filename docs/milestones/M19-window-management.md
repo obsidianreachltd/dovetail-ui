@@ -5,7 +5,7 @@
 | ID | M19 |
 | Status | In progress |
 | Depends on | M10, M11 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-24 |
 
 ## Summary
 
@@ -85,6 +85,21 @@ Accepted once the prototype's checks by hand on Windows are done (see Left to do
   - Reading monitors on a timer: wakes the program while idle.
   - Keep running after the last window everywhere: not what Windows and Linux users expect.
 
+### D0055 — Quitting asks every window first, and nothing closes until all agree (Proposed, 2026-12-24)
+
+- **Decision:** when the application is asked to quit, each window's close guard is asked, as its close button asks it. They are asked one after another, the window in front first.
+- **Decision:** no window closes until all have agreed, so Cancel keeps every window. `on_close` is not called: the windows go with the application, and a saved dock layout keeps its floating panels.
+- **Decision:** `CloseGuard::keep_open` says the user chose to stay, which gives the quit up. `DocumentFrame` calls it. A close button pressed during a quit also gives it up.
+- **Decision:** a window that agreed without a question is asked again after each question elsewhere, as its user may have changed something meanwhile.
+- **Decision:** a guarded window behind a modal window cannot answer, so the modal window comes to the front and the quit is given up.
+- **Decision:** windows that no component opened then get `Application::close_requested`. If one stays open, the application goes on.
+- **Decision, macOS:** `applicationShouldTerminate:` is added to the delegate's class. Quit is answered with cancel and the event loop ends itself, so `run` and `run_windows` return.
+- **Decision, macOS log-out:** a cancel would stop the log-out, so the system waits. If all windows agree it is told yes, components are removed, and the system ends the process: `run` does not return. If a window asks its user something, the log-out is cancelled, as nothing can be clicked while the system waits.
+- **Why:** AppKit ended the process with `exit`. Unsaved work was lost with no question, and state was dropped while the thread ended, which could crash.
+- **Consequences:** a guard that asks its user something should call `keep_open` on Cancel. Without it the quit goes on waiting, and agreeing to close that window later, other than with its close button, quits.
+- **Rejected:** a menu item with an action of our own: it misses the Dock's Quit and logging out.
+- **Rejected:** closing each window as it agrees: Cancel at the last would leave the user without the others.
+
 ## Built
 
 - `WindowState`, `WindowLimits` (min, max, resizable, `clamp`), `WindowRequest` (`limits`, `state`, `on_state`, `modal`), `app_windows()`, `bring_to_front`: `crates/dovetail-core/src/window.rs`.
@@ -94,13 +109,14 @@ Accepted once the prototype's checks by hand on Windows are done (see Left to do
 - `SavedWindows` with `keep_in_file`, format `dovetail-windows 1`: `crates/dovetail-core/src/saved.rs`.
 - Desktop: `WindowOptions::with_limits` and `with_state`; `Context::window_state`, `set_window_state`, `set_window_limits`, `set_exit_policy`, `set_root`.
 - `run_windows`, `run_windows_with`: `crates/dovetail-desktop/src/app/root.rs`. `ExitPolicy`: `app/manage.rs`.
+- Quitting: `crates/dovetail-desktop/src/app/quit.rs` asks the windows, and `platform/macos_quit.rs` takes the system's request. `Context::request_quit` asks as the system does; `CloseGuard::keep_open` gives it up.
 - Platform: `work_area` and `make_owned` in `crates/dovetail-desktop/src/platform/mod.rs`, with `windows.rs`, `macos_windows.rs` (also the Dock reopen delegate method) and `x11_windows.rs`.
 - `DevState` in `crates/dovetail-desktop/src/dev.rs`: `dovetail dev` keeps every window in a `SavedWindows` file (`DOVETAIL_DEV_STATE`), named by opening order.
 - Docking: `DockArea` shows a `Window` per floating stack; the dock layout still keeps their places.
 - `add_full_screen`, `FULL_SCREEN`: `crates/dovetail-commands/src/window.rs`, with three unit tests.
 - `TestUi` window host: `crates/dovetail-testing/src/host.rs`; `windows`, `window`, `switch_to`, `switch_to_main`, `close_window`, `set_window_state`, `move_window`; blocks modal owners.
-- `TestWindows` additions: `set_root`, `window_titled`, `request_close`, `blocked_by`, `set_state`, `set_position`, `move_to`.
-- Tests: `crates/dovetail-testing/tests/toplevel.rs` (headless), `tests/windows.rs` (real windows: limits, maximise and restore, open maximised, full screen; `--features windows`, `--ignored`), eleven `fit` tests and four text tests in core.
+- `TestWindows` additions: `set_root`, `window_titled`, `request_close`, `request_quit`, `blocked_by`, `set_state`, `set_position`, `move_to`.
+- Tests: `crates/dovetail-testing/tests/toplevel.rs` (headless), `tests/windows.rs` (real windows: limits, maximise and restore, open maximised, full screen; `--features windows`, `--ignored`), `tests/quit.rs` (macOS's own Quit and log-out events, each in a program of its own), eleven `fit` tests and four text tests in core.
 - `examples/multi-window`: main window, document windows, modal settings window, full-screen command; windows kept in `windows.txt` in its settings folder; self-test in `src/self_test.rs`.
 - CI: the multi-window self-test on all three systems; on Linux under Xvfb with Openbox.
 - Prototype: `prototypes/window-modal` (`--block both|dovetail|system`, `--check`).
@@ -115,6 +131,7 @@ Accepted once the prototype's checks by hand on Windows are done (see Left to do
   - with `system`, the owner still takes clicks;
   - whether the missing `EnableWindow` flash and sound are missed;
   - unplug, replug and rescale a monitor: whether a window event or the timer sees it first.
+- [ ] Log out of macOS by hand, with and without unsaved work in `examples/documents`: it asks and stops the log-out with unsaved work, and does not hold it up without.
 - [ ] Then accept D0029, or first write into it any change the checks call for (`EnableWindow`, or a system monitor notice).
 
 ## Notes
@@ -128,11 +145,13 @@ Accepted once the prototype's checks by hand on Windows are done (see Left to do
 - **Linux CI needs a window manager** (Openbox): without one X11 windows cannot be maximised.
 - **Wayland:** no positions, and modal windows are not kept in front by the system.
 - **Tests of closing windows:** a click that closes its window must end its wait when the window closes, not when it draws. A label that shows window state changes on the rebuild after the state, so wait for the label.
+- **Logging out of macOS** is tested with the event the system sends, sent by the program to itself. A real log-out has not been tried.
 - **Docking self-test:** a floating window closes just after the frame that docks its panel, so checks must look again until they pass.
 - The prototype's modal window took focus within 1 ms, and was 19 px (the title bar) from the owner's centre.
 
 ## Follow-up
 
+- A way for a component to ask the application to quit, such as for an Exit command on Windows and Linux. Only `Context` can now.
 - Mark a blocked owner's accessibility nodes as disabled, once assistive tools are checked by hand with modal windows.
 - Each system's own monitor-change notice, such as `WM_DISPLAYCHANGE`, if reading on window events misses a case that matters.
 - Run `dovetail dev` by hand with several windows to check `DevState` restores them.

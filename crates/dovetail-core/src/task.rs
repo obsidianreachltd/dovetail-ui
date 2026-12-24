@@ -226,12 +226,16 @@ impl Task {
   /// Asks the task to stop. Its work sees this through
   /// [`TaskContext::is_cancelled`].
   pub fn cancel(self) {
-    let timer = TASKS.with_borrow(|t| {
-      t.get(&self.0).is_some_and(|e| {
-        e.shared.cancelled.store(true, Ordering::Relaxed);
-        e.due.is_some()
+    // What is dropped as the thread ends may cancel its tasks when they
+    // are gone already.
+    let timer = TASKS
+      .try_with(|t| {
+        t.borrow().get(&self.0).is_some_and(|e| {
+          e.shared.cancelled.store(true, Ordering::Relaxed);
+          e.due.is_some()
+        })
       })
-    });
+      .unwrap_or(false);
     // A cancelled timer ends at the next run of messages.
     if timer {
       wake();
@@ -584,6 +588,36 @@ mod tests {
       run_task_messages();
       std::thread::sleep(Duration::from_millis(5));
     }
+  }
+
+  /// State kept to the end of its thread cancels its timers as it is
+  /// dropped, when the tasks may be gone already.
+  #[test]
+  fn a_task_can_be_cancelled_as_its_thread_ends() {
+    struct Timer(Task, std::sync::mpsc::Sender<()>);
+    impl Drop for Timer {
+      fn drop(&mut self) {
+        self.0.cancel();
+        let _ = self.1.send(());
+      }
+    }
+    thread_local! {
+      static KEPT: RefCell<Option<Timer>> = const { RefCell::new(None) };
+      static KEPT_TOO: RefCell<Option<Timer>> = const { RefCell::new(None) };
+    }
+    let (tell, told) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+      let timer =
+        || Task::after(Duration::from_secs(60), Callback::new(|()| {}));
+      // One is made ready before the tasks and one after, so whichever
+      // order the system drops them in, one outlives the tasks.
+      KEPT.set(None);
+      let first = timer();
+      KEPT.set(Some(Timer(first, tell.clone())));
+      KEPT_TOO.set(Some(Timer(timer(), tell)));
+    });
+    thread.join().expect("the thread ended");
+    assert_eq!(told.iter().count(), 2, "both were cancelled");
   }
 
   #[test]

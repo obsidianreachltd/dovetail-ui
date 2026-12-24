@@ -40,6 +40,12 @@ name = "windows"
 harness = false
 required-features = ["windows"]
 
+# The system's own Quit ends a whole program, so it has a program of its
+# own. Run it as above, with `--test quit`.
+[[test]]
+name = "quit"
+harness = false
+required-features = ["windows"]
 
 # docs.rs documents what these features add, as CI's `API docs` job does.
 [package.metadata.docs.rs]

@@ -97,7 +97,7 @@ fn question_view(
   file: DocumentFile,
   question: Question,
 ) -> View {
-  let cancel = move |()| file.set_question(None);
+  let cancel = move |()| file.keep_open();
   match question {
     Question::Unsaved(after) => {
       let name = file.name();
@@ -123,7 +123,7 @@ fn question_view(
           buttons: vec![
             DialogButton::new(tr!("save"), move || file.save(Some(save_after.clone()))),
             DialogButton::new(tr!("dont-save"), move || file.carry_out(drop_after.clone())),
-            DialogButton::new(tr!("cancel"), move || file.set_question(None)),
+            DialogButton::new(tr!("cancel"), move || file.keep_open()),
           ],
           on_cancel: cancel,
         }
@@ -136,7 +136,7 @@ fn question_view(
         title: tr!("failed-title"),
         message: error.summary(),
         content: Some(View::text(error.to_string())),
-        buttons: vec![DialogButton::new(tr!("ok"), move || file.set_question(None))],
+        buttons: vec![DialogButton::new(tr!("ok"), move || file.keep_open())],
         on_cancel: cancel,
       }
     },

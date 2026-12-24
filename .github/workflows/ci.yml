@@ -144,9 +144,9 @@ jobs:
         run: |
           # With a window manager on Linux, which maximising needs (M19).
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a sh -c 'openbox & sleep 1; cargo test -p dovetail-testing --features windows --test windows -- --ignored'
+            xvfb-run -a sh -c 'openbox & sleep 1; cargo test -p dovetail-testing --features windows --test windows --test quit -- --ignored'
           else
-            cargo test -p dovetail-testing --features windows --test windows -- --ignored
+            cargo test -p dovetail-testing --features windows --test windows --test quit -- --ignored
           fi
       # Each system setting set from inside the program, an animation's
       # end, and no frames while nothing moves (M18).
