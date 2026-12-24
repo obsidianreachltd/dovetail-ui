@@ -9,11 +9,14 @@
 //!   application's delegate, `applicationShouldHandleReopen:hasVisibleWindows:`;
 //! - whether a window really is full screen, from its style mask, and
 //!   leaving full screen when AppKit refused an earlier ask that winit
-//!   counted as done.
+//!   counted as done;
+//! - whether a window is changing to or from full screen, from AppKit's
+//!   notifications, which winit does not pass on.
 #![allow(unsafe_code)]
 
 use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_void};
+use std::time::{Duration, Instant};
 
 type Id = *mut c_void;
 type Sel = *const c_void;
@@ -38,6 +41,20 @@ unsafe extern "C" {
     imp: *const c_void,
     types: *const c_char,
   ) -> i8;
+  fn objc_allocateClassPair(
+    parent: Id,
+    name: *const c_char,
+    extra: usize,
+  ) -> Id;
+  fn objc_registerClassPair(class: Id);
+}
+
+#[link(name = "AppKit", kind = "framework")]
+unsafe extern "C" {
+  static NSWindowWillEnterFullScreenNotification: Id;
+  static NSWindowDidEnterFullScreenNotification: Id;
+  static NSWindowWillExitFullScreenNotification: Id;
+  static NSWindowDidExitFullScreenNotification: Id;
 }
 
 /// `NSRect`: an origin and a size, in points.
@@ -190,6 +207,138 @@ pub(crate) fn toggle_full_screen(view: *mut c_void) {
       std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
     send(window, sel(c"toggleFullScreen:"), std::ptr::null_mut());
   }
+}
+
+/// The longest a change to or from full screen is believed to last. The
+/// animation takes about half a second. AppKit sends no notification when a
+/// change fails, so one that never ends is forgotten.
+const LONGEST_CHANGE: Duration = Duration::from_secs(5);
+
+/// A window's change to or from full screen.
+struct Change {
+  /// The address of its `NSWindow`: only compared, never followed.
+  window: usize,
+  /// To full screen, rather than from it.
+  entering: bool,
+  began: Instant,
+}
+
+thread_local! {
+  /// The changes going on now.
+  static CHANGES: RefCell<Vec<Change>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The watcher's methods, one for each notification: whether the change is
+/// to full screen, and whether it begins.
+const CHANGE_METHODS: [(&CStr, bool, bool); 4] = [
+  (c"willEnterFullScreen:", true, true),
+  (c"didEnterFullScreen:", true, false),
+  (c"willExitFullScreen:", false, true),
+  (c"didExitFullScreen:", false, false),
+];
+
+/// Each of [`CHANGE_METHODS`]: a window's change begins or ends.
+extern "C" fn full_screen_change(
+  _: Id,
+  method: Sel,
+  notification: Id,
+) {
+  let Some((_, entering, begins)) = CHANGE_METHODS
+    .into_iter()
+    .find(|(name, ..)| sel(name) == method)
+  else {
+    return;
+  };
+  // SAFETY: AppKit calls this with a live NSNotification, whose `-object`
+  // takes nothing and returns an object, or null.
+  let window = unsafe { send_id(notification, c"object") } as usize;
+  CHANGES.with_borrow_mut(|changes| {
+    // One that begins again failed before.
+    changes.retain(|c| c.window != window || c.entering != entering);
+    if begins {
+      // real time: the system's animation takes real time.
+      let began = Instant::now();
+      changes.push(Change { window, entering, began });
+    }
+  });
+}
+
+/// Starts noting which windows are changing to or from full screen. Only
+/// the first call does anything.
+pub(crate) fn watch_full_screen() {
+  // SAFETY: the class is made once: with the name taken,
+  // objc_allocateClassPair returns null. Each method takes an object and
+  // returns nothing, as its type string says. `+new` returns an object
+  // that is never released, so it lives as long as it observes.
+  // `-addObserver:selector:name:object:` takes an object, a selector, an
+  // NSString, here AppKit's constants, and an object that may be null;
+  // objc_msgSend is cast to exactly that signature.
+  unsafe {
+    let class = objc_allocateClassPair(
+      objc_getClass(c"NSObject".as_ptr()),
+      c"DovetailFullScreenWatcher".as_ptr(),
+      0,
+    );
+    if class.is_null() {
+      return;
+    }
+    for (method, ..) in CHANGE_METHODS {
+      class_addMethod(
+        class,
+        sel(method),
+        full_screen_change as *const c_void,
+        c"v@:@".as_ptr(),
+      );
+    }
+    objc_registerClassPair(class);
+    let watcher = send_id(class, c"new");
+    let centre = send_id(
+      objc_getClass(c"NSNotificationCenter".as_ptr()),
+      c"defaultCenter",
+    );
+    if watcher.is_null() || centre.is_null() {
+      return;
+    }
+    let observe: unsafe extern "C" fn(Id, Sel, Id, Sel, Id, Id) =
+      std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+    // In the order of CHANGE_METHODS.
+    let names = [
+      NSWindowWillEnterFullScreenNotification,
+      NSWindowDidEnterFullScreenNotification,
+      NSWindowWillExitFullScreenNotification,
+      NSWindowDidExitFullScreenNotification,
+    ];
+    for ((method, ..), name) in CHANGE_METHODS.into_iter().zip(names) {
+      observe(
+        centre,
+        sel(c"addObserver:selector:name:object:"),
+        watcher,
+        sel(method),
+        name,
+        std::ptr::null_mut(),
+      );
+    }
+  }
+}
+
+/// Whether the window of the `NSView` `view` is part-way through changing
+/// to or from full screen. `view` is winit's view, which lives as long as
+/// its window. `full_screen` is whether winit says it is full screen: it
+/// does from the start of a change to full screen, unless AppKit refused.
+pub(crate) fn changing_full_screen(
+  view: *mut c_void,
+  full_screen: bool,
+) -> bool {
+  // SAFETY: the view is a live NSView; `-[NSView window]` returns its
+  // NSWindow, or null.
+  let window = unsafe { send_id(view, c"window") } as usize;
+  CHANGES.with_borrow_mut(|changes| {
+    changes.retain(|c| {
+      c.began.elapsed() < LONGEST_CHANGE
+        && (c.window != window || !c.entering || full_screen)
+    });
+    changes.iter().any(|c| c.window == window)
+  })
 }
 
 /// Makes the window of the `NSView` `view` see-through, from 0 (not seen)

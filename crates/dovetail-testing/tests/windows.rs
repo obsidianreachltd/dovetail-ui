@@ -354,6 +354,29 @@ fn a_real_window_goes_full_screen_and_back(t: &mut TestWindows) {
   t.close(w);
 }
 
+/// On macOS a window closed while it left full screen came back, and stayed
+/// over the next one, which was hidden and drew nothing (M19).
+fn a_real_window_closed_while_leaving_full_screen_stays_closed(
+  t: &mut TestWindows
+) {
+  let w = t.open("Leaving", (600.0, 500.0), ui! { Counter {} });
+  t.set_state(w, WindowState::FullScreen);
+  t.wait_until("the window to fill the screen", move |t| {
+    let (width, height): (f32, f32) = (t.place(w).size).into();
+    width > 600.0 && height > 500.0
+  });
+  t.set_state(w, WindowState::Normal);
+  t.close(w);
+  assert!(!t.is_open(w), "it is closed at once for the application");
+  // Smaller, so the closed window would cover it.
+  let next = t.open("Next", (300.0, 200.0), ui! { Counter {} });
+  // Longer than the system takes to leave full screen.
+  t.pause(Duration::from_secs(1));
+  t.click(next, label("Increment"));
+  t.find(next, text("Count: 1"));
+  t.close(next);
+}
+
 thread_local! {
   /// How many of the late callbacks ran: the timer's, and the task's
   /// progress and end.
@@ -461,6 +484,10 @@ fn main() -> ExitCode {
     (
       "a_real_window_goes_full_screen_and_back",
       a_real_window_goes_full_screen_and_back,
+    ),
+    (
+      "a_real_window_closed_while_leaving_full_screen_stays_closed",
+      a_real_window_closed_while_leaving_full_screen_stays_closed,
     ),
     (
       "a_click_in_a_real_window_changes_the_text",
