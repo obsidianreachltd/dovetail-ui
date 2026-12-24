@@ -5,7 +5,7 @@
 | ID | M09 |
 | Status | In progress |
 | Depends on | M06 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-23 |
 
 ## Summary
 
@@ -32,7 +32,21 @@ Gives applications a canvas element that takes part in layout, clipping, focus a
 
 ## Decisions
 
-None with an ID. Settled in the plan (2026-11-22):
+### D0054 — Moves with no button held go to a handler of their own (Accepted, 2026-12-23)
+
+- **Decision:** `Element::on_pointer_move` is told where the pointer is over the element while no button is held. `on_pointer` stays as it was.
+- **Decision:** only the nearest element under the pointer with such a handler is told, as with `on_pointer`.
+- **Decision:** each move is passed on as it comes, not joined with others. State set in between is built once, at the next frame.
+- **Decision:** it is told again when layout or scrolling puts another element, or another place in it, under a still pointer, and when a button is let go somewhere new. Hover is checked at the same times.
+- **Decision:** nothing is told while a button is held or something is dragged. `on_hover` says when the pointer leaves.
+- **Why:** an editor needs the pointer's place for previews, snapping and its status bar before anything is pressed.
+- **Consequences:** a handler that sets state builds again on every move, so what follows the pointer belongs in a small component.
+- **Fits with [D0040](M32-pointer-cursors-and-polish.md):** cursors are still chosen with `cursor` and `cursor_at`. That decision rejected moves without a button as a way to choose cursors, since they would come to every element. Here only elements that ask get them.
+- **Rejected:** moves with no button sent to `on_pointer`: handlers there may take any move for a drag.
+- **Rejected:** a place given to `on_hover`: it is told once, when the pointer comes, and changing it breaks every use.
+
+### Settled in the plan (2026-11-22)
+
 
 - `dovetail-render` re-exports wgpu, and applications use it as `dovetail::render::wgpu`, so they get exactly the pinned version.
 - The drawing hook lives in `dovetail-render`; the camera and selection helpers in `dovetail-controls`. No new crate.
@@ -45,6 +59,7 @@ None with an ID. Settled in the plan (2026-11-22):
 - The painter ends its render pass at a canvas, records the canvas's pass, then starts again, so later boxes draw over it. A new source repaints the canvas.
 - `dovetail-core`: `CanvasSource` and `Element::canvas`; `Element::on_wheel` with `WheelEvent` (says whether movement came in notches); `PointerEvent::button` (middle and right buttons reach elements without clicking or moving focus); `Role::Canvas` (UI Automation reports an image named by the label).
 - `dovetail-layout`: `Layout::wheel_target_at`; an element taking the wheel gets it before any scrolling element.
+- `Element::on_pointer_move` (D0054): `Session::follow_pointer` tells the element that `Layout::pointer_move_target_at` finds. Tests in `crates/dovetail-session/tests/pointer_move.rs` and `crates/dovetail-testing/tests/pointer_move.rs`.
 - `Context::pointer_button` and `Context::wheel_steps`, for self-tests.
 - `crates/dovetail-controls/src/canvas.rs`: `Camera` (`to_world`, `to_screen`, `zoom_at`, `pan`, `fit`, `wheel_factor`) and `SelectionBox` (`rect`, `is_click`, `touches`), with tests.
 - `dovetail-ui`: exports `dovetail::render` and `dovetail::render::wgpu`.

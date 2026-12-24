@@ -320,6 +320,12 @@ pub struct Session {
   /// The element with a pointer handler that the pointer went down on,
   /// and the click count. It receives moves and the release.
   captured: Option<(BoxKey, u32, PointerButton)>,
+  /// The buttons held, whatever they were pressed on. A drag keeps its
+  /// button here until it is let go.
+  held: Vec<PointerButton>,
+  /// The element last told of a move with no button held, and where in it
+  /// the pointer was.
+  followed: Option<(BoxKey, (f32, f32))>,
   /// Where Up and Down keep the caret across, while they are pressed one
   /// after another (M26).
   line_goal: Option<f32>,
@@ -434,6 +440,8 @@ impl Session {
       focus_visible: false,
       revealed: None,
       captured: None,
+      held: Vec::new(),
+      followed: None,
       line_goal: None,
       last_click: None,
       caret_on: true,
@@ -502,6 +510,7 @@ impl Session {
       self.update_focus_within();
       self.update_hover();
       self.update_pressed();
+      self.follow_pointer(false);
       update.focus_requested |= self.take_focus_request();
       // Newly focused, it is scrolled into view, which shows after
       // another pass.
@@ -830,6 +839,9 @@ impl Session {
   ) -> bool {
     let before = (self.focus.clone(), self.focus_visible);
     self.modifiers = modifiers;
+    if !self.held.contains(&button) {
+      self.held.push(button);
+    }
     self.press_inner(modifiers, button);
     self.update_pressed();
     self.refresh_cursor();
@@ -1215,28 +1227,89 @@ impl Session {
     let Some((key, clicks, button)) = &self.captured else {
       return;
     };
-    let (Some(element), Some(rect)) =
-      (self.layout.element(key), self.layout.rect_of(key))
+    let Some(handler) = self
+      .layout
+      .element(key)
+      .and_then(|e| e.on_pointer.as_ref())
     else {
       return;
     };
-    let Some(handler) = &element.on_pointer else {
+    let Some(mut event) = self.pointer_event(key, kind, modifiers) else {
       return;
     };
+    event.button = *button;
+    event.clicks = *clicks;
+    handler.handle(&event);
+  }
+
+  /// The pointer as element `key` sees it; `None` when it is outside the
+  /// window or the element is not laid out.
+  fn pointer_event(
+    &self,
+    key: &BoxKey,
+    kind: PointerKind,
+    modifiers: Modifiers,
+  ) -> Option<PointerEvent> {
+    let rect = self.layout.rect_of(key)?;
     let (x, y) = self.pointer;
     if x.is_nan() || y.is_nan() {
-      return;
+      return None;
     }
     let mut event = PointerEvent::new(kind, x - rect.x, y - rect.y);
-    event.button = *button;
     event.window_x = x;
     event.window_y = y;
     event.text_at = self
       .layout
       .text_at(key, x, y, self.measure.as_ref());
     event.modifiers = modifiers;
-    event.clicks = *clicks;
-    handler.handle(&event);
+    Some(event)
+  }
+
+  /// Tells the element that follows the pointer where it is, while no
+  /// button is held and nothing is dragged. With `moved` false, as after
+  /// layout or a release, only when that is another element, or another
+  /// place in it, than it was last told.
+  fn follow_pointer(
+    &mut self,
+    moved: bool,
+  ) {
+    if !self.held.is_empty()
+      || self.drag_cursor.is_some()
+      || self.files_over.borrow().is_some()
+    {
+      return;
+    }
+    let (x, y) = self.pointer;
+    let target = if x.is_nan() || y.is_nan() {
+      None
+    } else {
+      self.layout.pointer_move_target_at(x, y)
+    };
+    let Some((key, rect)) =
+      target.and_then(|k| self.layout.rect_of(&k).map(|r| (k, r)))
+    else {
+      self.followed = None;
+      return;
+    };
+    let now = Some((key, (x - rect.x, y - rect.y)));
+    if !moved && now == self.followed {
+      return;
+    }
+    self.followed = now;
+    let Some((key, _)) = &self.followed else {
+      return;
+    };
+    let handler = self
+      .layout
+      .element(key)
+      .and_then(|e| e.on_pointer_move.clone());
+    if let Some(handler) = handler
+      && let Some(mut event) =
+        self.pointer_event(key, PointerKind::Move, self.modifiers)
+    {
+      event.clicks = 0;
+      handler.handle(&event);
+    }
   }
 
   /// The pointer moved to where [`Session::set_pointer`] last put it. True
@@ -1249,6 +1322,7 @@ impl Session {
     self.send_pointer(PointerKind::Move, modifiers);
     self.update_hover();
     self.update_pressed();
+    self.follow_pointer(true);
     let (x, y) = self.pointer;
     let hot = match &self.bar_drag {
       Some((key, axis, _)) => Some((key.clone(), *axis)),
@@ -1270,6 +1344,7 @@ impl Session {
   /// under it, so the window must be drawn again.
   pub fn pointer_left(&mut self) -> bool {
     self.pointer = (f32::NAN, f32::NAN);
+    self.followed = None;
     self.update_hover();
     self.update_pressed();
     self.refresh_cursor();
@@ -1286,8 +1361,10 @@ impl Session {
     button: PointerButton,
   ) {
     self.modifiers = modifiers;
+    self.held.retain(|b| *b != button);
     self.release_inner(modifiers, button);
     self.update_pressed();
+    self.follow_pointer(false);
     self.refresh_cursor();
   }
 

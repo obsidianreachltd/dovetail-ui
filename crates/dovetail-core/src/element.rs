@@ -789,6 +789,9 @@ pub struct Element {
   /// Receives the pointer: a press on the element, then every move and the
   /// release until the button is let go, wherever the pointer is.
   pub on_pointer: Option<PointerHandler>,
+  /// Told where the pointer is over the element while no button is held.
+  /// See [`Element::on_pointer_move`].
+  pub on_pointer_move: Option<PointerHandler>,
   /// Called with `true` when the element takes focus and `false` when it
   /// loses it.
   pub on_focus: Option<Callback<bool>>,
@@ -1032,6 +1035,7 @@ impl Element {
       focusable: false,
       on_key: None,
       on_pointer: None,
+      on_pointer_move: None,
       on_focus: None,
       text_cursor: None,
       on_ime: None,
@@ -1118,12 +1122,47 @@ impl Element {
     self
   }
 
-  /// Sets what receives the pointer.
+  /// Sets what receives the pointer: a press, then the moves and the
+  /// release until the button is let go. For moves with no button held,
+  /// use [`Element::on_pointer_move`].
   pub fn on_pointer(
     mut self,
     on_pointer: PointerHandler,
   ) -> Self {
     self.on_pointer = Some(on_pointer);
+    self
+  }
+
+  /// Sets what is told where the pointer is over the element while no
+  /// button is held, as for a preview that follows it or a status bar that
+  /// shows its place. Each event is a
+  /// [`PointerKind::Move`](crate::PointerKind::Move).
+  ///
+  /// - Of the elements under the pointer with such a handler, only the
+  ///   nearest is told, as with [`Element::on_pointer`].
+  /// - It is told of every move, and again when layout or scrolling puts
+  ///   another place of the element under a still pointer, or a button is
+  ///   let go somewhere new. It is told nothing during a drag.
+  /// - It is not told that the pointer left: use [`Element::on_hover`].
+  ///
+  /// Setting state here builds again as the pointer moves, so keep what
+  /// follows the pointer in a small component of its own.
+  ///
+  /// ```
+  /// use dovetail_core::{Element, ElementKind, PointerEvent, PointerHandler};
+  ///
+  /// let canvas = Element::new(ElementKind::Box).on_pointer_move(
+  ///   PointerHandler::new(|e: &PointerEvent| {
+  ///     println!("at {}, {}", e.x, e.y);
+  ///   }),
+  /// );
+  /// assert!(canvas.on_pointer_move.is_some());
+  /// ```
+  pub fn on_pointer_move(
+    mut self,
+    on_pointer_move: PointerHandler,
+  ) -> Self {
+    self.on_pointer_move = Some(on_pointer_move);
     self
   }
 
