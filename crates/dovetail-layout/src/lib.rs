@@ -1666,6 +1666,33 @@ impl Solver<'_> {
         used += if row { sizes[i].0 } else { sizes[i].1 };
       }
     }
+    // Text that wraps was offered the whole row. When the row is too full,
+    // it wraps in its share of what the other children leave.
+    let wraps = |c: usize| {
+      matches!(self.nodes[c].content, Content::Text { wrap: true, .. })
+    };
+    if row && used > main {
+      let (mut texts, mut taken) = (0, 0.0);
+      for (&c, size) in children.iter().zip(&sizes) {
+        if wraps(c) {
+          texts += 1;
+          taken += size.0;
+        }
+      }
+      if texts > 0 {
+        let others = used - taken;
+        let share = (main - others).max(0.0) / texts as f32;
+        used = others;
+        for (i, &c) in children.iter().enumerate() {
+          if wraps(c) {
+            let mut offer = offer_for(None, s.align == Align::Stretch);
+            offer.width = share;
+            sizes[i] = self.size(c, offer);
+            used += sizes[i].0;
+          }
+        }
+      }
+    }
     // Growing children share what is left.
     let total: f32 = children.iter().map(|&c| grow(c).max(0.0)).sum();
     if total > 0.0 {
