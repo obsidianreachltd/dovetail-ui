@@ -1,7 +1,8 @@
 //! M25 "Done when" items 1, 3 and 4: commands that are on or off show
 //! their state everywhere they appear; a toolbar too narrow for its
 //! buttons puts the rest behind a More button; and a tool palette chooses
-//! tools by click, letter key, long press, right-click and the keyboard.
+//! tools by click, letter key, long press, right-click, a click on the mark
+//! and the keyboard.
 //! With `TestUi`: no window or GPU.
 
 extern crate dovetail_core as dovetail;
@@ -370,6 +371,171 @@ fn a_group_opens_by_long_press_right_click_and_the_keyboard() {
   assert!(ui.has(role(Role::MenuItemRadio).label("Line")));
   ui.key(NamedKey::Escape);
   assert!(!ui.has(role(Role::MenuItemRadio).label("Line")));
+}
+
+/// Where the mark in the corner of a grouped tool's button is.
+fn mark(
+  ui: &TestUi,
+  name: &str,
+) -> dovetail::Point {
+  let r = ui
+    .find(role(Role::RadioButton).label(name))
+    .rect();
+  (r.x + r.width - 6.0, r.y + r.height - 6.0).into()
+}
+
+#[test]
+fn a_click_on_the_mark_opens_the_group_and_the_rest_chooses_the_tool() {
+  let mut ui = TestUi::new(ui! { Drawing {} });
+  let group = role(Role::Menu).label("Tools in this group");
+  let at = mark(&ui, "Pen");
+  ui.click_at(at);
+  assert!(ui.has(group.clone()), "{}", ui.describe());
+  assert_eq!(
+    commands_now().chosen("tools").as_deref(),
+    Some("tool.select"),
+    "opening the group chooses nothing"
+  );
+  // The same place again is outside the group, so it closes.
+  ui.click_at(at);
+  assert!(!ui.has(group.clone()));
+
+  // The keyboard still chooses the tool, at once, and Escape in the group
+  // goes back to its button.
+  ui.click_at(at);
+  ui.key(NamedKey::Escape);
+  assert_eq!(ui.focused().unwrap().label(), Some("Pen"));
+  ui.focus(role(Role::RadioButton).label("Select"));
+  ui.focus(role(Role::RadioButton).label("Pen"));
+  ui.key(NamedKey::Enter);
+  assert_eq!(commands_now().chosen("tools").as_deref(), Some("tool.pen"));
+  assert!(!ui.has(group.clone()));
+
+  // A press that starts on the mark and ends off it opens nothing.
+  ui.pointer_down(
+    mark(&ui, "Rectangle"),
+    PointerButton::Primary,
+    Modifiers::default(),
+  );
+  ui.move_to((390.0, 290.0), Modifiers::default());
+  ui.pointer_up(PointerButton::Primary, Modifiers::default());
+  assert!(!ui.has(group.clone()));
+
+  // The middle of the button is the tool. A tool alone has no mark.
+  ui.click(role(Role::RadioButton).label("Rectangle"));
+  assert_eq!(commands_now().chosen("tools").as_deref(), Some("tool.rect"));
+  let at = mark(&ui, "Select");
+  ui.click_at(at);
+  assert_eq!(
+    commands_now().chosen("tools").as_deref(),
+    Some("tool.select")
+  );
+  assert!(!ui.has(group.clone()));
+
+  // The mark opens the group of a tool that cannot be used now.
+  commands_now().enabled_when("tool.pen", || false);
+  ui.click(role(Role::RadioButton).label("Rectangle"));
+  let at = mark(&ui, "Pen");
+  ui.click_at(at);
+  ui.click(role(Role::MenuItemRadio).label("Brush"));
+  assert_eq!(
+    commands_now().chosen("tools").as_deref(),
+    Some("tool.brush")
+  );
+}
+
+#[test]
+fn a_group_opens_beside_a_column_and_below_a_row() {
+  let group = role(Role::Menu).label("Tools in this group");
+  let mut ui = TestUi::new(ui! { Drawing {} });
+  let button = ui
+    .find(role(Role::RadioButton).label("Pen"))
+    .rect();
+  ui.right_click(role(Role::RadioButton).label("Pen"));
+  let menu = ui.find(group.clone()).rect();
+  assert_eq!((menu.x, menu.y), (button.x + button.width, button.y));
+
+  let mut ui = TestUi::new(ui! { Focusing { columns: 2 } });
+  let button = ui
+    .find(role(Role::RadioButton).label("Pen"))
+    .rect();
+  ui.right_click(role(Role::RadioButton).label("Pen"));
+  let menu = ui.find(group).rect();
+  assert_eq!((menu.x, menu.y), (button.x, button.y + button.height));
+}
+
+#[test]
+fn right_to_left_the_mark_and_the_group_are_on_the_left() {
+  let arabic = dovetail::Locale::parse("ar").unwrap();
+  let mut ui = TestUi::with_options(
+    ui! { Focusing {} },
+    Options::default().in_locale(arabic),
+  );
+  let pen = ui
+    .find(role(Role::RadioButton).label("Pen"))
+    .rect();
+  let bottom = pen.y + pen.height - 6.0;
+  ui.click_at((pen.x + pen.width - 6.0, bottom));
+  assert!(!ui.has(role(Role::Menu)), "that corner has no mark");
+  ui.click_at((pen.x + 6.0, bottom));
+  let menu = ui.find(role(Role::Menu)).rect();
+  assert_eq!((menu.x + menu.width, menu.y), (pen.x, pen.y));
+}
+
+/// A palette with a tool whose command sends focus to a text field.
+#[component]
+fn Focusing(#[prop(default = 1)] columns: usize) -> View {
+  let field = dovetail::FocusTarget::named("test.field");
+  let commands = use_state(move || {
+    commands()
+      .define_choice("tool.text", "tools", "Text", None, move || field.focus())
+  })
+  .get();
+  COMMANDS.set(Some(commands));
+  let area: View = dovetail::Element::new(dovetail::ElementKind::Box)
+    .role(Role::Group)
+    .label("Drawing area")
+    .style(dovetail::Style {
+      width: dovetail::Length::Fixed(100.0),
+      height: dovetail::Length::Fixed(100.0),
+      ..dovetail::Style::default()
+    })
+    .focusable(true)
+    .focus_target(field)
+    .into();
+  ui! {
+    Column {
+      ToolPalette {
+        commands: commands,
+        tools: vec![
+          ids(&["tool.select"]),
+          ids(&["tool.pen", "tool.brush", "tool.text"]),
+        ],
+        columns: Some(columns),
+      }
+      { area }
+    }
+  }
+}
+
+#[test]
+fn a_tool_chosen_from_a_group_can_send_focus_elsewhere() {
+  let mut ui = TestUi::new(ui! { Focusing {} });
+  let pen = role(Role::RadioButton).label("Pen");
+  // By a click and by the keyboard.
+  ui.right_click(pen.clone());
+  ui.click(role(Role::MenuItemRadio).label("Text"));
+  assert_eq!(ui.focused().unwrap().label(), Some("Drawing area"));
+
+  ui.right_click(role(Role::RadioButton).label("Text"));
+  ui.key(NamedKey::End);
+  ui.key(NamedKey::Enter);
+  assert_eq!(ui.focused().unwrap().label(), Some("Drawing area"));
+
+  // A command that leaves focus alone leaves it on the button.
+  ui.right_click(role(Role::RadioButton).label("Text"));
+  ui.click(role(Role::MenuItemRadio).label("Pen"));
+  assert_eq!(ui.focused().unwrap().label(), Some("Pen"));
 }
 
 #[component]

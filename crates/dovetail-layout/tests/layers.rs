@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use dovetail_core::{
   BuildContext, Callback, Component, Element, ElementKind, KeyEvent,
-  KeyHandler, Layer, Length, NamedKey, Style, Tree, View,
+  KeyHandler, Layer, LayoutDirection, Length, NamedKey, Style, Tree, View,
 };
 use dovetail_layout::{FixedPitch, Layout, Rect};
 
@@ -24,9 +24,17 @@ impl Component for Show {
 }
 
 fn lay_out(view: View) -> Layout {
+  laid_out_in(view, LayoutDirection::LeftToRight)
+}
+
+fn laid_out_in(
+  view: View,
+  direction: LayoutDirection,
+) -> Layout {
   let mut tree = Tree::new();
   tree.mount(View::component::<Show>(view));
   let mut layout = Layout::new();
+  layout.set_direction(direction);
   layout.update(&tree, 400.0, 300.0, &FixedPitch::default());
   layout
 }
@@ -104,6 +112,34 @@ fn a_layer_below_its_parent_is_drawn_last_and_takes_no_room() {
   assert_eq!(last.rect, menu);
   assert_eq!(last.clip, Rect::new(0.0, 0.0, 400.0, 300.0));
   assert_eq!(layout.layers().len(), 1);
+}
+
+#[test]
+fn a_layer_beside_its_parent_goes_on_the_side_with_room() {
+  // A 30 × 20 button this far from the left, with an 80 × 50 group.
+  let beside = |left: f32, top: f32, direction: LayoutDirection| {
+    let root = Element::new(ElementKind::Box)
+      .style(Style {
+        padding: dovetail_core::Edges { left, top, ..Default::default() },
+        align: dovetail_core::Align::Start,
+        ..Style::default()
+      })
+      .children([el(
+        sized(30.0, 20.0),
+        [el(layer(Layer::Beside, 80.0, 50.0), [])],
+      )]);
+    let layout = laid_out_in(root.into(), direction);
+    let button = rect_sized(&layout, 30.0, 20.0);
+    let group = rect_sized(&layout, 80.0, 50.0);
+    (group.x - button.x, group.y - button.y)
+  };
+  let ltr = LayoutDirection::LeftToRight;
+  assert_eq!(beside(10.0, 10.0, ltr), (30.0, 0.0), "on the right");
+  assert_eq!(beside(360.0, 10.0, ltr), (-80.0, 0.0), "no room there");
+  assert_eq!(beside(10.0, 270.0, ltr), (30.0, -20.0), "moved up to fit");
+  // Right to left, the button is at the right edge, so left has room.
+  let rtl = LayoutDirection::RightToLeft;
+  assert_eq!(beside(10.0, 10.0, rtl), (-80.0, 0.0), "on the left");
 }
 
 #[test]

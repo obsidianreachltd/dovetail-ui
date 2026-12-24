@@ -5,7 +5,7 @@
 | ID | M25 |
 | Status | In progress |
 | Depends on | M10, M15, M17 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-24 |
 
 ## Summary
 
@@ -33,7 +33,7 @@ Adds the controls that tools and editors need beyond the everyday ones: date and
 | 1 | A command that is on or off shows its state in menus, the toolbar, context menus and the tool palette, and assistive tools read it. | Met | `crates/dovetail-commands/tests/state.rs`; AccessKit tree test in `crates/dovetail-desktop/src/access.rs`; ticks in the macOS menu bar checked by hand. |
 | 2 | Toggle buttons and button groups, with one choice, several or none, can each be used with the pointer and with the keyboard alone. | Met | `crates/dovetail-controls/tests/pickers.rs`; `example-controls --self-test`. |
 | 3 | A toolbar too narrow for its buttons puts the rest in a menu at its end, and every one can still be run. | Met | `state.rs`; `example-drawing --self-test`. |
-| 4 | In the tool palette a tool can be chosen by a click, by its letter key, and from its group by a long press, a right-click and the keyboard. It works in a floating panel. | Met | `state.rs`; drawing self-test floats the palette in its own window. |
+| 4 | In the tool palette a tool can be chosen by a click, by its letter key, and from its group by a click on the mark, a long press, a right-click and the keyboard. It works in a floating panel. | Met | `state.rs`; drawing self-test floats the palette in its own window. |
 | 5 | A date, a time and a colour can each be chosen with the pointer, with the keyboard alone and by typing, and a typed value out of range is refused. | Met | `pickers.rs`; controls self-test. |
 | 6 | Every new control has the right AccessKit role and state, checked by tests on the AccessKit tree. | Met | AccessKit tree test in `access.rs`. |
 | 7 | The examples show every new control in the light and dark themes, and their self-tests use each one. | Met | Controls and drawing self-tests; checks by hand on Linux and macOS (Windows still to do). |
@@ -63,7 +63,7 @@ Adds the controls that tools and editors need beyond the everyday ones: date and
 - `crates/dovetail-commands/src/commands.rs`: `define_toggle`, `define_choice`, `set_on`, `on_when`, `is_on`, `chosen`, `group`.
 - Menus (`MenuBar`, `ContextMenu`) leave room for a tick or dot when any item has state. `CommandSearch` shows the tick and says "On" or "Off" in the description (a toggled list option reads as selected).
 - `crates/dovetail-commands/src/views.rs`: `CommandButton` shows a toggle as a `ToggleButton`; `CommandGroup` makes a segmented control for one group's choices, toggle buttons for toggles, plain buttons for a mix. `Toolbar { overflow }`.
-- `crates/dovetail-commands/src/palette.rs`: `ToolPalette` and `LONG_PRESS`. Slots of command ids; `columns` or as many as fit. A long press, right-click, Menu key or Alt+Down opens a group; Down alone moves between tools. Shift with a group's first letter cycles the group. One Tab stop; arrows, Home, End; Space or Enter chooses. The tooltip hides while its group is open.
+- `crates/dovetail-commands/src/palette.rs`: `ToolPalette` and `LONG_PRESS`. Slots of command ids; `columns` or as many as fit. A click on the mark in the button's corner (14 pixels of the corner count), a long press, right-click, Menu key or Alt+Down opens a group: beside a palette of one column (`Layer::Beside`), else below the button. Choosing from a group focuses the button, then runs the command, which may move focus on. Down alone moves between tools. Shift with a group's first letter cycles the group. One Tab stop; arrows, Home, End; Space or Enter chooses. The tooltip hides while its group is open.
 - `crates/dovetail-controls/src/group.rs`: `ToggleButton` (fill mixed with `use_animated`), `ButtonGroup`, `GroupButton`, `Choose::One`/`Many`/`None`. Buttons sit in one rounded track. With one choice it is a `RadioGroup`. The keyboard place is set on press, not focus (setting it on focus rebuilt the buttons between press and release and lost the click).
 - `crates/dovetail-controls/src/date.rs`: `Calendar`, `DateField`, `TimeField`. Arrows move a day or week, Page Up/Down a month, with Shift a year, Home/End to the week's ends. Each day is a `GridCell` named in full; today is described as "Today". Refusals are explained under the field. Time parts take digits and step buttons. Uses `dovetail-locale` for formats and the week's first day.
 - `crates/dovetail-controls/src/colour.rs`: `ColourPicker` (area, hue and opacity sliders, hex, RGB, HSV fields, given and recent colours) and `ColourButton`. A grey keeps the hue it had.
@@ -72,7 +72,7 @@ Adds the controls that tools and editors need beyond the everyday ones: date and
 - `TestWindows::pointer_down` and `pointer_up`, to hold a press.
 - Tests: `crates/dovetail-controls/tests/pickers.rs`, `crates/dovetail-commands/tests/state.rs`, unit tests in core (dates over 1.6 million days), theme, controls and commands, the AccessKit test in `crates/dovetail-desktop/src/access.rs`, and a lost-click test in `crates/dovetail-session/tests/session.rs`.
 - `examples/controls`: a Pickers tab, with self-test steps.
-- `examples/drawing`: shapes, pen and brush with undo, grid and snapping, fill colour, title field, View menu with ticks, dark theme, palette in a dock panel. `--self-test` makes 24 checks, including the palette floating.
+- `examples/drawing`: shapes, pen and brush with undo, grid and snapping, fill colour, title field, View menu with ticks, dark theme, palette in a dock panel. `--self-test` makes 26 checks, including the palette floating.
 
 ## Left to do
 

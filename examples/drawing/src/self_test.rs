@@ -5,7 +5,8 @@
 //! - a tool chosen with a click on the palette, and a shape drawn with it;
 //! - tools chosen with their letter keys, and Shift with a letter going
 //!   through a group;
-//! - a group opened with a long press and with a right-click;
+//! - a group opened with a long press, with a right-click and with a click
+//!   on the mark in its button's corner;
 //! - letters typed into a text field, which leave the tool as it was;
 //! - toggles from the View menu, with ticks, from the toolbar, pressed,
 //!   and from a shortcut; snapping to the grid; undo;
@@ -108,6 +109,25 @@ fn steps(t: &mut TestWindows) {
   t.click(w, role(Role::MenuItemRadio).label("Ellipse"));
   expect(t, "and the ellipse is chosen from it", |_| {
     chosen().as_deref() == Some("tool.ellipse")
+  });
+  // And a click on the mark in the button's corner.
+  let button = t
+    .find(w, role(Role::RadioButton).label("Ellipse"))
+    .rect();
+  t.click_at(
+    w,
+    (
+      button.x + button.width - 6.0,
+      button.y + button.height - 6.0,
+    ),
+  );
+  expect(t, "a click on the mark opens the ellipse's group", |t| {
+    t.has(w, role(Role::MenuItemRadio).label("Rectangle"))
+  });
+  t.click(w, role(Role::MenuItemRadio).label("Ellipse"));
+  expect(t, "and the ellipse is still chosen", |t| {
+    chosen().as_deref() == Some("tool.ellipse")
+      && !t.has(w, role(Role::Menu).label("Tools in this group"))
   });
 
   // Letters in a text field are text.

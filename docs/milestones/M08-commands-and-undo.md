@@ -5,7 +5,7 @@
 | ID | M08 |
 | Status | Done |
 | Depends on | M06 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-24 |
 
 ## Summary
 
@@ -41,7 +41,7 @@ None with an ID. Settled in the plan:
 
 ## Built
 
-- `crates/dovetail-core/src/element.rs`: `Style::layer` (`Layer::Fill`, `Below`, `TopCentre`, `At`), `Style::modal`, `Element::autofocus`, `Element::disabled` (in the accessibility tree).
+- `crates/dovetail-core/src/element.rs`: `Style::layer` (`Layer::Fill`, `Below`, `Beside`, `TopCentre`, `At`), `Style::modal`, `Element::autofocus`, `Element::disabled` (in the accessibility tree).
 - `dovetail-layout`: a layer is lifted out of its parent's box, sized and placed against the window (moved to fit), and drawn after everything else; nested layers go on top. A layer's parent stays its owning element, so keys reach it. Tab stays inside the topmost modal layer.
 - `dovetail-layout` hit testing: the topmost box under the pointer, then the nearest ancestor that handles the event (presses, click focus, pointer handlers, wheel).
 - `crates/dovetail-layout/tests/layers.rs`.
