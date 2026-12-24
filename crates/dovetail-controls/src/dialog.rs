@@ -75,6 +75,10 @@ impl DialogButton {
 /// Show it only while the question is open: the application keeps whether
 /// it is open in its own state.
 ///
+/// A long `title` or `message` goes on to the next line, and the dialog gets
+/// taller. Text in `content` wraps only where its own style says so
+/// ([`Style::wrap`]).
+///
 /// An `icon`, such as `icons::warning()`, shows before the title (M17), in
 /// the title's colour, as decoration: the title says what it means.
 ///
@@ -136,6 +140,7 @@ pub fn Dialog(
     .style(Style {
       font_size: Some(t.text.title.size),
       font_weight: Some(t.text.title.weight),
+      wrap: Some(true),
       ..Style::default()
     })
     .role(Role::Heading)
@@ -149,6 +154,7 @@ pub fn Dialog(
   if !message.is_empty() {
     children.push(
       Element::new(ElementKind::Box)
+        .style(Style { wrap: Some(true), ..Style::default() })
         .role(Role::Label)
         .children([View::text(message)])
         .into(),

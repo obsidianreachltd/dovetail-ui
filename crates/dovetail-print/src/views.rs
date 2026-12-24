@@ -131,6 +131,7 @@ pub fn PrintDialogs(printing: Printing) -> View {
           .style(Style {
             font_size: Some(t.text.body_small.size),
             text_color: Some(t.colors.on_surface_variant),
+            wrap: Some(true),
             ..Style::default()
           })
           .children([View::text(text)])
@@ -257,7 +258,10 @@ pub fn PrintDialogs(printing: Printing) -> View {
       let message = progress.map(|p| p.message).unwrap_or_default();
       let content = column(vec![
         ui! { ProgressBar { value: fraction, width: 320.0, label: what.clone() } },
-        View::text(message),
+        Element::new(ElementKind::Box)
+          .style(Style { wrap: Some(true), ..Style::default() })
+          .children([View::text(message)])
+          .into(),
       ]);
       ui! {
         Dialog {

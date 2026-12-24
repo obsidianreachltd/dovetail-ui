@@ -135,7 +135,7 @@ fn question_view(
       Dialog {
         title: tr!("failed-title"),
         message: error.summary(),
-        content: Some(View::text(error.to_string())),
+        content: Some(wrapped(error.to_string())),
         buttons: vec![DialogButton::new(tr!("ok"), move || file.keep_open())],
         on_cancel: cancel,
       }
@@ -169,6 +169,15 @@ fn question_view(
       ui! { FilePicker { file: file, dialog: dialog, done: done } }
     },
   }
+}
+
+/// Text that goes on to the next line in a dialog when it is long, as an
+/// error with a file's path can be.
+fn wrapped(text: String) -> View {
+  Element::new(ElementKind::Box)
+    .style(Style { wrap: Some(true), ..Style::default() })
+    .children([View::text(text)])
+    .into()
 }
 
 /// The question for recovered work called `name`, written at `time`:
@@ -365,7 +374,7 @@ pub fn TaskProgress(
     .style(Style { gap: 8.0, ..Style::default() })
     .children([
       ui! { ProgressBar { value: progress.fraction, width: 320.0, label: title.clone() } },
-      View::text(line),
+      wrapped(line),
     ])
     .into();
   let cancel = on_cancel.clone();

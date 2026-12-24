@@ -5,7 +5,7 @@
 | ID | M11 |
 | Status | In progress |
 | Depends on | M08 |
-| Last updated | 2026-12-23 |
+| Last updated | 2026-12-24 |
 
 ## Summary
 
@@ -60,7 +60,7 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 - `crates/dovetail-desktop/src/app/lifecycle.rs`: tasks wake the event loop through its proxy; window titles follow elements after layout; close requests go to the close guard first; windows whose guard calls `close_now` close at the end of the turn; `Context::request_close` closes as the user would.
 - `crates/dovetail-desktop/src/dialogs.rs` and `platform/`: the system file dialogs, with tests of the Linux arguments.
 - AccessKit: progress bars carry a value 0–100; dialogs are modal.
-- `dovetail-controls`: `ProgressBar`; `Dialog` with `DialogButton`s (first button takes focus, Escape calls `on_cancel`).
+- `dovetail-controls`: `ProgressBar`; `Dialog` with `DialogButton`s (first button takes focus, Escape calls `on_cancel`). A long title or message wraps, and so do the reasons and progress messages that the document and print dialogs show (`crates/dovetail-controls/tests/dialog_text.rs`, `crates/dovetail-documents/tests/long_text.rs`).
 - `crates/dovetail-documents/src/document.rs`: `Document<T>` (`edit`; each state numbered, so undoing to the saved state counts as saved), `DocumentFile`, `DocumentKind` (the format), `FileState`, `Question`, `After`. Saving writes `NAME.saving` and renames it over the old file.
 - `DocumentKind::new` takes a `to_bytes` that gives bytes or a `Result` (`IntoSaved`). An error refuses the save with `DocumentError::Refused`: the file, the unsaved changes and the last snapshot stay, the frame shows the reason, and what was to follow does not happen. Recovered work that is refused keeps the snapshot it came from.
 - `crates/dovetail-documents/src/recovery.rs`: `Recovery`, `Recovered`; `NAME.recover` (written through a new file) and `NAME.lock` held by `File::try_lock`; `found` skips held files and removes stray locks.

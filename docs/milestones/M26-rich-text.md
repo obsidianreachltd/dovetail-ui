@@ -5,7 +5,7 @@
 | ID | M26 |
 | Status | In progress |
 | Depends on | M08, M13, M15, M25 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-24 |
 
 ## Summary
 
@@ -61,6 +61,7 @@ Adds text with styles: a rich text view and editor with bold, italic, sizes, col
 - `crates/dovetail-text/src/unicode/line.rs`: `line_breaks`, UAX #14 rules LB4 to LB31 for Unicode 17, marks joined to the character before (LB9).
 - `crates/dovetail-text/src/fonts.rs`: `Fonts::system_style`; `Outline::slanted`.
 - `crates/dovetail-layout/src/lines.rs`: line layout kept in `LayoutBox::lines`; `Layout::caret_move` for Up, Down, Home and End by laid-out lines (for elements with `line_keys`, keeping the place across). Each glyph's pen is rounded to a whole pixel once, from the piece's exact place.
+- `dovetail-layout`: in a row too full for its children, text that wraps takes its share of what the others leave, as a title beside an icon does.
 - `dovetail-core`: `Style::wrap`, `Element::rich_text`, `Element::read_only`, `line_keys`, `takes_tab`, `ClipFormat`, `clipboard_format`, `set_clipboard_formats`, `set_url_opener`, `open_url` (in `clipboard.rs`).
 - `crates/dovetail-desktop/src/cf_html.rs`: Windows `HTML Format` header, tested on every system. `open_url` in `platform/windows.rs` and `platform/macos.rs`; `xdg-open` elsewhere.
 - `crates/dovetail-commands`: `History::apply_joined` and `seal`; `Commands::mixed_when` and `CommandInfo::mixed`.

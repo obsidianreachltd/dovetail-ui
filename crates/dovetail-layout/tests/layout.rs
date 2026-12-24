@@ -561,3 +561,42 @@ fn hit_testing_finds_the_deepest_press_handler() {
   assert_eq!(*pressed.borrow(), ["inner", "outer"]);
   assert!(matches!(layout.boxes()[2].content, Content::Element(_)));
 }
+
+#[test]
+fn text_that_wraps_in_a_row_leaves_room_for_the_others() {
+  // A 30-wide box, a gap of 10, then the texts, in a row in 200.
+  let row = |texts: &[&str]| {
+    let mut children = vec![sized(30.0, 10.0)];
+    children.extend(texts.iter().map(|t| View::text(*t)));
+    let row = el(
+      ElementKind::Row,
+      Style {
+        gap: 10.0,
+        wrap: Some(true),
+        ..Style::default()
+      },
+      children,
+    );
+    // The window's own box, then the row, the box and the texts.
+    let column = el(ElementKind::Column, Style::default(), [row]);
+    let rects = lay_out(column, 200.0, 400.0);
+    rects[rects.len() - texts.len()..].to_vec()
+  };
+  let long = "words that go on and on past the end of the row";
+  let line = row(&["words"])[0].height;
+
+  let text = row(&[long])[0];
+  assert_eq!(text.x, 40.0);
+  assert!(text.x + text.width <= 200.0, "{text:?}");
+  assert!(text.height > line, "{text:?}");
+
+  // Two share what is left.
+  let two = row(&[long, long]);
+  assert!(two[0].x + two[0].width <= 120.0, "{two:?}");
+  assert!(two[1].x + two[1].width <= 200.0, "{two:?}");
+
+  // Texts that fit keep their own widths, however uneven.
+  let fit = row(&["a longer one", "b"]);
+  assert_eq!((fit[0].height, fit[1].height), (line, line));
+  assert!(fit[0].width > 80.0, "more than half: {fit:?}");
+}

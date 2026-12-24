@@ -744,8 +744,10 @@ dependencies = [
  "dovetail-commands",
  "dovetail-controls",
  "dovetail-core",
+ "dovetail-layout",
  "dovetail-locale",
  "dovetail-macros",
+ "dovetail-testing",
  "dovetail-theme",
 ]
 
