@@ -5,7 +5,7 @@
 | ID | M19 |
 | Status | In progress |
 | Depends on | M10, M11 |
-| Last updated | 2026-12-24 |
+| Last updated | 2026-12-29 |
 
 ## Summary
 
@@ -85,7 +85,7 @@ Accepted once the prototype's checks by hand on Windows are done (see Left to do
   - Reading monitors on a timer: wakes the program while idle.
   - Keep running after the last window everywhere: not what Windows and Linux users expect.
 
-### D0055 — Quitting asks every window first, and nothing closes until all agree (Proposed, 2026-12-24)
+### D0055 — Quitting asks every window first, and nothing closes until all agree (Accepted, 2026-12-24)
 
 - **Decision:** when the application is asked to quit, each window's close guard is asked, as its close button asks it. They are asked one after another, the window in front first.
 - **Decision:** no window closes until all have agreed, so Cancel keeps every window. `on_close` is not called: the windows go with the application, and a saved dock layout keeps its floating panels.

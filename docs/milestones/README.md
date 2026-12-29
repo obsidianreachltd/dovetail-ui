@@ -126,6 +126,6 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0052 | One version for every crate, published in dependency order, with Cargo's SemVer rules from the first release | Accepted | [R01](R01-first-release.md) |
 | D0053 | On Windows, ask wgpu for Direct3D 12 alone first | Accepted | [M01](M01-window-and-gpu.md) |
 | D0054 | Moves with no button held go to a handler of their own | Accepted | [M09](M09-custom-gpu-canvas.md) |
-| D0055 | Quitting asks every window first, and nothing closes until all agree | Proposed | [M19](M19-window-management.md) |
-| D0056 | Pages may have sizes of their own, and are made smaller where the printer has no such paper | Proposed | [M24](M24-printing.md) |
+| D0055 | Quitting asks every window first, and nothing closes until all agree | Accepted | [M19](M19-window-management.md) |
+| D0056 | Pages may have sizes of their own, and are made smaller where the printer has no such paper | Accepted | [M24](M24-printing.md) |
 | D0057 | A task may run in the background, so that it does not slow painting | Accepted | [M11](M11-documents.md) |
