@@ -5,7 +5,7 @@
 | ID | M24 |
 | Status | Done |
 | Depends on | M11, M13, M15, M17 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-29 |
 
 ## Summary
 
@@ -54,11 +54,23 @@ Lets applications print and save as PDF: pages laid out and drawn by the applica
 - **Consequences:** one model, so a test that reads the PDF checks what the printer and preview get. A font that cannot be embedded or loaded by GDI prints as outlines, not selectable in a PDF printer's output. Images compress poorly until dynamic codes exist.
 - **Rejected:** glyph outlines on Windows (text lost, files five times larger). Keeping glyph numbers in subsets (a `loca` and `hmtx` entry per font glyph: Segoe UI's subset was 25 KB compressed). Subsetting CFF (hard; no CFF fonts on Windows). GPU preview (more code, nothing gained at 4–12 ms a page). Only saving as PDF on Linux without a portal. A PDF or compression library ([D0002](M00-workspace-foundation.md)).
 
+### D0056 — Pages may have sizes of their own, and are made smaller where the printer has no such paper (Proposed, 2026-12-29)
+
+- **Decision:** `Pages::page_size` gives the size of each page for a page setup. Its default is the setup's size, so applications that do not use it do not change. `render`, the PDF and the preview use it.
+- **Decision:** a page larger than its paper is made smaller to fit, in the middle, and is never cut off. A smaller page keeps its size. A page on its side stays on its side.
+- **Decision:** the application is told with `PrintOutcome::Reduced`, which names the pages made smaller. `Printed` still means that every page is at its own size.
+- **Windows:** `ResetDCW` changes the paper between pages, to one the driver lists of the page's size. If there is none, or the driver refuses, the page is fitted to the paper it has.
+- **macOS:** a job has one paper, the one in the dialog. AppKit, PDFKit and Core Printing were each tried, printing to a file. PDFKit cuts off larger pages, or with scaling shrinks every page a little. So pages of other sizes are printed from a view of our own, which fits each to the paper. A document on one size still goes through PDFKit.
+- **Linux:** the portal takes one page setup for a job, so pages are fitted to the paper chosen in the dialog. `lp` is the same.
+- **Consequences:** a new `PrintOutcome` variant, so an application that matches every outcome must handle it. On macOS and Linux a mixed document never uses two papers in one job: to do so, the application prints each size by itself.
+- **Rejected:** a job for each size of paper on macOS and Linux: several entries in the queue, copies in the wrong order, and more than one file from the dialog's PDF button.
+
 ## Built
 
 - `crates/dovetail-print`, re-exported as `dovetail::print`:
   - `setup.rs`: `PageSetup`, `Paper`, `Orientation`, `Margins`, in points.
-  - `pages.rs`: the `Pages` trait, `DrawnPages`, `render`, `PrintDocument`, and `ViewPages` (lays out a view at the page width, breaks between lines, above pictures and empty boxes; `decorate` adds page numbers). A view is built in its own tree, with the light theme unless it brings one. A GPU canvas in it is left blank, with a warning in development.
+  - `page.rs`: `Page` and `PrintDocument`; `fitted_to` puts pages on a printer's paper, smaller where they must be.
+  - `pages.rs`: the `Pages` trait, with a size for each page ([#109](https://github.com/obsidianreachltd/dovetail-ui/issues/109)), `DrawnPages`, `render`, `PrintDocument`, and `ViewPages` (lays out a view at the page width, breaks between lines, above pictures and empty boxes; `decorate` adds page numbers). A view is built in its own tree, with the light theme unless it brings one. A GPU canvas in it is left blank, with a warning in development.
   - `canvas.rs`: `PageCanvas`, recording `Command`s; icons as vectors.
   - `measure.rs`: `PageMeasure`, the screen's fonts measured in points.
   - `pdf.rs`: `write_pdf`, `write_pdf_to`, `write_pdf_with`. `subset.rs`: TrueType subsetting with an empty `cmap`.
@@ -69,16 +81,16 @@ Lets applications print and save as PDF: pages laid out and drawn by the applica
   - `testing.rs`: `TestPrinter` and `PdfReader` (cross-reference table, pages, text through `ToUnicode`, fonts, images, links, title).
 - `dovetail-image`: `deflate` module, public `path` and `raster` modules, `Icon::outlines`.
 - `dovetail-text`: `Font::table_bytes` and `Font::is_cff`.
-- `crates/dovetail-desktop/src/platform/windows_printer.rs` (GDI; keeps printer and settings between dialogs), `macos_printer.rs` (PDFKit, `NSPageLayout` through the shared `NSPrintInfo`), `linux_print.rs` (portal and `lp`), `linux_fd.rs` (fd passing).
+- `crates/dovetail-desktop/src/platform/windows_printer.rs` (GDI; keeps printer and settings between dialogs; changes the paper between pages), `macos_printer.rs` (PDFKit, `NSPageLayout` through the shared `NSPrintInfo`), `macos_sheets.rs` (pages of different sizes, from a view), `linux_print.rs` (portal and `lp`), `linux_fd.rs` (fd passing).
 - `crates/dovetail-desktop/src/dbus.rs`: the D-Bus client, shared with [M23](M23-notifications-and-tray.md).
-- `dovetail_desktop::print_without_dialog`, for checks by hand.
+- `dovetail_desktop::print_without_dialog`, for checks by hand, on Windows and, to a file, on macOS.
 - `crates/dovetail-print/tests/print.rs` and `tests/pictures/` (a page of shapes); unit tests in `dovetail-print` and `dovetail-image`.
-- `examples/printing`: a report with a table, styled text, a chart, an image and page numbers. Options `--self-test`, `--pictures DIR`, `--print-to`, `--measure`. CI runs the self-test on all three systems.
+- `examples/printing`: a report with a table, styled text, a chart, an image and page numbers. Options `--self-test`, `--pictures DIR`, `--print-to` (with `--drawings`, pages on A4, A3 and A5), `--measure`. CI runs the self-test on all three systems.
 - `prototypes/print`: `--print "Printer"`, `--lp`, `--pdfkit`; output in `target/print-prototype`.
 
 ## Left to do
 
-Nothing.
+- Check pages of different sizes by hand (D0056): on a Windows printer with A4 and A3, and with "Microsoft Print to PDF" (`--print-to "Microsoft Print to PDF" --output drawings.pdf --drawings`); through the macOS dialog, with its preview; through the Linux portal.
 
 ## Notes
 

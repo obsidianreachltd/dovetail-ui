@@ -170,7 +170,8 @@ impl PortalPrinter {
       ));
     };
 
-    let doc = job.document(&setup);
+    // The portal prints a job on one size of paper.
+    let (doc, reduced) = job.document(&setup).fitted_to(setup.size());
     let pages = doc.pages.len();
     let pdf = write_pdf(&doc);
     if pdf.is_empty() {
@@ -188,7 +189,7 @@ impl PortalPrinter {
     drop(file);
     let _ = std::fs::remove_file(&path);
     match printed {
-      Ok((0, _)) => PrintOutcome::Printed(pages),
+      Ok((0, _)) => PrintOutcome::printed(pages, reduced),
       Ok((1, _)) => PrintOutcome::Cancelled,
       Ok(_) => PrintOutcome::Failed(PrintError::System(
         "The printing portal did not print.".into(),

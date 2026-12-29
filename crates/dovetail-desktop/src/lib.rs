@@ -76,31 +76,43 @@ pub use geometry::WindowInfo;
 pub use settings::settings_dir;
 pub use shell::toast_activator;
 
-/// Prints `doc` on the Windows printer named `printer` with its own
-/// settings, without the print dialog (M24). With `output`, a printer that
-/// writes files, such as "Microsoft Print to PDF", writes to it. Gives how
-/// many pages were printed. For checks by hand and tests; applications
-/// print with `dovetail_print::Printing`, which shows the dialog.
+/// Prints `doc` without the print dialog (M24), and says how it ended. For
+/// checks by hand and tests; applications print with
+/// `dovetail_print::Printing`, which shows the dialog.
+///
+/// On Windows it prints on the printer named `printer` with its own
+/// settings. With `output`, a printer that writes files, such as
+/// "Microsoft Print to PDF", writes to it. On macOS it needs `output`, on
+/// the main thread: the system saves the job there as a PDF, on paper the
+/// size of the first page, whatever `printer` is.
 ///
 /// # Errors
 ///
 /// [`PrintError::System`](dovetail_print::PrintError::System) when there
-/// is no such printer, the printer refuses, or not on Windows.
+/// is no such printer, the printer refuses, or this system cannot.
 pub fn print_without_dialog(
   printer: &str,
   output: Option<&std::path::Path>,
   doc: &dovetail_print::PrintDocument,
-) -> Result<usize, dovetail_print::PrintError> {
+) -> Result<dovetail_print::PrintOutcome, dovetail_print::PrintError> {
   #[cfg(windows)]
   {
     platform::windows_printer::print_to(printer, output, doc)
       .map_err(dovetail_print::PrintError::System)
   }
-  #[cfg(not(windows))]
+  #[cfg(target_os = "macos")]
+  {
+    let _ = printer;
+    output
+      .ok_or_else(|| "macOS prints without the dialog only to a file.".into())
+      .and_then(|path| platform::macos_printer::print_to_file(path, doc))
+      .map_err(dovetail_print::PrintError::System)
+  }
+  #[cfg(not(any(windows, target_os = "macos")))]
   {
     let _ = (printer, output, doc);
     Err(dovetail_print::PrintError::System(
-      "Printing without the dialog is for Windows only.".into(),
+      "Printing without the dialog is for Windows and macOS only.".into(),
     ))
   }
 }

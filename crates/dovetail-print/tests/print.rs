@@ -496,3 +496,156 @@ fn a_save_started_from_a_dialog_that_closes_still_ends() {
   assert!(path.exists());
   let _ = std::fs::remove_file(&path);
 }
+
+/// A4, then A3 on its side, then A5, each with a border near its edges and
+/// a link.
+fn drawings() -> DrawnPages<
+  impl Fn(&PageSetup) -> usize,
+  impl Fn(usize, &PageSetup, &mut PageCanvas),
+> {
+  let size = |page: usize, setup: &PageSetup| match page {
+    1 => a3_on_its_side().size(),
+    2 => Paper::A5.size(),
+    _ => setup.size(),
+  };
+  DrawnPages::new(
+    |_: &PageSetup| 3,
+    move |i: usize, setup: &PageSetup, c: &mut PageCanvas| {
+      let s = size(i, setup);
+      let border = Rect::new(20.0, 20.0, s.width - 40.0, s.height - 40.0);
+      c.stroke(rect_path(border), 4.0, ink(0, 0, 0));
+      c.link(border, "https://example.com/drawing");
+    },
+  )
+  .sizes(size)
+}
+
+fn a3_on_its_side() -> PageSetup {
+  PageSetup::new(Paper::A3).orientation(Orientation::Landscape)
+}
+
+#[test]
+fn a_pdf_keeps_the_size_of_each_page() {
+  let doc = render(&drawings(), &PageSetup::new(Paper::A4), "Drawings");
+  let pdf = write_pdf(&doc);
+  let reader = PdfReader::new(&pdf).expect("the PDF reads back");
+  let sizes = [
+    Paper::A4.size(),
+    a3_on_its_side().size(),
+    Paper::A5.size(),
+  ];
+  assert_eq!(reader.page_count(), sizes.len());
+  for (i, size) in sizes.iter().enumerate() {
+    let (w, h) = reader.page_size(i).unwrap();
+    assert!(
+      (w - size.width).abs() < 0.01 && (h - size.height).abs() < 0.01,
+      "page {i} is {w} × {h}"
+    );
+  }
+}
+
+#[test]
+fn larger_pages_are_made_smaller_to_fit_the_paper() {
+  let a4 = PageSetup::new(Paper::A4);
+  let doc = render(&drawings(), &a4, "Drawings");
+  let (fitted, reduced) = doc.clone().fitted_to(a4.size());
+  assert_eq!(reduced, [1], "only the A3 page is made smaller");
+  assert_eq!(fitted.pages[0], doc.pages[0], "a page that fits is kept");
+  let sideways = a4.orientation(Orientation::Landscape).size();
+  assert_eq!(fitted.pages[1].size, sideways, "it stays on its side");
+  assert_eq!(fitted.pages[2].size, a4.size());
+
+  // Where the border's ink is, in points, from the picture at 1 dot each.
+  let ink_of = |page: &dovetail_print::Page| {
+    let picture = draw_page(page, 1.0);
+    let (w, h) = (picture.width(), picture.height());
+    let mut found = (w, h, 0, 0);
+    for y in 0..h {
+      for x in 0..w {
+        if picture.pixels()[((y * w + x) * 4) as usize] < 128 {
+          found = (
+            found.0.min(x),
+            found.1.min(y),
+            found.2.max(x),
+            found.3.max(y),
+          );
+        }
+      }
+    }
+    found
+  };
+  let near = |a: u32, b: f32| (a as f32 - b).abs() <= 2.0;
+  // A3 to A4 is 1 to √2, so the whole border is there, nearer the edge.
+  let (x0, y0, x1, y1) = ink_of(&fitted.pages[1]);
+  let edge = 18.0 / 2f32.sqrt();
+  assert!(
+    near(x0, edge)
+      && near(y0, edge)
+      && near(x1, sideways.width - edge)
+      && near(y1, sideways.height - edge),
+    "{x0} {y0} {x1} {y1}"
+  );
+  // A5 is printed at its own size, in the middle.
+  let a5 = Paper::A5.size();
+  let (x0, _, x1, _) = ink_of(&fitted.pages[2]);
+  assert!(near(x1 - x0, a5.width - 36.0), "{x0} {x1}");
+  assert!(near(x0 + x1, a4.size().width), "{x0} {x1}");
+
+  // The link moves with what it covers.
+  let link = |page: &dovetail_print::Page| {
+    page.commands.iter().find_map(|c| match c {
+      dovetail_print::Command::Link { rect, .. } => Some(*rect),
+      _ => None,
+    })
+  };
+  let moved = link(&fitted.pages[1]).unwrap();
+  assert!((moved.x - 20.0 / 2f32.sqrt()).abs() < 1.0, "{moved:?}");
+}
+
+thread_local! {
+  static DRAWINGS: RefCell<Option<Printing>> = const { RefCell::new(None) };
+}
+
+#[component]
+fn DrawingsApp() -> View {
+  let printing = use_state(|| Printing::new("Drawings", drawings())).get();
+  DRAWINGS.set(Some(printing));
+  ui! { PrintPreview { printing: printing } }
+}
+
+#[test]
+fn the_application_learns_which_pages_were_made_smaller() {
+  let printer = TestPrinter::install();
+  let mut ui = TestUi::new(ui! { DrawingsApp {} });
+  let printing = DRAWINGS.with_borrow(|p| p.expect("the application ran"));
+
+  // The printer has every paper.
+  printing.print();
+  ui.update();
+  assert_eq!(printing.outcome(), Some(PrintOutcome::Printed(3)));
+  assert_eq!(printer.printed()[0].pages[1].size, a3_on_its_side().size());
+
+  printer.has_one_paper();
+  printing.print();
+  ui.update();
+  assert_eq!(
+    printing.outcome(),
+    Some(PrintOutcome::Reduced { pages: 3, reduced: vec![1] })
+  );
+  TestPrinter::uninstall();
+}
+
+#[test]
+fn the_preview_shows_each_page_at_its_own_size() {
+  let mut ui = TestUi::new(ui! { DrawingsApp {} });
+  ui.update();
+  let shape = |ui: &mut TestUi, page: usize| {
+    let r = ui
+      .find(role(Role::Image).label(format!("Page {page} of 3")))
+      .rect();
+    r.width / r.height
+  };
+  assert!((shape(&mut ui, 1) - 1.0 / 2f32.sqrt()).abs() < 0.01);
+  ui.click(role(Role::Button).label("Next"));
+  assert!((shape(&mut ui, 2) - 2f32.sqrt()).abs() < 0.01);
+}

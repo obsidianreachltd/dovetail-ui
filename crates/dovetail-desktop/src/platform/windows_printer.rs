@@ -10,6 +10,9 @@
 //!   `AddFontMemResourceEx` and compared again; when it still differs, or
 //!   the text is synthetic bold or italic, the glyphs are drawn as
 //!   outlines.
+//! - Each page is printed on the paper it needs, where the printer has it:
+//!   `ResetDCW` changes the paper between pages (D0056). Where it has not,
+//!   the page is made smaller to fit the paper chosen.
 //! - Colours with alpha are mixed with the white of the paper, which GDI
 //!   printers draw on.
 #![allow(unsafe_code)]
@@ -21,12 +24,12 @@ use std::path::Path;
 use std::ptr;
 use std::rc::Rc;
 
-use dovetail_core::{Callback, Color};
+use dovetail_core::{Callback, Color, Size};
 use dovetail_image::path::{Cap, Join, Path as Shape, Segment, Stroke};
 use dovetail_image::raster::FillRule;
 use dovetail_print::{
-  Command, GlyphRun, Margins, Orientation, PageSetup, Paper, PrintDocument,
-  PrintImage, PrintJob, PrintOutcome, Printer,
+  Command, GlyphRun, Margins, Orientation, Page, PageSetup, Paper,
+  PrintDocument, PrintImage, PrintJob, PrintOutcome, Printer, mm,
 };
 
 type Handle = *mut c_void;
@@ -194,6 +197,14 @@ const DM_ORIENTATION_AT: usize = 76;
 const DM_PAPER_SIZE_AT: usize = 78;
 const DM_ORIENTATION: u32 = 0x1;
 const DM_PAPERSIZE: u32 = 0x2;
+const DM_PAPERLENGTH: u32 = 0x4;
+const DM_PAPERWIDTH: u32 = 0x8;
+const DM_FORMNAME: u32 = 0x1_0000;
+/// `DocumentPropertiesW` writes the settings out.
+const DM_OUT_BUFFER: u32 = 2;
+/// `DeviceCapabilitiesW` lists the numbers, or the sizes, of the papers.
+const DC_PAPERS: u16 = 2;
+const DC_PAPERSIZE: u16 = 3;
 
 #[link(name = "comdlg32")]
 unsafe extern "system" {
@@ -208,6 +219,31 @@ unsafe extern "system" {
   fn GlobalSize(memory: Handle) -> usize;
 }
 
+#[link(name = "winspool")]
+unsafe extern "system" {
+  fn DeviceCapabilitiesW(
+    device: *const u16,
+    port: *const u16,
+    capability: u16,
+    output: *mut c_void,
+    mode: *const c_void,
+  ) -> i32;
+  fn OpenPrinterW(
+    name: *const u16,
+    printer: *mut Handle,
+    defaults: *const c_void,
+  ) -> i32;
+  fn ClosePrinter(printer: Handle) -> i32;
+  fn DocumentPropertiesW(
+    window: Handle,
+    printer: Handle,
+    device: *const u16,
+    output: *mut c_void,
+    input: *const c_void,
+    mode: u32,
+  ) -> i32;
+}
+
 #[link(name = "gdi32")]
 unsafe extern "system" {
   fn CreateDCW(
@@ -217,6 +253,10 @@ unsafe extern "system" {
     mode: *const c_void,
   ) -> Handle;
   fn DeleteDC(dc: Handle) -> i32;
+  fn ResetDCW(
+    dc: Handle,
+    mode: *const c_void,
+  ) -> Handle;
   fn GetDeviceCaps(
     dc: Handle,
     index: i32,
@@ -922,17 +962,238 @@ unsafe fn paper_of(
   }
 }
 
-/// Prints `doc`'s pages `pages` (from 0) into `dc`, and deletes it.
+/// The paper a page is to be printed on, as changes to the settings the
+/// document started with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Sheet {
+  /// The paper's number, or the paper the document started with.
+  code: Option<i16>,
+  landscape: bool,
+}
+
+/// A printer's settings and the papers it has, to change the paper between
+/// pages.
+struct Papers {
+  /// The `DEVMODEW` the document starts with, with what the driver adds.
+  mode: Vec<u32>,
+  /// Each paper's number and its size in points.
+  sizes: Vec<(i16, Size)>,
+}
+
+impl Papers {
+  /// The papers of the printer called `device`, a wide string ending in a
+  /// zero, whose settings are `mode`. `None` when the settings are too
+  /// short to hold a paper.
+  fn new(
+    device: &[u16],
+    mode: Vec<u32>,
+  ) -> Option<Papers> {
+    if mode.len() * 4 < DM_PAPER_SIZE_AT + 2 || device.last() != Some(&0) {
+      return None;
+    }
+    // SAFETY: the name ends in a zero and the settings are a DEVMODEW. The
+    // first calls, with nowhere to write, give how many papers there are.
+    // Each list has room for that many, and is only used as far as the
+    // second call says it wrote.
+    let sizes = unsafe {
+      let ask = |what: u16, out: *mut c_void| {
+        DeviceCapabilitiesW(
+          device.as_ptr(),
+          ptr::null(),
+          what,
+          out,
+          mode.as_ptr().cast(),
+        )
+        .max(0) as usize
+      };
+      let room =
+        ask(DC_PAPERS, ptr::null_mut()).max(ask(DC_PAPERSIZE, ptr::null_mut()));
+      let mut codes = vec![0i16; room];
+      let mut points = vec![Point::default(); room];
+      if room > 0 {
+        let n = ask(DC_PAPERS, codes.as_mut_ptr().cast())
+          .min(ask(DC_PAPERSIZE, points.as_mut_ptr().cast()))
+          .min(room);
+        codes.truncate(n);
+        points.truncate(n);
+      }
+      // In tenths of a millimetre.
+      let size =
+        |p: Point| Size::new(mm(p.x as f32 / 10.0), mm(p.y as f32 / 10.0));
+      codes
+        .into_iter()
+        .zip(points.into_iter().map(size))
+        .collect()
+    };
+    Some(Papers { mode, sizes })
+  }
+
+  /// The sheet for `page`, where the document started on `start`: that
+  /// paper when the page is its size, else one the printer has of the
+  /// page's size, else the first paper, turned the way the page goes.
+  fn sheet(
+    &self,
+    page: &Page,
+    start: Size,
+  ) -> Sheet {
+    let code = if page.is_on(start) {
+      None
+    } else {
+      self
+        .sizes
+        .iter()
+        .find(|(_, size)| page.is_on(*size))
+        .map(|(code, _)| *code)
+    };
+    Sheet { code, landscape: is_wide(page.size) }
+  }
+
+  /// The settings for `sheet`.
+  fn mode_for(
+    &self,
+    sheet: Sheet,
+  ) -> Vec<u32> {
+    let mut mode = self.mode.clone();
+    let p = mode.as_mut_ptr().cast::<u8>();
+    // SAFETY: `new` checked that the settings reach past the paper's
+    // number, the last field written here.
+    unsafe {
+      let fields = p.add(DM_FIELDS).cast::<u32>();
+      let mut set = fields.read_unaligned() | DM_ORIENTATION;
+      p.add(DM_ORIENTATION_AT)
+        .cast::<i16>()
+        .write_unaligned(if sheet.landscape { 2 } else { 1 });
+      if let Some(code) = sheet.code {
+        // The number alone says which paper.
+        set |= DM_PAPERSIZE;
+        set &= !(DM_PAPERLENGTH | DM_PAPERWIDTH | DM_FORMNAME);
+        p.add(DM_PAPER_SIZE_AT)
+          .cast::<i16>()
+          .write_unaligned(code);
+      }
+      fields.write_unaligned(set);
+    }
+    mode
+  }
+}
+
+fn is_wide(size: Size) -> bool {
+  size.width > size.height
+}
+
+/// Copies the memory a dialog gave as whole numbers of `T`.
 ///
 /// # Safety
 ///
-/// `dc` must be a live printer device context, which this takes.
+/// `memory` must be null or a live global handle, and any bits a `T`.
+unsafe fn copy_global<T: Copy + Default>(memory: Handle) -> Vec<T> {
+  if memory.is_null() {
+    return Vec::new();
+  }
+  // SAFETY: the caller's promise. The memory is locked while it is read,
+  // and no more is read than it holds.
+  unsafe {
+    let n = GlobalSize(memory) / size_of::<T>();
+    let p = GlobalLock(memory).cast::<T>();
+    if p.is_null() {
+      return Vec::new();
+    }
+    let mut out = vec![T::default(); n];
+    ptr::copy_nonoverlapping(p, out.as_mut_ptr(), n);
+    GlobalUnlock(memory);
+    out
+  }
+}
+
+/// The printer's name, ending in a zero, from a copy of `DEVNAMES`: where
+/// its second number says, counted in characters.
+fn device_name(names: &[u16]) -> Option<Vec<u16>> {
+  let rest = names.get(usize::from(*names.get(1)?)..)?;
+  let end = rest.iter().position(|&c| c == 0)?;
+  (end > 0).then(|| rest[..=end].to_vec())
+}
+
+/// The settings the printer called `device`, a wide string ending in a
+/// zero, has of its own.
+fn default_mode(device: &[u16]) -> Option<Vec<u32>> {
+  let mut printer = ptr::null_mut();
+  // SAFETY: the name ends in a zero; the printer opened is closed once.
+  // The first DocumentPropertiesW gives how many bytes the settings take,
+  // and the second writes them in a buffer of at least that many.
+  unsafe {
+    if OpenPrinterW(device.as_ptr(), &mut printer, ptr::null()) == 0 {
+      return None;
+    }
+    let ask = |out: *mut c_void, mode: u32| {
+      DocumentPropertiesW(
+        ptr::null_mut(),
+        printer,
+        device.as_ptr(),
+        out,
+        ptr::null(),
+        mode,
+      )
+    };
+    let bytes = ask(ptr::null_mut(), 0);
+    let mut mode = vec![0u32; (bytes.max(0) as usize).div_ceil(4)];
+    // IDOK.
+    let read = bytes > 0 && ask(mode.as_mut_ptr().cast(), DM_OUT_BUFFER) == 1;
+    ClosePrinter(printer);
+    read.then_some(mode)
+  }
+}
+
+/// The transform from hundredths of a point on the paper to the printable
+/// area's pixels. With `turned`, the page is turned a quarter clockwise on
+/// paper that goes the other way round.
+///
+/// # Safety
+///
+/// The device context must be live.
+unsafe fn base_transform(
+  dc: Handle,
+  turned: bool,
+) -> XForm {
+  // SAFETY: the caller's promise; GetDeviceCaps reads numbers.
+  let caps = |what: i32| unsafe { GetDeviceCaps(dc, what) } as f32;
+  let (x, y) = (caps(LOGPIXELSX) / 72.0 / K, caps(LOGPIXELSY) / 72.0 / K);
+  let (off_x, off_y) = (caps(PHYSICALOFFSETX), caps(PHYSICALOFFSETY));
+  if turned {
+    XForm {
+      m11: 0.0,
+      m12: y,
+      m21: -x,
+      m22: 0.0,
+      dx: caps(PHYSICALWIDTH) - off_x,
+      dy: -off_y,
+    }
+  } else {
+    XForm {
+      m11: x,
+      m12: 0.0,
+      m21: 0.0,
+      m22: y,
+      dx: -off_x,
+      dy: -off_y,
+    }
+  }
+}
+
+/// Prints `doc`'s pages `pages` (from 0) into `dc`, and deletes it. With
+/// `papers`, each page is printed on the paper it needs, where the printer
+/// has it. Gives the pages, from 0, made smaller to fit.
+///
+/// # Safety
+///
+/// `dc` must be a live printer device context, which this takes, of the
+/// printer that `papers` is of.
 unsafe fn print_into(
   dc: Handle,
   doc: &PrintDocument,
   pages: &[usize],
   output: Option<&Path>,
-) -> Result<usize, String> {
+  papers: Option<&Papers>,
+) -> Result<Vec<usize>, String> {
   let name = wide(std::ffi::OsStr::new(&doc.title));
   let output = output.map(|o| wide(o.as_os_str()));
   let info = DocInfo {
@@ -954,24 +1215,11 @@ unsafe fn print_into(
   // ended, or given up when a page fails; fonts loaded are removed, and
   // the context is deleted once.
   unsafe {
-    let (dpi_x, dpi_y) = (
-      GetDeviceCaps(dc, LOGPIXELSX) as f32,
-      GetDeviceCaps(dc, LOGPIXELSY) as f32,
-    );
-    let (off_x, off_y) = (
-      GetDeviceCaps(dc, PHYSICALOFFSETX) as f32,
-      GetDeviceCaps(dc, PHYSICALOFFSETY) as f32,
-    );
-    // From hundredths of a point on the paper to the printable area's
-    // pixels.
-    let base = XForm {
-      m11: dpi_x / 72.0 / K,
-      m12: 0.0,
-      m21: 0.0,
-      m22: dpi_y / 72.0 / K,
-      dx: -off_x,
-      dy: -off_y,
-    };
+    let paper = || paper_of(dc, Margins::default()).size();
+    let start = paper();
+    let first = Sheet { code: None, landscape: is_wide(start) };
+    let mut sheet = first;
+    let mut reduced = Vec::new();
     let result = if StartDocW(dc, &info) <= 0 {
       Err("The printer would not start the document.".to_owned())
     } else {
@@ -980,13 +1228,41 @@ unsafe fn print_into(
         let Some(page) = doc.pages.get(i) else {
           continue;
         };
+        if let Some(papers) = papers {
+          let needed = papers.sheet(page, start);
+          if needed != sheet {
+            let mode = if needed == first {
+              papers.mode.clone()
+            } else {
+              papers.mode_for(needed)
+            };
+            // When the driver refuses, the paper stays as it was, and the
+            // page is fitted to it below.
+            if !ResetDCW(dc, mode.as_ptr().cast()).is_null() {
+              sheet = needed;
+            }
+          }
+        }
+        // What the printer has now, whatever it was asked for.
+        let paper = paper();
+        if page.scale_to_fit(paper) < 1.0 {
+          reduced.push(i);
+        }
+        let fitted;
+        let commands = if page.is_on(paper) {
+          &page.commands
+        } else {
+          fitted = page.clone().fitted_to(paper);
+          &fitted.commands
+        };
+        let base = base_transform(dc, is_wide(page.size) != is_wide(paper));
         if StartPage(dc) <= 0 {
           failed = Some(format!("The printer would not start page {}.", i + 1));
           break;
         }
         SetGraphicsMode(dc, GM_ADVANCED);
         SetWorldTransform(dc, &base);
-        device.draw(&page.commands);
+        device.draw(commands);
         if EndPage(dc) <= 0 {
           failed =
             Some(format!("The printer would not finish page {}.", i + 1));
@@ -1001,7 +1277,7 @@ unsafe fn print_into(
         None if EndDoc(dc) <= 0 => {
           Err("The printer would not finish the document.".into())
         },
-        None => Ok(pages.len()),
+        None => Ok(reduced),
       }
     };
     for f in device.loaded.drain(..) {
@@ -1019,9 +1295,10 @@ pub(crate) fn print_to(
   printer: &str,
   output: Option<&Path>,
   doc: &PrintDocument,
-) -> Result<usize, String> {
+) -> Result<PrintOutcome, String> {
   let driver = wide(std::ffi::OsStr::new("WINSPOOL"));
   let device = wide(std::ffi::OsStr::new(printer));
+  let papers = default_mode(&device).and_then(|m| Papers::new(&device, m));
   // SAFETY: wide strings ending in zeros; no device mode, so the printer's
   // own. print_into takes the context.
   unsafe {
@@ -1031,7 +1308,8 @@ pub(crate) fn print_to(
       return Err(format!("There is no printer named {printer:?}."));
     }
     let all: Vec<usize> = (0..doc.pages.len()).collect();
-    print_into(dc, doc, &all, output)
+    print_into(dc, doc, &all, output, papers.as_ref())
+      .map(|reduced| PrintOutcome::printed(all.len(), reduced))
   }
 }
 
@@ -1239,10 +1517,18 @@ impl Printer for WindowsPrinter {
     } else {
       (0..doc.pages.len()).collect()
     };
+    // SAFETY: the handles are null or ones the dialog gave: a DEVMODEW,
+    // copied as numbers, and a DEVNAMES, which is 16-bit characters.
+    let papers = unsafe {
+      let names = copy_global::<u16>(dialog.dev_names);
+      device_name(&names)
+        .and_then(|d| Papers::new(&d, copy_global::<u32>(dialog.dev_mode)))
+    };
     // SAFETY: print_into takes the dialog's live context.
-    let result = unsafe { print_into(dialog.dc, &doc, &pages, None) };
+    let result =
+      unsafe { print_into(dialog.dc, &doc, &pages, None, papers.as_ref()) };
     done.call(match result {
-      Ok(n) => PrintOutcome::Printed(n),
+      Ok(reduced) => PrintOutcome::printed(pages.len(), reduced),
       Err(e) => PrintOutcome::Failed(dovetail_print::PrintError::System(e)),
     });
     true
@@ -1261,6 +1547,55 @@ mod tests {
     }
     assert_eq!(size_of::<XForm>(), 24);
     assert_eq!(size_of::<BitmapInfo>(), 40);
+  }
+
+  #[test]
+  fn each_page_gets_the_paper_it_needs() {
+    let page = |paper: Paper, way: Orientation| Page {
+      size: PageSetup::new(paper).orientation(way).size(),
+      commands: Vec::new(),
+    };
+    let papers = Papers {
+      mode: vec![0; 55],
+      sizes: vec![
+        (9, Paper::A4.size()),
+        (8, Paper::A3.size()),
+      ],
+    };
+    let start = Paper::A4.size();
+    let sheet = |paper, way| papers.sheet(&page(paper, way), start);
+    let (up, side) = (Orientation::Portrait, Orientation::Landscape);
+    assert_eq!(sheet(Paper::A4, up), Sheet { code: None, landscape: false });
+    assert_eq!(
+      sheet(Paper::A4, side),
+      Sheet { code: None, landscape: true }
+    );
+    assert_eq!(
+      sheet(Paper::A3, side),
+      Sheet { code: Some(8), landscape: true }
+    );
+    // The printer has no Tabloid: the first paper, turned.
+    assert_eq!(
+      sheet(Paper::Tabloid, side),
+      Sheet { code: None, landscape: true }
+    );
+
+    let mode = papers.mode_for(sheet(Paper::A3, side));
+    assert_eq!(mode[DM_FIELDS / 4], DM_ORIENTATION | DM_PAPERSIZE);
+    // The orientation, then the paper's number, in 16 bits each.
+    assert_eq!(mode[DM_ORIENTATION_AT / 4], 2 | 8 << 16);
+  }
+
+  #[test]
+  fn the_printers_name_is_read_from_devnames() {
+    let text = |t: &str| t.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let mut names = vec![4, 13, 20, 0];
+    names.extend(text("winspool"));
+    names.extend(text("Office"));
+    names.extend(text("LPT1"));
+    assert_eq!(device_name(&names), Some(text("Office")));
+    assert_eq!(device_name(&[]), None);
+    assert_eq!(device_name(&[4, 99, 0, 0]), None);
   }
 
   #[test]

@@ -373,7 +373,7 @@ impl Printing {
   ) -> Task {
     let doc = self.document();
     let path = path.to_owned();
-    self.run(Busy::Saving, doc, move |bytes, _| {
+    self.run(Busy::Saving, doc, Vec::new(), move |bytes, _| {
       std::fs::write(&path, bytes).map_err(|e| PrintError::Save {
         path: path.clone(),
         source: std::sync::Arc::new(e),
@@ -382,11 +382,12 @@ impl Printing {
   }
 
   /// Writes `doc` as a PDF on a task's thread, then gives it to `then`
-  /// there.
+  /// there. `reduced` are the pages made smaller to fit the paper.
   fn run(
     self,
     what: Busy,
     doc: PrintDocument,
+    reduced: Vec<usize>,
     then: impl FnOnce(&[u8], &PrintDocument) -> Result<(), PrintError>
     + Send
     + 'static,
@@ -412,7 +413,7 @@ impl Printing {
         })),
         Callback::new(move |end: TaskEnd<(), PrintError>| {
           self.finish(match end {
-            TaskEnd::Done(()) => PrintOutcome::Printed(pages),
+            TaskEnd::Done(()) => PrintOutcome::printed(pages, reduced.clone()),
             TaskEnd::Failed(error) => PrintOutcome::Failed(error),
             TaskEnd::Panicked(message) => {
               PrintOutcome::Failed(PrintError::Panicked(message))
@@ -440,8 +441,10 @@ impl Printing {
     self.set_question(None);
     let title = self.title();
     let pages = self.pages();
-    let doc = render(&*pages, &setup, &title);
-    self.run(Busy::Printing, doc, move |bytes, doc| {
+    // lp prints a job on one size of paper.
+    let (doc, reduced) =
+      render(&*pages, &setup, &title).fitted_to(setup.size());
+    self.run(Busy::Printing, doc, reduced, move |bytes, doc| {
       lp(bytes, &printer, copies, &doc.title)
     })
   }

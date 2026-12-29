@@ -4,7 +4,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use dovetail_core::{BuildContext, Color, Component, ComponentId, Tree, View};
+use dovetail_core::{
+  BuildContext, Color, Component, ComponentId, Size, Tree, View,
+};
 use dovetail_layout::{Content as Box, Layout, LayoutBox, Rect};
 
 use crate::canvas::PageCanvas;
@@ -60,6 +62,22 @@ pub trait Pages {
     setup: &PageSetup,
   ) -> usize;
 
+  /// The width and height in points of page `index`, from 0, for `setup`:
+  /// the setup's own size, unless the pages have sizes of their own, as
+  /// drawings on A4 and A3 do.
+  ///
+  /// A PDF keeps each page's size. A printer uses the paper each page
+  /// needs where it can, and otherwise makes the page smaller to fit,
+  /// which [`PrintOutcome::Reduced`](crate::PrintOutcome::Reduced) tells.
+  fn page_size(
+    &self,
+    index: usize,
+    setup: &PageSetup,
+  ) -> Size {
+    let _ = index;
+    setup.size()
+  }
+
   /// Draws page `index`, from 0, for `setup` on `canvas`, which is the
   /// page's size. The margins are the application's to keep.
   fn draw(
@@ -83,7 +101,8 @@ pub fn render(
   let measure = PageMeasure::default();
   let pages = (0..pages.count(setup))
     .map(|i| {
-      let mut canvas = PageCanvas::with_measure(setup.size(), measure.clone());
+      let size = pages.page_size(i, setup);
+      let mut canvas = PageCanvas::with_measure(size, measure.clone());
       pages.draw(i, setup, &mut canvas);
       canvas.finish()
     })
@@ -97,10 +116,34 @@ pub fn render(
 
 /// Pages from two functions: one that counts them, and one that draws
 /// each.
+///
+/// A drawing on A4, then one on A3 on its side:
+///
+/// ```
+/// use dovetail_print::{
+///   DrawnPages, Orientation, PageCanvas, PageSetup, Paper, render,
+/// };
+///
+/// let a3 = PageSetup::new(Paper::A3).orientation(Orientation::Landscape);
+/// let pages = DrawnPages::new(
+///   |_: &PageSetup| 2,
+///   |_: usize, _: &PageSetup, _: &mut PageCanvas| {},
+/// )
+/// .sizes(move |page, setup| if page == 1 { a3.size() } else { setup.size() });
+///
+/// let a4 = PageSetup::new(Paper::A4);
+/// let doc = render(&pages, &a4, "Drawings");
+/// assert_eq!(doc.pages[0].size, a4.size());
+/// assert_eq!(doc.pages[1].size, a3.size());
+/// ```
 pub struct DrawnPages<C, D> {
   count: C,
   draw: D,
+  sizes: Option<std::boxed::Box<PageSizes>>,
 }
+
+/// Gives the size of each page, in points, for a page setup.
+type PageSizes = dyn Fn(usize, &PageSetup) -> Size;
 
 impl<C, D> std::fmt::Debug for DrawnPages<C, D> {
   fn fmt(
@@ -122,7 +165,17 @@ where
     count: C,
     draw: D,
   ) -> DrawnPages<C, D> {
-    DrawnPages { count, draw }
+    DrawnPages { count, draw, sizes: None }
+  }
+
+  /// The same, where `sizes` gives each page's width and height in points
+  /// (see [`Pages::page_size`]).
+  pub fn sizes(
+    mut self,
+    sizes: impl Fn(usize, &PageSetup) -> Size + 'static,
+  ) -> DrawnPages<C, D> {
+    self.sizes = Some(std::boxed::Box::new(sizes));
+    self
   }
 }
 
@@ -136,6 +189,17 @@ where
     setup: &PageSetup,
   ) -> usize {
     (self.count)(setup)
+  }
+
+  fn page_size(
+    &self,
+    index: usize,
+    setup: &PageSetup,
+  ) -> Size {
+    match &self.sizes {
+      Some(sizes) => sizes(index, setup),
+      None => setup.size(),
+    }
   }
 
   fn draw(

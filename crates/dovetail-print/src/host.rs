@@ -49,10 +49,33 @@ impl PrintJob {
 pub enum PrintOutcome {
   /// The pages went to the printer: how many.
   Printed(usize),
+  /// The pages went to the printer, but some were larger than the paper it
+  /// had, so they were made smaller to fit. Only pages with sizes of their
+  /// own ([`Pages::page_size`]) end like this.
+  Reduced {
+    /// How many pages were printed.
+    pages: usize,
+    /// The pages made smaller, from 0, in order.
+    reduced: Vec<usize>,
+  },
   /// The user cancelled.
   Cancelled,
   /// Printing failed. The error's text is for the user.
   Failed(crate::PrintError),
+}
+
+impl PrintOutcome {
+  /// `pages` printed, of which `reduced` were made smaller, if any.
+  pub fn printed(
+    pages: usize,
+    reduced: Vec<usize>,
+  ) -> PrintOutcome {
+    if reduced.is_empty() {
+      PrintOutcome::Printed(pages)
+    } else {
+      PrintOutcome::Reduced { pages, reduced }
+    }
+  }
 }
 
 /// Prints and shows page setup with the system's dialogs.

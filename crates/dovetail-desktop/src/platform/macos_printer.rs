@@ -8,8 +8,8 @@ use std::ffi::{CStr, c_char, c_void};
 
 use dovetail_core::Callback;
 use dovetail_print::{
-  Margins, Orientation, PageSetup, Paper, PrintJob, PrintOutcome, Printer,
-  write_pdf,
+  Margins, Orientation, PageSetup, Paper, PrintDocument, PrintJob,
+  PrintOutcome, Printer, write_pdf,
 };
 
 type Id = *mut c_void;
@@ -140,6 +140,32 @@ unsafe fn read_info(info: Id) -> PageSetup {
 /// The system's print dialog, through PDFKit, and page setup.
 pub(crate) struct MacPrinter;
 
+/// Prints `doc` without the dialog, on paper the size of its first page.
+/// The system saves the job as a PDF in `output`. For checks by hand and
+/// tests, on the main thread.
+pub(crate) fn print_to_file(
+  output: &std::path::Path,
+  doc: &PrintDocument,
+) -> Result<PrintOutcome, String> {
+  let info = shared_info();
+  let Some(first) = doc.pages.first() else {
+    return Err("There are no pages to print.".into());
+  };
+  if !info.is_null() {
+    let dovetail_core::Size { width: w, height: h } = first.size;
+    let setup = PageSetup::new(Paper::from_size(w, h)).orientation(if w > h {
+      Orientation::Landscape
+    } else {
+      Orientation::Portrait
+    });
+    // SAFETY: the shared settings are an NSPrintInfo.
+    unsafe { set_info(info, &setup) };
+  }
+  super::macos_sheets::print_sheets(doc, Some(output))
+    .map(|(pages, reduced)| PrintOutcome::printed(pages, reduced))
+    .ok_or_else(|| "macOS could not print the pages.".into())
+}
+
 impl Printer for MacPrinter {
   fn page_setup(
     &self,
@@ -180,6 +206,16 @@ impl Printer for MacPrinter {
       unsafe { set_info(info, &job.setup) };
     }
     let doc = job.document(&job.setup);
+    // PDFKit prints pages the size of the paper as they are. Pages of
+    // other sizes are placed on it one by one.
+    let paper = job.setup.size();
+    if doc.pages.iter().any(|p| !p.is_on(paper)) {
+      done.call(match super::macos_sheets::print_sheets(&doc, None) {
+        Some((pages, reduced)) => PrintOutcome::printed(pages, reduced),
+        None => PrintOutcome::Cancelled,
+      });
+      return true;
+    }
     let pdf = write_pdf(&doc);
     let printed = super::macos_print::print_pdf(&pdf);
     done.call(if printed {

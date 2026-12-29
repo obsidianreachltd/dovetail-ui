@@ -13,7 +13,9 @@
 //!   as a PDF, and each page as a picture of the preview, in `DIR`.
 //! - On Windows, `cargo run -p example-printing -- --print-to "Microsoft
 //!   Print to PDF" --output report.pdf` prints without the dialog, for
-//!   checks by hand.
+//!   checks by hand. On macOS the system saves the job in the file named
+//!   by `--output` instead, whatever the printer. Add `--drawings` to print
+//!   pages on A4, A3 and A5 instead of the report.
 
 mod self_test;
 
@@ -25,8 +27,8 @@ use dovetail::image::{Bitmap, Rgba, icons};
 use dovetail::layout::{Rect, TextStyle};
 use dovetail::prelude::*;
 use dovetail::print::{
-  PageCanvas, PageSetup, Pages, PrintDialogs, PrintPreview, Printing,
-  ViewPages, line_path, rect_path,
+  DrawnPages, Orientation, PageCanvas, PageSetup, Pages, Paper, PrintDialogs,
+  PrintDocument, PrintPreview, Printing, ViewPages, line_path, rect_path,
 };
 use dovetail::theme::{ThemeData, theme};
 use dovetail::{
@@ -460,7 +462,34 @@ fn pictures(dir: &std::path::Path) -> ExitCode {
   }
 }
 
-/// Prints without the dialog, on Windows.
+/// A drawing on A4, on A3 on its side and on A5, each with a border half
+/// an inch in from its edges and its paper's name.
+fn drawings() -> PrintDocument {
+  const PAPERS: [(Paper, Orientation); 3] = [
+    (Paper::A4, Orientation::Portrait),
+    (Paper::A3, Orientation::Landscape),
+    (Paper::A5, Orientation::Portrait),
+  ];
+  let size = |page: usize| {
+    let (paper, way) = PAPERS[page];
+    PageSetup::new(paper).orientation(way).size()
+  };
+  let pages = DrawnPages::new(
+    |_: &PageSetup| PAPERS.len(),
+    move |page: usize, _: &PageSetup, canvas: &mut PageCanvas| {
+      let ink = ThemeData::light().colors.on_surface;
+      let (w, h) = size(page).into();
+      let border = Rect::new(36.0, 36.0, w - 72.0, h - 72.0);
+      canvas.stroke(rect_path(border), 2.0, ink);
+      let name = PAPERS[page].0.name();
+      canvas.text(&name, (54.0, 72.0), TextStyle::from(24.0), ink);
+    },
+  )
+  .sizes(move |page, _| size(page));
+  dovetail::print::render(&pages, &PageSetup::default(), "Drawings")
+}
+
+/// Prints without the dialog, on Windows and, to a file, on macOS.
 fn print_to(args: &[String]) -> ExitCode {
   let arg = |name: &str| {
     args
@@ -473,16 +502,19 @@ fn print_to(args: &[String]) -> ExitCode {
     return ExitCode::FAILURE;
   };
   let output = arg("--output").map(std::path::PathBuf::from);
-  let pages = ReportPages::new(1);
-  let doc =
-    dovetail::print::render(&pages, &PageSetup::default(), "Quarterly report");
+  let setup = PageSetup::default();
+  let doc = if args.iter().any(|a| a == "--drawings") {
+    drawings()
+  } else {
+    dovetail::print::render(&ReportPages::new(1), &setup, "Quarterly report")
+  };
   match dovetail::desktop::print_without_dialog(
     &printer,
     output.as_deref(),
     &doc,
   ) {
-    Ok(n) => {
-      println!("printing: {n} pages sent to {printer}");
+    Ok(outcome) => {
+      println!("printing: sent to {printer}: {outcome:?}");
       ExitCode::SUCCESS
     },
     Err(e) => {
