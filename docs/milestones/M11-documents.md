@@ -52,7 +52,7 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 - **Rejected:** tasks only in `dovetail-documents`: other long work would need them later.
 - **Rejected:** the system's message box: more platform code, and it blocks the event loop.
 
-### D0057 — A task may run in the background, so that it does not slow painting (Proposed, 2026-12-29)
+### D0057 — A task may run in the background, so that it does not slow painting (Accepted, 2026-12-29)
 
 - **Decision:** `spawn_task_with` takes a `TaskPriority`, `Normal` or `Background`. `spawn_task` stays as it was, at `Normal`, so each task chooses.
 - **Decision:** `Background` is the class each system has for work that gives way to all other: the background quality of service on macOS, background mode on Windows, and the idle scheduling policy on Linux.
