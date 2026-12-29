@@ -54,7 +54,7 @@ Lets applications print and save as PDF: pages laid out and drawn by the applica
 - **Consequences:** one model, so a test that reads the PDF checks what the printer and preview get. A font that cannot be embedded or loaded by GDI prints as outlines, not selectable in a PDF printer's output. Images compress poorly until dynamic codes exist.
 - **Rejected:** glyph outlines on Windows (text lost, files five times larger). Keeping glyph numbers in subsets (a `loca` and `hmtx` entry per font glyph: Segoe UI's subset was 25 KB compressed). Subsetting CFF (hard; no CFF fonts on Windows). GPU preview (more code, nothing gained at 4–12 ms a page). Only saving as PDF on Linux without a portal. A PDF or compression library ([D0002](M00-workspace-foundation.md)).
 
-### D0056 — Pages may have sizes of their own, and are made smaller where the printer has no such paper (Proposed, 2026-12-29)
+### D0056 — Pages may have sizes of their own, and are made smaller where the printer has no such paper (Accepted, 2026-12-29)
 
 - **Decision:** `Pages::page_size` gives the size of each page for a page setup. Its default is the setup's size, so applications that do not use it do not change. `render`, the PDF and the preview use it.
 - **Decision:** a page larger than its paper is made smaller to fit, in the middle, and is never cut off. A smaller page keeps its size. A page on its side stays on its side.

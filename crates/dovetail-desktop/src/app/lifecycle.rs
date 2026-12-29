@@ -97,8 +97,8 @@ pub(super) fn native_handle(window: &winit::window::Window) -> isize {
   }
 }
 
-/// Wakes the event loop when a task has a message, for as long as the
-/// returned value lives.
+/// Wakes the event loop when a task has a message, and gives tasks' threads
+/// their priorities, for as long as the returned value lives.
 pub(super) struct TaskWaker;
 
 impl TaskWaker {
@@ -108,6 +108,10 @@ impl TaskWaker {
     dovetail_core::host::set_task_waker(Some(std::sync::Arc::new(move || {
       let _ = proxy.send_event(super::UserEvent::Tasks);
     })));
+    // Work that can wait gives way to painting (D0057).
+    dovetail_core::host::set_task_priority_setter(Some(
+      crate::platform::set_thread_priority,
+    ));
     TaskWaker
   }
 }
@@ -115,6 +119,7 @@ impl TaskWaker {
 impl Drop for TaskWaker {
   fn drop(&mut self) {
     dovetail_core::host::set_task_waker(None);
+    dovetail_core::host::set_task_priority_setter(None);
   }
 }
 

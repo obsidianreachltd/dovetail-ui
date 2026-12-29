@@ -16,6 +16,10 @@
 //! tasks end at once: their callbacks are dropped without being called, and
 //! a task's work is cancelled. Work started with no owner runs to its end.
 //!
+//! [`spawn_task_with`] starts work at a [`TaskPriority`], which the task's own
+//! thread asks for, through what the desktop installs with
+//! [`set_task_priority_setter`] (D0057).
+//!
 //! [`now`]: crate::now
 //! [`owner`]: crate::owner
 
@@ -23,7 +27,8 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use crate::reactive::{self, ComponentId};
@@ -67,6 +72,32 @@ impl std::fmt::Display for Cancelled {
 
 impl std::error::Error for Cancelled {}
 
+/// How soon a task's work needs the processor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TaskPriority {
+  /// As any other thread's work.
+  #[default]
+  Normal,
+  /// Work that can wait, such as an index or a check no one has asked for.
+  /// It gives way to painting and input, on the GPU as well on macOS, and
+  /// takes longer, the more so on a busy computer.
+  Background,
+}
+
+type SetPriority = fn(TaskPriority) -> bool;
+
+static SETTER: Mutex<Option<SetPriority>> = Mutex::new(None);
+
+/// Installs what gives the calling thread a priority, and says whether the
+/// system allowed it, or removes it with `None`. The desktop crate installs
+/// one while it runs. Without one every task runs at
+/// [`TaskPriority::Normal`].
+pub fn set_task_priority_setter(setter: Option<fn(TaskPriority) -> bool>) {
+  *SETTER
+    .lock()
+    .unwrap_or_else(PoisonError::into_inner) = setter;
+}
+
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
 static WAKER: Mutex<Option<Wake>> = Mutex::new(None);
@@ -101,9 +132,63 @@ struct Inbox {
 struct Shared {
   cancelled: AtomicBool,
   inbox: Mutex<Inbox>,
+  /// Whether the work should run at [`TaskPriority::Background`], and
+  /// whether its thread does.
+  background_wanted: AtomicBool,
+  background: AtomicBool,
+  /// The thread is still to ask for the priority wanted.
+  priority_changed: AtomicBool,
+  /// The task's own thread, once it runs.
+  thread: OnceLock<ThreadId>,
 }
 
 impl Shared {
+  fn want(
+    &self,
+    priority: TaskPriority,
+  ) {
+    let background = priority == TaskPriority::Background;
+    if self
+      .background_wanted
+      .swap(background, Ordering::Relaxed)
+      != background
+    {
+      self
+        .priority_changed
+        .store(true, Ordering::Release);
+    }
+  }
+
+  /// Asks the system for the priority wanted, if it changed. A thread can
+  /// change only its own on some systems, so this does nothing on others
+  /// that the work gave its context to.
+  fn follow_priority(&self) {
+    if !self.priority_changed.load(Ordering::Relaxed)
+      || self.thread.get() != Some(&std::thread::current().id())
+      || !self
+        .priority_changed
+        .swap(false, Ordering::Acquire)
+    {
+      return;
+    }
+    let background = self.background_wanted.load(Ordering::Relaxed);
+    let setter = *SETTER
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner);
+    let priority = if background {
+      TaskPriority::Background
+    } else {
+      TaskPriority::Normal
+    };
+    if background != self.background.load(Ordering::Relaxed)
+      && setter.is_some_and(|set| set(priority))
+    {
+      self
+        .background
+        .store(background, Ordering::Relaxed);
+    }
+  }
+
   fn inbox(&self) -> std::sync::MutexGuard<'_, Inbox> {
     self
       .inbox
@@ -148,6 +233,7 @@ impl TaskContext {
     &self,
     progress: Progress,
   ) {
+    self.0.follow_priority();
     let first = self
       .0
       .inbox()
@@ -163,7 +249,20 @@ impl TaskContext {
   /// True once the task has been cancelled. Work should check it often,
   /// and return an error soon after.
   pub fn is_cancelled(&self) -> bool {
+    self.0.follow_priority();
     self.0.cancelled.load(Ordering::Relaxed)
+  }
+
+  /// The priority the task's thread has now. It is not always the one asked
+  /// for: the system may refuse, and without a desktop, as in a test with
+  /// no window, it is always [`TaskPriority::Normal`].
+  pub fn priority(&self) -> TaskPriority {
+    self.0.follow_priority();
+    if self.0.background.load(Ordering::Relaxed) {
+      TaskPriority::Background
+    } else {
+      TaskPriority::Normal
+    }
   }
 
   /// Whether the work should go on: `?` on it stops work whose error
@@ -246,6 +345,25 @@ impl Task {
   /// the component that owns it is removed.
   pub fn is_running(self) -> bool {
     TASKS.with_borrow(|t| t.contains_key(&self.0))
+  }
+
+  /// Changes how soon the task's work needs the processor, as when the user
+  /// starts to wait for work begun at [`TaskPriority::Background`].
+  ///
+  /// The work's own thread makes the change, the next time the work uses its
+  /// [`TaskContext`] to check for cancelling or to report progress. Linux
+  /// usually refuses to raise a priority again, so the work then goes on in
+  /// the background; [`TaskContext::priority`] says what it has. It does
+  /// nothing to a timer, or to a task that has ended.
+  pub fn set_priority(
+    self,
+    priority: TaskPriority,
+  ) {
+    TASKS.with_borrow(|t| {
+      if let Some(e) = t.get(&self.0) {
+        e.shared.want(priority);
+      }
+    });
   }
 
   /// Calls `then` on the UI thread once `delay` has passed, unless the
@@ -373,7 +491,48 @@ impl Task {
 /// file the user asked to save, starts with no owner, through
 /// [`with_owner(None, ..)`](crate::with_owner). Its callbacks then must
 /// not assume the component is still there.
+///
+/// The work runs at the priority of any other thread. Work that can wait
+/// starts with [`spawn_task_with`], so that it does not slow painting.
 pub fn spawn_task<T: Send + 'static, E: Send + 'static>(
+  work: impl FnOnce(&TaskContext) -> Result<T, E> + Send + 'static,
+  on_progress: Option<Callback<Progress>>,
+  on_end: Callback<TaskEnd<T, E>>,
+) -> Task {
+  spawn_task_with(TaskPriority::Normal, work, on_progress, on_end)
+}
+
+/// Runs `work` as [`spawn_task`] does, at `priority`.
+///
+/// A thread that keeps the processor busy can make each frame take twice as
+/// long to paint, even while the UI thread is free. Work at
+/// [`TaskPriority::Background`] does not, but takes longer itself, so choose
+/// it for work no one is waiting for. [`Task::set_priority`] raises it when
+/// someone does.
+///
+/// The priority is that of the task's own thread. Threads the work starts
+/// itself may not share it.
+///
+/// ```
+/// use dovetail_core::{
+///   Callback, Cancelled, TaskEnd, TaskPriority, spawn_task_with,
+/// };
+///
+/// let task = spawn_task_with(
+///   TaskPriority::Background,
+///   |cx| {
+///     cx.check()?;
+///     Ok::<_, Cancelled>("indexed")
+///   },
+///   None,
+///   Callback::new(|_: TaskEnd<&str, Cancelled>| {}),
+/// );
+/// // The user opened the search box, and waits for the index.
+/// task.set_priority(TaskPriority::Normal);
+/// # task.cancel();
+/// ```
+pub fn spawn_task_with<T: Send + 'static, E: Send + 'static>(
+  priority: TaskPriority,
   work: impl FnOnce(&TaskContext) -> Result<T, E> + Send + 'static,
   on_progress: Option<Callback<Progress>>,
   on_end: Callback<TaskEnd<T, E>>,
@@ -381,6 +540,7 @@ pub fn spawn_task<T: Send + 'static, E: Send + 'static>(
   let id = NEXT.get();
   NEXT.set(id + 1);
   let shared = Arc::new(Shared::default());
+  shared.want(priority);
   let seen = Arc::clone(&shared);
   let entry = Entry {
     shared: Arc::clone(&shared),
@@ -409,6 +569,8 @@ pub fn spawn_task<T: Send + 'static, E: Send + 'static>(
   let spawned = std::thread::Builder::new()
     .name(format!("dovetail-task-{id}"))
     .spawn(move || {
+      let _ = cx.0.thread.set(std::thread::current().id());
+      cx.0.follow_priority();
       let result =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&cx)));
       let outcome = match result {
@@ -618,6 +780,60 @@ mod tests {
     });
     thread.join().expect("the thread ended");
     assert_eq!(told.iter().count(), 2, "both were cancelled");
+  }
+
+  /// The only test that installs a setter, as it is shared by all threads.
+  /// Each priority is asked for on the task's own thread.
+  #[test]
+  fn a_task_asks_for_its_priority_on_its_own_thread() {
+    use std::sync::mpsc::channel;
+    static ASKED: Mutex<Vec<(ThreadId, TaskPriority)>> = Mutex::new(Vec::new());
+    set_task_priority_setter(Some(|priority| {
+      let id = std::thread::current().id();
+      ASKED.lock().unwrap().push((id, priority));
+      true
+    }));
+    let (started, has_started) = channel();
+    let (go_on, may_go_on) = channel::<()>();
+    let (raised, was_raised) = channel();
+    let task = spawn_task_with(
+      TaskPriority::Background,
+      move |cx| {
+        let me = std::thread::current().id();
+        started.send((me, cx.priority())).unwrap();
+        may_go_on.recv().unwrap();
+        // Another thread that has the context keeps its own priority.
+        let other = cx.clone();
+        let seen = std::thread::spawn(move || {
+          other.is_cancelled();
+          other.priority()
+        });
+        let seen = seen.join().unwrap();
+        cx.check()?;
+        raised.send((seen, cx.priority())).unwrap();
+        Ok::<_, Cancelled>(())
+      },
+      None,
+      Callback::new(|_: TaskEnd<(), Cancelled>| {}),
+    );
+    let (thread, first) = has_started.recv().unwrap();
+    assert_eq!(first, TaskPriority::Background);
+    task.set_priority(TaskPriority::Normal);
+    go_on.send(()).unwrap();
+    assert_eq!(
+      was_raised.recv().unwrap(),
+      (TaskPriority::Background, TaskPriority::Normal)
+    );
+    wait_for(task);
+    set_task_priority_setter(None);
+    assert_eq!(
+      *ASKED.lock().unwrap(),
+      [
+        (thread, TaskPriority::Background),
+        (thread, TaskPriority::Normal)
+      ],
+      "nothing is asked for a task at the normal priority"
+    );
   }
 
   #[test]
