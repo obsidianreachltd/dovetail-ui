@@ -545,6 +545,25 @@ fn Starter() -> View {
   }
 }
 
+/// D0057: the desktop gives a background task's thread its priority.
+fn a_background_task_gets_its_priority(t: &mut TestWindows) {
+  use dovetail::{TaskPriority, spawn_task_with};
+  let (tell, told) = std::sync::mpsc::channel();
+  t.with(move |_| {
+    spawn_task_with(
+      TaskPriority::Background,
+      move |cx| {
+        let _ = tell.send(cx.priority());
+        Ok::<_, Cancelled>(())
+      },
+      None,
+      Callback::new(|_: TaskEnd<(), Cancelled>| {}),
+    );
+  });
+  let given = told.recv_timeout(Duration::from_secs(10));
+  assert_eq!(given, Ok(TaskPriority::Background));
+}
+
 /// M36: a window that closes while its timer waits and its task runs.
 /// Neither calls back once the window has gone, the task's work is told to
 /// stop, and nothing is logged or panics (D0046).
@@ -580,6 +599,10 @@ fn a_window_that_closes_while_a_timer_waits_is_not_called_back(
 
 fn main() -> ExitCode {
   run_window_tests(&[
+    (
+      "a_background_task_gets_its_priority",
+      a_background_task_gets_its_priority,
+    ),
     (
       "a_guarded_window_component_closes_through_on_close",
       a_guarded_window_component_closes_through_on_close,

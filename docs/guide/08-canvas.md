@@ -711,6 +711,8 @@ fn check_spacing(p: Parts) {
 
 The `Task` that `spawn_task` and `Task::after` give can be copied into closures. `task.cancel()` stops it.
 
+A thread that keeps the processor busy can slow painting, even though the window's own thread is free. Start work that no one is waiting for with `spawn_task_with` and `TaskPriority::Background`: it gives way to painting, and takes longer. If the user starts to wait for it, `task.set_priority(TaskPriority::Normal)` raises it, though Linux usually refuses. The spacing check keeps the normal priority, as the user asked for it.
+
 ### Progress and dialogs
 
 The check's state decides what shows above the window:

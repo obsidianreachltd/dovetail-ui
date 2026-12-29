@@ -31,6 +31,7 @@ pub(crate) mod macos_shell;
 mod macos_windows;
 #[cfg(feature = "prototypes")]
 pub(crate) mod print_items;
+mod thread_priority;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -169,6 +170,7 @@ pub(crate) fn open_url(url: &str) -> bool {
 }
 
 pub(crate) use end::end_now;
+pub(crate) use thread_priority::set_thread_priority;
 
 /// Today's date in the user's time zone (M25, D0030): `GetLocalTime` on
 /// Windows, and the C library's `localtime_r` elsewhere.

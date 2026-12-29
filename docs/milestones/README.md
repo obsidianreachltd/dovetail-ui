@@ -128,3 +128,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0054 | Moves with no button held go to a handler of their own | Accepted | [M09](M09-custom-gpu-canvas.md) |
 | D0055 | Quitting asks every window first, and nothing closes until all agree | Proposed | [M19](M19-window-management.md) |
 | D0056 | Pages may have sizes of their own, and are made smaller where the printer has no such paper | Proposed | [M24](M24-printing.md) |
+| D0057 | A task may run in the background, so that it does not slow painting | Proposed | [M11](M11-documents.md) |

@@ -127,7 +127,10 @@ pub use shell::{
   set_attention, set_badge, set_taskbar_progress, set_tray, taskbar,
   tray_shown,
 };
-pub use task::{Cancelled, Progress, Task, TaskContext, TaskEnd, spawn_task};
+pub use task::{
+  Cancelled, Progress, Task, TaskContext, TaskEnd, TaskPriority, spawn_task,
+  spawn_task_with,
+};
 pub use toplevel::{Window, WindowProps};
 pub use tree::{
   BuildContext, Invalidation, Tree, Update, context_from, current_component,
@@ -178,8 +181,8 @@ pub mod host {
     system_shell,
   };
   pub use crate::task::{
-    next_timer, run_task_messages, set_task_waker, tasks_running,
-    timers_waiting,
+    next_timer, run_task_messages, set_task_priority_setter, set_task_waker,
+    tasks_running, timers_waiting,
   };
   pub use crate::tree::provided_by;
   pub use crate::window::{

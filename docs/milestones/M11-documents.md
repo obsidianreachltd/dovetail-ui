@@ -5,7 +5,7 @@
 | ID | M11 |
 | Status | In progress |
 | Depends on | M08 |
-| Last updated | 2026-12-24 |
+| Last updated | 2026-12-29 |
 
 ## Summary
 
@@ -52,9 +52,25 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 - **Rejected:** tasks only in `dovetail-documents`: other long work would need them later.
 - **Rejected:** the system's message box: more platform code, and it blocks the event loop.
 
+### D0057 — A task may run in the background, so that it does not slow painting (Proposed, 2026-12-29)
+
+- **Decision:** `spawn_task_with` takes a `TaskPriority`, `Normal` or `Background`. `spawn_task` stays as it was, at `Normal`, so each task chooses.
+- **Decision:** `Background` is the class each system has for work that gives way to all other: the background quality of service on macOS, background mode on Windows, and the idle scheduling policy on Linux.
+- **Decision:** `Task::set_priority` changes it while the task runs, for when the user starts to wait. The task's own thread makes the change when the work next uses its `TaskContext`, as macOS and Windows let a thread change only its own class.
+- **Decision:** `TaskContext::priority` says what the thread really has, as the system may refuse.
+- **Decision:** the desktop makes the calls, in `platform/`, and installs them in core with `set_task_priority_setter`. Without a desktop every task is `Normal`.
+- **Why:** on an Apple M3, a second busy thread made frames take twice as long, though the UI thread was free. Of the classes macOS has, only the background one avoided it.
+- **Consequences:** background work takes longer, the more so on a busy computer.
+- **Consequences:** Linux lets a thread into the idle policy but usually not out again, so work raised there goes on in the background.
+- **Consequences:** threads the work starts itself may not share its priority.
+- **Rejected:** `Background` for every task: work the user waits for would be slower.
+- **Rejected:** more levels, such as macOS's utility class: measured, it slowed frames as much as the default.
+- **Rejected:** a low nice value on Linux: it cannot be raised again either, and gives way less.
+
 ## Built
 
 - `crates/dovetail-core/src/task.rs`: `spawn_task` with `TaskContext` (progress, is-cancelled, sleep until cancelled); `Task` (cancel; `Task::after` is a timer); `TaskEnd` (done, cancelled, failed on panic); `run_task_messages` runs callbacks on the UI thread. Only the latest progress is kept, so a busy task wakes the UI thread once.
+- `spawn_task_with`, `TaskPriority`, `Task::set_priority` and `TaskContext::priority`; the system's calls are in `crates/dovetail-desktop/src/platform/thread_priority.rs`. Tests: a stand-in for the system in `task.rs`, each system's own class in `thread_priority.rs`, and a real window's task in `dovetail-testing`.
 - `crates/dovetail-core/src/dialogs.rs`: `FileDialogs` host, `FileDialog` (title, folder, name, filters), `show_file_dialog` (says when there is no dialog).
 - `dovetail-core`: `Element::window_title`, `Element::close_guard`, `CloseGuard::close_now`, `Element::value`, `Role::ProgressBar`, `Role::Dialog`.
 - `crates/dovetail-desktop/src/app/lifecycle.rs`: tasks wake the event loop through its proxy; window titles follow elements after layout; close requests go to the close guard first; windows whose guard calls `close_now` close at the end of the turn; `Context::request_close` closes as the user would.
@@ -74,6 +90,7 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 
 ## Notes
 
+- The slower frames that led to D0057 were measured on macOS only. Windows and Linux have not been measured, nor how much longer background work takes.
 - System file dialogs run their own loop while open; winit holds back events meanwhile. If this goes wrong on a system, show the dialog from the next turn of the event loop.
 - The drawn file dialog is tested without a window but has not been seen on a Linux system without `zenity` or `kdialog`.
 - The crash test kills only a child process it started, which writes only in its own temporary folder.
