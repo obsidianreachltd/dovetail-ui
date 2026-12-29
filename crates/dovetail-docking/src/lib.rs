@@ -7,6 +7,7 @@
 //! - [`Dock`] holds the layout and the panels while the program runs.
 //!   [`Dock::keep_in_file`] saves the layout whenever it changes.
 //!   [`Dock::add_panel`] and [`Dock::remove_panel`] change its panels.
+//!   [`Dock::on_close_panel`] is told when the user wants to close one.
 //! - [`DockArea`] shows the main window's panels. Floating stacks open in
 //!   windows of their own.
 //!
@@ -18,6 +19,8 @@
 //! - drag a tab out of every window, or press Float, to float it, and drag
 //!   it back or press Dock to dock it again;
 //! - drag the lines between panels to resize them;
+//! - close a [`closable`](PanelInfo::closable) panel with the button on its
+//!   tab, a middle click, or Close in its menu;
 //! - F6 and Shift+F6 move between panels, Ctrl+Page Down and Ctrl+Page Up
 //!   between tabs, and Left and Right along a tab bar.
 //!

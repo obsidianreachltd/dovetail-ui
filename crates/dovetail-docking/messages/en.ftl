@@ -13,3 +13,7 @@ tab-menu = Tab
 dock = Dock
 # In a docked tab's menu: floats the panel in a window of its own.
 float = Float
+# In a closable panel's tab menu: closes the panel.
+close = Close
+# The close button on a panel's tab, as assistive tools name it.
+close-panel = Close { $panel }

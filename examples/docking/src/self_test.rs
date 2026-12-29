@@ -4,7 +4,7 @@
 //! a window that follows the pointer and puts it back with Escape, leaves
 //! one floating over the main window, floats and docks one from its tab's
 //! menu, moves between panels with F6 and between tabs with Ctrl+Page
-//! Down, and reads the saved layout back. Along the way it checks the
+//! Down, closes a note from its tab, and reads the saved layout back. Along the way it checks the
 //! pointer's shape over a splitter and while a tab is dragged (M32).
 //!
 //! Every pointer and key event is sent to the window by the program, not
@@ -48,6 +48,7 @@ enum Step {
   MenuDock,
   F6(usize),
   NextTab,
+  CloseTab,
   Saved,
 }
 
@@ -111,6 +112,7 @@ impl Step {
       Step::NextTab => {
         "Ctrl+Page Down shows the next tab and focuses it".into()
       },
+      Step::CloseTab => "the button on a note's tab closes it".into(),
       Step::Saved => "the saved file reads back as the layout shown".into(),
     }
   }
@@ -591,6 +593,29 @@ impl Test {
         cx.key(main, &e);
         true
       },
+      Step::CloseTab => {
+        if self.before.is_none() {
+          self.before = Some(dock.layout());
+          crate::new_note(dock);
+          return false;
+        }
+        let button = boxes.iter().find(|b| {
+          element(b).is_some_and(|e| {
+            e.role == Role::Button
+              && e
+                .label
+                .as_deref()
+                .is_some_and(|l| l.contains("Note 1"))
+          })
+        });
+        let Some((x, y)) = button.map(|b| centre(b.rect)) else {
+          return false;
+        };
+        let none = Modifiers::default();
+        cx.pointer(main, PointerKind::Down, x, y, none);
+        cx.pointer(main, PointerKind::Up, x, y, none);
+        true
+      },
       Step::Saved => {
         cx.request_redraw(main);
         true
@@ -743,6 +768,14 @@ impl Test {
             .and_then(|e| e.label.clone())
             .as_deref()
             == Some("Board")
+      },
+      Step::CloseTab => {
+        layout.find("note-1").is_none()
+          && tab(cx.ui_boxes(main), "Note 1").is_none()
+          && self
+            .before
+            .as_ref()
+            .is_some_and(|b| b.panels() == layout.panels())
       },
       Step::Saved => {
         let Ok(text) = std::fs::read_to_string(&self.file) else {
@@ -952,7 +985,11 @@ pub fn run() -> ExitCode {
   // The layout then has three or four stacks: one F6 for each, then round
   // to the first again.
   steps.extend((0..5).map(Step::F6));
-  steps.extend([Step::NextTab, Step::Saved]);
+  steps.extend([
+    Step::NextTab,
+    Step::CloseTab,
+    Step::Saved,
+  ]);
   let test = Test {
     file,
     main: None,

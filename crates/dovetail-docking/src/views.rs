@@ -15,6 +15,7 @@ use dovetail::{
   ValueRange, View, Window, WindowLimits, WindowPlace, WindowProps,
   WindowState, create_signal, start_drag_watched, use_animated, use_state,
 };
+use dovetail_image::icons;
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
@@ -76,14 +77,16 @@ const FLOAT_SIZE: (f32, f32) = (360.0, 300.0);
 /// corner: over its tab (M32).
 const TORN_GRIP: (f32, f32) = (40.0, 16.0);
 
-/// A panel the dock can show: its id, used in the saved layout, and the
-/// title on its tab.
+/// A panel the dock can show: its id, used in the saved layout, the title
+/// on its tab, and whether the user can close it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelInfo {
   /// Names the panel in the layout.
   pub id: PanelId,
   /// Shown on its tab.
   pub title: String,
+  /// The user can close it from its tab. See [`PanelInfo::closable`].
+  pub closable: bool,
 }
 
 impl PanelInfo {
@@ -101,7 +104,23 @@ impl PanelInfo {
     title: impl Into<String>,
   ) -> PanelInfo {
     let id = PanelId::new(id).unwrap_or_else(|e| panic!("{e}"));
-    PanelInfo { id, title: title.into() }
+    PanelInfo { id, title: title.into(), closable: false }
+  }
+
+  /// Sets whether the user can close the panel from its tab: with the
+  /// tab's close button, a middle click, or Close in its menu. A new
+  /// `PanelInfo` is not closable, which suits tool panels; one that shows
+  /// a document usually is.
+  ///
+  /// The dock does not take the panel out itself: it tells the handler
+  /// given to [`Dock::on_close_panel`]. Without one, nothing on the tab
+  /// offers to close it.
+  pub fn closable(
+    mut self,
+    closable: bool,
+  ) -> PanelInfo {
+    self.closable = closable;
+    self
   }
 }
 
@@ -143,6 +162,8 @@ struct Shown {
   torn: Option<Torn>,
   panels: Rc<[PanelInfo]>,
   content: Rc<dyn Fn(&str) -> View>,
+  /// Told which panel the user wants to close.
+  on_close_panel: Option<Callback<String>>,
 }
 
 /// What the views do not show, so changing it builds nothing again.
@@ -265,6 +286,7 @@ impl Dock {
         torn: None,
         panels: panels.into(),
         content: Rc::new(content),
+        on_close_panel: None,
       }),
       quiet: create_signal(Quiet::default()),
     };
@@ -484,6 +506,93 @@ impl Dock {
       }
     }
     true
+  }
+
+  /// Sets what is told, with its id, that the user wants to close a
+  /// [`closable`](PanelInfo::closable) panel, in the main window or a
+  /// floating one. The panel stays until the application calls
+  /// [`Dock::remove_panel`], so it can ask about unsaved work first, or
+  /// refuse.
+  ///
+  /// Call it once, where the dock is made. The handler belongs to the
+  /// component building then, and replaces any set before it.
+  ///
+  /// Closing a floating window is not closing its panels: they go back to
+  /// the main window, closable or not.
+  ///
+  /// ```
+  /// # extern crate dovetail_core as dovetail;
+  /// use dovetail::{Role, View, use_state};
+  /// use dovetail_docking::{
+  ///   Dock, DockArea, DockLayout, Node, PanelInfo, TabStack,
+  /// };
+  /// use dovetail_macros::{component, ui};
+  /// use dovetail_testing::{TestUi, role};
+  ///
+  /// #[component]
+  /// fn Editor() -> View {
+  ///   let dock = use_state(|| {
+  ///     let panels = vec![
+  ///       PanelInfo::new("board", "Board"),
+  ///       PanelInfo::new("sheet-2", "Sheet 2").closable(true),
+  ///     ];
+  ///     let stack = TabStack::of(&["board", "sheet-2"]);
+  ///     let dock = Dock::new(panels, DockLayout::new(Node::Tabs(stack)), |id| {
+  ///       View::text(format!("{id} content"))
+  ///     });
+  ///     // Nothing here is unsaved, so it closes at once.
+  ///     dock.on_close_panel(move |id| {
+  ///       dock.remove_panel(id);
+  ///     });
+  ///     dock
+  ///   })
+  ///   .get();
+  ///   ui! { DockArea { dock: dock } }
+  /// }
+  ///
+  /// let mut ui = TestUi::new(ui! { Editor {} });
+  /// ui.click(role(Role::Button).label("Close Sheet 2"));
+  /// assert!(!ui.has(role(Role::Tab).label("Sheet 2")));
+  /// assert!(ui.has(role(Role::Tab).label("Board")));
+  /// ```
+  pub fn on_close_panel(
+    self,
+    handler: impl Fn(&str) + 'static,
+  ) {
+    let handler = Callback::new(move |panel: String| handler(&panel));
+    self
+      .shown
+      .update(|s| s.on_close_panel = Some(handler));
+  }
+
+  /// True when the user can close `panel` from its tab.
+  fn can_close(
+    self,
+    panel: &str,
+  ) -> bool {
+    self.shown.map(|s| {
+      s.on_close_panel.is_some()
+        && s
+          .panels
+          .iter()
+          .any(|p| p.id == panel && p.closable)
+    })
+  }
+
+  /// The user wants to close `panel`: tells the application, which takes
+  /// it out if it agrees.
+  fn ask_to_close(
+    self,
+    panel: &str,
+  ) {
+    if !self.can_close(panel) {
+      return;
+    }
+    // Taken out first: the handler changes the dock.
+    let handler = self.shown.map(|s| s.on_close_panel.clone());
+    if let Some(handler) = handler {
+      handler.call(panel.to_owned());
+    }
   }
 
   /// Focus came into the stack that shows `active`, or left it.
@@ -1440,6 +1549,79 @@ fn hover_handler(
   })
 }
 
+/// Asks to close `panel` when the middle button is pressed and let go on
+/// its tab. `pressed` is where it went down. A pointer that moved as far as
+/// a drag in between does not count.
+fn middle_click(
+  dock: Dock,
+  pressed: Signal<Option<(String, Point)>>,
+  panel: String,
+) -> PointerHandler {
+  PointerHandler::new(move |e| {
+    if e.button != PointerButton::Middle {
+      return;
+    }
+    match e.kind {
+      PointerKind::Down => {
+        let at = Point::new(e.window_x, e.window_y);
+        pressed.set(Some((panel.clone(), at)));
+      },
+      PointerKind::Up => {
+        let from = pressed.get();
+        pressed.set(None);
+        if let Some((down, at)) = from
+          && down == panel
+          && (e.window_x - at.x).hypot(e.window_y - at.y) < DRAG_START
+        {
+          dock.ask_to_close(&panel);
+        }
+      },
+      PointerKind::Move => {},
+    }
+  })
+}
+
+/// The close button on a closable panel's tab. It takes the pointer
+/// itself, so a press on it does not start a drag of the tab.
+#[component]
+fn CloseButton(
+  dock: Dock,
+  panel: String,
+  middle: Signal<Option<(String, Point)>>,
+) -> View {
+  let hovered = use_state(|| false);
+  let pressed = use_state(|| false);
+  let t = theme();
+  let look = t.plain_button_look();
+  let lit =
+    use_animated(if hovered.get() { 1.0f32 } else { 0.0 }, t.motion.short());
+  let asked = panel.clone();
+  Element::new(ElementKind::Box)
+    .style(Style {
+      padding: Edges::all(2.0),
+      radius: t.shapes.extra_small.into(),
+      background: if pressed.get() {
+        look.pressed
+      } else {
+        Color { a: look.hover.a * lit, ..look.hover }
+      },
+      ..Style::default()
+    })
+    .role(Role::Button)
+    .label(tr!("close-panel", panel = dock.title(&panel)))
+    .focusable(true)
+    .on_press(Callback::new(move |()| dock.ask_to_close(&asked)))
+    .on_hover(Callback::new(move |over| hovered.set(over)))
+    .on_pressed(Callback::new(move |on| pressed.set(on)))
+    .on_pointer(middle_click(dock, middle, panel))
+    // Smaller than a toolbar's icons, to sit beside the title.
+    .children([icons::close()
+      .picture()
+      .size(t.sizes().icon * 0.75)
+      .into()])
+    .into()
+}
+
 /// A tab stack: its tab bar and the panel shown. Used for docked stacks
 /// and floating windows.
 #[component]
@@ -1449,6 +1631,8 @@ fn DockStack(
 ) -> View {
   // The tab the button went down on, and where, until a drag starts.
   let pressed = use_state(|| None::<(String, f32, f32)>);
+  // The tab the middle button went down on, and where.
+  let middle = use_state(|| None::<(String, Point)>);
   // The tab under the pointer (M32).
   let hover = use_state(|| None::<String>);
   // The tab whose menu is open, and where (M32).
@@ -1488,6 +1672,7 @@ fn DockStack(
       bar.push(marker());
     }
     let shown = *panel == active;
+    let closable = dock.can_close(panel);
     let (click, key_panel, drag_panel, menu_panel) =
       (panel.clone(), panel.clone(), panel.clone(), panel.clone());
     let drag_at = at.clone();
@@ -1510,12 +1695,40 @@ fn DockStack(
       .style(Style {
         min_height: t.sizes().control - TAB_LINE,
         align: Align::Center,
-        padding: Edges::xy(t.spacing.of(3.0), 0.0),
+        padding: Edges {
+          left: t.spacing.of(3.0),
+          // The close button has space of its own.
+          right: t.spacing.of(if closable { 1.0 } else { 3.0 }),
+          ..Edges::default()
+        },
         ..Style::default()
       })
       .children([View::text(dock.title(panel))])
       .into();
-    let tab = Element::new(ElementKind::Column)
+    // What the keyboard and assistive tools know as the tab.
+    let as_tab = |e: Element| {
+      e.role(Role::Tab)
+        .toggled(shown)
+        .focusable(true)
+        .focus_target(tab_target(panel))
+        .on_press(Callback::new(move |()| dock.activate(&click)))
+        .on_key(KeyHandler::new(move |e| {
+          let e = &dovetail_locale::mirror_key(e, direction);
+          let plain = e.modifiers == dovetail::Modifiers::default();
+          let back = e.is(NamedKey::ArrowLeft);
+          if plain && (back || e.is(NamedKey::ArrowRight)) {
+            if let Some(next) = dock.neighbour_tab(&key_panel, back) {
+              dock.activate(&next);
+              tab_target(&next).focus();
+            }
+            return true;
+          }
+          false
+        }))
+    };
+    let on_middle = middle_click(dock, middle, panel.clone());
+    // How it looks, and what the pointer does anywhere on it.
+    let face = Element::new(ElementKind::Column)
       .style(Style {
         align: Align::Stretch,
         radius: dovetail::Corners::top(t.shapes.small),
@@ -1530,26 +1743,9 @@ fn DockStack(
         font_size: Some(t.text.ui.size),
         ..Style::default()
       })
-      .role(Role::Tab)
-      .toggled(shown)
-      .focusable(true)
-      .focus_target(tab_target(panel))
-      .on_press(Callback::new(move |()| dock.activate(&click)))
       .on_hover(hover_handler(hover, panel.clone()))
-      .on_key(KeyHandler::new(move |e| {
-        let e = &dovetail_locale::mirror_key(e, direction);
-        let plain = e.modifiers == dovetail::Modifiers::default();
-        let back = e.is(NamedKey::ArrowLeft);
-        if plain && (back || e.is(NamedKey::ArrowRight)) {
-          if let Some(next) = dock.neighbour_tab(&key_panel, back) {
-            dock.activate(&next);
-            tab_target(&next).focus();
-          }
-          return true;
-        }
-        false
-      }))
       .on_pointer(PointerHandler::new(move |e| match e.kind {
+        _ if e.button == PointerButton::Middle => on_middle.handle(e),
         PointerKind::Down if e.button == PointerButton::Primary => {
           pressed.set(Some((drag_panel.clone(), e.window_x, e.window_y)));
         },
@@ -1591,8 +1787,28 @@ fn DockStack(
           Preview::Tab(drop_at.clone(), index),
           Place::Tabs { stack: drop_at.clone(), index },
         ))
-      }))
-      .children([line, title]);
+      }));
+    let tab = if closable {
+      // A tab is named by what is in it, and assistive tools see nothing
+      // else there, so its close button goes beside it.
+      let row: View = Element::new(ElementKind::Row)
+        .style(Style {
+          align: Align::Center,
+          padding: Edges { right: t.spacing.of(1.0), ..Edges::default() },
+          ..Style::default()
+        })
+        .children([
+          as_tab(Element::new(ElementKind::Box))
+            .children([title])
+            .into(),
+          ui! { CloseButton { dock: dock, panel: panel.clone(), middle: middle } }
+            .keyed(panel.as_str()),
+        ])
+        .into();
+      face.children([line, row])
+    } else {
+      as_tab(face).children([line, title])
+    };
     bar.push(tab.into());
   }
   if preview == Some(Preview::Tab(at.clone(), count)) {
@@ -1678,7 +1894,9 @@ fn DockStack(
   if let Some((panel, at)) = menu.get()
     && tabs.panels.contains(&panel)
   {
-    parts.extend(tab_menu(dock, panel, at, floating, menu));
+    parts.push(ui! {
+      TabMenu { dock: dock, panel: panel, at: at, floating: floating, menu: menu }
+    });
   }
   Element::new(ElementKind::Column)
     .style(Style {
@@ -1706,39 +1924,85 @@ fn DockStack(
     .into()
 }
 
+/// What an item of a tab's menu does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TabAction {
+  /// Floats the panel, or docks a floating window's panels.
+  FloatOrDock,
+  /// Asks to close the panel.
+  Close,
+}
+
 /// A tab's menu, open at `at` in the window, and a backdrop behind it that
-/// closes it (M32). Its one item floats the panel, or docks a floating
-/// window's panels, so the keyboard and screen readers can do what
-/// dragging a tab does.
-fn tab_menu(
+/// closes it (M32). Its items float the panel, or dock a floating window's
+/// panels, and close a closable panel, so the keyboard and screen readers
+/// can do what the pointer does on a tab.
+#[component]
+fn TabMenu(
   dock: Dock,
   panel: String,
   at: Point,
   floating: bool,
   menu: Signal<Option<(String, Point)>>,
-) -> [View; 2] {
-  let text = if floating { tr!("dock") } else { tr!("float") };
-  let choose = Rc::new(move || {
+) -> View {
+  // The item Enter chooses.
+  let highlighted = use_state(|| 0usize);
+  let mut items = vec![(
+    TabAction::FloatOrDock,
+    if floating { tr!("dock") } else { tr!("float") },
+  )];
+  if dock.can_close(&panel) {
+    items.push((TabAction::Close, tr!("close")));
+  }
+  let count = items.len();
+  let on = highlighted.get().min(count - 1);
+  let action = items[on].0;
+  let choose = Rc::new(move |action: TabAction| {
     menu.set(None);
-    dock.float_or_dock(&panel);
+    match action {
+      TabAction::FloatOrDock => dock.float_or_dock(&panel),
+      TabAction::Close => dock.ask_to_close(&panel),
+    }
   });
-  let pressed = Rc::clone(&choose);
-  let item: View = Element::new(ElementKind::Box)
-    .style(Style {
-      padding: Edges::xy(10.0, 5.0),
-      radius: theme().shapes.small.into(),
-      background: hover_tab(),
-      ..Style::default()
+  let rows: Vec<View> = items
+    .into_iter()
+    .enumerate()
+    .map(|(i, (action, text))| {
+      let choose = Rc::clone(&choose);
+      Element::new(ElementKind::Box)
+        .style(Style {
+          padding: Edges::xy(10.0, 5.0),
+          radius: theme().shapes.small.into(),
+          background: if i == on {
+            hover_tab()
+          } else {
+            Color::TRANSPARENT
+          },
+          ..Style::default()
+        })
+        .role(Role::MenuItem)
+        .label(text.clone())
+        .current(i == on)
+        .on_hover(Callback::new(move |over| {
+          if over {
+            highlighted.set(i);
+          }
+        }))
+        .on_press(Callback::new(move |()| choose(action)))
+        .children([View::text(text)])
+        .into()
     })
-    .role(Role::MenuItem)
-    .label(text.clone())
-    .on_press(Callback::new(move |()| pressed()))
-    .children([View::text(text)])
-    .into();
+    .collect();
   let keys = KeyHandler::new(move |e: &KeyEvent| {
     match &e.key {
-      KeyCode::Named(NamedKey::Enter | NamedKey::Space) => choose(),
+      KeyCode::Named(NamedKey::Enter | NamedKey::Space) => choose(action),
       KeyCode::Named(NamedKey::Escape | NamedKey::Tab) => menu.set(None),
+      KeyCode::Named(NamedKey::ArrowDown) => highlighted.set((on + 1) % count),
+      KeyCode::Named(NamedKey::ArrowUp) => {
+        highlighted.set((on + count - 1) % count);
+      },
+      KeyCode::Named(NamedKey::Home) => highlighted.set(0),
+      KeyCode::Named(NamedKey::End) => highlighted.set(count - 1),
       _ => return false,
     }
     true
@@ -1775,9 +2039,9 @@ fn tab_menu(
     .on_key(keys)
     // Clicks on the menu's own space do nothing.
     .on_press(Callback::new(|()| {}))
-    .children([item])
+    .children(rows)
     .into();
-  [backdrop, list]
+  View::fragment([backdrop, list])
 }
 
 /// What a floating window shows: its stack. F6 with nothing focused goes

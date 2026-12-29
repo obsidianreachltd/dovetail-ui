@@ -6,6 +6,7 @@
 //!   docks again where it is let go over a panel: into its tabs, or
 //!   beside it near its edge. Outside the window it stays floating.
 //!   Right-click a tab, or press Shift+F10 on it, to float or dock it.
+//!   New note adds a panel that its tab can close.
 //!   Drag the lines between panels to resize them. F6 moves between
 //!   panels. The layout is saved in the user's settings
 //!   folder, or in the file named by `DOVETAIL_DOCK_FILE`, and comes back
@@ -21,7 +22,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use dovetail::docking::{
-  Axis, Dock, DockArea, DockLayout, Node, PanelInfo, TabStack, placeholder,
+  Axis, Dock, DockArea, DockLayout, Node, PanelInfo, Place, StackAt, TabStack,
+  placeholder,
 };
 use dovetail::prelude::*;
 use dovetail::theme::{Density, Theme, ThemeData};
@@ -179,6 +181,20 @@ fn panel_view(
   }
 }
 
+/// Adds an empty note, which the user can close, to the board's stack.
+fn new_note(dock: Dock) {
+  let stack = dock
+    .layout()
+    .find("board")
+    .map_or(StackAt::Docked(Vec::new()), |(stack, _)| stack);
+  let place = Place::Tabs { stack, index: usize::MAX };
+  // The first number not in use.
+  let _ = (1..).find(|n| {
+    let note = PanelInfo::new(&format!("note-{n}"), format!("Note {n}"));
+    dock.add_panel(note.closable(true), place.clone())
+  });
+}
+
 #[component]
 fn App(#[prop(default)] file: Option<PathBuf>) -> View {
   let parts = Parts {
@@ -197,6 +213,10 @@ fn App(#[prop(default)] file: Option<PathBuf>) -> View {
         "docking: the saved layout could not be read ({e}); using the default"
       );
     }
+    // Notes are the only closable panels. Nothing in them is unsaved.
+    dock.on_close_panel(move |id| {
+      dock.remove_panel(id);
+    });
     dock
   })
   .get();
@@ -214,6 +234,7 @@ fn App(#[prop(default)] file: Option<PathBuf>) -> View {
       Element::new(ElementKind::Box)
         .style(Style { grow: 1.0, ..Style::default() })
         .into(),
+      ui! { Button { text: "New note", on_click: move |_| new_note(dock) } },
       ui! { Button { text: "Reset layout", on_click: move |_| dock.set_layout(default_layout()) } },
     ])
     .into();
