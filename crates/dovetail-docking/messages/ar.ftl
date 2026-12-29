@@ -4,3 +4,5 @@ tabs = علامات التبويب
 tab-menu = علامة التبويب
 dock = إرساء
 float = تعويم
+close = إغلاق
+close-panel = إغلاق { $panel }

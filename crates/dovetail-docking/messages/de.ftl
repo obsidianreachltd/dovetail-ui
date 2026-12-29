@@ -4,3 +4,5 @@ tabs = Registerkarten
 tab-menu = Registerkarte
 dock = Andocken
 float = Abdocken
+close = Schließen
+close-panel = { $panel } schließen

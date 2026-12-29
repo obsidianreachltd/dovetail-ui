@@ -23,7 +23,7 @@ IDs are not the order of work: "Depends on" is. New Mnn milestones may be added 
 | [M07](M07-accessibility.md) | Accessibility | In progress | M06 | 4/5 |
 | [M08](M08-commands-and-undo.md) | Commands and undo | Done | M06 | 5/5 |
 | [M09](M09-custom-gpu-canvas.md) | Custom GPU canvas | In progress | M06 | 5/5 |
-| [M10](M10-docking.md) | Docking | In progress | M08 | 5/5 |
+| [M10](M10-docking.md) | Docking | In progress | M08 | 6/6 |
 | [M11](M11-documents.md) | Documents | In progress | M08 | 5/5 |
 | [M13](M13-complex-scripts.md) | Complex scripts | In progress | M06 | 4/4 |
 | [M14](M14-theming.md) | Theming | In progress | M06, M10, M11 | 5/6 |
@@ -129,3 +129,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0055 | Quitting asks every window first, and nothing closes until all agree | Accepted | [M19](M19-window-management.md) |
 | D0056 | Pages may have sizes of their own, and are made smaller where the printer has no such paper | Accepted | [M24](M24-printing.md) |
 | D0057 | A task may run in the background, so that it does not slow painting | Accepted | [M11](M11-documents.md) |
+| D0058 | The user asks to close a panel, and the application closes it | Proposed | [M10](M10-docking.md) |

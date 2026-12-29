@@ -85,6 +85,8 @@ With the mouse, drag a tab to another stack or to a panel's side. A tab dragged 
 
 Garden Planner's panels are always there. An application that opens a panel for each document or sheet changes them while it runs: `dock.add_panel(PanelInfo::new(id, title), place)` adds one and shows it, and `dock.remove_panel(id)` takes it out. The other panels stay where they are. Both say whether they did anything, so opening something that is already open can go to it with `dock.focus_panel(id)` instead.
 
+To let the user close a panel from its tab, make it with `PanelInfo::new(id, title).closable(true)`, and say what closing does with `dock.on_close_panel(move |id| ..)`. Its tab then has a close button, closes with a middle click, and has Close in its menu. The dock only asks: the panel stays until your handler calls `dock.remove_panel(id)`, so you can ask about unsaved work first. Closing a floating window does not close its panels: they go back to the main window.
+
 A saved layout gives back the places only of panels the dock has when the layout is read. To bring back what was open in the last run, keep the list of open panels in `Settings`, and give them to `Dock::new` before `keep_in_file`.
 
 ### Panels are built again

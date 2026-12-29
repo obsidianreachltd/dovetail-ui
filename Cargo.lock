@@ -729,6 +729,7 @@ name = "dovetail-docking"
 version = "0.1.0"
 dependencies = [
  "dovetail-core",
+ "dovetail-image",
  "dovetail-layout",
  "dovetail-locale",
  "dovetail-macros",

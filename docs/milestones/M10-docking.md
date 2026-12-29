@@ -5,7 +5,7 @@
 | ID | M10 |
 | Status | In progress |
 | Depends on | M08 |
-| Last updated | 2026-12-23 |
+| Last updated | 2026-12-29 |
 
 ## Summary
 
@@ -18,6 +18,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - **In:** floating panels in their own windows.
 - **In:** saving and restoring the layout.
 - **In:** keyboard commands to move between panels.
+- **In:** closing a panel from its tab, when the application lets it.
 - **Out:** saving document contents ([M11](M11-documents.md)).
 - **Out:** general window management ([M19](M19-window-management.md)).
 
@@ -30,6 +31,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 | 3 | Panels can float in their own windows. | Met | Self-test (drag out and back); Float button through UI Automation on Windows |
 | 4 | The layout is saved and restored between runs. | Met | Self-test reads the file back; `tests/kept_file.rs`; by hand on Linux and macOS |
 | 5 | The keyboard can move focus between panels. | Met | Self-test (F6, Ctrl+Page Down) |
+| 6 | The user can close a closable panel from its tab, docked or floating, with the pointer and the keyboard, and the application can refuse. | Met | `crates/dovetail-docking/tests/close.rs`; self-test (close button) |
 
 ## Decisions
 
@@ -49,6 +51,18 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - **Settled in the plan:** a panel's content is built again when it moves to another stack or window, so applications keep panel state in their own signals, outside the panel.
 - **Settled in the plan:** closing a floating window puts its panels back in the main window, rather than hiding them.
 
+### D0058 — The user asks to close a panel, and the application closes it (Proposed, 2026-12-29)
+
+- **Decision:** a panel is closable when its `PanelInfo` says so. The default is not closable.
+- **Decision:** a closable panel's tab has a close button, closes with a middle click, and has Close in its menu. Each only calls the handler given to `Dock::on_close_panel`. The application takes the panel out with `remove_panel`.
+- **Decision:** with no handler, nothing on the tab offers to close it.
+- **Decision:** closing a floating window still puts all its panels back in the main window, closable or not, as D0016 settled.
+- **Why:** an application that opens documents as tabs must be able to ask about unsaved work first, or refuse.
+- **Consequences:** the close button is beside the tab for assistive tools, not in it, as a tab is named by its contents and they see nothing else in it.
+- **Consequences:** `dovetail-docking` uses `dovetail-image`, for the close icon.
+- **Rejected:** the dock removes the panel, then tells the application: it is too late to ask.
+- **Rejected:** closing a floating window asks to close its closable panels: a window may hold both kinds, and one refusal would leave it half closed. Docking them loses nothing.
+
 ## Built
 
 - `crates/dovetail-core/src/drag.rs`: `start_drag`, `DragData`, `DragEnd`, `DropEvent` (over, leave, drop; point and target size); `Element::on_drop`. A target that declines passes the drag to the nearest target round it.
@@ -58,10 +72,11 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - `crates/dovetail-docking/src/model.rs`: `DockLayout` with `move_panel` (to a side, into tabs, along an edge, out to float), `dock_floating`, `set_shares`, `keep_known`, `activate`, `remove`; tidying (empty stacks go, one-part splits give way, same-axis splits merge). `TabStack`, `Split`, `Node`, `Axis`.
 - `crates/dovetail-docking/src/text.rs`: the text format, `PanelId`, `LayoutReadError`.
 - `crates/dovetail-docking/src/views.rs`: `Dock` (made with `use_state`; `keep_in_file`; `layout`), `DockArea`, `FloatingStack`. `add_panel` and `remove_panel` change the panels while the program runs: the others stay, focus in a removed panel goes to the one shown in its place, and a saved layout gives back the places only of panels the dock has when it is read. Tabs drag; drop indicators on stacks, tab bars, tabs and dock edges; splitters; Float and Dock buttons; floating stacks shown as `Window` components ([M19](M19-window-management.md)).
+- `PanelInfo::closable` and `Dock::on_close_panel`: the close button, middle click and menu item on a closable panel's tab (D0058).
 - Keys: F6 and Shift+F6 move between stacks; Ctrl+Page Down and Ctrl+Page Up change tab; Left and Right move along a tab bar.
-- `crates/dovetail-docking/tests/`: `islands.rs`, `kept_file.rs`, `panels.rs`, `splitter.rs`, `tear_off.rs`, plus model and format unit tests.
+- `crates/dovetail-docking/tests/`: `close.rs`, `islands.rs`, `kept_file.rs`, `panels.rs`, `splitter.rs`, `tear_off.rs`, plus model and format unit tests.
 - `crates/dovetail-layout/tests/drop.rs`: drop and focus targets without a window.
-- `examples/docking`: files, layers, board, console and inspector panels, state in application signals; layout kept in the settings folder or `DOVETAIL_DOCK_FILE`. `--self-test` drags tabs to every side and into stacks, gives up a drag with Escape, resizes a split, floats Console and docks it back, cycles F6, uses Ctrl+Page Down, and reads the saved file back. While Console floats, it leaves both windows alone until neither draws for a second, and fails after five tries ([#41](https://github.com/obsidianreachltd/dovetail-ui/issues/41), [#64](https://github.com/obsidianreachltd/dovetail-ui/issues/64)). CI runs it on Linux, under Xvfb with Openbox.
+- `examples/docking`: files, layers, board, console and inspector panels, and closable notes, state in application signals; layout kept in the settings folder or `DOVETAIL_DOCK_FILE`. `--self-test` drags tabs to every side and into stacks, gives up a drag with Escape, resizes a split, floats Console and docks it back, cycles F6, uses Ctrl+Page Down, closes a note from its tab, and reads the saved file back. While Console floats, it leaves both windows alone until neither draws for a second, and fails after five tries ([#41](https://github.com/obsidianreachltd/dovetail-ui/issues/41), [#64](https://github.com/obsidianreachltd/dovetail-ui/issues/64)). CI runs it on Linux, under Xvfb with Openbox.
 
 ## Left to do
 
