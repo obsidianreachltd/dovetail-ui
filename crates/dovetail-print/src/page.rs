@@ -323,7 +323,89 @@ pub struct Page {
   pub commands: Vec<Command>,
 }
 
+/// Sizes within a point of each other are the same paper: systems round
+/// them.
+const SAME: f32 = 1.0;
+
+/// `paper` turned the way round that `page` goes.
+fn turned(
+  paper: Size,
+  page: Size,
+) -> Size {
+  if (paper.width > paper.height) == (page.width > page.height) {
+    paper
+  } else {
+    Size::new(paper.height, paper.width)
+  }
+}
+
 impl Page {
+  /// Whether the page is the size of `paper`, either way round.
+  pub fn is_on(
+    &self,
+    paper: Size,
+  ) -> bool {
+    let paper = turned(paper, self.size);
+    (self.size.width - paper.width).abs() <= SAME
+      && (self.size.height - paper.height).abs() <= SAME
+  }
+
+  /// How much smaller the page must be to fit on `paper`, turned the way
+  /// round the page goes: 1 when it fits as it is.
+  pub fn scale_to_fit(
+    &self,
+    paper: Size,
+  ) -> f32 {
+    let (page, paper) = (self.size, turned(paper, self.size));
+    if page.width <= paper.width + SAME && page.height <= paper.height + SAME {
+      return 1.0;
+    }
+    (paper.width / page.width).min(paper.height / page.height)
+  }
+
+  /// The page in the middle of `paper`, turned the way round the page
+  /// goes, and made smaller if it is larger than the paper. A page the
+  /// size of the paper is as it was.
+  pub fn fitted_to(
+    self,
+    paper: Size,
+  ) -> Page {
+    if self.is_on(paper) {
+      return self;
+    }
+    let scale = self.scale_to_fit(paper);
+    let Size { width: w, height: h } = self.size;
+    let paper = turned(paper, self.size);
+    let (x, y) = (
+      (paper.width - w * scale) / 2.0,
+      (paper.height - h * scale) / 2.0,
+    );
+    let mut commands = vec![
+      Command::Save,
+      Command::Transform(Affine([scale, 0.0, 0.0, scale, x, y])),
+      // What lay outside the page was not drawn, so it still is not.
+      Command::Clip {
+        path: crate::canvas::rect_path(Rect::new(0.0, 0.0, w, h)),
+        rule: FillRule::NonZero,
+      },
+    ];
+    commands.extend(self.commands.into_iter().map(|c| match c {
+      // A link's area is on the page, whatever the transform.
+      Command::Link { rect: r, url } => Command::Link {
+        rect: Rect::new(
+          x + r.x * scale,
+          y + r.y * scale,
+          r.width * scale,
+          r.height * scale,
+        ),
+        url,
+      },
+      c => c,
+    }));
+    commands.push(Command::Restore);
+    Page { size: paper, commands }
+  }
+
   /// The text on the page, run by run, for tests and for reading aloud.
   pub fn text(&self) -> String {
     let mut out = String::new();
@@ -351,4 +433,33 @@ pub struct PrintDocument {
   pub author: Option<String>,
   /// The pages.
   pub pages: Vec<Page>,
+}
+
+impl PrintDocument {
+  /// The document with every page on `paper`, for a printer that prints a
+  /// job on one size of paper, and which pages, from 0, were made smaller
+  /// to fit it. Each page keeps the way round it goes.
+  pub fn fitted_to(
+    mut self,
+    paper: Size,
+  ) -> (PrintDocument, Vec<usize>) {
+    let reduced = self.larger_than(paper);
+    self.pages = self
+      .pages
+      .into_iter()
+      .map(|p| p.fitted_to(paper))
+      .collect();
+    (self, reduced)
+  }
+
+  /// The pages, from 0, that do not fit on `paper` either way round.
+  pub fn larger_than(
+    &self,
+    paper: Size,
+  ) -> Vec<usize> {
+    let larger = |p: &Page| p.scale_to_fit(paper) < 1.0;
+    (0..self.pages.len())
+      .filter(|&i| larger(&self.pages[i]))
+      .collect()
+  }
 }

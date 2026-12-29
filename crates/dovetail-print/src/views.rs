@@ -326,16 +326,17 @@ pub fn PrintPreview(
       *d = Drawn { key, pages: HashMap::new() };
     }
     for &i in &shown {
+      let size = pages.page_size(i, &setup);
       let bitmap = d
         .pages
         .entry(i)
         .or_insert_with(|| {
-          let mut canvas = PageCanvas::new(setup.size());
+          let mut canvas = PageCanvas::new(size);
           pages.draw(i, &setup, &mut canvas);
           Bitmap::from_rgba(draw_page(&canvas.finish(), scale))
         })
         .clone();
-      let Size { width: w, height: h } = setup.size();
+      let Size { width: w, height: h } = size;
       let picture = bitmap
         .picture_at(density)
         .sized(w * z * PIXELS_PER_POINT, h * z * PIXELS_PER_POINT)

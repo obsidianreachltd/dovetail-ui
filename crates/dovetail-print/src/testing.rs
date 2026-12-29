@@ -18,6 +18,7 @@ struct TestState {
   page_setup_answer: Option<Option<PageSetup>>,
   print_setup: Option<PageSetup>,
   cancel: bool,
+  one_paper: bool,
   page_setups_shown: usize,
 }
 
@@ -83,6 +84,12 @@ impl TestPrinter {
     self.0.borrow_mut().print_setup = Some(setup);
   }
 
+  /// The printer has only the paper chosen in the print dialog, so larger
+  /// pages are made smaller to fit it.
+  pub fn has_one_paper(&self) {
+    self.0.borrow_mut().one_paper = true;
+  }
+
   /// The next print dialog is cancelled.
   pub fn cancel_next(&self) {
     self.0.borrow_mut().cancel = true;
@@ -120,14 +127,18 @@ impl Printer for TestPrinter {
       done.call(PrintOutcome::Cancelled);
       return true;
     }
-    let doc = job.document(&setup);
+    let mut doc = job.document(&setup);
+    let mut reduced = Vec::new();
+    if self.0.borrow().one_paper {
+      (doc, reduced) = doc.fitted_to(setup.size());
+    }
     let pages = doc.pages.len();
     {
       let mut s = self.0.borrow_mut();
       s.printed.push(doc);
       s.setups.push(setup);
     }
-    done.call(PrintOutcome::Printed(pages));
+    done.call(PrintOutcome::printed(pages, reduced));
     true
   }
 }

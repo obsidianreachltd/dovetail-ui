@@ -20,9 +20,11 @@ pub(crate) mod macos_files;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_print;
 #[cfg(target_os = "macos")]
-mod macos_printer;
+pub(crate) mod macos_printer;
 #[cfg(target_os = "macos")]
 mod macos_quit;
+#[cfg(target_os = "macos")]
+mod macos_sheets;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos_shell;
 #[cfg(target_os = "macos")]
