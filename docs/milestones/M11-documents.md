@@ -82,6 +82,22 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 - **Rejected:** `SHBrowseForFolderW` on Windows: a small tree with no place to type a path, which Microsoft advises against.
 - **Rejected:** moving Open and Save on Windows to `IFileOpenDialog` too: they work, and it would need checking by hand again.
 
+### D0066 — A kind gives a copy of its document to be saved on a task (Proposed, 2026-12-30)
+
+- **Decision:** `DocumentKind::for_task` takes a closure that copies what is to be saved and gives another that makes the bytes. With it, Save, Save As and the timed recovery copies make the bytes and write the file on a task's thread. Without it, nothing changes.
+- **Decision:** a save holds the document as it was when Save was chosen. The document has unsaved changes until the save ends, and edits made meanwhile stay unsaved.
+- **Decision:** closing, New and Open, asked for through the document, wait for a running save, even after Don't save. If the save fails, they do not happen.
+- **Decision:** each save has a number, and an older one never replaces what a newer one wrote.
+- **Decision:** `save_to`, `write_snapshot` and the copy written after a panic stay on the calling thread, with `to_bytes`.
+- **Decision:** the frame shows nothing during a save. `DocumentFile::is_saving` lets an application show it.
+- **Why:** a large document stopped the window at each save, and at each recovery copy, which the user did not ask for.
+- **Consequences:** with `for_task`, `save` and `save_as` return before the file is written, so code that reads the file next waits for `is_saving` to be false.
+- **Consequences:** the copy is still made on the UI thread, so large parts should be shared, for example with `Arc`.
+- **Consequences:** a window without the document's close guard can close, and end the program, before a save ends. The old file is then left whole.
+- **Rejected:** requiring documents to be `Send`: they may share parts with `Rc` (D0017).
+- **Rejected:** a task for every kind that could be sent: applications that expect the file once `save` returns would break.
+- **Rejected:** `TaskPriority::Background` for recovery copies: they could take much longer, and more work would be lost in a crash.
+
 ## Built
 
 - `crates/dovetail-core/src/task.rs`: `spawn_task` with `TaskContext` (progress, is-cancelled, sleep until cancelled); `Task` (cancel; `Task::after` is a timer); `TaskEnd` (done, cancelled, failed on panic); `run_task_messages` runs callbacks on the UI thread. Only the latest progress is kept, so a busy task wakes the UI thread once.
@@ -95,6 +111,7 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 - `dovetail-controls`: `ProgressBar`; `Dialog` with `DialogButton`s (first button takes focus, Escape calls `on_cancel`). A long title or message wraps, and so do the reasons and progress messages that the document and print dialogs show (`crates/dovetail-controls/tests/dialog_text.rs`, `crates/dovetail-documents/tests/long_text.rs`).
 - `crates/dovetail-documents/src/document.rs`: `Document<T>` (`edit`; each state numbered, so undoing to the saved state counts as saved), `DocumentFile`, `DocumentKind` (the format), `FileState`, `Question`, `After`. Saving writes `NAME.saving` and renames it over the old file.
 - `DocumentKind::new` takes a `to_bytes` that gives bytes or a `Result` (`IntoSaved`). An error refuses the save with `DocumentError::Refused`: the file, the unsaved changes and the last snapshot stay, the frame shows the reason, and what was to follow does not happen. Recovered work that is refused keeps the snapshot it came from.
+- `crates/dovetail-documents/src/saving.rs`: saving and timed recovery copies on a task, for a kind with `DocumentKind::for_task` ([#131](https://github.com/obsidianreachltd/dovetail-ui/issues/131), D0066), and `DocumentFile::is_saving`. Tests: `crates/dovetail-documents/tests/saving.rs`. `examples/document-editor` saves its boards this way.
 - `crates/dovetail-documents/src/recovery.rs`: `Recovery`, `Recovered`; `NAME.recover` (written through a new file) and `NAME.lock` held by `File::try_lock`; `found` skips held files and removes stray locks.
 - `crates/dovetail-documents/src/views.rs`: `DocumentFrame` (questions for unsaved changes, failure and recovery; the drawn file dialog), `TaskProgress`; `add_commands` defines New, Open, Save, Save As, Undo and Redo.
 - `crates/dovetail-documents/tests/documents.rs`: model, saving, failures that change nothing, commands and questions, closing, recovery, refused saves.
@@ -114,4 +131,5 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 
 ## Follow-up
 
-- None.
+- Opening a file and recovering work still read it and make the document on the UI thread.
+- `to_bytes` cannot report progress, so a save has none to show.

@@ -384,6 +384,11 @@ pub fn kind() -> DocumentKind<Board> {
       Board::from_text(text)
     },
   )
+  // A large board is saved on a task, so the window goes on working.
+  .for_task(|b| {
+    let board = b.clone();
+    move || board.to_text().into_bytes()
+  })
 }
 
 #[cfg(test)]

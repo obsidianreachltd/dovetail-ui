@@ -14,6 +14,8 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dovetail_locale::tr;
@@ -215,11 +217,95 @@ fn parse(
 /// One document's snapshots, while it has unsaved changes.
 pub(crate) struct Snapshots {
   stem: PathBuf,
-  lock: Option<File>,
+  /// Shared with a task that writes a snapshot, so that the work is not
+  /// offered back before the task ends.
+  lock: Option<Arc<File>>,
+  turn: Arc<Turn>,
   /// The first change not yet in a snapshot.
   pub(crate) pending_since: Option<Instant>,
   /// The timer that writes a snapshot once edits stop.
   pub(crate) timer: Option<dovetail::Task>,
+  /// A task is writing a snapshot (D0066).
+  pub(crate) writing: bool,
+  /// Another snapshot is due once that task ends.
+  pub(crate) again: bool,
+}
+
+/// Whose turn it is to write one document's snapshot file.
+#[derive(Default)]
+struct Turn {
+  /// Goes up at each write, and when the snapshot is removed. A task whose
+  /// number is no longer the latest leaves nothing behind.
+  latest: AtomicU64,
+  /// Held while the file is written.
+  file: Mutex<()>,
+}
+
+impl Turn {
+  fn next(&self) -> u64 {
+    self.latest.fetch_add(1, Ordering::SeqCst) + 1
+  }
+}
+
+/// Writes one snapshot from a task's thread.
+pub(crate) struct SnapshotWriter {
+  file: PathBuf,
+  kind: String,
+  original: Option<PathBuf>,
+  number: u64,
+  turn: Arc<Turn>,
+  _lock: Option<Arc<File>>,
+}
+
+impl SnapshotWriter {
+  fn is_latest(&self) -> bool {
+    self.turn.latest.load(Ordering::SeqCst) == self.number
+  }
+
+  /// Writes the snapshot, unless a later one was written or the work was
+  /// saved or thrown away meanwhile.
+  pub(crate) fn write(
+    self,
+    bytes: &[u8],
+  ) -> io::Result<()> {
+    let _held = self
+      .turn
+      .file
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner);
+    if !self.is_latest() {
+      return Ok(());
+    }
+    let written =
+      write_file(&self.file, &self.kind, self.original.as_deref(), bytes);
+    // The UI thread does not wait for this write to remove the snapshot,
+    // so one that it removed meanwhile is removed here.
+    if !self.is_latest() {
+      let _ = std::fs::remove_file(&self.file);
+    }
+    written
+  }
+}
+
+/// Writes a snapshot safely, with `write_whole`, so a crash while writing
+/// leaves the last snapshot whole.
+fn write_file(
+  file: &Path,
+  kind: &str,
+  original: Option<&Path>,
+  bytes: &[u8],
+) -> io::Result<()> {
+  let written = SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .unwrap_or_default()
+    .as_millis();
+  let mut out = format!(
+    "{HEADER}\nkind {kind}\npath {}\nwritten {written}\n\n",
+    original.map_or_else(String::new, |p| p.display().to_string())
+  )
+  .into_bytes();
+  out.extend_from_slice(bytes);
+  dovetail::write_whole(file, &out)
 }
 
 impl Snapshots {
@@ -243,9 +329,12 @@ impl Snapshots {
     })?;
     Ok(Snapshots {
       stem,
-      lock: Some(lock),
+      lock: Some(Arc::new(lock)),
+      turn: Arc::default(),
       pending_since: None,
       timer: None,
+      writing: false,
+      again: false,
     })
   }
 
@@ -253,27 +342,39 @@ impl Snapshots {
     self.stem.with_extension("recover")
   }
 
-  /// Writes a snapshot safely, with `write_whole`, so a crash while
-  /// writing leaves the last snapshot whole.
+  /// Writes a snapshot now, after any that a task is writing.
   pub(crate) fn write(
     &mut self,
     kind: &str,
     original: Option<&Path>,
     bytes: &[u8],
   ) -> io::Result<()> {
-    let written = SystemTime::now()
-      .duration_since(UNIX_EPOCH)
-      .unwrap_or_default()
-      .as_millis();
-    let mut out = format!(
-      "{HEADER}\nkind {kind}\npath {}\nwritten {written}\n\n",
-      original.map_or_else(String::new, |p| p.display().to_string())
-    )
-    .into_bytes();
-    out.extend_from_slice(bytes);
-    dovetail::write_whole(&self.file(), &out)?;
+    self.turn.next();
+    let held = self
+      .turn
+      .file
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner);
+    write_file(&self.file(), kind, original, bytes)?;
+    drop(held);
     self.pending_since = None;
     Ok(())
+  }
+
+  /// What a task needs to write the next snapshot.
+  pub(crate) fn writer(
+    &self,
+    kind: String,
+    original: Option<PathBuf>,
+  ) -> SnapshotWriter {
+    SnapshotWriter {
+      file: self.file(),
+      kind,
+      original,
+      number: self.turn.next(),
+      turn: Arc::clone(&self.turn),
+      _lock: self.lock.clone(),
+    }
   }
 
   /// Removes the snapshot, as the work was saved or thrown away.
@@ -282,6 +383,8 @@ impl Snapshots {
       t.cancel();
     }
     self.pending_since = None;
+    self.again = false;
+    self.turn.next();
     let _ = std::fs::remove_file(self.file());
   }
 }
@@ -358,6 +461,32 @@ mod tests {
       0,
       "no snapshot and no lock are left"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn a_task_leaves_no_snapshot_once_its_turn_has_passed() {
+    let dir = folder("turn");
+    let recovery = Recovery::new(&dir);
+    let mut s = Snapshots::start(&recovery).unwrap();
+    let writer = |s: &Snapshots| s.writer("Board".into(), None);
+    writer(&s).write(b"first").unwrap();
+    assert!(s.file().exists());
+
+    // Saved while the task made its bytes.
+    let late = writer(&s);
+    s.clear();
+    late.write(b"late").unwrap();
+    assert!(!s.file().exists(), "saved work is not kept again");
+
+    // Written on the UI thread meanwhile, as after a panic.
+    let late = writer(&s);
+    s.write("Board", None, b"newer").unwrap();
+    late.write(b"late").unwrap();
+    let kept = std::fs::read(s.file()).unwrap();
+    assert!(kept.ends_with(b"\n\nnewer"));
+    s.clear();
+    drop(s);
     let _ = std::fs::remove_dir_all(&dir);
   }
 
