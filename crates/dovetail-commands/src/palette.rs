@@ -488,10 +488,8 @@ fn group_layer(
         .role(Role::MenuItemRadio)
         .label(info.name.clone())
         .toggled(info.state == Some(CheckState::On))
-        .on_hover(Callback::new(move |over| {
-          if over {
-            lit.set(i);
-          }
+        .on_pointer_enter(Callback::new(move |()| {
+          lit.set(i);
         }))
         .children([
           match &info.icon {

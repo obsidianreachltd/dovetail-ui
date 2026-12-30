@@ -5,7 +5,7 @@
 | ID | M15 |
 | Status | In progress |
 | Depends on | M07, M08, M14 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-30 |
 
 ## Summary
 
@@ -53,6 +53,19 @@ When bars are shown was replaced by [D0044](M35-modern-look.md): bars follow eac
 - **Rejected:** system pop-up menus (`TrackPopupMenu`, `NSMenu`): more platform code, hard to self-test.
 - **Rejected:** a `tooltip` property on each control: only Dovetail's controls would have one.
 
+### D0062 — A highlight follows the pointer only when the pointer moves (Proposed, 2026-12-30)
+
+- **Decision:** `Element::on_pointer_enter` is called when the user moves the pointer onto the element. It is not called when layout or scrolling puts the element under a still pointer. The pointer's next move over it is then told.
+- **Decision:** every element under the pointer that asks is told, nearest first, as with `on_hover`. A move to where the pointer already is does not count.
+- **Decision:** the lists where the pointer and the keys move one highlight use it in place of `on_hover`: open menus and submenus, `Select`, a tool palette's groups, the list of hidden tabs and the dock's tab menu.
+- **Why:** a list opened from the keyboard under a resting pointer highlighted the item there, and Enter chose it.
+- **Consequences:** a context menu opened under the pointer highlights nothing until the pointer moves.
+- **Consequences:** after the wheel scrolls a list, the highlight stays on its item until the pointer moves.
+- **Consequences:** `on_hover` is unchanged. Buttons, tooltips and rows that only look different under the pointer still use it.
+- **Rejected:** changing when `on_hover` is told: a button that moves away from a still pointer would stay lit.
+- **Rejected:** a reason given to `on_hover`: it breaks every use, for the few that need it.
+- **Rejected:** `on_pointer_move` ([D0054](M09-custom-gpu-canvas.md)): it is also told after layout, and of every move.
+
 ## Built
 
 - `dovetail-core` `element.rs`: `on_hover` (a layer counts as inside its element), `on_focus_within`, `description` (an element with no role gives it to the first inside with one), `expanded`, `mixed`, `text_value`, `range` with `value_in` and `ValueRange`, `on_context_menu`.
@@ -67,6 +80,7 @@ When bars are shown was replaced by [D0044](M35-modern-look.md): bars follow eac
 - `crates/dovetail-commands/src/context.rs`: `ContextMenu`, with the menu bar's `MenuItem`s and rows.
 - `dovetail-theme`: `CheckTheme`, `SliderTheme`, `TooltipTheme`, `check_look`, `slider_look`, `tooltip_look`; bars use the outline colour on a high container.
 - `examples/controls`: every control, a scrolling list with a context menu, a status bar, light and dark; `--self-test` of 27 steps.
+- `Element::on_pointer_enter` (D0062): `Session::update_entered` tells the elements that `Layout::pointer_enter_targets_at` finds. Tests in `crates/dovetail-session/tests/pointer_enter.rs` and `crates/dovetail-commands/tests/still_pointer.rs`, and in the tests of each other list.
 - Tests: `crates/dovetail-layout/tests/scrollbars.rs`, `crates/dovetail-controls/tests/everyday.rs`, `crates/dovetail-commands/tests/context_menu.rs`, AccessKit tree tests in `crates/dovetail-desktop/src/access.rs`, GPU bar test in `crates/dovetail-render/tests/paint.rs`.
 
 ## Left to do

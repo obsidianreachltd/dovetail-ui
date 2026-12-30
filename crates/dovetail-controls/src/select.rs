@@ -254,10 +254,8 @@ pub fn Select(
           })
           .role(Role::ListBoxOption)
           .toggled(selected == Some(i))
-          .on_hover(Callback::new(move |over| {
-            if over {
-              highlight.set(Some(i));
-            }
+          .on_pointer_enter(Callback::new(move |()| {
+            highlight.set(Some(i));
           }))
           .on_press(Callback::new(move |()| choose(i, open)))
           .children([View::text(text.clone())])
