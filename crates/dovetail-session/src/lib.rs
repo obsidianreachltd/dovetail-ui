@@ -354,6 +354,11 @@ pub struct Session {
   /// The elements with a hover handler under the pointer, as last told
   /// (M15).
   hovered: Vec<BoxKey>,
+  /// The elements under the pointer that were told it moved onto them
+  /// (D0062).
+  entered: Vec<BoxKey>,
+  /// Where the pointer was when it last moved; NaN when it is outside.
+  moved_to: (f32, f32),
   /// The elements with a focus-within handler that hold focus, as last
   /// told (M15).
   within: Vec<BoxKey>,
@@ -455,6 +460,8 @@ impl Session {
       guard: None,
       style: WindowStyle::default(),
       hovered: Vec::new(),
+      entered: Vec::new(),
+      moved_to: (f32::NAN, f32::NAN),
       within: Vec::new(),
       bar_hot: None,
       bar_drag: None,
@@ -509,6 +516,7 @@ impl Session {
       self.settle_focus();
       self.update_focus_within();
       self.update_hover();
+      self.update_entered(false);
       self.update_pressed();
       self.follow_pointer(false);
       update.focus_requested |= self.take_focus_request();
@@ -770,6 +778,39 @@ impl Session {
     }
     let before = std::mem::replace(&mut self.hovered, now);
     self.tell_changes(&before, |e| e.on_hover.as_ref(), true);
+  }
+
+  /// Tells elements that ask that the pointer moved onto them (D0062).
+  /// After layout, with `moved` false, it tells nothing: it forgets those no
+  /// longer under the pointer, so they are told again when it comes back.
+  fn update_entered(
+    &mut self,
+    moved: bool,
+  ) {
+    let (x, y) = self.pointer;
+    let now = if x.is_nan() || y.is_nan() {
+      Vec::new()
+    } else {
+      self.layout.pointer_enter_targets_at(x, y)
+    };
+    if !moved {
+      self.entered.retain(|k| now.contains(k));
+      return;
+    }
+    let before = std::mem::replace(&mut self.entered, now);
+    for key in self
+      .entered
+      .iter()
+      .filter(|k| !before.contains(k))
+    {
+      if let Some(h) = self
+        .layout
+        .element(key)
+        .and_then(|e| e.on_pointer_enter.as_ref())
+      {
+        h.call(());
+      }
+    }
   }
 
   /// Tells the pressed element's pressed handler whether it looks pressed:
@@ -1321,6 +1362,11 @@ impl Session {
     self.modifiers = modifiers;
     self.send_pointer(PointerKind::Move, modifiers);
     self.update_hover();
+    // Systems also send moves to where the pointer already is, as when a
+    // window opens under it.
+    let moved = self.pointer != self.moved_to;
+    self.moved_to = self.pointer;
+    self.update_entered(moved);
     self.update_pressed();
     self.follow_pointer(true);
     let (x, y) = self.pointer;
@@ -1345,7 +1391,9 @@ impl Session {
   pub fn pointer_left(&mut self) -> bool {
     self.pointer = (f32::NAN, f32::NAN);
     self.followed = None;
+    self.moved_to = self.pointer;
     self.update_hover();
+    self.update_entered(false);
     self.update_pressed();
     self.refresh_cursor();
     let left = self.bar_drag.is_none() && self.bar_hot.take().is_some();

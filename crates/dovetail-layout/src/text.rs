@@ -287,11 +287,31 @@ impl Layout {
     x: f32,
     y: f32,
   ) -> Vec<BoxKey> {
+    self.elements_with(x, y, |e| e.on_hover.is_some())
+  }
+
+  /// The elements to tell that the pointer moved onto them, under the
+  /// point, nearest first (D0062). A layer counts as inside the element it
+  /// belongs to.
+  pub fn pointer_enter_targets_at(
+    &self,
+    x: f32,
+    y: f32,
+  ) -> Vec<BoxKey> {
+    self.elements_with(x, y, |e| e.on_pointer_enter.is_some())
+  }
+
+  /// The elements under the point that `wanted` picks, nearest first.
+  fn elements_with(
+    &self,
+    x: f32,
+    y: f32,
+    wanted: impl Fn(&Element) -> bool,
+  ) -> Vec<BoxKey> {
     let mut found = Vec::new();
     let mut at = self.top_at(x, y);
     while let Some(i) = at {
-      if matches!(&self.boxes[i].content, Content::Element(e) if e.on_hover.is_some())
-      {
+      if matches!(&self.boxes[i].content, Content::Element(e) if wanted(e)) {
         found.push(self.boxes[i].key.clone());
       }
       at = self.parents[i];

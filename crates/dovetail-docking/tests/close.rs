@@ -106,6 +106,28 @@ fn the_close_button_asks_and_the_application_closes() {
   assert!(!ui.has(close_button("Sheet 2")));
 }
 
+/// The tab's menu opens under a pointer that rests where Close will be
+/// (D0062): Enter still chooses its first item.
+#[test]
+fn a_still_pointer_does_not_choose_close() {
+  let (mut ui, dock) = start();
+  open_menu(&mut ui, "Sheet 1");
+  let close = || role(Role::MenuItem).label("Close");
+  let at = ui.find(close()).centre();
+  ui.key(NamedKey::Escape);
+  assert!(!ui.has(close()));
+  ui.move_to(at, Modifiers::default());
+  ui.focus(tab("Sheet 1"));
+  ui.press(
+    KeyEvent::named(NamedKey::F10)
+      .with_modifiers(Modifiers { shift: true, ..Modifiers::default() }),
+  );
+  assert_eq!(ui.find(close()).centre(), at, "it opened under the pointer");
+  ui.key(NamedKey::Enter);
+  assert!(asked().is_empty(), "nothing was asked to close");
+  assert_eq!(dock.layout().floating.len(), 1, "the first item floats it");
+}
+
 #[test]
 fn a_panel_the_application_keeps_stays_as_it_was() {
   let (mut ui, dock) = start();

@@ -380,10 +380,8 @@ fn HiddenTabList(
         .role(Role::MenuItem)
         .label(tab.title.clone())
         .current(i == on)
-        .on_hover(Callback::new(move |over| {
-          if over {
-            highlight.set(i);
-          }
+        .on_pointer_enter(Callback::new(move |()| {
+          highlight.set(i);
         }))
         .on_size(Callback::new(move |size: Size| {
           if row_height.get() < size.height {

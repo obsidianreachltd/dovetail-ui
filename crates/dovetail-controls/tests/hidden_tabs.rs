@@ -4,8 +4,8 @@
 extern crate dovetail_core as dovetail;
 
 use dovetail::{
-  Element, ElementKind, KeyEvent, Length, Locale, NamedKey, Role, Style, View,
-  use_state,
+  Element, ElementKind, KeyEvent, Length, Locale, Modifiers, NamedKey, Role,
+  Style, View, use_state,
 };
 use dovetail_controls::Tabs;
 use dovetail_macros::{component, ui};
@@ -193,4 +193,20 @@ fn right_to_left_the_button_is_on_the_left() {
   ui.click(role(Role::MenuItem).label("Tab 9"));
   assert!(ui.has(text("page 9")));
   assert!(in_view(&ui, 9));
+}
+
+#[test]
+fn a_list_opened_under_a_still_pointer_keeps_its_first_row() {
+  let mut ui = start(12);
+  ui.focus(button());
+  ui.key(NamedKey::Enter);
+  let rows = listed(&ui);
+  let third = || role(Role::MenuItem).label(rows[2].clone());
+  let at = ui.find(third()).centre();
+  ui.key(NamedKey::Escape);
+  ui.move_to(at, Modifiers::default());
+  ui.key(NamedKey::Enter);
+  assert_eq!(ui.find(third()).centre(), at, "it opened under the pointer");
+  ui.key(NamedKey::Enter);
+  assert_eq!(focused(&ui).as_ref(), Some(&rows[0]));
 }

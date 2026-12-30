@@ -847,6 +847,9 @@ pub struct Element {
   /// Called with `true` when the pointer comes onto the element or
   /// something inside it, and `false` when it leaves (M15).
   pub on_hover: Option<Callback<bool>>,
+  /// Called when the pointer itself moves onto the element or something
+  /// inside it (D0062). See [`Element::on_pointer_enter`].
+  pub on_pointer_enter: Option<Callback<()>>,
   /// Called with `true` when the element is pressed with the pointer's
   /// first button, and `false` when the button is let go, the press is given
   /// up, or the pointer leaves the element; with `true` again if the pointer
@@ -1060,6 +1063,7 @@ impl Element {
       close_guard: None,
       window_style: None,
       on_hover: None,
+      on_pointer_enter: None,
       on_pressed: None,
       on_focus_within: None,
       description: None,
@@ -1338,11 +1342,42 @@ impl Element {
   }
 
   /// Sets what is told when the pointer comes onto the element and leaves.
+  /// It is told too when layout or scrolling puts the element under a still
+  /// pointer, or takes it away. For a list whose highlight the keys move as
+  /// well, use [`Element::on_pointer_enter`].
   pub fn on_hover(
     mut self,
     on_hover: Callback<bool>,
   ) -> Self {
     self.on_hover = Some(on_hover);
+    self
+  }
+
+  /// Sets what is told when the user moves the pointer onto the element, as
+  /// for the rows of a menu or a list, where the pointer and the keys move
+  /// one highlight.
+  ///
+  /// - It is not told when the element appears, or is moved or scrolled,
+  ///   under a pointer that stays still. The pointer's next move over it is
+  ///   then told. So a list that opens under a resting pointer keeps the
+  ///   highlight the keys chose.
+  /// - It is told once each time the pointer comes, not of moves over the
+  ///   element after that: for those use [`Element::on_pointer_move`].
+  /// - Every element under the pointer with such a handler is told, as with
+  ///   [`Element::on_hover`], which also says when the pointer leaves.
+  ///
+  /// ```
+  /// use dovetail_core::{Callback, Element, ElementKind};
+  ///
+  /// let row = Element::new(ElementKind::Row)
+  ///   .on_pointer_enter(Callback::new(|()| println!("highlight this row")));
+  /// assert!(row.on_pointer_enter.is_some());
+  /// ```
+  pub fn on_pointer_enter(
+    mut self,
+    on_pointer_enter: Callback<()>,
+  ) -> Self {
+    self.on_pointer_enter = Some(on_pointer_enter);
     self
   }
 

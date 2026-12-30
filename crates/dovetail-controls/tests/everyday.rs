@@ -8,8 +8,8 @@ extern crate dovetail_core as dovetail;
 use std::time::Duration;
 
 use dovetail::{
-  AccessAction, CheckState, KeyEvent, NamedKey, PointerEvent, PointerKind,
-  Role, Tree, View, use_state,
+  AccessAction, CheckState, KeyEvent, Modifiers, NamedKey, PointerEvent,
+  PointerKind, Role, Tree, View, use_state,
 };
 use dovetail_controls::{
   CheckBox, Collapsible, Column, Link, NumberField, RadioGroup, Select, Slider,
@@ -486,4 +486,34 @@ fn a_number_field_writes_and_reads_numbers_in_the_locale() {
   ui.shortcut('a');
   ui.type_text("1.000");
   assert!(ui.has(dovetail_testing::text("price 1000")));
+}
+
+#[component]
+fn Letters() -> View {
+  let choice = use_state(|| Some(0usize));
+  ui! {
+    Select { options: options(&["x", "y", "z"]), bind: choice, label: "Letter" }
+  }
+}
+
+#[test]
+fn a_drop_down_opened_under_a_still_pointer_keeps_its_choice() {
+  let mut ui = TestUi::new(ui! { Letters {} });
+  let combo = || role(Role::ComboBox).label("Letter");
+  let z = || role(Role::ListBoxOption).label("z");
+  ui.focus(combo());
+  ui.key(NamedKey::Space);
+  let at = ui.find(z()).centre();
+  ui.key(NamedKey::Escape);
+  ui.move_to(at, Modifiers::default());
+  ui.key(NamedKey::Space);
+  assert_eq!(ui.find(z()).centre(), at, "it opened under the pointer");
+  ui.key(NamedKey::Enter);
+  assert_eq!(ui.find(combo()).value(), Some("x"));
+
+  // Once the pointer moves, it chooses.
+  ui.key(NamedKey::Space);
+  ui.move_to((at.x + 1.0, at.y), Modifiers::default());
+  ui.key(NamedKey::Enter);
+  assert_eq!(ui.find(combo()).value(), Some("z"));
 }
