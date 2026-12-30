@@ -134,3 +134,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0060 | Tabs that do not fit: the bar scrolls, and a button at its end lists the hidden ones | Proposed | [M35](M35-modern-look.md) |
 | D0061 | A menu can hold menus, opened beside their items | Proposed | [M08](M08-commands-and-undo.md) |
 | D0062 | A highlight follows the pointer only when the pointer moves | Proposed | [M15](M15-everyday-controls.md) |
+| D0063 | A folder is chosen with a third kind of file dialog | Proposed | [M11](M11-documents.md) |

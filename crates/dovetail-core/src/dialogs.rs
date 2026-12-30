@@ -1,8 +1,8 @@
 //! File dialogs (M11).
 //!
 //! The desktop crate installs the system's own dialogs with
-//! [`set_file_dialogs`] (D0017). Code asks for a file with
-//! [`show_file_dialog`]; where no system dialog is available, it is told
+//! [`set_file_dialogs`] (D0017). Code asks for a file, or for a folder
+//! (D0063), with [`show_file_dialog`]; where no system dialog is available, it is told
 //! so, and can show one of its own.
 
 use std::cell::RefCell;
@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use crate::view::Callback;
 
-/// Whether a dialog chooses a file to open, or a name to save as.
+/// What a dialog chooses: a file to open, a name to save as, or a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileDialogKind {
   /// Choose a file that exists.
@@ -19,6 +19,10 @@ pub enum FileDialogKind {
   /// Choose a name to save as. The dialog asks before choosing a file that
   /// exists.
   Save,
+  /// Choose a folder. The system's dialogs can also make a new one to
+  /// choose. `zenity`, on Linux, also takes a typed name that is not there
+  /// yet, so make the folder if it is missing before writing in it.
+  Folder,
 }
 
 /// A kind of file the dialog offers, such as "Board files" with the
@@ -68,15 +72,17 @@ impl FileFilter {
 /// A file dialog to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileDialog {
-  /// Open or save.
+  /// What it chooses.
   pub kind: FileDialogKind,
   /// The dialog's title.
   pub title: String,
-  /// The folder to start in.
+  /// The folder to start in. When choosing a folder, the dialog starts
+  /// inside this one.
   pub folder: Option<PathBuf>,
   /// The name to start with, for saving.
   pub name: Option<String>,
-  /// The kinds of file offered, the first one chosen at the start.
+  /// The kinds of file offered, the first one chosen at the start. Not
+  /// used when choosing a folder.
   pub filters: Vec<FileFilter>,
 }
 
@@ -96,6 +102,35 @@ impl FileDialog {
   pub fn save(title: impl Into<String>) -> FileDialog {
     FileDialog {
       kind: FileDialogKind::Save,
+      ..FileDialog::open(title)
+    }
+  }
+
+  /// A dialog to choose a folder, such as one to export several files
+  /// into. The path given is the folder's.
+  ///
+  /// ```
+  /// use std::path::PathBuf;
+  ///
+  /// use dovetail_core::{Callback, FileDialog, show_file_dialog};
+  ///
+  /// let dialog = FileDialog::choose_folder("Export to").folder("exports");
+  /// let shown = show_file_dialog(
+  ///   dialog,
+  ///   Callback::new(|folder: Option<PathBuf>| {
+  ///     // `None` when the user cancelled.
+  ///     if let Some(folder) = folder {
+  ///       println!("export into {}", folder.display());
+  ///     }
+  ///   }),
+  /// );
+  /// if shown.is_err() {
+  ///   println!("there is no dialog here");
+  /// }
+  /// ```
+  pub fn choose_folder(title: impl Into<String>) -> FileDialog {
+    FileDialog {
+      kind: FileDialogKind::Folder,
       ..FileDialog::open(title)
     }
   }

@@ -37,6 +37,8 @@ mod windows;
 #[cfg(windows)]
 pub(crate) mod windows_files;
 #[cfg(windows)]
+mod windows_folder;
+#[cfg(windows)]
 pub(crate) mod windows_install;
 #[cfg(all(windows, feature = "prototypes"))]
 pub(crate) mod windows_print;

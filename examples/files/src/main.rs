@@ -6,11 +6,12 @@
 //! - Give files on the command line: `files notes.txt`.
 //! - Start it again with a file while it runs: the file opens in the
 //!   running copy, which comes to the front, and the new copy ends.
+//! - File > Open Folder lists the text files in a folder, beside the page.
 //! - File > Open, and the recent files in File > Open Recent, which are
 //!   kept between runs and go on the system's recent list too.
 //!
-//! `--self-test` checks dropped files, a second copy and the recent list
-//! in a real window (`TestWindows`).
+//! `--self-test` checks dropped files, a second copy, the recent list and
+//! a chosen folder in a real window (`TestWindows`).
 
 mod self_test;
 
@@ -19,12 +20,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use dovetail::commands::{CommandScope, Commands, Menu, MenuBar};
-use dovetail::documents::{Document, DocumentFrame, DocumentKind, RecentFiles};
+use dovetail::documents::{
+  Document, DocumentFrame, DocumentKind, Question, RecentFiles,
+};
 use dovetail::prelude::*;
 use dovetail::theme::theme;
 use dovetail::{
   Align, Border, DropHandler, DropKind, DroppedFiles, Edges, Element,
-  ElementKind, Length, Role, Signal, Style,
+  ElementKind, FileDialog, Length, Role, Signal, Style, show_file_dialog,
 };
 
 /// The name the running copy is found by, and the settings folder's.
@@ -80,6 +83,82 @@ fn name_of(path: &Path) -> String {
     || path.display().to_string(),
     |n| n.to_string_lossy().into_owned(),
   )
+}
+
+/// The text files in `folder`, by name.
+fn text_files(folder: &Path) -> Vec<PathBuf> {
+  let Ok(entries) = std::fs::read_dir(folder) else {
+    return Vec::new();
+  };
+  let mut files: Vec<PathBuf> = entries
+    .flatten()
+    .map(|e| e.path())
+    .filter(|p| p.is_file() && is_text(p))
+    .collect();
+  files.sort();
+  files
+}
+
+/// Asks for a folder, and lists its text files.
+fn choose_folder(
+  doc: Document<String>,
+  listed: Signal<Option<(PathBuf, Vec<PathBuf>)>>,
+) {
+  let mut dialog = FileDialog::choose_folder("Open Folder");
+  // Start in the folder listed now.
+  dialog.folder = listed.get().map(|(folder, _)| folder);
+  let done = Callback::new(move |chosen: Option<PathBuf>| {
+    // `None` when the user cancelled.
+    if let Some(folder) = chosen {
+      let files = text_files(&folder);
+      listed.set(Some((folder, files)));
+    }
+  });
+  // Where the system has no dialog, the document's frame shows its own.
+  if show_file_dialog(dialog.clone(), done.clone()).is_err() {
+    doc
+      .file()
+      .set_question(Some(Question::ChooseFile(dialog, done)));
+  }
+}
+
+/// The text files of the folder chosen, each a button that opens it.
+fn folder_list(
+  doc: Document<String>,
+  folder: &Path,
+  files: &[PathBuf],
+) -> View {
+  let rows: Vec<View> = if files.is_empty() {
+    vec![View::text("No text files here.")]
+  } else {
+    files
+      .iter()
+      .cloned()
+      .map(|file| {
+        let name = name_of(&file);
+        ui! {
+          Button {
+            text: name,
+            kind: ButtonKind::Quiet,
+            on_click: move |()| doc.file().open_file(file.clone()),
+          }
+        }
+      })
+      .collect()
+  };
+  Element::new(ElementKind::Column)
+    .style(Style {
+      width: Length::Fixed(180.0),
+      height: Length::Fill,
+      gap: 2.0,
+      align: Align::Start,
+      scroll: true,
+      ..Style::default()
+    })
+    .role(Role::Group)
+    .label(format!("Files in {}", name_of(folder)))
+    .children(rows)
+    .into()
 }
 
 /// The page files are dropped on: it shows the open file, and while files
@@ -149,9 +228,14 @@ fn Viewer() -> View {
   .get();
   let commands = use_state(Commands::new).get();
   let over = use_state(|| None::<bool>);
+  // The folder chosen, and its text files as they were then.
+  let listed = use_state(|| None::<(PathBuf, Vec<PathBuf>)>);
   use_state(move || {
     doc.file().use_recent(recent);
     doc.file().add_commands(commands);
+    commands.define("folder.open", "Open Folder...", None, move || {
+      choose_folder(doc, listed);
+    });
   });
   STATE.set(Some(State { doc, recent }));
   // Files from a second copy, or from the Finder, open here.
@@ -166,6 +250,7 @@ fn Viewer() -> View {
   let menus = vec![
     Menu::new("File")
       .command("file.open")
+      .command("folder.open")
       .submenu(open_recent)
       .separator()
       .command("file.save"),
@@ -178,6 +263,21 @@ fn Viewer() -> View {
     ),
     None => "No file open".to_owned(),
   };
+  let mut beside = Vec::new();
+  if let Some((folder, files)) = listed.get() {
+    beside.push(folder_list(doc, &folder, &files));
+  }
+  beside.push(page(doc, over));
+  let content: View = Element::new(ElementKind::Row)
+    .style(Style {
+      width: Length::Fill,
+      grow: 1.0,
+      gap: 8.0,
+      align: Align::Stretch,
+      ..Style::default()
+    })
+    .children(beside)
+    .into();
   let body: View = Element::new(ElementKind::Column)
     .style(Style {
       width: Length::Fill,
@@ -190,7 +290,7 @@ fn Viewer() -> View {
     .children([
       ui! { MenuBar { commands: commands, menus: menus } },
       ui! { Text { value: status, size: Some(13.0) } },
-      page(doc, over),
+      content,
     ])
     .into();
   ui! {

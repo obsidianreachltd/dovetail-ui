@@ -22,6 +22,7 @@ save = حفظ
 dont-save = عدم الحفظ
 cancel = إلغاء الأمر
 open = فتح
+choose = اختيار
 ok = موافق
 
 failed-title = حدث خطأ ما
@@ -54,6 +55,9 @@ discard = تجاهل
 files-in = الملفات في { $folder }
 no-files = لا توجد ملفات هنا.
 file-field = الملف
+folders-in = المجلدات في { $folder }
+no-folders = لا توجد مجلدات هنا.
+folder-field = المجلد
 
 progress-line = { $message } ({ $percent })
 

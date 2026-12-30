@@ -892,7 +892,8 @@ impl NativeMenus for MacMenus {
 }
 
 /// The system's open and save dialogs (M11, D0017): `NSOpenPanel` and
-/// `NSSavePanel`, run as modal dialogs.
+/// `NSSavePanel`, run as modal dialogs. `NSOpenPanel` chooses folders too
+/// (D0063).
 pub struct MacFileDialogs;
 
 /// `NSModalResponseOK`.
@@ -904,7 +905,8 @@ impl dovetail_core::host::FileDialogs for MacFileDialogs {
     dialog: dovetail_core::FileDialog,
     done: Callback<Option<std::path::PathBuf>>,
   ) -> Result<(), dovetail_core::NoDialog> {
-    let open = dialog.kind == dovetail_core::FileDialogKind::Open;
+    let pick_folder = dialog.kind == dovetail_core::FileDialogKind::Folder;
+    let open = dialog.kind != dovetail_core::FileDialogKind::Save;
     let panel_class = class(if open { c"NSOpenPanel" } else { c"NSSavePanel" });
     if panel_class.is_null() {
       return Err(dovetail_core::NoDialog::new());
@@ -930,7 +932,8 @@ impl dovetail_core::host::FileDialogs for MacFileDialogs {
       .map(|e| string(e))
       .collect();
     // Any file is allowed when a filter takes any file.
-    let any = dialog.filters.is_empty()
+    let any = pick_folder
+      || dialog.filters.is_empty()
       || dialog
         .filters
         .iter()
@@ -969,15 +972,20 @@ impl dovetail_core::host::FileDialogs for MacFileDialogs {
         send_id(panel, sel(c"setTitle:"), title);
         send_id(panel, sel(c"setMessage:"), title);
         if open {
-          send_bool(panel, sel(c"setCanChooseFiles:"), 1);
-          send_bool(panel, sel(c"setCanChooseDirectories:"), 0);
+          let folders = i8::from(pick_folder);
+          send_bool(panel, sel(c"setCanChooseFiles:"), 1 - folders);
+          send_bool(panel, sel(c"setCanChooseDirectories:"), folders);
+          // The New Folder button.
+          send_bool(panel, sel(c"setCanCreateDirectories:"), folders);
           send_bool(panel, sel(c"setAllowsMultipleSelection:"), 0);
         }
         if let Some(folder) = folder {
           let url = send_id(class(c"NSURL"), sel(c"fileURLWithPath:"), folder);
           send_id(panel, sel(c"setDirectoryURL:"), url);
         }
-        if let Some(name) = name {
+        if let Some(name) = name
+          && !open
+        {
           send_id(panel, sel(c"setNameFieldStringValue:"), name);
         }
         if !any && !types.is_empty() {

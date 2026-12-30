@@ -47,6 +47,7 @@ save = Save
 dont-save = Don't save
 cancel = Cancel
 open = Open
+choose = Choose
 ok = OK
 
 # The title of the dialog that says saving, opening or recovering failed.
@@ -93,6 +94,11 @@ files-in = Files in { $folder }
 no-files = No files here.
 # The text field in Dovetail's own file dialog, where a path is typed.
 file-field = File
+# The same three, when the dialog chooses a folder: the list of the folders
+# in $folder, what is shown when it has none, and the text field.
+folders-in = Folders in { $folder }
+no-folders = No folders here.
+folder-field = Folder
 
 # A task's progress line: what it is doing, then how much is done, such
 # as "Checking parts (40%)".

@@ -5,7 +5,7 @@
 | ID | M11 |
 | Status | In progress |
 | Depends on | M08 |
-| Last updated | 2026-12-29 |
+| Last updated | 2026-12-30 |
 
 ## Summary
 
@@ -15,6 +15,7 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 
 - **In:** document state outside widget state, changed only through commands.
 - **In:** Save, Save As and Open, with file dialogs.
+- **In:** a dialog that chooses a folder, for any application.
 - **In:** tracking unsaved changes, and a question before closing without saving.
 - **In:** automatic snapshots and recovery after a crash.
 - **In:** long-running work with progress and cancel (general, in `dovetail-core`).
@@ -67,14 +68,29 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 - **Rejected:** more levels, such as macOS's utility class: measured, it slowed frames as much as the default.
 - **Rejected:** a low nice value on Linux: it cannot be raised again either, and gives way less.
 
+### D0063 — A folder is chosen with a third kind of file dialog (Proposed, 2026-12-30)
+
+- **Decision:** `FileDialogKind` gains `Folder`, made with `FileDialog::choose_folder`. It goes through `show_file_dialog` and the same `FileDialogs` host as the others (D0017), and its answer is the folder's path.
+- **Decision:** the dialogs are the system's own: `NSOpenPanel` on macOS, `zenity --directory` or `kdialog --getexistingdirectory` on Linux, and `IFileOpenDialog` on Windows, called through COM. Open and Save on Windows stay as they are.
+- **Decision:** the dialog that `dovetail-documents` draws chooses folders too. An application shows it with `Question::ChooseFile` when `show_file_dialog` gives `NoDialog`.
+- **Decision:** a name and filters are ignored for a folder.
+- **Why:** an application that writes several files, or works on a whole folder, had no way to ask where.
+- **Consequences:** code that matches on every `FileDialogKind` must add the new one.
+- **Consequences:** `zenity` gives a typed path even when no folder is there, so an application makes the folder if it is missing before writing in it.
+- **Consequences:** an application with no `DocumentFrame` has no drawn dialog to fall back on, as with Open and Save.
+- **Rejected:** a function and host of its own: the same title, start folder and answer, and every host and test would need a second one.
+- **Rejected:** `SHBrowseForFolderW` on Windows: a small tree with no place to type a path, which Microsoft advises against.
+- **Rejected:** moving Open and Save on Windows to `IFileOpenDialog` too: they work, and it would need checking by hand again.
+
 ## Built
 
 - `crates/dovetail-core/src/task.rs`: `spawn_task` with `TaskContext` (progress, is-cancelled, sleep until cancelled); `Task` (cancel; `Task::after` is a timer); `TaskEnd` (done, cancelled, failed on panic); `run_task_messages` runs callbacks on the UI thread. Only the latest progress is kept, so a busy task wakes the UI thread once.
 - `spawn_task_with`, `TaskPriority`, `Task::set_priority` and `TaskContext::priority`; the system's calls are in `crates/dovetail-desktop/src/platform/thread_priority.rs`. Tests: a stand-in for the system in `task.rs`, each system's own class in `thread_priority.rs`, and a real window's task in `dovetail-testing`.
-- `crates/dovetail-core/src/dialogs.rs`: `FileDialogs` host, `FileDialog` (title, folder, name, filters), `show_file_dialog` (says when there is no dialog).
+- `crates/dovetail-core/src/dialogs.rs`: `FileDialogs` host, `FileDialog` (open, save or choose a folder; title, folder, name, filters), `show_file_dialog` (says when there is no dialog).
 - `dovetail-core`: `Element::window_title`, `Element::close_guard`, `CloseGuard::close_now`, `Element::value`, `Role::ProgressBar`, `Role::Dialog`.
 - `crates/dovetail-desktop/src/app/lifecycle.rs`: tasks wake the event loop through its proxy; window titles follow elements after layout; close requests go to the close guard first; windows whose guard calls `close_now` close at the end of the turn; `Context::request_close` closes as the user would.
-- `crates/dovetail-desktop/src/dialogs.rs` and `platform/`: the system file dialogs, with tests of the Linux arguments.
+- `crates/dovetail-desktop/src/dialogs.rs` and `platform/`: the system file dialogs, with tests of the Linux arguments. `platform/windows_folder.rs` chooses folders on Windows; its tests make the system's dialog without showing it.
+- `FilePicker` in `crates/dovetail-documents/src/views.rs` chooses folders when the system has no dialog: `crates/dovetail-documents/tests/choose_folder.rs`. `examples/files` has File > Open Folder, which its self-test runs with a test host.
 - AccessKit: progress bars carry a value 0–100; dialogs are modal.
 - `dovetail-controls`: `ProgressBar`; `Dialog` with `DialogButton`s (first button takes focus, Escape calls `on_cancel`). A long title or message wraps, and so do the reasons and progress messages that the document and print dialogs show (`crates/dovetail-controls/tests/dialog_text.rs`, `crates/dovetail-documents/tests/long_text.rs`).
 - `crates/dovetail-documents/src/document.rs`: `Document<T>` (`edit`; each state numbered, so undoing to the saved state counts as saved), `DocumentFile`, `DocumentKind` (the format), `FileState`, `Question`, `After`. Saving writes `NAME.saving` and renames it over the old file.
@@ -87,12 +103,13 @@ Builds the document lifecycle in `dovetail-documents`: saving and reopening, tra
 ## Left to do
 
 - [ ] Check by hand on Windows: the real Open and Save dialogs, both cancelled and with a file chosen (UI Automation cannot reach the dialog's name box). Then set the milestone Done.
+- [ ] Check by hand on Windows and macOS (Linux passed, with `zenity`, with `kdialog` and with the drawn dialog): File > Open Folder in `examples/files`, cancelled, with a folder chosen, with a new folder made in the dialog, and a second time, when it starts in the folder chosen before.
 
 ## Notes
 
 - The slower frames that led to D0057 were measured on macOS only. Windows and Linux have not been measured, nor how much longer background work takes.
 - System file dialogs run their own loop while open; winit holds back events meanwhile. If this goes wrong on a system, show the dialog from the next turn of the event loop.
-- The drawn file dialog is tested without a window but has not been seen on a Linux system without `zenity` or `kdialog`.
+- The drawn dialog has been seen choosing a folder on a Linux system without `zenity` or `kdialog`, but not opening or saving a file there.
 - The crash test kills only a child process it started, which writes only in its own temporary folder.
 
 ## Follow-up
