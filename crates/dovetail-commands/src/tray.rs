@@ -26,6 +26,28 @@ impl Drop for Shown {
   }
 }
 
+/// An item as the system's tray menus take it: they show no icons or
+/// shortcuts.
+fn plain(item: MenuItemSpec) -> MenuItemSpec {
+  match item {
+    MenuItemSpec::Command { id, label, enabled, checked, .. } => {
+      MenuItemSpec::Command {
+        id,
+        label,
+        enabled,
+        key: None,
+        icon: None,
+        checked,
+      }
+    },
+    MenuItemSpec::Submenu(mut menu) => {
+      menu.items = menu.items.into_iter().map(plain).collect();
+      MenuItemSpec::Submenu(menu)
+    },
+    MenuItemSpec::Separator => MenuItemSpec::Separator,
+  }
+}
+
 /// An icon in the system tray (Windows and Linux) or the menu bar
 /// (macOS), shown while this component is (M23).
 ///
@@ -64,20 +86,7 @@ pub fn TrayIcon(
     .map(|m| m.items)
     .unwrap_or_default()
     .into_iter()
-    // The system's tray menus show no icons or shortcuts.
-    .map(|item| match item {
-      MenuItemSpec::Command { id, label, enabled, checked, .. } => {
-        MenuItemSpec::Command {
-          id,
-          label,
-          enabled,
-          key: None,
-          icon: None,
-          checked,
-        }
-      },
-      other => other,
-    })
+    .map(plain)
     .collect();
   let spec = TraySpec {
     icon: icon.clone(),

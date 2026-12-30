@@ -5,8 +5,8 @@
 //! - text files dropped on the page open, and others are refused, with
 //!   assistive tools told while files are over it;
 //! - a second copy started with a file hands it to this one and ends;
-//! - the recent files are in order, kept in their file, and open from the
-//!   File menu.
+//! - the recent files are in order, kept in their file, and open from
+//!   File > Open Recent.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -145,14 +145,16 @@ fn steps(
   );
   println!("PASS  the recent files are kept in their file");
   t.click(w, role(Role::MenuItem).label("File"));
+  t.click(w, role(Role::MenuItem).label("Open Recent"));
   let folder = dir.display().to_string();
   t.click(w, role(Role::MenuItem).label(format!("a.txt, in {folder}")));
   expect(
     t,
-    "a recent file opens from the File menu",
+    "a recent file opens from File > Open Recent",
     showing("Alpha"),
   );
   t.click(w, role(Role::MenuItem).label("File"));
+  t.click(w, role(Role::MenuItem).label("Open Recent"));
   t.click(w, role(Role::MenuItem).label("Clear Recent"));
   expect(t, "Clear Recent empties the list", |_| {
     state().recent.is_empty()

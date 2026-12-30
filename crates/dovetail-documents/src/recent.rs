@@ -62,7 +62,8 @@ impl RecentFiles {
   /// be chosen. With no files, one greyed-out item says so. Each file's
   /// item is read out with its name and folder.
   ///
-  /// Add it to a menu with `Menu::list`.
+  /// Add it to a menu with `Menu::list`: the File menu itself, or an Open
+  /// Recent submenu of it, with `Menu::submenu`.
   pub fn menu(
     self,
     on_open: impl Fn(PathBuf) + 'static,

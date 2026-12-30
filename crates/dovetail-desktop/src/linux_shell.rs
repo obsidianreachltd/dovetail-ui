@@ -44,6 +44,9 @@ pub(crate) enum MenuLine {
   Item { label: String, enabled: bool, id: String },
   /// A line between items.
   Separator,
+  /// A menu inside this one (D0060): the text of the item that opens it,
+  /// and its lines. It cannot be opened when there are none.
+  Submenu { label: String, lines: Vec<MenuLine> },
 }
 
 /// The tray icon as the desktop asks for it.
@@ -177,28 +180,95 @@ fn line_properties(line: &MenuLine) -> Vec<(&'static str, Value)> {
       ("type", Value::Str("separator".into())),
       ("visible", Value::Bool(true)),
     ],
+    MenuLine::Submenu { label, lines } => vec![
+      ("label", Value::Str(label.replace('_', "__"))),
+      ("enabled", Value::Bool(!lines.is_empty())),
+      ("visible", Value::Bool(true)),
+      ("children-display", Value::Str("submenu".into())),
+    ],
   }
 }
 
-/// The menu's layout, `(ia{sv}av)`: the root, numbered 0, holding each
-/// line, numbered from 1.
-fn layout(menu: &[MenuLine]) -> Value {
-  let children = menu
-    .iter()
-    .enumerate()
-    .map(|(i, line)| {
-      Value::Variant(Box::new(Value::Struct(vec![
-        Value::I32(i as i32 + 1),
-        Value::dict(line_properties(line)),
-        Value::Array("v".into(), Vec::new()),
-      ])))
-    })
-    .collect();
-  Value::Struct(vec![
-    Value::I32(0),
-    Value::dict(vec![("children-display", Value::Str("submenu".into()))]),
-    Value::Array("v".into(), children),
-  ])
+/// Every line of the menu and of the menus inside it, with its number.
+/// They are numbered from 1, a submenu's lines straight after the item
+/// that opens it.
+fn numbered(menu: &[MenuLine]) -> Vec<(i32, &MenuLine)> {
+  fn add<'a>(
+    menu: &'a [MenuLine],
+    all: &mut Vec<(i32, &'a MenuLine)>,
+  ) {
+    for line in menu {
+      all.push((all.len() as i32 + 1, line));
+      if let MenuLine::Submenu { lines, .. } = line {
+        add(lines, all);
+      }
+    }
+  }
+  let mut all = Vec::new();
+  add(menu, &mut all);
+  all
+}
+
+/// The line with this number.
+fn line_at(
+  menu: &[MenuLine],
+  number: i32,
+) -> Option<&MenuLine> {
+  numbered(menu)
+    .into_iter()
+    .find_map(|(n, line)| (n == number).then_some(line))
+}
+
+/// The layout, `(ia{sv}av)`, of the line numbered `parent`, or of the
+/// whole menu for 0, with the lines inside it `depth` levels down, or all
+/// of them when `depth` is negative. `None` when there is no such line.
+fn layout(
+  menu: &[MenuLine],
+  parent: i32,
+  depth: i32,
+) -> Option<Value> {
+  // `next` is the number of the first line.
+  fn children(
+    lines: &[MenuLine],
+    mut next: i32,
+    depth: i32,
+  ) -> Value {
+    let mut out = Vec::new();
+    for line in lines {
+      if depth == 0 {
+        break;
+      }
+      out.push(Value::Variant(Box::new(one(line, next, depth - 1))));
+      next += 1;
+      if let MenuLine::Submenu { lines, .. } = line {
+        next += numbered(lines).len() as i32;
+      }
+    }
+    Value::Array("v".into(), out)
+  }
+  fn one(
+    line: &MenuLine,
+    number: i32,
+    depth: i32,
+  ) -> Value {
+    let inside: &[MenuLine] = match line {
+      MenuLine::Submenu { lines, .. } => lines,
+      _ => &[],
+    };
+    Value::Struct(vec![
+      Value::I32(number),
+      Value::dict(line_properties(line)),
+      children(inside, number + 1, depth),
+    ])
+  }
+  if parent == 0 {
+    return Some(Value::Struct(vec![
+      Value::I32(0),
+      Value::dict(vec![("children-display", Value::Str("submenu".into()))]),
+      children(menu, 1, depth),
+    ]));
+  }
+  line_at(menu, parent).map(|line| one(line, parent, depth))
 }
 
 const ITEM_INTROSPECTION: &str = r#"<node><interface name="org.kde.StatusNotifierItem">
@@ -265,10 +335,7 @@ fn menu_event(
   if event != "clicked" {
     return;
   }
-  let line = usize::try_from(item - 1)
-    .ok()
-    .and_then(|i| menu.get(i));
-  if let Some(MenuLine::Item { id, enabled: true, .. }) = line {
+  if let Some(MenuLine::Item { id, enabled: true, .. }) = line_at(menu, item) {
     dovetail_core::host::queue_shell_event(ShellEvent::TrayChosen(id.clone()));
   }
 }
@@ -317,7 +384,20 @@ fn answer(
       answer_properties(m, MENU, menu_properties())
     },
     (MENU_PATH, _, Some("GetLayout")) => {
-      Message::reply(m, vec![Value::U32(revision), layout(&tray.menu)])
+      // The desktop may ask for one submenu at a time.
+      let number = |at: usize, or: i32| match m.body.get(at) {
+        Some(Value::I32(n)) => *n,
+        _ => or,
+      };
+      let parent = number(0, 0);
+      match layout(&tray.menu, parent, number(1, -1)) {
+        Some(found) => Message::reply(m, vec![Value::U32(revision), found]),
+        None => Message::error(
+          m,
+          "org.freedesktop.DBus.Error.InvalidArgs",
+          &format!("no item {parent}"),
+        ),
+      }
     },
     (MENU_PATH, _, Some("GetGroupProperties")) => {
       let wanted: Vec<i32> = match m.body.first() {
@@ -330,11 +410,8 @@ fn answer(
           .collect(),
         _ => Vec::new(),
       };
-      let groups = tray
-        .menu
-        .iter()
-        .enumerate()
-        .map(|(i, line)| (i as i32 + 1, line))
+      let groups = numbered(&tray.menu)
+        .into_iter()
         .filter(|(id, _)| wanted.is_empty() || wanted.contains(id))
         .map(|(id, line)| {
           Value::Struct(vec![
@@ -355,14 +432,11 @@ fn answer(
         .get(1)
         .and_then(Value::as_str)
         .unwrap_or_default();
-      let value = usize::try_from(id - 1)
-        .ok()
-        .and_then(|i| tray.menu.get(i))
-        .and_then(|line| {
-          line_properties(line)
-            .into_iter()
-            .find(|(k, _)| *k == name)
-        });
+      let value = line_at(&tray.menu, id).and_then(|line| {
+        line_properties(line)
+          .into_iter()
+          .find(|(k, _)| *k == name)
+      });
       match value {
         Some((_, v)) => Message::reply(m, vec![Value::Variant(Box::new(v))]),
         None => {
@@ -763,9 +837,71 @@ mod tests {
     ]
   }
 
+  fn whole(menu: &[MenuLine]) -> Value {
+    layout(menu, 0, -1).expect("the whole menu")
+  }
+
+  /// The numbers of the lines in a layout, each followed by those inside
+  /// it.
+  fn numbers(layout: &Value) -> Vec<i32> {
+    let Value::Struct(f) = layout else {
+      panic!("a struct");
+    };
+    let (Value::I32(n), Value::Array(_, children)) = (&f[0], &f[2]) else {
+      panic!("a number and an array");
+    };
+    let mut all = vec![*n];
+    for c in children {
+      let Value::Variant(c) = c else {
+        panic!("a variant");
+      };
+      all.extend(numbers(c));
+    }
+    all
+  }
+
+  #[test]
+  fn submenus_are_numbered_in_order_and_given_one_at_a_time() {
+    let item = |id: &str| MenuLine::Item {
+      label: id.into(),
+      enabled: true,
+      id: id.into(),
+    };
+    let menu = vec![
+      item("a"),
+      MenuLine::Submenu {
+        label: "More".into(),
+        lines: vec![
+          item("b"),
+          MenuLine::Submenu {
+            label: "Even more".into(),
+            lines: vec![item("c")],
+          },
+        ],
+      },
+      item("d"),
+    ];
+    assert_eq!(numbers(&whole(&menu)), [0, 1, 2, 3, 4, 5, 6]);
+    assert_eq!(line_at(&menu, 5), Some(&item("c")));
+    assert_eq!(line_at(&menu, 6), Some(&item("d")));
+    assert_eq!(line_at(&menu, 0), None);
+    // One level of the whole menu, and one level of a submenu.
+    assert_eq!(numbers(&layout(&menu, 0, 1).unwrap()), [0, 1, 2, 6]);
+    let more = layout(&menu, 2, 1).unwrap();
+    assert_eq!(numbers(&more), [2, 3, 4]);
+    let Value::Struct(more) = more else {
+      panic!("a struct");
+    };
+    assert_eq!(
+      more[1].get("children-display"),
+      Some(&Value::Str("submenu".into()))
+    );
+    assert_eq!(layout(&menu, 9, -1), None);
+  }
+
   #[test]
   fn the_menu_layout_numbers_lines_from_one() {
-    let Value::Struct(root) = layout(&menu()) else {
+    let Value::Struct(root) = whole(&menu()) else {
       panic!("a struct");
     };
     assert_eq!(root[0], Value::I32(0));
@@ -787,10 +923,10 @@ mod tests {
       "underscores are doubled, or they mark a mnemonic"
     );
     // The whole layout encodes, with dbusmenu's signature.
-    assert_eq!(layout(&menu()).signature(), "(ia{sv}av)");
+    assert_eq!(whole(&menu()).signature(), "(ia{sv}av)");
     let m = Message::reply(
       &Message::call("a", "/", "b", "c", Vec::new()),
-      vec![Value::U32(1), layout(&menu())],
+      vec![Value::U32(1), whole(&menu())],
     );
     let bytes = m.encode(7);
     let back = Message::decode(&bytes).expect("it reads back");

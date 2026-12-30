@@ -58,18 +58,28 @@ pub(crate) fn tray() -> Option<TraySpec> {
   memory_shell().and_then(|m| m.tray())
 }
 
+/// The id of the item labelled `label` in a tray menu or the menus inside
+/// it, and whether it can be chosen.
+fn tray_item(
+  menu: &[MenuItemSpec],
+  label: &str,
+) -> Option<(String, bool)> {
+  menu.iter().find_map(|item| match item {
+    MenuItemSpec::Command { id, label: l, enabled, .. } => {
+      (l == label).then(|| (id.clone(), *enabled))
+    },
+    MenuItemSpec::Submenu(menu) => tray_item(&menu.items, label),
+    MenuItemSpec::Separator => None,
+  })
+}
+
 /// Queues a choice of the tray menu's item labelled `label`.
 #[track_caller]
 pub(crate) fn queue_tray_choice(label: &str) {
   let Some(tray) = tray() else {
     panic!("no tray icon is shown");
   };
-  let found = tray.menu.iter().find_map(|item| match item {
-    MenuItemSpec::Command { id, label: l, enabled, .. } if l == label => {
-      Some((id.clone(), *enabled))
-    },
-    _ => None,
-  });
+  let found = tray_item(&tray.menu, label);
   match found {
     Some((id, true)) => queue_shell_event(ShellEvent::TrayChosen(id)),
     Some((_, false)) => panic!("the tray menu's {label:?} is disabled"),

@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M08 |
-| Status | Done |
+| Status | In progress |
 | Depends on | M06 |
-| Last updated | 2026-12-24 |
+| Last updated | 2026-12-30 |
 
 ## Summary
 
@@ -16,6 +16,7 @@ Builds the shared command system in `dovetail-commands`: a command is defined on
 - **In:** commands with a name, a shortcut, and an enabled state.
 - **In:** menu items, toolbar buttons, shortcuts and command search that all run the same command.
 - **In:** the native menu bar on macOS, and in-window menus elsewhere.
+- **In:** menus inside menus, in every place a menu shows.
 - **In:** an undo and redo stack for edits made through commands.
 - **In:** changeable shortcuts, with conflicts reported.
 - **In:** what these need underneath: layers above the content, focus taken and given back, keys with nothing focused, disabled controls.
@@ -30,14 +31,29 @@ Builds the shared command system in `dovetail-commands`: a command is defined on
 | 3 | Native menus work on macOS, and in-window menus work on Windows and Linux. | Met | macOS checklist by hand 2026-12-08; self-test; Linux by hand 2026-12-08 |
 | 4 | Tests show that edits made through commands can be undone and redone. | Met | `History` unit tests; self-test |
 | 5 | Shortcuts can be changed, and conflicts are reported. | Met | Shortcut unit tests; self-test (Ctrl+Z refused, Ctrl+J works) |
+| 6 | A menu can hold submenus, used with the pointer and the keyboard, and given to the system's menus. | Met | `crates/dovetail-commands/tests/submenus.rs`; tray menu unit tests in `dovetail-desktop`; `example-files --self-test` |
 
 ## Decisions
 
-None with an ID. Settled in the plan:
+Settled in the plan, with no ID:
 
 - macOS menus use Dovetail's own code in `dovetail-desktop/src/platform/macos.rs` through the Objective-C runtime ([D0013](M00-workspace-foundation.md)), not a menu library.
 - Menus and command search are layers inside the window, not separate windows. They cannot pass the window's edges, so they move to fit inside it.
 - A focused text field handles its own keys (Ctrl+Z, Ctrl+C and so on) before the application's commands see them, so Undo in a field undoes the typing.
+
+### D0060 — A menu can hold menus, opened beside their items (Proposed, 2026-12-30)
+
+- **Decision:** `MenuItem::Submenu` holds a `Menu`, so a submenu has a title and the same items as any menu, to any depth. `MenuBar`, `ContextMenu` and `TrayIcon` all take it.
+- **Decision:** with the pointer, a submenu opens when the pointer has rested on its item for 250 ms, or at once with a click. An open submenu closes only when the pointer has rested on another item as long, so it can cross other items on its way in.
+- **Decision:** with the keyboard, Right, Enter or Space opens a submenu with its first item highlighted. Left or Escape closes it. Tab closes every menu. Left and Right swap right to left. Where there is no submenu to open or close, they go along the menu bar as before.
+- **Decision:** a submenu with no items is greyed out. One whose items are all greyed out still opens, so an empty Open Recent can say so.
+- **Decision:** system menus get real submenus: `NSMenu` on macOS, a popup menu in the tray's menu on Windows, and dbusmenu children on Linux.
+- **Why:** a section in a menu, as D0032 used for recent files, works for one short list only.
+- **Consequences:** `RecentFiles::menu` can go in a section, as before, or in an Open Recent submenu. This replaces only D0032's statement that menus have no submenus.
+- **Consequences:** `MenuItem` and `MenuItemSpec` have a new variant, so code that matches on every one must add it.
+- **Consequences:** items in a menu bar's menus are now highlighted under the pointer, as a context menu's were.
+- **Rejected:** opening at once under the pointer: a move towards an open submenu would close it on the way.
+- **Rejected:** following the pointer's direction, as macOS does: more to go wrong, for little over a short wait.
 
 ## Built
 
@@ -57,10 +73,11 @@ None with an ID. Settled in the plan:
 - `crates/dovetail-commands/tests/`: view and state tests (others added by later milestones).
 - `examples/commands`: a list editor with Add, Remove last, Clear, Lock, Undo, Redo, menus, toolbar, command search, and a field that sets Add item's shortcut. `--self-test` runs Add from all four places, undoes and redoes, checks locking disables button and shortcut, and checks a shortcut clash is refused.
 - `tools/access-check/check-menus.ps1`: reads menu bar, menus and toolbar through UI Automation on Windows, sees disabled items, runs an item, opens command search.
+- `crates/dovetail-commands/src/menu.rs`: open menus and their submenus, shared by `MenuBar` and `ContextMenu`: the rows, the pointer and the keys (D0060). `Menu::submenu` adds one. `MenuItemSpec::Submenu` gives one to the system.
 
 ## Left to do
 
-Nothing.
+- [ ] Look at a tray submenu by hand on Windows, macOS and Linux, and a menu bar submenu on macOS (D0060).
 
 ## Notes
 

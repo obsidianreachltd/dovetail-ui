@@ -373,7 +373,7 @@ It:
 
 ## Recent files
 
-`RecentFiles` keeps a list of the files opened and saved, and the system's own list hears of them too, so they appear in the taskbar's or Dock's menu and in the system's recent documents. `RecentFiles::menu` makes the menu items. `use_recent` tells the document to add to the list.
+`RecentFiles` keeps a list of the files opened and saved, and the system's own list hears of them too, so they appear in the taskbar's or Dock's menu and in the system's recent documents. `RecentFiles::menu` makes the menu items. To put them in a menu of their own, as many applications do, give them to a submenu: `.submenu(Menu::new("Open Recent").list(recent.menu(..)))`. `use_recent` tells the document to add to the list.
 
 Keep the list in a file in the application's settings folder, so it lasts between runs. `dovetail::app_settings_dir()` gives the application's own folder on each system, named by the id in its `Cargo.toml`. Its log is there too, so everything it keeps is in one place. Garden Planner's `main` passes it to `App` as `settings`, so the self-test can give a folder of its own.
 
