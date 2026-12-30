@@ -18,6 +18,7 @@ use dovetail_theme::{DisabledLook, Elevation, ElevationLook};
 use std::rc::Rc;
 
 use crate::commands::{CommandInfo, Commands};
+use crate::menu::{Drawn, OpenMenu};
 
 /// Text for things that cannot be used now.
 /// Colours from the nearest theme (M14), named for what they are here.
@@ -38,7 +39,7 @@ fn ink() -> Color {
   theme().colors.on_surface
 }
 /// Quieter text, such as shortcuts.
-fn quiet() -> Color {
+pub(crate) fn quiet() -> Color {
   theme().colors.on_surface_variant
 }
 /// An open menu or command search.
@@ -405,10 +406,11 @@ pub(crate) fn fitting(
   count
 }
 
-/// One menu of a [`MenuBar`]: a title and its items.
+/// One menu of a [`MenuBar`], or a menu inside another: a title and its
+/// items.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Menu {
-  /// The title in the bar.
+  /// The title in the bar, or on the item that opens it.
   pub title: String,
   /// The items, top to bottom.
   pub items: Vec<MenuItem>,
@@ -427,6 +429,9 @@ pub enum MenuItem {
   /// Items made each time the menu opens, such as the recent files
   /// (M21).
   List(MenuList),
+  /// A menu inside this one, opened from an item with its title (D0061).
+  /// One with no items is greyed out.
+  Submenu(Menu),
 }
 
 /// An item that is not a command (M21).
@@ -524,7 +529,7 @@ pub(crate) fn expand(items: &[MenuItem]) -> Vec<MenuItem> {
 }
 
 impl MenuItem {
-  /// True when it can be chosen now.
+  /// True when it can be chosen now, or opened.
   pub(crate) fn can_choose(
     &self,
     commands: Commands,
@@ -532,6 +537,7 @@ impl MenuItem {
     match self {
       MenuItem::Command(id) => commands.is_enabled(id),
       MenuItem::Action(a) => a.enabled,
+      MenuItem::Submenu(menu) => !expand(&menu.items).is_empty(),
       MenuItem::Separator | MenuItem::List(_) => false,
     }
   }
@@ -548,38 +554,6 @@ impl MenuItem {
       MenuItem::Action(a) if a.enabled => a.on_choose.call(()),
       _ => {},
     }
-  }
-}
-
-/// The row for an item that is not a command: drawn as a command's is.
-pub(crate) fn action_row(
-  commands: Commands,
-  action: &MenuAction,
-  lit: bool,
-  close: Option<Signal<Option<usize>>>,
-  marks: bool,
-) -> View {
-  let mut info = CommandInfo::missing("");
-  info.name.clone_from(&action.text);
-  info.enabled = action.enabled;
-  match menu_row(commands, &info, lit, close, marks) {
-    View::Element(e) => {
-      let mut e = (*e).clone();
-      if let Some(label) = &action.label {
-        e.label = Some(label.clone());
-      }
-      if action.enabled {
-        let choose = action.on_choose.clone();
-        e.on_press = Some(Callback::new(move |()| {
-          if let Some(open) = close {
-            open.set(None);
-          }
-          choose.call(());
-        }));
-      }
-      e.into()
-    },
-    other => other,
   }
 }
 
@@ -613,6 +587,54 @@ impl Menu {
     self.items.push(MenuItem::List(list));
     self
   }
+
+  /// Adds a menu inside this one, opened from an item with its title
+  /// (D0061). It takes the same items as any menu, so an Open Recent
+  /// submenu is `.submenu(Menu::new("Open Recent").list(recent))`, and a
+  /// submenu can hold others.
+  ///
+  /// A submenu opened with the keyboard, and a command in it chosen:
+  ///
+  /// ```
+  /// # extern crate dovetail_core as dovetail;
+  /// use dovetail::{NamedKey, Role, View, use_state};
+  /// use dovetail_commands::{Commands, Menu, MenuBar};
+  /// use dovetail_controls::{Column, Text};
+  /// use dovetail_macros::{component, ui};
+  /// use dovetail_testing::{TestUi, role, text};
+  ///
+  /// #[component]
+  /// fn App() -> View {
+  ///   let turned = use_state(|| 0);
+  ///   let commands = use_state(move || {
+  ///     Commands::new().define("turn.left", "Turn left", None, move || {
+  ///       turned.update(|n| *n += 90)
+  ///     })
+  ///   })
+  ///   .get();
+  ///   let turn = Menu::new("Turn").command("turn.left");
+  ///   let menus = vec![Menu::new("Edit").submenu(turn)];
+  ///   ui! {
+  ///     Column {
+  ///       MenuBar { commands: commands, menus: menus }
+  ///       Text { value: format!("turned {}", turned.get()) }
+  ///     }
+  ///   }
+  /// }
+  ///
+  /// let mut ui = TestUi::new(ui! { App {} });
+  /// ui.click(role(Role::MenuItem).label("Edit"));
+  /// ui.key(NamedKey::ArrowRight);
+  /// ui.key(NamedKey::Enter);
+  /// assert!(ui.has(text("turned 90")));
+  /// ```
+  pub fn submenu(
+    mut self,
+    menu: Menu,
+  ) -> Menu {
+    self.items.push(MenuItem::Submenu(menu));
+    self
+  }
 }
 
 /// The id a system menu item that is not a command is chosen by.
@@ -625,43 +647,51 @@ pub(crate) fn model(
   menus: &[Menu],
 ) -> (MenuModel, Vec<MenuAction>) {
   let mut actions = Vec::new();
-  let model = MenuModel {
-    menus: menus
-      .iter()
-      .map(|m| MenuSpec {
-        title: m.title.clone(),
-        items: expand(&m.items)
-          .iter()
-          .filter_map(|item| match item {
-            MenuItem::Separator => Some(MenuItemSpec::Separator),
-            MenuItem::List(_) => None,
-            MenuItem::Action(a) => {
-              actions.push(a.clone());
-              Some(MenuItemSpec::Command {
-                id: format!("{ACTION_ID}{}", actions.len() - 1),
-                label: a.text.clone(),
-                enabled: a.enabled,
-                key: None,
-                icon: None,
-                checked: None,
-              })
-            },
-            MenuItem::Command(id) => {
-              commands.info(id).map(|c| MenuItemSpec::Command {
-                id: c.id,
-                label: c.name,
-                enabled: c.enabled,
-                key: c.shortcut.map(|s| s.menu_key()),
-                icon: c.icon.as_ref().map(menu_icon),
-                checked: c.state.map(CheckState::is_on),
-              })
-            },
-          })
-          .collect(),
-      })
-      .collect(),
-  };
-  (model, actions)
+  let menus = menus
+    .iter()
+    .map(|m| menu_spec(commands, m, &mut actions))
+    .collect();
+  (MenuModel { menus }, actions)
+}
+
+/// One menu, and the menus inside it, as the system takes them.
+fn menu_spec(
+  commands: Commands,
+  menu: &Menu,
+  actions: &mut Vec<MenuAction>,
+) -> MenuSpec {
+  let items = expand(&menu.items)
+    .iter()
+    .filter_map(|item| match item {
+      MenuItem::Separator => Some(MenuItemSpec::Separator),
+      MenuItem::List(_) => None,
+      MenuItem::Submenu(menu) => {
+        Some(MenuItemSpec::Submenu(menu_spec(commands, menu, actions)))
+      },
+      MenuItem::Action(a) => {
+        actions.push(a.clone());
+        Some(MenuItemSpec::Command {
+          id: format!("{ACTION_ID}{}", actions.len() - 1),
+          label: a.text.clone(),
+          enabled: a.enabled,
+          key: None,
+          icon: None,
+          checked: None,
+        })
+      },
+      MenuItem::Command(id) => {
+        commands.info(id).map(|c| MenuItemSpec::Command {
+          id: c.id,
+          label: c.name,
+          enabled: c.enabled,
+          key: c.shortcut.map(|s| s.menu_key()),
+          icon: c.icon.as_ref().map(menu_icon),
+          checked: c.state.map(CheckState::is_on),
+        })
+      },
+    })
+    .collect();
+  MenuSpec { title: menu.title.clone(), items }
 }
 
 /// A command's icon for the system menu bar: 16 points, drawn at twice
@@ -701,32 +731,18 @@ pub(crate) fn menu_icon(icon: &dovetail_image::Icon) -> dovetail::MenuIcon {
   }
 }
 
-/// The items of a menu that can be chosen, by position once its lists
-/// are made.
-fn choosable(
-  commands: Commands,
-  menu: &Menu,
-) -> Vec<usize> {
-  expand(&menu.items)
-    .iter()
-    .enumerate()
-    .filter(|(_, item)| item.can_choose(commands))
-    .map(|(i, _)| i)
-    .collect()
-}
-
 /// Opens menu `index`, with its first item that can be chosen highlighted.
 fn open_menu(
   commands: Commands,
   menus: &[Menu],
   index: usize,
   open: Signal<Option<usize>>,
-  highlight: Signal<Option<usize>>,
+  state: OpenMenu,
 ) {
   let Some(menu) = menus.get(index) else {
     return;
   };
-  highlight.set(choosable(commands, menu).first().copied());
+  state.start(commands, Some(menu));
   open.set(Some(index));
 }
 
@@ -735,8 +751,10 @@ fn open_menu(
 /// the menu titles; choosing one opens its menu below it.
 ///
 /// With the keyboard, F10 opens the first menu; the arrow keys move
-/// between items and menus, Enter chooses, and Escape closes. Items show
-/// their commands' shortcuts, and disabled commands are greyed out.
+/// between items and menus, Enter chooses, and Escape closes. Right opens
+/// a submenu and Left closes it, as does Escape; right to left, the two
+/// arrows swap. Items show their commands' shortcuts, and disabled
+/// commands are greyed out.
 ///
 /// A File menu with Save, chosen with the pointer:
 ///
@@ -799,7 +817,7 @@ pub fn MenuBar(
     return View::Empty;
   }
   let open = use_state(|| None::<usize>);
-  let highlight = use_state(|| None::<usize>);
+  let state = OpenMenu::new();
   // The title under the pointer, and each title's size (M32).
   let hot = use_state(|| None::<usize>);
   let sizes = use_state(Vec::<Size>::new);
@@ -809,7 +827,7 @@ pub fn MenuBar(
       let name = || tr!("command-open-menu-bar");
       commands
         .define("menu.open", name(), Some("F10"), move || {
-          open_menu(commands, &menus, 0, open, highlight)
+          open_menu(commands, &menus, 0, open, state)
         })
         .named_by("menu.open", name);
     });
@@ -833,7 +851,7 @@ pub fn MenuBar(
     let is_open = open_now == Some(i);
     let mut inside = vec![View::text(menu.title.clone())];
     if is_open {
-      inside.push(drop_down(commands, &menus, i, open, highlight));
+      inside.push(drop_down(commands, &menus, i, open, state));
     }
     let toggle = {
       let menus = menus.clone();
@@ -841,7 +859,7 @@ pub fn MenuBar(
         if open.get() == Some(i) {
           open.set(None);
         } else {
-          open_menu(commands, &menus, i, open, highlight);
+          open_menu(commands, &menus, i, open, state);
         }
       })
     };
@@ -853,7 +871,7 @@ pub fn MenuBar(
         if over {
           hot.set(Some(i));
           if open.get().is_some_and(|o| o != i) {
-            open_menu(commands, &menus, i, open, highlight);
+            open_menu(commands, &menus, i, open, state);
           }
         } else if hot.get() == Some(i) {
           hot.set(None);
@@ -952,67 +970,38 @@ fn drop_down(
   menus: &[Menu],
   index: usize,
   open: Signal<Option<usize>>,
-  highlight: Signal<Option<usize>>,
+  state: OpenMenu,
 ) -> View {
   let menu = &menus[index];
-  let lit = highlight.get();
-  let items = expand(&menu.items);
-  let marks = has_marks(commands, &items);
-  let rows: Vec<View> = items
-    .iter()
-    .enumerate()
-    .map(|(i, item)| match item {
-      MenuItem::Separator => Element::new(ElementKind::Box)
-        .style(Style {
-          height: Length::Fixed(1.0),
-          background: bar_colour(),
-          ..Style::default()
-        })
-        .into(),
-      MenuItem::Command(id) => {
-        let info = commands
-          .info(id)
-          .unwrap_or_else(|| CommandInfo::missing(id));
-        menu_row(commands, &info, lit == Some(i), Some(open), marks)
-      },
-      MenuItem::Action(a) => {
-        action_row(commands, a, lit == Some(i), Some(open), marks)
-      },
-      MenuItem::List(_) => View::Empty,
-    })
-    .collect();
+  let drawn = Drawn {
+    commands,
+    state,
+    close: Callback::new(move |()| open.set(None)),
+  };
   // Left and Right swap right to left (M22), as the menus run from the
   // right.
   let direction = dovetail_locale::layout_direction();
   let keys = {
-    let menus = menus.to_vec();
+    let (menus, drawn) = (menus.to_vec(), drawn.clone());
     KeyHandler::new(move |event| {
-      let event = &dovetail_locale::mirror_key(event, direction);
-      menu_key(commands, &menus, index, open, highlight, event)
+      let event = dovetail_locale::mirror_key(event, direction);
+      if drawn.key(&menus[index].items, &event) {
+        return true;
+      }
+      // With no submenu to open or close, they go along the bar.
+      let by = if event.is(NamedKey::ArrowRight) {
+        1
+      } else if event.is(NamedKey::ArrowLeft) {
+        menus.len() - 1
+      } else {
+        return false;
+      };
+      open_menu(commands, &menus, (index + by) % menus.len(), open, state);
+      true
     })
   };
-  Element::new(ElementKind::Column)
-    .style(Style {
-      layer: Some(Layer::Below),
-      min_width: 200.0,
-      padding: Edges::all(4.0),
-      gap: 2.0,
-      align: Align::Stretch,
-      background: menu_background(),
-      border: raised(Elevation::Floating).border,
-      shadow: raised(Elevation::Floating).shadow,
-      radius: theme().shapes.medium.into(),
-      ..Style::default()
-    })
-    .role(Role::Menu)
-    .label(menu.title.clone())
-    .focusable(true)
-    .autofocus(true)
-    .on_key(keys)
-    // Clicks on the menu's own space do nothing, rather than reaching
-    // the title behind it.
-    .on_press(Callback::new(|()| {}))
-    .children(rows)
+  drawn
+    .panel(&menu.items, &menu.title, Layer::Below, keys)
     .into()
 }
 
@@ -1064,18 +1053,16 @@ pub(crate) fn item_role(info: &CommandInfo) -> Role {
   }
 }
 
-/// One item: the command's name and shortcut, highlighted or greyed out.
-/// With `close`, choosing it closes the menu first. With `marks`, it
-/// leaves room for a tick or a dot, which it shows while its command is on
-/// (M25).
-pub(crate) fn menu_row(
-  commands: Commands,
+/// One item: the command's name, then `end` or its shortcut, highlighted
+/// or greyed out. With `marks`, it leaves room for a tick or a dot, which
+/// it shows while its command is on (M25). The caller says what choosing
+/// it does.
+pub(crate) fn item_row(
   info: &CommandInfo,
   lit: bool,
-  close: Option<Signal<Option<usize>>>,
   marks: bool,
-) -> View {
-  let id = info.id.clone();
+  end: Option<View>,
+) -> Element {
   let mut row = Element::new(ElementKind::Row)
     .style(Style {
       padding: Edges::xy(10.0, 5.0),
@@ -1118,86 +1105,25 @@ pub(crate) fn menu_row(
           },
         ])
         .into(),
-      match &info.shortcut {
-        Some(s) => Element::new(ElementKind::Box)
+      match (end, &info.shortcut) {
+        (Some(end), _) => end,
+        (None, Some(s)) => Element::new(ElementKind::Box)
           .style(Style {
             text_color: Some(if info.enabled { quiet() } else { greyed() }),
             ..Style::default()
           })
           .children([View::text(s.to_string())])
           .into(),
-        None => View::Empty,
+        (None, None) => View::Empty,
       },
     ]);
   if let Some(state) = info.state {
     row = row.toggled(state.is_on()).mixed(state.is_mixed());
   }
-  if info.enabled {
-    row = row.on_press(Callback::new(move |()| {
-      if let Some(open) = close {
-        open.set(None);
-      }
-      commands.run(&id);
-    }));
-  } else {
+  if !info.enabled {
     row = row.disabled(true);
   }
-  row.into()
-}
-
-/// The arrow keys, Enter and Escape in an open menu.
-fn menu_key(
-  commands: Commands,
-  menus: &[Menu],
-  index: usize,
-  open: Signal<Option<usize>>,
-  highlight: Signal<Option<usize>>,
-  event: &dovetail::KeyEvent,
-) -> bool {
-  let menu = &menus[index];
-  let all = expand(&menu.items);
-  let items = choosable(commands, menu);
-  let at = highlight
-    .get()
-    .and_then(|h| items.iter().position(|&i| i == h));
-  let step = |forward: bool| {
-    if items.is_empty() {
-      return None;
-    }
-    Some(match (at, forward) {
-      (None, true) => items[0],
-      (None, false) => items[items.len() - 1],
-      (Some(p), true) => items[(p + 1) % items.len()],
-      (Some(p), false) => items[(p + items.len() - 1) % items.len()],
-    })
-  };
-  match &event.key {
-    KeyCode::Named(NamedKey::ArrowDown) => highlight.set(step(true)),
-    KeyCode::Named(NamedKey::ArrowUp) => highlight.set(step(false)),
-    KeyCode::Named(NamedKey::ArrowRight) => {
-      open_menu(commands, menus, (index + 1) % menus.len(), open, highlight)
-    },
-    KeyCode::Named(NamedKey::ArrowLeft) => open_menu(
-      commands,
-      menus,
-      (index + menus.len() - 1) % menus.len(),
-      open,
-      highlight,
-    ),
-    KeyCode::Named(NamedKey::Escape | NamedKey::Tab) => open.set(None),
-    KeyCode::Named(NamedKey::Enter | NamedKey::Space) => {
-      if let Some(item) = highlight
-        .get()
-        .and_then(|h| all.get(h))
-        .filter(|i| i.can_choose(commands))
-      {
-        open.set(None);
-        item.choose(commands);
-      }
-    },
-    _ => return false,
-  }
-  true
+  row
 }
 
 /// Command search: Mod+Shift+P (or the `commands.search` command) opens a
@@ -1269,39 +1195,26 @@ pub fn CommandSearch(commands: Commands) -> View {
     .map(|(i, c)| {
       let close = move || open.set(false);
       let id = c.id.clone();
-      let row = menu_row(commands, c, i == at, None, marks);
+      let mut row = item_row(c, i == at, marks, None);
+      row.role = Role::ListBoxOption;
       // A result is not selected for being on: its state is told in its
       // description instead (M25).
-      let state = |e: &mut Element| {
-        e.toggled = None;
-        e.description = c.state.map(|s| {
-          if s.is_on() {
-            tr!("state-on")
-          } else {
-            tr!("state-off")
-          }
-        });
-      };
+      row.toggled = None;
+      row.description = c.state.map(|s| {
+        if s.is_on() {
+          tr!("state-on")
+        } else {
+          tr!("state-off")
+        }
+      });
       // Choosing closes the search first.
-      match row {
-        View::Element(e) if c.enabled => {
-          let mut e = (*e).clone();
-          e.role = Role::ListBoxOption;
-          state(&mut e);
-          e.on_press = Some(Callback::new(move |()| {
-            close();
-            commands.run(&id);
-          }));
-          e.into()
-        },
-        View::Element(e) => {
-          let mut e = (*e).clone();
-          e.role = Role::ListBoxOption;
-          state(&mut e);
-          e.into()
-        },
-        other => other,
+      if c.enabled {
+        row.on_press = Some(Callback::new(move |()| {
+          close();
+          commands.run(&id);
+        }));
       }
+      View::from(row)
     })
     .collect();
   // The keys search again, as the query may have changed since this

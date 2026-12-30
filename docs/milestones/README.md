@@ -21,7 +21,7 @@ IDs are not the order of work: "Depends on" is. New Mnn milestones may be added 
 | [M05](M05-cli-and-rebuild-loop.md) | CLI and rebuild loop | Done | M04 | 5/5 |
 | [M06](M06-text-and-input.md) | Text and input | In progress | M04 | 6/7 |
 | [M07](M07-accessibility.md) | Accessibility | In progress | M06 | 4/5 |
-| [M08](M08-commands-and-undo.md) | Commands and undo | Done | M06 | 5/5 |
+| [M08](M08-commands-and-undo.md) | Commands and undo | In progress | M06 | 6/6 |
 | [M09](M09-custom-gpu-canvas.md) | Custom GPU canvas | In progress | M06 | 5/5 |
 | [M10](M10-docking.md) | Docking | In progress | M08 | 6/6 |
 | [M11](M11-documents.md) | Documents | In progress | M08 | 5/5 |
@@ -131,3 +131,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0057 | A task may run in the background, so that it does not slow painting | Accepted | [M11](M11-documents.md) |
 | D0058 | The user asks to close a panel, and the application closes it | Proposed | [M10](M10-docking.md) |
 | D0059 | Floating panels stay in front of the main window | Proposed | [M10](M10-docking.md) |
+| D0061 | A menu can hold menus, opened beside their items | Proposed | [M08](M08-commands-and-undo.md) |

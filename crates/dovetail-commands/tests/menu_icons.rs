@@ -70,7 +70,7 @@ fn icons_reach_the_system_menu_bar() {
     .iter()
     .map(|item| match item {
       MenuItemSpec::Command { icon, .. } => icon.clone(),
-      MenuItemSpec::Separator => None,
+      MenuItemSpec::Separator | MenuItemSpec::Submenu(_) => None,
     })
     .collect();
   let save = icons[0].as_ref().expect("Save has an icon");

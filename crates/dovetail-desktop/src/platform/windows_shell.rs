@@ -238,6 +238,7 @@ const NIIF_INFO: u32 = 0x01;
 const NOTIFYICON_VERSION_4: u32 = 4;
 const MF_STRING: u32 = 0;
 const MF_GRAYED: u32 = 0x01;
+const MF_POPUP: u32 = 0x10;
 const MF_SEPARATOR: u32 = 0x800;
 const TPM_RIGHTBUTTON: u32 = 0x02;
 const TPM_NONOTIFY: u32 = 0x80;
@@ -538,6 +539,48 @@ thread_local! {
   static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
 }
 
+/// Adds `entries` to `menu`, with a menu of its own for each submenu.
+///
+/// # Safety
+///
+/// `menu` is a menu made with `CreatePopupMenu` and not destroyed.
+unsafe fn fill_menu(
+  menu: Handle,
+  entries: &[MenuEntry],
+) {
+  for entry in entries {
+    // SAFETY: the caller gives a live menu, and each text lives through
+    // the call that copies it. A submenu's handle goes to the menu it is
+    // added to, which destroys it; one that could not be added is
+    // destroyed here.
+    unsafe {
+      match entry {
+        MenuEntry::Item { id, text, enabled } => {
+          let text = wide(text);
+          let flags = MF_STRING | if *enabled { 0 } else { MF_GRAYED };
+          AppendMenuW(menu, flags, *id as usize, text.as_ptr());
+        },
+        MenuEntry::Separator => {
+          AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        },
+        MenuEntry::Submenu { text, entries } => {
+          let inner = CreatePopupMenu();
+          if inner.is_null() {
+            continue;
+          }
+          fill_menu(inner, entries);
+          let text = wide(text);
+          let grey = if entries.is_empty() { MF_GRAYED } else { 0 };
+          let flags = MF_STRING | MF_POPUP | grey;
+          if AppendMenuW(menu, flags, inner as usize, text.as_ptr()) == 0 {
+            DestroyMenu(inner);
+          }
+        },
+      }
+    }
+  }
+}
+
 /// Shows the tray icon's menu where the pointer is, and gives the chosen
 /// entry's id.
 fn show_menu(
@@ -553,18 +596,7 @@ fn show_menu(
     if menu.is_null() {
       return None;
     }
-    for entry in entries {
-      match entry {
-        MenuEntry::Item { id, text, enabled } => {
-          let text = wide(text);
-          let flags = MF_STRING | if *enabled { 0 } else { MF_GRAYED };
-          AppendMenuW(menu, flags, *id as usize, text.as_ptr());
-        },
-        MenuEntry::Separator => {
-          AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        },
-      }
-    }
+    fill_menu(menu, entries);
     let mut point = Point::default();
     GetCursorPos(&mut point);
     SetForegroundWindow(window);
