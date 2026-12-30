@@ -44,7 +44,7 @@ dovetail-session    core, layout, locale
 dovetail-render     core, image, layout, text
 dovetail-controls   core, image, locale, macros, text, theme
 dovetail-commands   core, controls, image, locale, macros, theme
-dovetail-docking    core, image, locale, macros, theme
+dovetail-docking    core, controls, image, locale, macros, theme
 dovetail-documents  core, commands, controls, locale, macros, theme
 dovetail-data       core, commands, controls, image, locale, macros, theme
 dovetail-richtext   core, commands, controls, image, locale, macros, text, theme

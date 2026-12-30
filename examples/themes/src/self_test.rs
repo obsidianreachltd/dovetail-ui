@@ -209,10 +209,18 @@ fn check(
     },
   }
   let corners = t.dock_look().radius;
-  let bars: Vec<_> = boxes
-    .iter()
-    .filter_map(element)
-    .filter(|e| e.role == Role::TabList)
+  // A bar is the element round its tabs that has the fill: the nearest
+  // before them, as parents come first.
+  let fill = t.tab_look().bar;
+  let bars: Vec<_> = (0..boxes.len())
+    .filter(|&i| element(&boxes[i]).is_some_and(|e| e.role == Role::TabList))
+    .filter_map(|i| {
+      boxes[..i]
+        .iter()
+        .rev()
+        .filter_map(element)
+        .find(|e| e.style.background == fill)
+    })
     .map(|e| e.style.radius)
     .collect();
   if bars.is_empty()

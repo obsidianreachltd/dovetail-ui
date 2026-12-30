@@ -11,7 +11,7 @@ use dovetail_theme::{DisabledLook, Elevation, MenuLook, TextFieldLook};
 
 /// The next option after `from` whose text starts with `letter`, ignoring
 /// case, going round to the start: typing a letter again moves on.
-fn by_letter(
+pub(crate) fn by_letter(
   options: &[String],
   from: Option<usize>,
   letter: &str,

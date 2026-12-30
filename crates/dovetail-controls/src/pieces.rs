@@ -8,9 +8,11 @@ use dovetail::{
   use_state,
 };
 use dovetail_locale::tr;
-use dovetail_macros::component;
+use dovetail_macros::{component, ui};
 use dovetail_theme::theme;
 use dovetail_theme::{MenuLook, TabLook};
+
+use crate::TabStrip;
 
 /// A bar along the bottom of a window that shows what is going on, such
 /// as the state of a document or the place of the pointer. Put it last in
@@ -196,6 +198,10 @@ pub fn Collapsible(
 /// Clicking a tab calls `on_change` with its position, and the component
 /// that owns the choice updates `selected`. Tab reaches the chosen tab, and
 /// the arrow keys, Home and End choose another, as on every system.
+///
+/// When the tabs are wider than the bar, a button at its end lists those
+/// that do not fit, to choose from (D0059). The chosen tab always comes
+/// into view.
 #[component]
 pub fn Tabs(
   tabs: Vec<String>,
@@ -214,6 +220,25 @@ pub fn Tabs(
   let owner = current_component();
   let target =
     move |i: usize| FocusTarget::named(&format!("dovetail.tab.{owner:?}.{i}"));
+  // Left and Right swap right to left (M22).
+  let direction = dovetail_locale::layout_direction();
+  let change = on_change.clone();
+  let keys = KeyHandler::new(move |event| {
+    let event = &dovetail_locale::mirror_key(event, direction);
+    if count == 0 {
+      return false;
+    }
+    let next = match &event.key {
+      KeyCode::Named(NamedKey::ArrowRight) => (selected + 1) % count,
+      KeyCode::Named(NamedKey::ArrowLeft) => (selected + count - 1) % count,
+      KeyCode::Named(NamedKey::Home) => 0,
+      KeyCode::Named(NamedKey::End) => count - 1,
+      _ => return false,
+    };
+    change.call(next);
+    target(next).focus();
+    true
+  });
   let row: Vec<View> = tabs
     .iter()
     .enumerate()
@@ -251,6 +276,7 @@ pub fn Tabs(
         .toggled(on)
         .focusable(on)
         .focus_target(target(i))
+        .on_key(keys.clone())
         .on_hover(Callback::new(move |over| {
           if over {
             hovered.set(Some(i));
@@ -271,41 +297,29 @@ pub fn Tabs(
         .into()
     })
     .collect();
-  // Left and Right swap right to left (M22).
-  let direction = dovetail_locale::layout_direction();
-  let keys = KeyHandler::new(move |event| {
-    let event = &dovetail_locale::mirror_key(event, direction);
-    if count == 0 {
-      return false;
-    }
-    let next = match &event.key {
-      KeyCode::Named(NamedKey::ArrowRight) => (selected + 1) % count,
-      KeyCode::Named(NamedKey::ArrowLeft) => (selected + count - 1) % count,
-      KeyCode::Named(NamedKey::Home) => 0,
-      KeyCode::Named(NamedKey::End) => count - 1,
-      _ => return false,
-    };
-    on_change.call(next);
-    target(next).focus();
-    true
-  });
+  // Tabs that do not fit stay inside the bar, which scrolls to the chosen
+  // one and lists the rest (D0059).
   let list: View = Element::new(ElementKind::Row)
     .style(Style {
       width: Length::Fill,
-      gap: 2.0,
-      padding: Edges::all(3.0),
       background: bar,
       radius: t.shapes.medium.into(),
-      // Tabs that do not fit stay inside the bar, which scrolls to the
-      // focused one.
-      clip: true,
-      scroll: true,
-      scrollbars: false,
       ..Style::default()
     })
-    .role(Role::TabList)
-    .on_key(keys)
-    .children(row)
+    .children([ui! {
+      TabStrip {
+        tabs: row,
+        titles: tabs.clone(),
+        icons: icons,
+        current: Some(selected),
+        gap: 2.0,
+        padding: Edges::all(3.0),
+        on_pick: move |i: usize| {
+          on_change.call(i);
+          target(i).focus();
+        },
+      }
+    }])
     .into();
   let panel: View = Element::new(ElementKind::Column)
     .style(Style {

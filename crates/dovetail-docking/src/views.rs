@@ -15,6 +15,7 @@ use dovetail::{
   ValueRange, View, Window, WindowLimits, WindowPlace, WindowProps,
   WindowState, create_signal, start_drag_watched, use_animated, use_state,
 };
+use dovetail_controls::TabStrip;
 use dovetail_image::icons;
 use dovetail_locale::tr;
 use dovetail_macros::{component, ui};
@@ -1668,9 +1669,10 @@ fn DockStack(
   // Left and Right swap right to left (M22).
   let direction = dovetail_locale::layout_direction();
   for (i, panel) in tabs.panels.iter().enumerate() {
-    if preview == Some(Preview::Tab(at.clone(), i)) {
-      bar.push(marker());
-    }
+    // A marker goes with the tab it is before, or after the last.
+    let before = preview == Some(Preview::Tab(at.clone(), i));
+    let after =
+      i + 1 == count && preview == Some(Preview::Tab(at.clone(), count));
     let shown = *panel == active;
     let closable = dock.can_close(panel);
     let (click, key_panel, drag_panel, menu_panel) =
@@ -1809,29 +1811,26 @@ fn DockStack(
     } else {
       as_tab(face).children([line, title])
     };
-    bar.push(tab.into());
+    bar.push(if before {
+      View::fragment([marker(), tab.into()])
+    } else if after {
+      View::fragment([tab.into(), marker()])
+    } else {
+      tab.into()
+    });
   }
-  if preview == Some(Preview::Tab(at.clone(), count)) {
-    bar.push(marker());
-  }
-  bar.push(
-    Element::new(ElementKind::Box)
-      .style(Style { grow: 1.0, ..Style::default() })
-      .into(),
-  );
   let bar_at = at.clone();
+  let (titles, picked) = (
+    tabs
+      .panels
+      .iter()
+      .map(|p| dock.title(p))
+      .collect::<Vec<_>>(),
+    tabs.panels.clone(),
+  );
   let bar: View = Element::new(ElementKind::Row)
     .style(Style {
       width: Length::Fill,
-      gap: t.spacing.of(0.5),
-      // No room below the tabs, so the chosen one joins its panel.
-      padding: Edges {
-        top: t.spacing.of(1.0),
-        right: t.spacing.of(1.0),
-        bottom: 0.0,
-        left: t.spacing.of(1.0),
-      },
-      align: Align::End,
       background: bar_colour(),
       radius: if island {
         dovetail::Corners::top(look.radius)
@@ -1840,15 +1839,36 @@ fn DockStack(
       },
       ..Style::default()
     })
-    .role(Role::TabList)
-    .label(tr!("tabs"))
     .on_drop(dock.drop_handler(owner("bar", &at), move |_| {
       Some((
         Preview::Tab(bar_at.clone(), count),
         Place::Tabs { stack: bar_at.clone(), index: count },
       ))
     }))
-    .children(bar)
+    // Tabs that do not fit are listed at the bar's end (D0059).
+    .children([ui! {
+      TabStrip {
+        tabs: bar,
+        titles: titles,
+        current: tabs.panels.iter().position(|p| *p == active),
+        label: tr!("tabs"),
+        gap: t.spacing.of(0.5),
+        // No room below the tabs, so the chosen one joins its panel.
+        padding: Edges {
+          top: t.spacing.of(1.0),
+          right: t.spacing.of(1.0),
+          bottom: 0.0,
+          left: t.spacing.of(1.0),
+        },
+        align: Align::End,
+        on_pick: move |i: usize| {
+          if let Some(panel) = picked.get(i) {
+            dock.activate(panel);
+            tab_target(panel).focus();
+          }
+        },
+      }
+    }])
     .into();
 
   // The panel shown, with the preview over it while a tab is dragged

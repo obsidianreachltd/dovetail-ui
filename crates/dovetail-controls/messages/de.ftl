@@ -30,6 +30,7 @@ increase = Erhöhen
 decrease = Verringern
 progress = Fortschritt
 status = Status
+hidden-tabs = Verdeckte Registerkarten
 
 crash-title = { $app } wurde unerwartet beendet
 crash-message = Vor dem Beenden wurde gesichert, was möglich war. Der Bericht unten beschreibt, was schiefging. Damit der Fehler behoben werden kann, kopieren Sie den Bericht und senden Sie ihn an die Entwickler von { $app }.
