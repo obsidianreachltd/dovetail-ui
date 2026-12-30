@@ -47,6 +47,8 @@ use crate::window::{
 ///   they change.
 /// - With `modal`, it blocks input to the window that shows it until it
 ///   closes.
+/// - With `keep_in_front`, it stays in front of the window that shows it,
+///   which still takes input, as a floating panel does.
 /// - Where no window host is installed, as in a plain [`Tree`](crate::Tree),
 ///   it shows nothing and opens nothing.
 #[derive(Debug)]
@@ -80,6 +82,12 @@ pub struct WindowProps {
   pub saved: Option<SavedWindows>,
   /// Blocks input to the window that shows it until it closes.
   pub modal: bool,
+  /// Keeps it in front of the window that shows it, without blocking that
+  /// window (D0059). On Windows it then has no taskbar button and no
+  /// minimise button, and is hidden while that window is minimised. Other
+  /// systems order the two windows as they do any others. It is read when
+  /// the window opens.
+  pub keep_in_front: bool,
   /// Follows the pointer while the drag in progress lasts, held at this
   /// point in its drawing area (M32), as a torn-off dock tab's window
   /// does. See [`follow_drag`](crate::follow_drag).
@@ -102,6 +110,7 @@ impl Default for WindowProps {
       name: None,
       saved: None,
       modal: false,
+      keep_in_front: false,
       follows_drag: None,
       children: Vec::new(),
     }
@@ -259,6 +268,14 @@ impl WindowProps {
     value: bool,
   ) -> Self {
     self.modal = value;
+    self
+  }
+
+  pub fn keep_in_front(
+    mut self,
+    value: bool,
+  ) -> Self {
+    self.keep_in_front = value;
     self
   }
 
@@ -496,6 +513,7 @@ fn opened(
     state,
     on_state,
     modal: props.modal,
+    keep_in_front: props.keep_in_front,
     // The window's components see what this one sees, such as the theme.
     context: current_component(),
     ..WindowRequest::new(
