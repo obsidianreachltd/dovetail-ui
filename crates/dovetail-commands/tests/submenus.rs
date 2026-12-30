@@ -275,7 +275,6 @@ fn escape_closes_one_menu_at_a_time_and_tab_closes_them_all() {
 fn right_and_left_still_go_along_the_bar() {
   let mut ui = app();
   ui.click(item("File"));
-  ui.leave();
   keys(&mut ui, &[Right]);
   assert!(ui.has(menu("Edit")));
   keys(&mut ui, &[Left]);
