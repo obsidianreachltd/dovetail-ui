@@ -5,7 +5,7 @@
 | ID | M09 |
 | Status | In progress |
 | Depends on | M06 |
-| Last updated | 2026-12-23 |
+| Last updated | 2026-12-30 |
 
 ## Summary
 
@@ -45,6 +45,16 @@ Gives applications a canvas element that takes part in layout, clipping, focus a
 - **Rejected:** moves with no button sent to `on_pointer`: handlers there may take any move for a drag.
 - **Rejected:** a place given to `on_hover`: it is told once, when the pointer comes, and changing it breaks every use.
 
+### D0065 — A pinch on macOS comes as the wheel with Ctrl (Proposed, 2026-12-30)
+
+- **Decision:** a trackpad pinch on macOS goes to `on_wheel` as a smooth wheel movement with Ctrl, as Windows sends one. Any other modifier keys held are kept.
+- **Decision:** its distance is the one `Camera::wheel_factor` turns back into the pinch's own scale, so the content follows the fingers.
+- **Decision:** only an element that takes the wheel gets it. A pinch never scrolls.
+- **Decision:** a focused `NumberField` ignores the wheel with Ctrl, so a pinch over it does not step its number.
+- **Why:** an application that zooms on Ctrl and the wheel already handles a pinch on Windows. It now does on macOS with no change.
+- **Consequences:** an application cannot tell a pinch from two fingers moved with Ctrl held.
+- **Rejected:** a handler of its own for a pinch: Windows does not tell a pinch from the wheel, so every application that zooms would need both.
+
 ### Settled in the plan (2026-11-22)
 
 
@@ -60,6 +70,7 @@ Gives applications a canvas element that takes part in layout, clipping, focus a
 - `dovetail-core`: `CanvasSource` and `Element::canvas`; `Element::on_wheel` with `WheelEvent` (says whether movement came in notches); `PointerEvent::button` (middle and right buttons reach elements without clicking or moving focus); `Role::Canvas` (UI Automation reports an image named by the label).
 - `dovetail-layout`: `Layout::wheel_target_at`; an element taking the wheel gets it before any scrolling element.
 - `Element::on_pointer_move` (D0054): `Session::follow_pointer` tells the element that `Layout::pointer_move_target_at` finds. Tests in `crates/dovetail-session/tests/pointer_move.rs` and `crates/dovetail-testing/tests/pointer_move.rs`.
+- `Session::pinch` (D0065): turns a macOS pinch into the wheel with Ctrl. `TestUi::pinch` sends one in tests. Tests in `crates/dovetail-controls/tests/pinch.rs`.
 - `Context::pointer_button` and `Context::wheel_steps`, for self-tests.
 - `crates/dovetail-controls/src/canvas.rs`: `Camera` (`to_world`, `to_screen`, `zoom_at`, `pan`, `fit`, `wheel_factor`) and `SelectionBox` (`rect`, `is_click`, `touches`), with tests.
 - `dovetail-ui`: exports `dovetail::render` and `dovetail::render::wgpu`.
@@ -70,7 +81,8 @@ Gives applications a canvas element that takes part in layout, clipping, focus a
 
 ## Left to do
 
-- [ ] Check by hand on Windows that pan and zoom with a mouse and a trackpad feel smooth. Then set the milestone Done.
+- [ ] Check by hand on Windows that pan and zoom with a mouse and a trackpad feel smooth.
+- [ ] Check by hand on macOS that a pinch zooms `examples/gpu-canvas` about the pointer and follows the fingers (D0065). When both checks pass, set the milestone Done.
 
 ## Notes
 

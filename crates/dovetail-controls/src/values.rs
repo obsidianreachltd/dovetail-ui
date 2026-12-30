@@ -267,7 +267,8 @@ pub fn NumberField(
   let wheel = {
     let on_change = on_change.clone();
     Callback::new(move |w: dovetail::WheelEvent| {
-      if focused.get() && enabled && w.dy != 0.0 {
+      // With Ctrl it is a pinch, or a wish to zoom: not a step.
+      if focused.get() && enabled && w.dy != 0.0 && !w.modifiers.control {
         let steps = if w.dy < 0.0 { 1.0 } else { -1.0 };
         change(&on_change, value, stepped(value, range, steps));
       }

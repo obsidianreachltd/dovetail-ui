@@ -1091,6 +1091,33 @@ impl TestUi {
     used
   }
 
+  /// Pinches on a trackpad over the element `search` finds, as macOS sends
+  /// it (D0065): a `magnification` of 0.1 makes what is under the fingers a
+  /// tenth larger, and less than 0 makes it smaller. An element with
+  /// `on_wheel` gets it as the wheel with Ctrl. True when something used
+  /// it.
+  ///
+  /// # Panics
+  ///
+  /// As [`TestUi::find`].
+  #[track_caller]
+  pub fn pinch(
+    &mut self,
+    search: Find,
+    magnification: f32,
+  ) -> bool {
+    let at = self.find(search).centre();
+    if self.blocked_by(self.front_window()).is_some() {
+      return false;
+    }
+    self.session.set_pointer(at.into());
+    let used = self
+      .session
+      .pinch(magnification, Modifiers::default());
+    self.update();
+    used
+  }
+
   // The keyboard.
 
   /// Gives keyboard focus to the element `search` finds, as an assistive
