@@ -15,11 +15,17 @@ use dovetail_locale::tr;
 use crate::error::{DocumentError, FormatError};
 use crate::recent::RecentFiles;
 use crate::recovery::{Recovered, Recovery, Snapshots};
+use crate::saving::{Saves, Then};
 
 /// Turns a document into bytes, or says why it cannot be saved.
 type ToBytes<T> = Rc<dyn Fn(&T) -> Result<Vec<u8>, FormatError>>;
 /// Reads a document from bytes, or says what is wrong with them.
 type FromBytes<T> = Rc<dyn Fn(&[u8]) -> Result<T, FormatError>>;
+/// Makes a document's bytes on a task's thread, from a copy it holds.
+pub(crate) type TaskBytes =
+  Box<dyn FnOnce() -> Result<Vec<u8>, FormatError> + Send>;
+/// Copies a document for a task's thread.
+type ForTask<T> = Rc<dyn Fn(&T) -> TaskBytes>;
 
 /// What a kind's `to_bytes` gives: the bytes to save, or a `Result` when
 /// the document may have to refuse. Its error can be any error type, or a
@@ -77,6 +83,7 @@ pub struct DocumentKind<T> {
   new: Rc<dyn Fn() -> T>,
   to_bytes: ToBytes<T>,
   from_bytes: FromBytes<T>,
+  for_task: Option<ForTask<T>>,
 }
 
 impl<T> std::fmt::Debug for DocumentKind<T> {
@@ -157,7 +164,76 @@ impl<T> DocumentKind<T> {
       new: Rc::new(new),
       to_bytes: Rc::new(move |data| to_bytes(data).into_saved()),
       from_bytes: Rc::new(move |bytes| from_bytes(bytes).map_err(Into::into)),
+      for_task: None,
     }
+  }
+
+  /// Saves on a task's thread, so that a large document does not stop the
+  /// window (D0066). Without it, Save makes the bytes and writes the file
+  /// on the UI thread.
+  ///
+  /// `copy` runs on the UI thread. It takes what is to be saved from the
+  /// document, and gives a closure that makes the bytes on the task's
+  /// thread. That closure must give what `to_bytes` gives, or refuse as it
+  /// does. The copy should be cheap: keep large parts that seldom change in
+  /// an [`Arc`], which every copy of the document then shares.
+  ///
+  /// [`DocumentFile::save`], [`DocumentFile::save_as`], the commands and the
+  /// recovery copies written once edits stop then use a task. They return
+  /// before the file is written:
+  ///
+  /// - the document has unsaved changes until the save ends, and
+  ///   [`DocumentFile::is_saving`] says that one is running;
+  /// - the user can go on editing, and edits made meanwhile stay unsaved;
+  /// - closing, New and Open, when asked for through the document, wait for
+  ///   the save, and do not happen if it fails.
+  ///
+  /// [`DocumentFile::save_to`], [`DocumentFile::write_snapshot`] and the
+  /// copy written after a panic still use `to_bytes` where they are called.
+  ///
+  /// ```
+  /// use std::sync::Arc;
+  /// use dovetail_documents::DocumentKind;
+  ///
+  /// /// A picture. Copies share its pixels.
+  /// #[derive(Clone, Default)]
+  /// struct Picture {
+  ///   pixels: Arc<Vec<u8>>,
+  /// }
+  ///
+  /// fn pictures() -> DocumentKind<Picture> {
+  ///   DocumentKind::new(
+  ///     "Picture",
+  ///     &["pixels"],
+  ///     Picture::default,
+  ///     |picture: &Picture| picture.pixels.to_vec(),
+  ///     |bytes| -> Result<Picture, String> {
+  ///       Ok(Picture { pixels: Arc::new(bytes.to_vec()) })
+  ///     },
+  ///   )
+  ///   .for_task(|picture| {
+  ///     let picture = picture.clone();
+  ///     move || picture.pixels.to_vec()
+  ///   })
+  /// }
+  /// # use dovetail_documents::Document;
+  /// # let (_tree, doc) = dovetail_documents::owned(|| Document::new(pictures()));
+  /// # assert!(!doc.file().is_saving());
+  /// ```
+  #[must_use]
+  pub fn for_task<W, B>(
+    mut self,
+    copy: impl Fn(&T) -> W + 'static,
+  ) -> DocumentKind<T>
+  where
+    W: FnOnce() -> B + Send + 'static,
+    B: IntoSaved,
+  {
+    self.for_task = Some(Rc::new(move |data| {
+      let to_bytes = copy(data);
+      Box::new(move || to_bytes().into_saved())
+    }));
+    self
   }
 }
 
@@ -189,29 +265,33 @@ pub enum Question {
 }
 
 /// The type-free parts of a document, which views and commands work with.
-struct Ops {
+pub(crate) struct Ops {
   bytes: Rc<dyn Fn() -> Result<Vec<u8>, FormatError>>,
+  /// Copies the data for a task to save, when the kind can (D0066).
+  pub(crate) for_task: Option<Rc<dyn Fn() -> TaskBytes>>,
   load: FromBytes<()>,
   reset: Rc<dyn Fn()>,
 }
 
 /// The file side of a document, without its data's type.
 pub struct FileState {
-  kind: String,
+  pub(crate) kind: String,
   extensions: Vec<String>,
-  path: Option<PathBuf>,
+  pub(crate) path: Option<PathBuf>,
   /// Names the document's state now: each edit gives a new one, and undo
   /// gives back the one before.
-  version: u64,
+  pub(crate) version: u64,
   /// The version last saved or opened.
-  saved: u64,
+  pub(crate) saved: u64,
   next: u64,
-  ops: Ops,
+  pub(crate) ops: Ops,
+  /// The saves on tasks (D0066).
+  pub(crate) saves: Saves,
   history: History,
   guard: CloseGuard,
   question: Option<Question>,
   recovery: Option<Recovery>,
-  snapshots: Option<Snapshots>,
+  pub(crate) snapshots: Option<Snapshots>,
   /// Writes a snapshot if the program panics, while there is recovery
   /// (M29).
   rescue: Option<dovetail::Rescue>,
@@ -219,7 +299,7 @@ pub struct FileState {
   recent: Option<RecentFiles>,
   /// The component that made the document. Its timers belong to it, not
   /// to whichever component's handler edited it (M36, D0046).
-  owner: Option<ComponentId>,
+  pub(crate) owner: Option<ComponentId>,
 }
 
 impl std::fmt::Debug for FileState {
@@ -267,7 +347,7 @@ impl std::fmt::Debug for FileState {
 /// # std::fs::remove_file(&path).unwrap();
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DocumentFile(Signal<FileState>);
+pub struct DocumentFile(pub(crate) Signal<FileState>);
 
 /// A document: data of type `T`, kept outside every widget, and changed
 /// only with [`Document::edit`], which makes an undoable step. It is a
@@ -341,8 +421,12 @@ impl<T: Clone + 'static> Document<T> {
     let ops = {
       let (to_bytes, from_bytes, new) =
         (kind.to_bytes, kind.from_bytes, kind.new);
+      let for_task = kind.for_task.map(|copy| {
+        Rc::new(move || data.map(|d| copy(d))) as Rc<dyn Fn() -> TaskBytes>
+      });
       Ops {
         bytes: Rc::new(move || data.map(|d| to_bytes(d))),
+        for_task,
         load: Rc::new(move |bytes| {
           let value = from_bytes(bytes)?;
           data.set(value);
@@ -359,6 +443,7 @@ impl<T: Clone + 'static> Document<T> {
       saved: 0,
       next: 1,
       ops,
+      saves: Saves::default(),
       history: History::new(),
       guard: CloseGuard::new(),
       question: None,
@@ -544,8 +629,9 @@ impl DocumentFile {
     self.changed();
   }
 
-  /// Saves to `path`, which then becomes the document's file. Nothing
-  /// changes when it fails.
+  /// Saves to `path` before it returns, whatever the kind's
+  /// [`for_task`](DocumentKind::for_task). The file then becomes the
+  /// document's. Nothing changes when it fails.
   ///
   /// # Errors
   ///
@@ -560,13 +646,17 @@ impl DocumentFile {
       path: path.to_owned(),
       source: Arc::from(e),
     })?;
-    dovetail::write_whole(path, &bytes).map_err(|e| DocumentError::Save {
-      path: path.to_owned(),
-      source: Arc::new(e),
-    })?;
+    let (number, order) = self.new_save();
+    order
+      .write(path, number, &bytes)
+      .map_err(|e| DocumentError::Save {
+        path: path.to_owned(),
+        source: Arc::new(e),
+      })?;
     self.0.update(|s| {
       s.path = Some(path.to_owned());
       s.saved = s.version;
+      s.saves.settle();
     });
     self.clear_snapshot();
     self.note_recent(path);
@@ -581,7 +671,7 @@ impl DocumentFile {
     self.0.update(|s| s.recent = Some(recent));
   }
 
-  fn note_recent(
+  pub(crate) fn note_recent(
     self,
     path: &Path,
   ) {
@@ -641,6 +731,8 @@ impl DocumentFile {
       s.path = path;
       s.version = version;
       s.saved = version;
+      // Saves still running are of the document that was here before.
+      s.saves.settle();
     });
     self.history().clear();
     self.clear_snapshot();
@@ -673,12 +765,15 @@ impl DocumentFile {
     self.history().add_commands(commands)
   }
 
-  /// Does `after` now, or asks first when there are unsaved changes.
+  /// Does `after` now, or asks first when there are unsaved changes. While
+  /// those changes are being saved, it waits for the save instead.
   pub fn ask(
     self,
     after: After,
   ) {
-    if self.is_dirty() {
+    if self.is_saving() && (!self.is_dirty() || self.is_saving_this()) {
+      self.after_saves(Then::Ask(after));
+    } else if self.is_dirty() {
       self.set_question(Some(Question::Unsaved(after)));
     } else {
       self.carry_out(after);
@@ -688,16 +783,23 @@ impl DocumentFile {
   /// Takes the question away because the user chose to stay: the window
   /// does not close, and the application does not quit.
   pub(crate) fn keep_open(self) {
+    self.0.update(|s| s.saves.then = None);
     self.set_question(None);
     self.close_guard().keep_open();
   }
 
-  /// Does `after`, without asking.
+  /// Does `after`, without asking, once any save that is running ends.
   pub fn carry_out(
     self,
     after: After,
   ) {
     self.set_question(None);
+    if self.is_saving() {
+      // The user asked for that save, so it must not be cut short by the
+      // program ending, nor its failure go unseen.
+      self.after_saves(Then::CarryOut(after));
+      return;
+    }
     match after {
       After::New => self.new_document(),
       After::Open => {
@@ -723,12 +825,14 @@ impl DocumentFile {
   }
 
   /// Saves to the document's file, or asks for one when it has none, and
-  /// then does `after`.
+  /// then does `after`. A failure is shown as a question. When the kind can
+  /// save on a task ([`DocumentKind::for_task`]), this returns before the
+  /// file is written.
   pub fn save(
     self,
     after: Option<After>,
   ) {
-    match self.path() {
+    match self.saving_path().or_else(|| self.path()) {
       Some(path) => self.save_and(&path, after),
       None => self.save_as(after),
     }
@@ -756,6 +860,10 @@ impl DocumentFile {
     path: &Path,
     after: Option<After>,
   ) {
+    if let Some(copy) = self.0.map(|s| s.ops.for_task.clone()) {
+      self.save_on_task(path, copy(), after);
+      return;
+    }
     match self.save_to(path) {
       Ok(()) => match after {
         Some(after) => self.carry_out(after),
@@ -866,7 +974,7 @@ impl DocumentFile {
 
   /// Something changed: snapshots follow. A document without unsaved
   /// changes has none.
-  fn changed(self) {
+  pub(crate) fn changed(self) {
     if self.0.map(|s| s.recovery.is_none()) {
       return;
     }
@@ -905,14 +1013,14 @@ impl DocumentFile {
       t.cancel();
     }
     if write_now {
-      self.write_snapshot();
+      self.write_snapshot_soon();
     } else if let Some(idle) = idle {
       // Owned by the component that made the document, so the snapshot
       // is still written when the panel that edited it goes, as a docked
       // panel does when it moves.
       let owner = self.0.map(|s| s.owner);
       let timer = dovetail::with_owner(owner, || {
-        Task::after(idle, Callback::new(move |()| self.write_snapshot()))
+        Task::after(idle, Callback::new(move |()| self.write_snapshot_soon()))
       });
       self.0.update(|s| {
         if let Some(snaps) = s.snapshots.as_mut() {

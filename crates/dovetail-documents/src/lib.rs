@@ -5,7 +5,8 @@
 //!   data changes only through [`Document::edit`], which makes an undoable
 //!   step, so every edit can be a command.
 //! - [`DocumentKind`] says how the data is written to a file and read back:
-//!   the format is the application's own.
+//!   the format is the application's own. [`DocumentKind::for_task`] saves
+//!   large documents on another thread.
 //! - [`DocumentFile`] knows the document's file and whether it has unsaved
 //!   changes. [`DocumentFile::add_commands`] defines New, Open, Save, Save
 //!   As, Undo and Redo.
@@ -70,6 +71,7 @@ mod document;
 mod error;
 mod recent;
 mod recovery;
+mod saving;
 mod taskbar;
 mod views;
 

@@ -109,6 +109,8 @@ Garden Planner writes plain text, a line for each plant, so a garden file can be
 
 Every garden can be written, so `to_bytes` here gives plain bytes. If your document can hold something its format cannot write, return a `Result` instead, as `from_bytes` does. An error refuses the save: the file on disk is not touched, the changes stay unsaved, and `DocumentFrame` shows the reason. Recovery copies are written the same way, so while a document refuses, the last copy is kept but newer changes are not in it. Refuse only what cannot be written, not work that is merely unfinished.
 
+Saving makes the bytes and writes the file on the UI thread, which is quick for a garden. If your documents can be many megabytes, add `for_task` to the kind. It copies the document, and the bytes are then made and written on another thread, so the window goes on working during a save. The API docs of `DocumentKind::for_task` have an example, and say what changes for your code.
+
 Start the file with a header that names the format and its version, as `dovetail-garden 1` does. When the format changes, the version tells new code how to read old files.
 
 ## The document
