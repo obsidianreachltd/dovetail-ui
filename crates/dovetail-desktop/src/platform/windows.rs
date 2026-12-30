@@ -397,8 +397,9 @@ fn filter_list(filters: &[dovetail_core::FileFilter]) -> Vec<u16> {
   list
 }
 
-/// The system's open and save dialogs (M11, D0017), owned by the window
-/// in front, whose handle `owner` holds.
+/// The system's open and save dialogs (M11, D0017), and its dialog for
+/// choosing a folder (D0063), owned by the window in front, whose handle
+/// `owner` holds.
 pub struct WindowsFileDialogs {
   pub owner: std::rc::Rc<std::cell::Cell<isize>>,
 }
@@ -411,6 +412,11 @@ impl dovetail_core::host::FileDialogs for WindowsFileDialogs {
   ) -> Result<(), dovetail_core::NoDialog> {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
+    if dialog.kind == dovetail_core::FileDialogKind::Folder {
+      let chosen = super::windows_folder::choose(&dialog, self.owner.get())?;
+      done.call(chosen);
+      return Ok(());
+    }
     let open = dialog.kind == dovetail_core::FileDialogKind::Open;
     // Long paths fit: 32,767 characters and the zero.
     let mut file = vec![0u16; 32_768];

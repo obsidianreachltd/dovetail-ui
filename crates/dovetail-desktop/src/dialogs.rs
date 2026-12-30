@@ -26,9 +26,17 @@ impl Program {
   }
 }
 
+/// The name the dialog starts with. A folder is chosen without one.
+fn name(dialog: &FileDialog) -> Option<&String> {
+  dialog
+    .name
+    .as_ref()
+    .filter(|_| dialog.kind != FileDialogKind::Folder)
+}
+
 /// Where the dialog starts: the folder and the name, joined.
 fn start(dialog: &FileDialog) -> Option<PathBuf> {
-  match (&dialog.folder, &dialog.name) {
+  match (&dialog.folder, name(dialog)) {
     (Some(f), Some(n)) => Some(f.join(n)),
     (Some(f), None) => Some(f.clone()),
     (None, Some(n)) => Some(PathBuf::from(n)),
@@ -54,6 +62,11 @@ pub(crate) fn arguments(
   dialog: &FileDialog,
 ) -> Vec<String> {
   let save = dialog.kind == FileDialogKind::Save;
+  // Neither program takes filters when choosing a folder.
+  let filters: &[FileFilter] = match dialog.kind {
+    FileDialogKind::Folder => &[],
+    _ => &dialog.filters,
+  };
   let mut args = Vec::new();
   match program {
     Program::Zenity => {
@@ -63,15 +76,18 @@ pub(crate) fn arguments(
         args.push("--save".to_owned());
         args.push("--confirm-overwrite".to_owned());
       }
+      if dialog.kind == FileDialogKind::Folder {
+        args.push("--directory".to_owned());
+      }
       if let Some(start) = start(dialog) {
         let mut s = start.display().to_string();
         // zenity opens a folder only when its name ends in a slash.
-        if dialog.name.is_none() && !s.ends_with('/') {
+        if name(dialog).is_none() && !s.ends_with('/') {
           s.push('/');
         }
         args.push(format!("--filename={s}"));
       }
-      for f in &dialog.filters {
+      for f in filters {
         args.push(format!("--file-filter={} | {}", f.name, patterns(f)));
       }
     },
@@ -79,10 +95,10 @@ pub(crate) fn arguments(
       args.push("--title".to_owned());
       args.push(dialog.title.clone());
       args.push(
-        if save {
-          "--getsavefilename"
-        } else {
-          "--getopenfilename"
+        match dialog.kind {
+          FileDialogKind::Open => "--getopenfilename",
+          FileDialogKind::Save => "--getsavefilename",
+          FileDialogKind::Folder => "--getexistingdirectory",
         }
         .to_owned(),
       );
@@ -90,10 +106,9 @@ pub(crate) fn arguments(
         start(dialog)
           .map_or_else(|| ".".to_owned(), |s| s.display().to_string()),
       );
-      if !dialog.filters.is_empty() {
+      if !filters.is_empty() {
         args.push(
-          dialog
-            .filters
+          filters
             .iter()
             .map(|f| format!("{}|{}", patterns(f), f.name))
             .collect::<Vec<_>>()
@@ -229,6 +244,42 @@ mod tests {
     );
     assert_eq!(args[4], "*.board *.brd|Board files\n*|All files");
     assert_eq!(arguments(Program::Kdialog, &FileDialog::open("O"))[3], ".");
+  }
+
+  #[test]
+  fn folder_arguments() {
+    // A name and filters mean nothing for a folder, so they are left out.
+    let mut choose = dialog();
+    choose.kind = FileDialogKind::Folder;
+    choose.title = "Export to".to_owned();
+    assert_eq!(
+      arguments(Program::Zenity, &choose),
+      [
+        "--file-selection",
+        "--title=Export to",
+        "--directory",
+        "--filename=/home/a/boards/",
+      ]
+    );
+    assert_eq!(
+      arguments(Program::Kdialog, &choose),
+      [
+        "--title",
+        "Export to",
+        "--getexistingdirectory",
+        "/home/a/boards",
+      ]
+    );
+    let anywhere = FileDialog::choose_folder("Export to");
+    assert_eq!(
+      arguments(Program::Zenity, &anywhere),
+      [
+        "--file-selection",
+        "--title=Export to",
+        "--directory"
+      ]
+    );
+    assert_eq!(arguments(Program::Kdialog, &anywhere)[3], ".");
   }
 
   #[test]

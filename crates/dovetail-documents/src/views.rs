@@ -203,8 +203,8 @@ fn start_path(dialog: &FileDialog) -> PathBuf {
     .or_else(|| std::env::current_dir().ok())
     .unwrap_or_default();
   match &dialog.name {
-    Some(name) => folder.join(name),
-    None => folder.join(""),
+    Some(name) if dialog.kind != FileDialogKind::Folder => folder.join(name),
+    _ => folder.join(""),
   }
 }
 
@@ -227,8 +227,27 @@ fn files_in(
   files
 }
 
+/// The folders in `folder`, by name, without those whose names start with
+/// a dot, which are hidden on most systems.
+fn folders_in(folder: &Path) -> Vec<PathBuf> {
+  let Ok(entries) = std::fs::read_dir(folder) else {
+    return Vec::new();
+  };
+  let mut folders: Vec<PathBuf> = entries
+    .flatten()
+    .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+    .map(|e| e.path())
+    .filter(|p| p.is_dir())
+    .collect();
+  folders.sort();
+  folders.truncate(12);
+  folders
+}
+
 /// The file dialog drawn by Dovetail, for systems with none of their own
-/// (D0017): a path to type, and the files in its folder to pick from.
+/// (D0017): a path to type, and the files in its folder to pick from. To
+/// choose a folder (D0063), it lists the folders in the one typed, and a
+/// press goes into one.
 #[component]
 fn FilePicker(
   file: DocumentFile,
@@ -248,13 +267,21 @@ fn FilePicker(
       .map(Path::to_owned)
       .unwrap_or_default()
   };
-  let rows: Vec<View> = files_in(&folder, &dialog)
+  let pick_folder = dialog.kind == FileDialogKind::Folder;
+  let found = if pick_folder {
+    folders_in(&folder)
+  } else {
+    files_in(&folder, &dialog)
+  };
+  let rows: Vec<View> = found
     .into_iter()
     .map(|p| {
       let name = p
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
+      // A folder ends in a separator, so a name can be typed after it.
+      let p = if pick_folder { p.join("") } else { p };
       let shown = p.display().to_string();
       Element::new(ElementKind::Box)
         .style(Style {
@@ -283,9 +310,17 @@ fn FilePicker(
       ..Style::default()
     })
     .role(Role::ListBox)
-    .label(tr!("files-in", folder = folder.display().to_string()))
+    .label(if pick_folder {
+      tr!("folders-in", folder = folder.display().to_string())
+    } else {
+      tr!("files-in", folder = folder.display().to_string())
+    })
     .children(if rows.is_empty() {
-      vec![View::text(tr!("no-files"))]
+      vec![View::text(if pick_folder {
+        tr!("no-folders")
+      } else {
+        tr!("no-files")
+      })]
     } else {
       rows
     })
@@ -295,7 +330,7 @@ fn FilePicker(
       value: path.get(),
       on_change: move |v| path.set(v),
       width: 440.0,
-      label: tr!("file-field"),
+      label: if pick_folder { tr!("folder-field") } else { tr!("file-field") },
     }
   };
   let content: View = Element::new(ElementKind::Column)
@@ -312,6 +347,13 @@ fn FilePicker(
     let done = done.clone();
     move || {
       let mut chosen = PathBuf::from(path.get());
+      if pick_folder {
+        if chosen.is_dir() {
+          file.set_question(None);
+          done.call(Some(chosen));
+        }
+        return;
+      }
       if chosen.as_os_str().is_empty() || chosen.is_dir() {
         return;
       }
@@ -339,7 +381,14 @@ fn FilePicker(
       message: "",
       content: Some(content),
       buttons: vec![
-        DialogButton::new(if save { tr!("save") } else { tr!("open") }, choose),
+        DialogButton::new(
+          match dialog.kind {
+            FileDialogKind::Open => tr!("open"),
+            FileDialogKind::Save => tr!("save"),
+            FileDialogKind::Folder => tr!("choose"),
+          },
+          choose,
+        ),
         DialogButton::new(tr!("cancel"), cancel),
       ],
       on_cancel: move |()| cancel_key(),

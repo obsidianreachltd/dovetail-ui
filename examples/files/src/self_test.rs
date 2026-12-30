@@ -6,17 +6,36 @@
 //!   assistive tools told while files are over it;
 //! - a second copy started with a file hands it to this one and ends;
 //! - the recent files are in order, kept in their file, and open from
-//!   File > Open Recent.
+//!   File > Open Recent;
+//! - File > Open Folder asks for a folder and lists its text files. The
+//!   test answers the dialog.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dovetail::Role;
+use dovetail::host::{FileDialogs, set_file_dialogs};
+use dovetail::{Callback, FileDialog, FileDialogKind, NoDialog, Role};
 use dovetail_testing::windows::{TestWindow, TestWindows};
 use dovetail_testing::{label, role};
 
 use crate::{RECENT_FILE, STATE, State};
+
+/// File dialogs that choose this folder, when asked for one.
+struct ChooseFolder(PathBuf);
+
+impl FileDialogs for ChooseFolder {
+  fn show(
+    &self,
+    dialog: FileDialog,
+    done: Callback<Option<PathBuf>>,
+  ) -> Result<(), NoDialog> {
+    assert_eq!(dialog.kind, FileDialogKind::Folder);
+    done.call(Some(self.0.clone()));
+    Ok(())
+  }
+}
 
 fn state() -> State {
   STATE.get().expect("the app is built")
@@ -159,6 +178,22 @@ fn steps(
   expect(t, "Clear Recent empties the list", |_| {
     state().recent.is_empty()
   });
+
+  // A folder.
+  set_file_dialogs(Some(Rc::new(ChooseFolder(dir.to_owned()))));
+  t.click(w, role(Role::MenuItem).label("File"));
+  t.click(w, role(Role::MenuItem).label("Open Folder..."));
+  expect(t, "File > Open Folder lists the folder's text files", |t| {
+    t.find_all(w, role(Role::Button).label("b.txt"))
+      .len()
+      == 1
+      && t
+        .find_all(w, role(Role::Button).label("c.png"))
+        .is_empty()
+  });
+  t.click(w, role(Role::Button).label("b.txt"));
+  expect(t, "a file in the folder opens", showing("Bravo"));
+  set_file_dialogs(None);
 }
 
 pub fn run() -> ExitCode {

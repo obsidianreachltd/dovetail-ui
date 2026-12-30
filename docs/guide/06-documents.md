@@ -534,7 +534,7 @@ fn export_csv(p: Parts) {
 }
 ```
 
-- **`FileDialog::save`** makes a save dialog with a title. `name` suggests a file name, and `filter` offers only CSV files. `FileDialog::open` makes an open dialog the same way.
+- **`FileDialog::save`** makes a save dialog with a title. `name` suggests a file name, and `filter` offers only CSV files. `FileDialog::open` makes an open dialog the same way, and `FileDialog::choose_folder` one that chooses a folder, for a command that writes several files.
 - **`show_file_dialog`** shows it and returns at once. The callback runs later, with the file chosen, or `None` when the user cancelled. It fails with `NoDialog`, and never calls the callback, when there is no file dialog to show.
 - **`note`** is a new signal in `Parts`, which the status bar shows, so the user sees that the file was written, or why not.
 

@@ -22,6 +22,7 @@ save = Speichern
 dont-save = Nicht speichern
 cancel = Abbrechen
 open = Öffnen
+choose = Auswählen
 ok = OK
 
 failed-title = Ein Fehler ist aufgetreten
@@ -46,6 +47,9 @@ discard = Verwerfen
 files-in = Dateien in { $folder }
 no-files = Hier sind keine Dateien.
 file-field = Datei
+folders-in = Ordner in { $folder }
+no-folders = Hier sind keine Ordner.
+folder-field = Ordner
 
 progress-line = { $message } ({ $percent })
 

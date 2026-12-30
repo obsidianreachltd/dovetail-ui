@@ -230,7 +230,7 @@ A short report, with styled text, a link, an image, a table and a chart, in a pr
 
 `cargo run -p example-files -- notes.txt`
 
-A text viewer. Drop text files on the page from the file manager: it is highlighted while it would take them, its border turns to the theme's error colour while it would not, and it opens the first text file. Start it again with a file while it runs, and the file opens in the running copy, which comes to the front, while the new copy ends. File > Open uses the system's dialog, and the recent files in File > Open Recent are kept between runs in `recent.txt` in the application's settings folder. They also go on the system's recent list: the jump list on Windows, once the file type is registered, the Dock menu on macOS, and a file manager's Recent on Linux.
+A text viewer. Drop text files on the page from the file manager: it is highlighted while it would take them, its border turns to the theme's error colour while it would not, and it opens the first text file. Start it again with a file while it runs, and the file opens in the running copy, which comes to the front, while the new copy ends. File > Open uses the system's dialog. File > Open Folder uses its dialog for choosing a folder, and lists the folder's text files beside the page. The recent files in File > Open Recent are kept between runs in `recent.txt` in the application's settings folder. They also go on the system's recent list: the jump list on Windows, once the file type is registered, the Dock menu on macOS, and a file manager's Recent on Linux.
 
 Dropping files works on Windows, macOS and X11. Wayland has no file drops yet (D0032).
 

@@ -428,7 +428,7 @@ fn fill(
 ///
 /// `object` must be a live COM object with at least `index + 1` methods,
 /// and `F` that method's signature.
-unsafe fn method<F: Copy>(
+pub(super) unsafe fn method<F: Copy>(
   object: *mut c_void,
   index: usize,
 ) -> F {
@@ -445,7 +445,7 @@ unsafe fn method<F: Copy>(
 /// # Safety
 ///
 /// `object` must be null or a live COM object the caller holds.
-unsafe fn release(object: *mut c_void) {
+pub(super) unsafe fn release(object: *mut c_void) {
   if !object.is_null() {
     // SAFETY: Release is the third method of every COM object.
     unsafe {
