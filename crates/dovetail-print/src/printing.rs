@@ -3,19 +3,22 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use dovetail_commands::Commands;
 use dovetail_core::{
-  Callback, FileDialog, FileFilter, Progress, Signal, Task, TaskEnd,
-  create_signal, show_file_dialog, spawn_task,
+  Callback, FileDialog, FileFilter, Progress, Signal, Size, Task, TaskContext,
+  TaskEnd, create_signal, show_file_dialog, spawn_task, write_whole,
 };
 
 use dovetail_locale::tr;
+use dovetail_text::{Fonts, Language};
 
-use crate::error::PrintError;
+use crate::error::{PdfError, PrintError};
 use crate::host::{PrintJob, PrintOutcome, printer};
 use crate::page::PrintDocument;
-use crate::pages::{Pages, render};
+use crate::pages::{Pages, draw_pages};
 use crate::pdf::{PdfOptions, write_pdf_with};
 use crate::setup::PageSetup;
 
@@ -48,15 +51,63 @@ enum Busy {
   Printing,
 }
 
+/// A document for a task to write: its pages drawn already, or to be drawn
+/// on the task's thread.
+enum Source {
+  Drawn(PrintDocument),
+  ToDraw {
+    pages: Box<dyn Pages + Send>,
+    setup: PageSetup,
+    title: String,
+    author: Option<String>,
+    /// The language the UI thread's fonts are chosen for. Each thread has
+    /// fonts of its own.
+    language: Language,
+  },
+}
+
+impl Source {
+  /// The document, drawn now if it is not yet. `progress` is told as
+  /// [`draw_pages`] tells it, and gives `None` when it stops the drawing.
+  fn document(
+    self,
+    progress: &mut dyn FnMut(usize, usize) -> bool,
+  ) -> Option<PrintDocument> {
+    match self {
+      Source::Drawn(doc) => Some(doc),
+      Source::ToDraw { pages, setup, title, author, language } => {
+        Fonts::system().set_language(language);
+        let pages = draw_pages(&*pages, &setup, progress)?;
+        Some(PrintDocument { title, author, pages })
+      },
+    }
+  }
+}
+
+/// How much of a task's progress is drawing and writing the pages. The rest
+/// is saving the file, or giving it to the printer.
+const PAGES_SHARE: f32 = 0.9;
+
+/// Reports that `share` of the work on the pages is done, and gives whether
+/// to go on. [`Printing::busy`] writes the message, in the locale.
+fn report(
+  cx: &TaskContext,
+  share: f32,
+) -> bool {
+  cx.progress(share * PAGES_SHARE, String::new());
+  !cx.is_cancelled()
+}
+
 /// What printing keeps.
 struct PrintState {
   title: String,
+  author: Option<String>,
   setup: PageSetup,
   pages: Rc<dyn Pages>,
   question: Option<PrintQuestion>,
   /// A task saving or printing, with what it does and how many pages it
-  /// writes.
-  task: Option<(Task, Busy, usize)>,
+  /// writes: 0 until they are counted, on its thread.
+  task: Option<(Task, Busy, Arc<AtomicUsize>)>,
   progress: Option<Progress>,
   outcome: Option<PrintOutcome>,
   /// Counts changes to the pages, so the preview draws them again.
@@ -152,6 +203,7 @@ impl Printing {
   ) -> Printing {
     Printing(create_signal(PrintState {
       title: title.into(),
+      author: None,
       setup: PageSetup::default(),
       pages,
       question: None,
@@ -175,6 +227,20 @@ impl Printing {
   ) {
     let title = title.into();
     self.0.update(|s| s.title = title);
+  }
+
+  /// Who made the document, if anyone is named.
+  pub fn author(self) -> Option<String> {
+    self.0.map(|s| s.author.clone())
+  }
+
+  /// Names who made the document, which a PDF's properties show, or no one
+  /// with `None`, as at first.
+  pub fn set_author(
+    self,
+    author: Option<String>,
+  ) {
+    self.0.update(|s| s.author = author);
   }
 
   /// The page setup.
@@ -226,10 +292,27 @@ impl Printing {
 
   /// Every page drawn for the page setup.
   pub fn document(self) -> PrintDocument {
-    let (pages, setup, title) = self
-      .0
-      .map(|s| (Rc::clone(&s.pages), s.setup, s.title.clone()));
-    render(&*pages, &setup, &title)
+    let job = self.job();
+    job.document(&job.setup)
+  }
+
+  /// The document for `setup` as it is now, for a task to write: its pages
+  /// are drawn here only if they cannot be drawn on another thread.
+  fn source(
+    self,
+    setup: PageSetup,
+  ) -> Source {
+    let job = self.job();
+    match job.pages.for_task() {
+      Some(pages) => Source::ToDraw {
+        pages,
+        setup,
+        title: job.title,
+        author: job.author,
+        language: Fonts::system().language(),
+      },
+      None => Source::Drawn(job.document(&setup)),
+    }
   }
 
   /// The question being asked, if any.
@@ -254,9 +337,9 @@ impl Printing {
   /// while one runs, in the locale of the component that is building.
   pub fn busy(self) -> Option<(String, Option<Progress>)> {
     let (what, total, progress) = self.0.map(|s| {
-      s.task
-        .as_ref()
-        .map(|&(_, what, total)| (what, total, s.progress.clone()))
+      s.task.as_ref().map(|(_, what, total)| {
+        (*what, total.load(Ordering::Relaxed), s.progress.clone())
+      })
     })?;
     let what = match what {
       Busy::Saving => tr!("busy-saving"),
@@ -268,7 +351,7 @@ impl Printing {
       if let Some(fraction) = p.fraction {
         let total = total.max(1);
         let page =
-          ((fraction / 0.9 * total as f32).round() as usize).min(total);
+          ((fraction / PAGES_SHARE * total as f32).round() as usize).min(total);
         p.message = tr!("busy-page", page = page, count = total);
       }
       p
@@ -278,7 +361,7 @@ impl Printing {
 
   /// Stops the task saving or printing, if one runs.
   pub fn cancel(self) {
-    if let Some((task, ..)) = self.0.map(|s| s.task) {
+    if let Some(task) = self.0.map(|s| s.task.as_ref().map(|t| t.0)) {
       task.cancel();
     }
   }
@@ -300,6 +383,7 @@ impl Printing {
   fn job(self) -> PrintJob {
     self.0.map(|s| PrintJob {
       title: s.title.clone(),
+      author: s.author.clone(),
       setup: s.setup,
       pages: Rc::clone(&s.pages),
     })
@@ -364,56 +448,84 @@ impl Printing {
     }
   }
 
-  /// Saves the pages as a PDF at `path`, as a task. The pages are drawn
-  /// now; the PDF is written and saved on the task's thread, with its
-  /// progress.
+  /// Saves the pages as a PDF at `path`, as a task, with its progress. The
+  /// PDF is written and saved on the task's thread. The pages are drawn
+  /// there too when [`Pages::for_task`] gives a copy of them, and otherwise
+  /// now. Either way, they are saved as they are now.
+  ///
+  /// A file already at `path` is replaced only once the new one is whole,
+  /// as [`write_whole`] does: when saving fails or is cancelled, it is left
+  /// as it was.
   pub fn save_pdf_to(
     self,
     path: &Path,
   ) -> Task {
-    let doc = self.document();
+    let source = self.source(self.setup());
     let path = path.to_owned();
-    self.run(Busy::Saving, doc, Vec::new(), move |bytes, _| {
-      std::fs::write(&path, bytes).map_err(|e| PrintError::Save {
+    self.run(Busy::Saving, source, None, move |bytes, _| {
+      write_whole(&path, bytes).map_err(|e| PrintError::Save {
         path: path.clone(),
-        source: std::sync::Arc::new(e),
+        source: Arc::new(e),
       })
     })
   }
 
-  /// Writes `doc` as a PDF on a task's thread, then gives it to `then`
-  /// there. `reduced` are the pages made smaller to fit the paper.
+  /// Writes `source` as a PDF on a task's thread, then gives it to `then`
+  /// there. With `paper`, every page is put on paper of that size, made
+  /// smaller if it must be.
   fn run(
     self,
     what: Busy,
-    doc: PrintDocument,
-    reduced: Vec<usize>,
+    source: Source,
+    paper: Option<Size>,
     then: impl FnOnce(&[u8], &PrintDocument) -> Result<(), PrintError>
     + Send
     + 'static,
   ) -> Task {
-    let pages = doc.pages.len();
+    let counted = Arc::new(AtomicUsize::new(match &source {
+      Source::Drawn(doc) => doc.pages.len(),
+      Source::ToDraw { .. } => 0,
+    }));
+    let total = Arc::clone(&counted);
     let owner = self.0.map(|s| s.owner);
     let task = dovetail::with_owner(owner, || {
       spawn_task(
         move |cx| {
-          let total = doc.pages.len().max(1);
+          // Drawing here is half the work on the pages.
+          let drawing = match &source {
+            Source::Drawn(_) => 0.0,
+            Source::ToDraw { .. } => 0.5,
+          };
+          // A cancelled task ends as cancelled, whatever its error.
+          let stopped = |e: PdfError| PrintError::System(e.to_string());
+          let doc = source
+            .document(&mut |done, count| {
+              total.store(count, Ordering::Relaxed);
+              report(cx, done as f32 / count.max(1) as f32 * drawing)
+            })
+            .ok_or_else(|| stopped(PdfError::Cancelled))?;
+          let (doc, reduced) = match paper {
+            Some(paper) => doc.fitted_to(paper),
+            None => (doc, Vec::new()),
+          };
+          let pages = doc.pages.len();
           let bytes =
             write_pdf_with(&doc, PdfOptions::default(), &mut |done| {
-              // `busy` writes the message in the locale.
-              cx.progress(done as f32 / total as f32 * 0.9, String::new());
-              !cx.is_cancelled()
+              let written = done as f32 / pages.max(1) as f32;
+              report(cx, drawing + written * (1.0 - drawing))
             })
-            // A cancelled task ends as cancelled, whatever its error.
-            .map_err(|e| PrintError::System(e.to_string()))?;
-          then(&bytes, &doc)
+            .map_err(stopped)?;
+          then(&bytes, &doc)?;
+          Ok((pages, reduced))
         },
         Some(Callback::new(move |p: Progress| {
           self.0.update(|s| s.progress = Some(p));
         })),
-        Callback::new(move |end: TaskEnd<(), PrintError>| {
+        Callback::new(move |end: TaskEnd<(usize, Vec<usize>), PrintError>| {
           self.finish(match end {
-            TaskEnd::Done(()) => PrintOutcome::printed(pages, reduced.clone()),
+            TaskEnd::Done((pages, reduced)) => {
+              PrintOutcome::printed(pages, reduced)
+            },
             TaskEnd::Failed(error) => PrintOutcome::Failed(error),
             TaskEnd::Panicked(message) => {
               PrintOutcome::Failed(PrintError::Panicked(message))
@@ -424,7 +536,7 @@ impl Printing {
       )
     });
     self.0.update(|s| {
-      s.task = Some((task, what, pages));
+      s.task = Some((task, what, counted));
       s.progress = None;
     });
     task
@@ -439,12 +551,10 @@ impl Printing {
     setup: PageSetup,
   ) -> Task {
     self.set_question(None);
-    let title = self.title();
-    let pages = self.pages();
+    let source = self.source(setup);
     // lp prints a job on one size of paper.
-    let (doc, reduced) =
-      render(&*pages, &setup, &title).fitted_to(setup.size());
-    self.run(Busy::Printing, doc, reduced, move |bytes, doc| {
+    let paper = Some(setup.size());
+    self.run(Busy::Printing, source, paper, move |bytes, doc| {
       lp(bytes, &printer, copies, &doc.title)
     })
   }
@@ -520,7 +630,7 @@ fn lp(
   copies: u32,
   title: &str,
 ) -> Result<(), PrintError> {
-  use std::sync::atomic::{AtomicU32, Ordering};
+  use std::sync::atomic::AtomicU32;
   static NEXT: AtomicU32 = AtomicU32::new(0);
   let file = std::env::temp_dir().join(format!(
     "dovetail-print-{}-{}.pdf",

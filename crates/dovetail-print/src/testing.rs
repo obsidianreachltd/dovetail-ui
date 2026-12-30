@@ -612,8 +612,21 @@ impl PdfReader {
 
   /// The document's title.
   pub fn title(&self) -> Option<String> {
+    self.info("Title")
+  }
+
+  /// The document's author, if it names one.
+  pub fn author(&self) -> Option<String> {
+    self.info("Author")
+  }
+
+  /// A text the document gives about itself, such as its title.
+  fn info(
+    &self,
+    name: &str,
+  ) -> Option<String> {
     let info = self.get(self.trailer.get("Info")?);
-    match info.dict()?.get("Title")? {
+    match info.dict()?.get(name)? {
       PdfValue::String(bytes) => Some(decode_text(bytes)),
       _ => None,
     }

@@ -5,6 +5,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, mpsc};
 
 use dovetail::host::{FileDialogs, set_file_dialogs};
 use dovetail::{
@@ -648,4 +649,177 @@ fn the_preview_shows_each_page_at_its_own_size() {
   assert!((shape(&mut ui, 1) - 1.0 / 2f32.sqrt()).abs() < 0.01);
   ui.click(role(Role::Button).label("Next"));
   assert!((shape(&mut ui, 2) - 2f32.sqrt()).abs() < 0.01);
+}
+
+/// What the drawing of [`Sheets`] saw, for the test to check.
+#[derive(Default)]
+struct Seen {
+  threads: Vec<std::thread::ThreadId>,
+  languages: Vec<dovetail_text::Language>,
+}
+
+/// Pages that a task's thread can draw. Each page drawn there is announced
+/// on `started`, then waits for `go`. The preview draws them at once.
+#[derive(Clone)]
+struct Sheets {
+  names: Vec<String>,
+  /// This is the copy made for a task.
+  copy: bool,
+  seen: Arc<Mutex<Seen>>,
+  started: mpsc::Sender<usize>,
+  go: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+impl Pages for Sheets {
+  fn count(
+    &self,
+    _: &PageSetup,
+  ) -> usize {
+    if self.copy {
+      self
+        .seen()
+        .threads
+        .push(std::thread::current().id());
+    }
+    self.names.len()
+  }
+
+  fn draw(
+    &self,
+    index: usize,
+    _: &PageSetup,
+    canvas: &mut PageCanvas,
+  ) {
+    if self.copy {
+      let mut seen = self.seen();
+      seen.threads.push(std::thread::current().id());
+      seen
+        .languages
+        .push(dovetail_text::Fonts::system().language());
+      drop(seen);
+      self.started.send(index).unwrap();
+      self.go.lock().unwrap().recv().unwrap();
+    }
+    canvas.link(Rect::new(10.0, 10.0, 50.0, 20.0), &*self.names[index]);
+  }
+
+  fn for_task(&self) -> Option<Box<dyn Pages + Send>> {
+    Some(Box::new(Sheets { copy: true, ..self.clone() }))
+  }
+}
+
+impl Sheets {
+  fn seen(&self) -> std::sync::MutexGuard<'_, Seen> {
+    self.seen.lock().unwrap()
+  }
+}
+
+/// Two sheets, what hears that each has started, and what lets it go on.
+fn sheets() -> (Sheets, mpsc::Receiver<usize>, mpsc::Sender<()>) {
+  let (started, starts) = mpsc::channel();
+  let (go, waits) = mpsc::channel();
+  let sheets = Sheets {
+    names: vec![
+      "https://example.com/1".into(),
+      "https://example.com/2".into(),
+    ],
+    copy: false,
+    seen: Arc::default(),
+    started,
+    go: Arc::new(Mutex::new(waits)),
+  };
+  (sheets, starts, go)
+}
+
+fn pdf_path(name: &str) -> PathBuf {
+  std::env::temp_dir()
+    .join(format!("dovetail-print-{name}-{}.pdf", std::process::id()))
+}
+
+#[test]
+fn pages_that_can_be_copied_are_drawn_on_the_tasks_thread() {
+  let mut ui = TestUi::new(ui! { App {} });
+  let (printing, _) = MADE.with_borrow(Clone::clone).unwrap();
+  let fonts = dovetail_text::Fonts::system();
+  fonts.set_language(dovetail_text::Language::Japanese);
+  let (sheets, starts, go) = sheets();
+  let path = pdf_path("on-task");
+  printing.set_pages(sheets.clone());
+  printing.set_author(Some("Ada Lovelace".into()));
+  printing.save_pdf_to(&path);
+  // Saving came back with the first page not yet drawn. What changes now
+  // is not in the PDF.
+  assert_eq!(starts.recv().unwrap(), 0);
+  printing.set_author(None);
+  go.send(()).unwrap();
+  assert_eq!(starts.recv().unwrap(), 1);
+  // Half the drawing is done, which is a quarter of the pages' work.
+  dovetail::host::run_task_messages();
+  let (_, progress) = printing.busy().expect("it is saving");
+  let fraction = progress.unwrap().fraction.unwrap();
+  assert!((fraction - 0.225).abs() < 0.001, "{fraction}");
+  go.send(()).unwrap();
+  ui.run_tasks();
+  fonts.set_language(dovetail_text::Language::Other);
+
+  assert_eq!(printing.outcome(), Some(PrintOutcome::Printed(2)));
+  let seen = sheets.seen();
+  let here = std::thread::current().id();
+  assert_eq!(seen.threads.len(), 3, "counted once, and two pages drawn");
+  assert!(seen.threads.iter().all(|t| *t != here));
+  // The task's own fonts are chosen for the same language.
+  assert_eq!(seen.languages, [dovetail_text::Language::Japanese; 2]);
+  let reader = PdfReader::new(&std::fs::read(&path).unwrap()).unwrap();
+  assert_eq!(reader.author().as_deref(), Some("Ada Lovelace"));
+  assert_eq!(reader.page_links(1), ["https://example.com/2"]);
+  let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn cancelling_while_pages_are_drawn_leaves_the_old_file() {
+  let mut ui = TestUi::new(ui! { App {} });
+  let (printing, _) = MADE.with_borrow(Clone::clone).unwrap();
+  let (sheets, starts, go) = sheets();
+  let path = pdf_path("cancelled");
+  std::fs::write(&path, "the old file").unwrap();
+  printing.set_pages(sheets);
+  printing.save_pdf_to(&path);
+  assert_eq!(starts.recv().unwrap(), 0);
+  printing.cancel();
+  go.send(()).unwrap();
+  ui.run_tasks();
+  assert_eq!(printing.outcome(), Some(PrintOutcome::Cancelled));
+  assert!(starts.try_recv().is_err(), "the second page is not drawn");
+  assert_eq!(std::fs::read(&path).unwrap(), b"the old file");
+  let _ = std::fs::remove_file(&path);
+}
+
+/// The new PDF is written beside the old one, then takes its place, so a
+/// save that fails part way never leaves half a file.
+#[test]
+fn a_save_that_fails_leaves_the_old_file() {
+  let mut ui = TestUi::new(ui! { App {} });
+  let (printing, _) = MADE.with_borrow(Clone::clone).unwrap();
+  let path = pdf_path("fails");
+  std::fs::write(&path, "the old file").unwrap();
+  // A folder where the new file would first be written stops the save.
+  let mut fresh = path.clone().into_os_string();
+  fresh.push(".saving");
+  std::fs::create_dir_all(&fresh).unwrap();
+  printing.save_pdf_to(&path);
+  ui.run_tasks();
+  match printing.outcome() {
+    Some(PrintOutcome::Failed(dovetail_print::PrintError::Save {
+      path: failed,
+      ..
+    })) => assert_eq!(failed, path),
+    other => panic!("{other:?}"),
+  }
+  assert_eq!(std::fs::read(&path).unwrap(), b"the old file");
+  std::fs::remove_dir(&fresh).unwrap();
+  printing.save_pdf_to(&path);
+  ui.run_tasks();
+  let pdf = std::fs::read(&path).unwrap();
+  assert_eq!(PdfReader::new(&pdf).unwrap().author(), None);
+  let _ = std::fs::remove_file(&path);
 }

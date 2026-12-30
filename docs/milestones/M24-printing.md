@@ -5,7 +5,7 @@
 | ID | M24 |
 | Status | Done |
 | Depends on | M11, M13, M15, M17 |
-| Last updated | 2026-12-29 |
+| Last updated | 2026-12-30 |
 
 ## Summary
 
@@ -65,6 +65,16 @@ Lets applications print and save as PDF: pages laid out and drawn by the applica
 - **Consequences:** a new `PrintOutcome` variant, so an application that matches every outcome must handle it. On macOS and Linux a mixed document never uses two papers in one job: to do so, the application prints each size by itself.
 - **Rejected:** a job for each size of paper on macOS and Linux: several entries in the queue, copies in the wrong order, and more than one file from the dialog's PDF button.
 
+### D0064 — Pages give a copy of themselves to be drawn on a task's thread (Proposed, 2026-12-30)
+
+- **Decision:** `Pages::for_task` gives a copy of the pages that can go to another thread, or `None`, the default. With a copy, Save as PDF and printing with `lp` count and draw the pages on their task's thread. Progress and Cancel then cover the drawing. With `None`, the pages are drawn on the UI thread before the task starts, as before.
+- **Decision:** the copy is taken when saving starts, so the PDF shows the pages as they were then, whatever changes while it is drawn. The task's fonts are chosen for the same language as the UI thread's.
+- **Why:** a long or detailed document stopped the window until every page was drawn, with no progress and no way to cancel.
+- **Consequences:** `ViewPages` is still drawn on the UI thread, because a view is built from signals and shared parts that cannot leave it. So are pages for the system's print dialog.
+- **Consequences:** the task's thread reads the system's fonts again, since each thread has its own.
+- **Rejected:** requiring every `Pages` to be `Send`: views, and pages that read signals, could not be printed.
+- **Rejected:** drawing a page at a time on the UI thread between frames: one detailed page would still stop the window, and pages drawn at different times could disagree.
+
 ## Built
 
 - `crates/dovetail-print`, re-exported as `dovetail::print`:
@@ -75,10 +85,10 @@ Lets applications print and save as PDF: pages laid out and drawn by the applica
   - `measure.rs`: `PageMeasure`, the screen's fonts measured in points.
   - `pdf.rs`: `write_pdf`, `write_pdf_to`, `write_pdf_with`. `subset.rs`: TrueType subsetting with an empty `cmap`.
   - `preview.rs`: `draw_page` on the CPU.
-  - `printing.rs`: `Printing` (made with `use_state`) and `Printing::add_commands`: Print (Mod+P), Page Setup, Save as PDF, saving as a task with progress.
+  - `printing.rs`: `Printing` (made with `use_state`) and `Printing::add_commands`: Print (Mod+P), Page Setup, Save as PDF, saving as a task with progress, which draws the pages too when `Pages::for_task` gives a copy of them ([#127](https://github.com/obsidianreachltd/dovetail-ui/issues/127), D0064). A file is replaced only by a whole one, with `write_whole`. `set_author` names the PDF's author.
   - `views.rs`: `PrintDialogs` (questions, progress, the `lp` dialog and page setup) and the `PrintPreview` control (zoom, one or two pages, keyboard; draws only pages in sight, at the largest monitor's scale; a role and a label per page).
   - `host.rs`: the `Printer` trait.
-  - `testing.rs`: `TestPrinter` and `PdfReader` (cross-reference table, pages, text through `ToUnicode`, fonts, images, links, title).
+  - `testing.rs`: `TestPrinter` and `PdfReader` (cross-reference table, pages, text through `ToUnicode`, fonts, images, links, title, author).
 - `dovetail-image`: `deflate` module, public `path` and `raster` modules, `Icon::outlines`.
 - `dovetail-text`: `Font::table_bytes` and `Font::is_cff`.
 - `crates/dovetail-desktop/src/platform/windows_printer.rs` (GDI; keeps printer and settings between dialogs; changes the paper between pages), `macos_printer.rs` (PDFKit, `NSPageLayout` through the shared `NSPrintInfo`), `macos_sheets.rs` (pages of different sizes, from a view), `linux_print.rs` (portal and `lp`), `linux_fd.rs` (fd passing).
@@ -108,3 +118,4 @@ Lets applications print and save as PDF: pages laid out and drawn by the applica
 - Tagged PDF, for screen readers reading PDFs.
 - Explicit page breaks in `ViewPages`, such as before a heading.
 - Pass the window to the Linux portal as `parent_window`, so its dialog belongs to Dovetail's window.
+- Draw pages for the system's print dialog on a task's thread too, where `Pages::for_task` gives a copy.

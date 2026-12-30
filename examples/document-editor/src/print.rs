@@ -41,6 +41,39 @@ impl Pages for BoardPages {
   ) {
     draw_board(&self.doc.get(), &self.doc.file().name(), setup, canvas);
   }
+
+  /// A large board is drawn while the window goes on working.
+  fn for_task(&self) -> Option<Box<dyn Pages + Send>> {
+    Some(Box::new(BoardCopy {
+      board: self.doc.get(),
+      name: self.doc.file().name(),
+    }))
+  }
+}
+
+/// The board and its name as they were when Save as PDF was chosen, drawn
+/// on the task's thread.
+struct BoardCopy {
+  board: Board,
+  name: String,
+}
+
+impl Pages for BoardCopy {
+  fn count(
+    &self,
+    _setup: &PageSetup,
+  ) -> usize {
+    1
+  }
+
+  fn draw(
+    &self,
+    _index: usize,
+    setup: &PageSetup,
+    canvas: &mut PageCanvas,
+  ) {
+    draw_board(&self.board, &self.name, setup, canvas);
+  }
 }
 
 /// Draws `board`, called `name`, on one page.
