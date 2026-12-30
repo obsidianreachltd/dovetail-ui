@@ -335,6 +335,26 @@ impl TestWindows {
     self.with(move |cx| cx.blocked_by(w.0).map(TestWindow))
   }
 
+  /// Puts a window in front of the program's others, as a click on it
+  /// does, without giving it the keyboard (D0059). Only on Windows:
+  /// elsewhere it does nothing.
+  pub fn raise(
+    &mut self,
+    w: TestWindow,
+  ) {
+    self.with(move |cx| cx.raise_window(w.0));
+  }
+
+  /// Whether the system shows window `a` in front of window `b` (D0059).
+  /// Only on Windows: elsewhere it is `None`.
+  pub fn is_in_front_of(
+    &mut self,
+    a: TestWindow,
+    b: TestWindow,
+  ) -> Option<bool> {
+    self.with(move |cx| cx.is_in_front_of(a.0, b.0))
+  }
+
   /// True while a window is open.
   pub fn is_open(
     &mut self,

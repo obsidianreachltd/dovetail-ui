@@ -117,6 +117,9 @@ pub struct TestWindowInfo {
   pub limits: WindowLimits,
   /// Whether it blocks the window that shows its component.
   pub modal: bool,
+  /// Whether it asks to stay in front of the window that shows its
+  /// component (D0059).
+  pub keep_in_front: bool,
 }
 
 /// One window, with its own session.
@@ -167,6 +170,7 @@ impl TestHost {
               state: r.state,
               limits: r.limits,
               modal: r.modal,
+              keep_in_front: r.keep_in_front,
             },
             session: Some(session),
             on_close: r.on_close,
