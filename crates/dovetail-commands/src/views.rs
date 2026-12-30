@@ -817,7 +817,12 @@ pub fn MenuBar(
 
   let open_now = open.get();
   let mut bar: Vec<View> = Vec::new();
-  if open_now.is_some() {
+  if open_now.is_none() {
+    // Keeps the backdrop's place, so that each title is the same element
+    // as a menu opens, and a pointer resting on it does not come onto it
+    // again.
+    bar.push(View::Empty);
+  } else {
     // Behind the open menu: a click anywhere else closes it.
     bar.push(
       Element::new(ElementKind::Box)
@@ -869,22 +874,28 @@ pub fn MenuBar(
         .children(inside)
         .into(),
     ];
-    // While another menu is open its backdrop covers the bar, so a clear
-    // part over this title, in a layer above the backdrop, feels the
-    // pointer for it: a layer below an empty point at its top corner.
+    // While a menu is open its backdrop covers the bar, so a clear part
+    // over this title, in a layer above the backdrop, feels the pointer for
+    // it: a layer below an empty point at its top corner. The part is
+    // inside the title, so the pointer on it is on the title. The open
+    // menu's own title has one too: a pointer resting on a title then stays
+    // on it as the keys open other menus, and does not seem to come onto it.
     let size = sizes.map(|s| s.get(i).copied());
-    if let (Some(o), Some(size)) = (open_now, size)
-      && o != i
+    if open_now.is_some()
+      && let Some(size) = size
     {
-      let over = Element::new(ElementKind::Box)
-        .style(Style {
-          layer: Some(Layer::Below),
-          width: Length::Fixed(size.width),
-          height: Length::Fixed(size.height),
-          ..Style::default()
-        })
-        .on_hover(on_hover.clone())
-        .on_press(toggle.clone());
+      let mut over = Element::new(ElementKind::Box).style(Style {
+        layer: Some(Layer::Below),
+        width: Length::Fixed(size.width),
+        height: Length::Fixed(size.height),
+        ..Style::default()
+      });
+      // On the open menu's title a press goes to the title itself. So a tap
+      // on another title, which opens its menu as the pointer comes onto
+      // it, does not close that menu again as it is let go.
+      if !is_open {
+        over = over.on_press(toggle.clone());
+      }
       title.insert(
         0,
         Element::new(ElementKind::Box)

@@ -6,7 +6,9 @@ extern crate dovetail_core as dovetail;
 
 use std::time::Duration;
 
-use dovetail::{Color, Modifiers, PointerButton, Role, View, use_state};
+use dovetail::{
+  Color, Modifiers, NamedKey, PointerButton, Role, View, use_state,
+};
 use dovetail_commands::{
   CommandButton, CommandGroup, CommandScope, Commands, Menu, MenuBar,
 };
@@ -99,6 +101,42 @@ fn with_a_menu_open_the_pointer_opens_the_next_title_it_reaches() {
   assert!(ui.has(role(Role::Menu).label("File")), "and back");
   // A click on another title while a menu is open opens that one.
   ui.click(title("Edit"));
+  assert!(ui.has(role(Role::Menu).label("Edit")));
+}
+
+/// The arrow keys move along the bar while the pointer rests on a title:
+/// only a pointer that comes onto another title opens its menu.
+#[test]
+fn a_pointer_resting_on_a_title_does_not_undo_the_arrow_keys() {
+  let mut ui = app();
+  let open = |ui: &TestUi, name: &str| {
+    ui.has(role(Role::Menu).label(name))
+      && ui.find_all(role(Role::Menu)).len() == 1
+  };
+  ui.click(title("File"));
+  ui.key(NamedKey::ArrowRight);
+  assert!(open(&ui, "Edit"), "Right, with the pointer on File");
+  ui.key(NamedKey::ArrowRight);
+  assert!(open(&ui, "File"), "and round to File");
+  ui.key(NamedKey::ArrowLeft);
+  assert!(open(&ui, "Edit"), "Left, with the pointer on File");
+  // The pointer still opens the titles it comes onto.
+  ui.hover(title("Edit"));
+  assert!(open(&ui, "Edit"));
+  ui.hover(title("File"));
+  assert!(open(&ui, "File"), "the pointer moved to File");
+  // A click on the open menu's own title closes it.
+  ui.click(title("File"));
+  assert!(!ui.has(role(Role::Menu)));
+}
+
+#[test]
+fn f10_opens_the_first_menu_with_the_pointer_on_another_title() {
+  let mut ui = app();
+  ui.hover(title("Edit"));
+  ui.key(NamedKey::F10);
+  assert!(ui.has(role(Role::Menu).label("File")));
+  ui.key(NamedKey::ArrowRight);
   assert!(ui.has(role(Role::Menu).label("Edit")));
 }
 
