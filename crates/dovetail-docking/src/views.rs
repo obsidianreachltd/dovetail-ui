@@ -2004,10 +2004,8 @@ fn TabMenu(
         .role(Role::MenuItem)
         .label(text.clone())
         .current(i == on)
-        .on_hover(Callback::new(move |over| {
-          if over {
-            highlighted.set(i);
-          }
+        .on_pointer_enter(Callback::new(move |()| {
+          highlighted.set(i);
         }))
         .on_press(Callback::new(move |()| choose(action)))
         .children([View::text(text)])

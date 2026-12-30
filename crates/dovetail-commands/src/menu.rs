@@ -401,10 +401,8 @@ impl Drawn {
     };
     let can_choose = item.can_choose(commands);
     let submenu = matches!(item, MenuItem::Submenu(_)) && can_choose;
-    row = row.on_hover(Callback::new(move |over| {
-      if over {
-        state.point_at(level, i, can_choose, submenu);
-      }
+    row = row.on_pointer_enter(Callback::new(move |()| {
+      state.point_at(level, i, can_choose, submenu);
     }));
     if can_choose {
       let (item, close) = (item.clone(), self.close.clone());
