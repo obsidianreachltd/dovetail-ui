@@ -17,7 +17,7 @@ use std::cell::RefCell;
 
 use dovetail_core::host::{Clipboard, NativeMenus};
 use dovetail_core::{
-  Callback, ClipFormat, MenuIcon, MenuItemSpec, MenuKey, MenuModel,
+  Callback, ClipFormat, MenuIcon, MenuItemSpec, MenuKey, MenuModel, MenuSpec,
 };
 
 type Id = *mut c_void;
@@ -802,10 +802,28 @@ impl NativeMenus for MacMenus {
       send(app_menu, sel(c"release"));
       add(bar, app_item);
 
-      for spec in &menus.menus {
-        let top = new_item(&spec.title, std::ptr::null(), "");
+      // Adds an item to `to` that opens a new, empty menu, and gives the
+      // menu. The item keeps it, and `to` keeps the item, so it lives as
+      // long as `bar`, which is ours until the end.
+      let add_menu = |to: Id, spec: &MenuSpec| {
+        let item = new_item(&spec.title, std::ptr::null(), "");
         let menu = new_menu(&spec.title);
-        for item in &spec.items {
+        send_id(item, sel(c"setSubmenu:"), menu);
+        send(menu, sel(c"release"));
+        // An empty submenu is greyed out; the bar's own titles never are.
+        let enabled = to == bar || !spec.items.is_empty();
+        send_bool(item, sel(c"setEnabled:"), i8::from(enabled));
+        add(to, item);
+        menu
+      };
+      // The menus still to be filled: the bar's, then those inside them.
+      let mut unfilled: Vec<(Id, &[MenuItemSpec])> = menus
+        .menus
+        .iter()
+        .map(|spec| (add_menu(bar, spec), spec.items.as_slice()))
+        .collect();
+      while let Some((menu, items)) = unfilled.pop() {
+        for item in items {
           match item {
             MenuItemSpec::Separator => {
               // Owned by the class, not by us: added without releasing.
@@ -860,11 +878,11 @@ impl NativeMenus for MacMenus {
               choices.push((id.clone(), key.clone()));
               add(menu, entry);
             },
+            MenuItemSpec::Submenu(spec) => {
+              unfilled.push((add_menu(menu, spec), &spec.items));
+            },
           }
         }
-        send_id(top, sel(c"setSubmenu:"), menu);
-        send(menu, sel(c"release"));
-        add(bar, top);
       }
       send_id(app, sel(c"setMainMenu:"), bar);
       send(bar, sel(c"release"));

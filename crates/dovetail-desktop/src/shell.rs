@@ -40,7 +40,7 @@ pub enum PlatformEvent {
   TaskbarRestarted,
 }
 
-#[cfg(any(windows, target_os = "macos", feature = "prototypes"))]
+#[cfg(any(windows, target_os = "macos", test, feature = "prototypes"))]
 /// One line of the tray icon's menu, as the system's menus take it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MenuEntry {
@@ -55,6 +55,13 @@ pub enum MenuEntry {
   },
   /// A line between items.
   Separator,
+  /// A menu inside this one (D0061).
+  Submenu {
+    /// What the item that opens it says.
+    text: String,
+    /// Its lines. It cannot be opened when there are none.
+    entries: Vec<MenuEntry>,
+  },
 }
 
 #[cfg(feature = "prototypes")]
@@ -104,10 +111,25 @@ pub(crate) fn menu_entries(
   menu: &[dovetail_core::MenuItemSpec]
 ) -> (Vec<MenuEntry>, Vec<String>) {
   let mut ids = Vec::new();
-  let entries = menu
+  let entries = entries_of(menu, &mut ids);
+  (entries, ids)
+}
+
+/// One menu's lines, and those of the menus inside it. Each item adds its
+/// id to `ids`, and has its place there as its number.
+#[cfg(any(windows, target_os = "macos", test))]
+fn entries_of(
+  menu: &[dovetail_core::MenuItemSpec],
+  ids: &mut Vec<String>,
+) -> Vec<MenuEntry> {
+  menu
     .iter()
     .map(|item| match item {
       dovetail_core::MenuItemSpec::Separator => MenuEntry::Separator,
+      dovetail_core::MenuItemSpec::Submenu(menu) => MenuEntry::Submenu {
+        text: menu.title.clone(),
+        entries: entries_of(&menu.items, ids),
+      },
       dovetail_core::MenuItemSpec::Command {
         id,
         label,
@@ -127,8 +149,7 @@ pub(crate) fn menu_entries(
         }
       },
     })
-    .collect();
-  (entries, ids)
+    .collect()
 }
 
 /// The id a menu number stands for.
@@ -841,6 +862,25 @@ mod system {
     }
   }
 
+  /// A menu's lines, and those of the menus inside it.
+  fn lines(menu: &[MenuItemSpec]) -> Vec<MenuLine> {
+    menu
+      .iter()
+      .map(|item| match item {
+        MenuItemSpec::Separator => MenuLine::Separator,
+        MenuItemSpec::Command { id, label, enabled, .. } => MenuLine::Item {
+          label: label.clone(),
+          enabled: *enabled,
+          id: id.clone(),
+        },
+        MenuItemSpec::Submenu(menu) => MenuLine::Submenu {
+          label: menu.title.clone(),
+          lines: lines(&menu.items),
+        },
+      })
+      .collect()
+  }
+
   pub(super) fn set_tray(
     inner: &Rc<RefCell<Inner>>,
     tray: Option<&TraySpec>,
@@ -855,18 +895,7 @@ mod system {
           (pixels.width, inked(&pixels, tray.icon.is_template()))
         })
         .collect(),
-      menu: tray
-        .menu
-        .iter()
-        .map(|item| match item {
-          MenuItemSpec::Separator => MenuLine::Separator,
-          MenuItemSpec::Command { id, label, enabled, .. } => MenuLine::Item {
-            label: label.clone(),
-            enabled: *enabled,
-            id: id.clone(),
-          },
-        })
-        .collect(),
+      menu: lines(&tray.menu),
     });
     let mut i = inner.borrow_mut();
     let shown = bus(&mut i).is_some_and(|b| b.set_tray(data.clone()));
@@ -943,7 +972,7 @@ mod system {
 
 #[cfg(test)]
 mod tests {
-  use dovetail_core::MenuItemSpec;
+  use dovetail_core::{MenuItemSpec, MenuSpec};
 
   use super::*;
 
@@ -1003,6 +1032,41 @@ mod tests {
         text: "✓ Quit".into(),
         enabled: false
       }
+    );
+  }
+
+  #[test]
+  fn items_in_submenus_are_numbered_with_the_rest() {
+    let command = |id: &str| MenuItemSpec::Command {
+      id: id.into(),
+      label: id.into(),
+      enabled: true,
+      key: None,
+      icon: None,
+      checked: None,
+    };
+    let item =
+      |id, text: &str| MenuEntry::Item { id, text: text.into(), enabled: true };
+    let menu = vec![
+      command("a"),
+      MenuItemSpec::Submenu(MenuSpec {
+        title: "More".into(),
+        items: vec![command("b")],
+      }),
+      command("c"),
+    ];
+    let (entries, ids) = menu_entries(&menu);
+    assert_eq!(ids, ["a", "b", "c"]);
+    assert_eq!(
+      entries,
+      [
+        item(1, "a"),
+        MenuEntry::Submenu {
+          text: "More".into(),
+          entries: vec![item(2, "b")]
+        },
+        item(3, "c"),
+      ]
     );
   }
 

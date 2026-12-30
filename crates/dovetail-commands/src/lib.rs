@@ -69,6 +69,7 @@ dovetail_locale::messages!(complete);
 mod commands;
 mod context;
 mod history;
+mod menu;
 mod palette;
 mod shortcut;
 mod tray;

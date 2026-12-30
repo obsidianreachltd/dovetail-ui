@@ -18,10 +18,10 @@ pub struct MenuModel {
   pub menus: Vec<MenuSpec>,
 }
 
-/// One menu: its title and items.
+/// One menu, in the bar or inside another: its title and items.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MenuSpec {
-  /// The title in the menu bar.
+  /// The title in the menu bar, or on the item that opens it.
   pub title: String,
   /// The items, top to bottom.
   pub items: Vec<MenuItemSpec>,
@@ -48,6 +48,9 @@ pub enum MenuItemSpec {
     /// tick (M25). `None` for a plain command.
     checked: Option<bool>,
   },
+  /// A menu inside this one, opened from an item with its title (D0061).
+  /// One with no items cannot be opened.
+  Submenu(MenuSpec),
 }
 
 /// An icon for a system menu item (M17, D0024), drawn ready for the
