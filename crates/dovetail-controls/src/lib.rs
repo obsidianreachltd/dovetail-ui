@@ -64,6 +64,7 @@ mod media;
 mod pieces;
 mod press;
 mod select;
+mod tab_strip;
 mod text_field;
 mod tooltip;
 mod values;
@@ -85,6 +86,7 @@ pub use media::{
 };
 pub use pieces::{Collapsible, Link, Separator, StatusBar, Tabs};
 pub use select::Select;
+pub use tab_strip::TabStrip;
 pub use text_field::TextField;
 pub use tooltip::{TOOLTIP_DELAY, Tooltip};
 pub use values::{NumberField, Slider};

@@ -71,13 +71,18 @@ fn style(
 
 /// The radius of every tab bar.
 fn bar_corners(ui: &TestUi) -> Vec<Corners> {
+  let fill = ThemeData::light().tab_look().bar;
   ui.find_all(role(Role::TabList))
     .iter()
-    .map(|bar| {
-      let key = bar.node().key.clone().expect("an element");
+    .map(|tabs| {
+      let key = tabs.node().key.clone().expect("an element");
+      // The bar is round the tabs, and has the fill.
       ui.layout()
-        .element(&key)
-        .expect("laid out")
+        .elements_round(&key)
+        .iter()
+        .filter_map(|k| ui.layout().element(k))
+        .find(|e| e.style.background == fill)
+        .expect("a bar round the tabs")
         .style
         .radius
     })

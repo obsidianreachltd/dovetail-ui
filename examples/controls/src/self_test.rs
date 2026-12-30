@@ -68,6 +68,7 @@ enum Step {
   MenuFocusItem,
   MenuShiftF10,
   MenuEscape,
+  LastTab,
   PickersTab,
   ToggleClick,
   ToggleSpace,
@@ -85,7 +86,7 @@ enum Step {
   Dark,
 }
 
-const STEPS: [Step; 42] = [
+const STEPS: [Step; 43] = [
   Step::Light,
   Step::Cursors,
   Step::CheckBoxClick,
@@ -113,6 +114,7 @@ const STEPS: [Step; 42] = [
   Step::MenuFocusItem,
   Step::MenuShiftF10,
   Step::MenuEscape,
+  Step::LastTab,
   Step::PickersTab,
   Step::ToggleClick,
   Step::ToggleSpace,
@@ -168,7 +170,10 @@ impl Step {
       Step::MenuFocusItem => "a click gives focus to the list's button",
       Step::MenuShiftF10 => "Shift+F10 opens the menu below it",
       Step::MenuEscape => "Escape closes it",
-      Step::PickersTab => "the Pickers tab shows M25's controls",
+      Step::LastTab => "End goes to the last tab",
+      Step::PickersTab => {
+        "Left goes back to the Pickers tab, which shows M25's controls"
+      },
       Step::ToggleClick => {
         "a click presses the toggle button, in the theme's colour"
       },
@@ -659,9 +664,15 @@ impl Test {
       Step::MenuEscape => {
         cx.key(main, &key(NamedKey::Escape));
       },
-      Step::PickersTab => {
-        let (x, y) = at(Role::Tab, "Pickers")?;
+      Step::LastTab => {
+        // The later tabs may be cut off by the end of their bar: go
+        // through them from the keyboard, which scrolls each into view.
+        let (x, y) = at(Role::Tab, "General")?;
         cx.click(main, x, y);
+        cx.key(main, &key(NamedKey::End));
+      },
+      Step::PickersTab => {
+        cx.key(main, &arrow(NamedKey::ArrowLeft));
       },
       Step::ToggleClick => {
         let (x, y) = at(Role::Button, "Bold")?;
@@ -967,7 +978,7 @@ impl Test {
       Step::ColourEscape => {
         want(hue_slider(boxes).is_none(), "the picker stayed open".into())
       },
-      Step::CursorsTab => shapes(boxes).map(|_| ()),
+      Step::LastTab | Step::CursorsTab => shapes(boxes).map(|_| ()),
       Step::CursorShapes => Ok(()),
       Step::Dark => colours(boxes, &ThemeData::dark()),
     }

@@ -44,7 +44,7 @@ let dock = use_state(|| {
 ```
 
 - **`PanelInfo::new(id, title)`** names each panel. The title is on its tab.
-- **The layout** is plain data: here, a row split 45 to 55 between two tab stacks of one panel each. `Node::split` takes the shares and the nodes; `Node::Tabs` is a stack of tabs.
+- **The layout** is plain data: here, a row split 45 to 55 between two tab stacks of one panel each. `Node::split` takes the shares and the nodes; `Node::Tabs` is a stack of tabs. When a stack has more tabs than fit, a button at the end of its bar lists the hidden ones.
 - **The last argument** makes a panel's content from its id.
 - **`keep_in_file`** reads the layout from a file, if one was saved, and saves it whenever it changes, so the panels are where the user left them.
 

@@ -19,8 +19,8 @@ The order is in tiers. A crate depends only on crates in tiers before its own, s
 |---|---|
 | 1 | `dovetail-core`, `dovetail-macros`, `dovetail-text` |
 | 2 | `dovetail-image`, `dovetail-layout`, `dovetail-locale`, `dovetail-theme` |
-| 3 | `dovetail-controls`, `dovetail-docking`, `dovetail-render`, `dovetail-session` |
-| 4 | `dovetail-commands` |
+| 3 | `dovetail-controls`, `dovetail-render`, `dovetail-session` |
+| 4 | `dovetail-commands`, `dovetail-docking` |
 | 5 | `dovetail-data`, `dovetail-documents`, `dovetail-print`, `dovetail-richtext` |
 | 6 | `dovetail-desktop` |
 | 7 | `dovetail-package`, `dovetail-testing` |
