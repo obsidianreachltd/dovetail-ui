@@ -145,6 +145,7 @@ pub(super) fn is_mouse(event: &WindowEvent) -> bool {
       | WindowEvent::CursorLeft { .. }
       | WindowEvent::MouseInput { .. }
       | WindowEvent::MouseWheel { .. }
+      | WindowEvent::PinchGesture { .. }
   )
 }
 
@@ -181,6 +182,11 @@ mod tests {
       WindowEvent::MouseWheel {
         device_id,
         delta: MouseScrollDelta::LineDelta(0.0, 1.0),
+        phase: TouchPhase::Moved,
+      },
+      WindowEvent::PinchGesture {
+        device_id,
+        delta: 0.1,
         phase: TouchPhase::Moved,
       },
     ] {

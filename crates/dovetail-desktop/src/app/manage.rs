@@ -296,8 +296,8 @@ impl Shell {
   }
 
   /// True when `event` to window `id` is refused because a modal window
-  /// blocks it (D0029): presses, the wheel, keys, text and its close
-  /// button. A press or a close brings the modal window to the front.
+  /// blocks it (D0029): presses, the wheel, pinches, keys, text and its
+  /// close button. A press or a close brings the modal window to the front.
   /// Hover and painting go on.
   pub(super) fn refuse(
     &mut self,
@@ -315,6 +315,7 @@ impl Shell {
       },
       WindowEvent::MouseInput { .. }
       | WindowEvent::MouseWheel { .. }
+      | WindowEvent::PinchGesture { .. }
       | WindowEvent::KeyboardInput { .. }
       | WindowEvent::Ime(_) => true,
       _ => false,

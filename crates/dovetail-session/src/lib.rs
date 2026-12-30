@@ -83,6 +83,12 @@ pub use drag::Drag;
 /// How far one notch of the mouse wheel scrolls, in logical pixels.
 pub const WHEEL_STEP: f32 = 48.0;
 
+/// How far the wheel turns to zoom to twice the size, in logical pixels:
+/// what `Camera::wheel_factor` in `dovetail-controls` takes it for.
+const WHEEL_DOUBLING: f32 = 5.0 * WHEEL_STEP;
+/// The most one pinch event shrinks what is under it.
+const SMALLEST_PINCH: f32 = 0.1;
+
 /// How long scrollbars that show only while scrolling stay after it stops.
 const BARS_SHOWN_FOR: Duration = Duration::from_millis(1000);
 /// How long a scrollbar takes to fade in or out, or to widen or narrow
@@ -985,6 +991,36 @@ impl Session {
       self.refresh_cursor();
     }
     scrolled
+  }
+
+  /// A trackpad pinch over the pointer, on a system that tells it from the
+  /// wheel (D0065). `magnification` is how much larger the fingers make
+  /// what is under them since the last event: 0.1 is a tenth larger, and
+  /// less than 0 is smaller. An element that handles the wheel gets it as
+  /// the wheel with Ctrl, as Windows sends a pinch. Nothing scrolls. True
+  /// when an element used it.
+  pub fn pinch(
+    &mut self,
+    magnification: f32,
+    modifiers: Modifiers,
+  ) -> bool {
+    let (x, y) = self.pointer;
+    // The system may send a magnification that is not a number, and sends
+    // 0 as a pinch starts and ends.
+    if x.is_nan()
+      || !magnification.is_finite()
+      || magnification == 0.0
+      || self.layout.wheel_target_at(x, y).is_none()
+    {
+      return false;
+    }
+    let scale = (1.0 + magnification).max(SMALLEST_PINCH);
+    self.wheel(
+      0.0,
+      -scale.log2() * WHEEL_DOUBLING,
+      WheelSource::Smooth,
+      Modifiers { control: true, ..modifiers },
+    )
   }
 
   /// A press with the main button on a scrollbar (M15): on the thumb it

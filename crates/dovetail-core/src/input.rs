@@ -442,8 +442,9 @@ pub struct WheelEvent {
   /// What made the movement: a trackpad or smooth wheel, or a wheel that
   /// turns in notches.
   pub source: WheelSource,
-  /// The modifier keys held. Windows sends a trackpad pinch as the wheel
-  /// with Ctrl.
+  /// The modifier keys held. A trackpad pinch comes as the wheel with
+  /// Ctrl, on Windows and macOS, whether or not Ctrl is held: an element
+  /// that zooms does so when `control` is true.
   pub modifiers: Modifiers,
 }
 

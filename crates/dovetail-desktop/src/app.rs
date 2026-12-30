@@ -2614,6 +2614,16 @@ impl<A: Application> ApplicationHandler<UserEvent> for Runner<A> {
           }
         }
       },
+      // Only macOS sends this: Windows sends a pinch as the wheel (D0065).
+      WindowEvent::PinchGesture { delta, .. } => {
+        let modifiers = self.shell.modifiers;
+        if let Some(entry) = self.shell.windows.get_mut(&id)
+          && let Some(ui) = entry.ui.as_mut()
+          && ui.session.pinch(delta as f32, modifiers)
+        {
+          entry.window.request_redraw();
+        }
+      },
       WindowEvent::Ime(ime) => {
         let event = match ime {
           winit::event::Ime::Preedit(text, cursor) => {

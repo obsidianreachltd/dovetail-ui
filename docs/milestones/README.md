@@ -136,3 +136,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0062 | A highlight follows the pointer only when the pointer moves | Proposed | [M15](M15-everyday-controls.md) |
 | D0063 | A folder is chosen with a third kind of file dialog | Proposed | [M11](M11-documents.md) |
 | D0064 | Pages give a copy of themselves to be drawn on a task's thread | Proposed | [M24](M24-printing.md) |
+| D0065 | A pinch on macOS comes as the wheel with Ctrl | Proposed | [M09](M09-custom-gpu-canvas.md) |
