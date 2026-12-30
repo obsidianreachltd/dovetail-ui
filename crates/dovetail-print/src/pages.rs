@@ -11,7 +11,7 @@ use dovetail_layout::{Content as Box, Layout, LayoutBox, Rect};
 
 use crate::canvas::PageCanvas;
 use crate::measure::PageMeasure;
-use crate::page::PrintDocument;
+use crate::page::{Page, PrintDocument};
 use crate::setup::PageSetup;
 
 /// What an application prints: how many pages there are for a page setup,
@@ -90,28 +90,83 @@ pub trait Pages {
   /// What the pages show has changed: anything kept from drawing them
   /// before is dropped. Does nothing unless the pages keep something.
   fn changed(&self) {}
+
+  /// A copy of the pages as they are now, for another thread to count and
+  /// draw. Saving as PDF, and printing with `lp`, then draw them on their
+  /// task's thread, so the window goes on working while they do, shows how
+  /// far they have got, and can cancel (D0064).
+  ///
+  /// `None`, the default, has them drawn on the UI thread before the task
+  /// starts. That suits pages that are quick to draw, and those that
+  /// cannot leave the UI thread, such as [`ViewPages`].
+  ///
+  /// The copy holds what the pages show, not the signals it came from: it
+  /// is taken on the UI thread, so read them here. Translate text here
+  /// too, since the locale is not known on another thread.
+  ///
+  /// ```
+  /// use dovetail_print::{PageCanvas, PageSetup, Pages};
+  ///
+  /// #[derive(Clone)]
+  /// struct Drawing {
+  ///   sheets: Vec<String>,
+  /// }
+  ///
+  /// impl Pages for Drawing {
+  ///   fn count(&self, _: &PageSetup) -> usize {
+  ///     self.sheets.len()
+  ///   }
+  ///
+  ///   fn draw(&self, index: usize, _: &PageSetup, canvas: &mut PageCanvas) {
+  ///     // Draws `self.sheets[index]`, however long it takes.
+  ///   }
+  ///
+  ///   fn for_task(&self) -> Option<Box<dyn Pages + Send>> {
+  ///     Some(Box::new(self.clone()))
+  ///   }
+  /// }
+  /// ```
+  fn for_task(&self) -> Option<std::boxed::Box<dyn Pages + Send>> {
+    None
+  }
 }
 
-/// Every page of `pages` for `setup`, drawn, as a document titled `title`.
+/// Every page of `pages` for `setup`, drawn, as a document titled `title`,
+/// with no author.
 pub fn render(
   pages: &dyn Pages,
   setup: &PageSetup,
   title: &str,
 ) -> PrintDocument {
-  let measure = PageMeasure::default();
-  let pages = (0..pages.count(setup))
-    .map(|i| {
-      let size = pages.page_size(i, setup);
-      let mut canvas = PageCanvas::with_measure(size, measure.clone());
-      pages.draw(i, setup, &mut canvas);
-      canvas.finish()
-    })
-    .collect();
+  let pages = draw_pages(pages, setup, &mut |_, _| true).unwrap_or_default();
   PrintDocument {
     title: title.to_owned(),
     author: None,
     pages,
   }
+}
+
+/// Every page of `pages` for `setup`, drawn. `progress` is told how many
+/// are drawn, from 0, and how many there are, and stops the drawing when it
+/// returns false: `None` is then given.
+pub(crate) fn draw_pages(
+  pages: &dyn Pages,
+  setup: &PageSetup,
+  progress: &mut dyn FnMut(usize, usize) -> bool,
+) -> Option<Vec<Page>> {
+  let measure = PageMeasure::default();
+  let count = pages.count(setup);
+  let mut drawn = Vec::new();
+  for i in 0..count {
+    if !progress(i, count) {
+      return None;
+    }
+    let size = pages.page_size(i, setup);
+    let mut canvas = PageCanvas::with_measure(size, measure.clone());
+    pages.draw(i, setup, &mut canvas);
+    drawn.push(canvas.finish());
+  }
+  progress(count, count).then_some(drawn)
 }
 
 /// Pages from two functions: one that counts them, and one that draws

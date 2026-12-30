@@ -16,6 +16,9 @@ use crate::setup::PageSetup;
 pub struct PrintJob {
   /// The title, which the printer's queue lists.
   pub title: String,
+  /// Who made it, if anyone is named. A PDF made by the system's print
+  /// dialog may keep it.
+  pub author: Option<String>,
   /// The page setup chosen so far. The print dialog may change it.
   pub setup: PageSetup,
   /// The pages.
@@ -29,6 +32,7 @@ impl std::fmt::Debug for PrintJob {
   ) -> std::fmt::Result {
     f.debug_struct("PrintJob")
       .field("title", &self.title)
+      .field("author", &self.author)
       .field("setup", &self.setup)
       .finish_non_exhaustive()
   }
@@ -40,7 +44,10 @@ impl PrintJob {
     &self,
     setup: &PageSetup,
   ) -> PrintDocument {
-    render(&*self.pages, setup, &self.title)
+    PrintDocument {
+      author: self.author.clone(),
+      ..render(&*self.pages, setup, &self.title)
+    }
   }
 }
 
