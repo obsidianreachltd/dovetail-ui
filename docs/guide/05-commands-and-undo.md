@@ -214,6 +214,8 @@ ui! {
 
 `ContextMenu`, for a menu that opens with a right-click, takes the same items as a menu.
 
+A menu can hold another menu, with `submenu`: `Menu::new("View").submenu(Menu::new("Units").command("view.cm").command("view.inches"))`. It opens beside its item when the pointer rests there, or with a click. With the keyboard, Right or Enter opens it, and Left or Escape closes it. A submenu takes the same items as any menu, so it can hold others. In a context menu, use `MenuItem::Submenu`.
+
 A key pressed in a focused text field goes to the field first, so typing a name with Delete in it does not remove the plant.
 
 ### Icons
@@ -382,7 +384,7 @@ fn spacing_text(cm: f32, inches: bool) -> String {
 
 ## A context menu
 
-`ContextMenu` gives what is inside it a menu of commands, opened by a right-click where the pointer is, or by the Menu key or Shift+F10 below the focused element. Its items are the same as a menu bar's: commands, by id, and separators. The table has one:
+`ContextMenu` gives what is inside it a menu of commands, opened by a right-click where the pointer is, or by the Menu key or Shift+F10 below the focused element. Its items are the same as a menu bar's: commands, by id, separators, and submenus. The table has one:
 
 <!-- sample: src/bin/chapter-05.rs#context-menu -->
 ```rust

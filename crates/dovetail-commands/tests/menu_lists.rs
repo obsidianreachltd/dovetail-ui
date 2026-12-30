@@ -132,7 +132,7 @@ fn the_system_menu_bar_gets_the_items_and_chooses_them() {
       MenuItemSpec::Command { id, label, enabled, .. } => {
         Some((id.clone(), label.clone(), *enabled))
       },
-      MenuItemSpec::Separator => None,
+      MenuItemSpec::Separator | MenuItemSpec::Submenu(_) => None,
     })
     .collect();
   let labels: Vec<&str> = items.iter().map(|i| i.1.as_str()).collect();

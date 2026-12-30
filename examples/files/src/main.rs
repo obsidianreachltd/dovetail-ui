@@ -6,8 +6,8 @@
 //! - Give files on the command line: `files notes.txt`.
 //! - Start it again with a file while it runs: the file opens in the
 //!   running copy, which comes to the front, and the new copy ends.
-//! - File > Open, and the recent files in the File menu, which are kept
-//!   between runs and go on the system's recent list too.
+//! - File > Open, and the recent files in File > Open Recent, which are
+//!   kept between runs and go on the system's recent list too.
 //!
 //! `--self-test` checks dropped files, a second copy and the recent list
 //! in a real window (`TestWindows`).
@@ -161,11 +161,12 @@ fn Viewer() -> View {
     }
   });
 
+  let open_recent = Menu::new("Open Recent")
+    .list(recent.menu(move |path| doc.file().open_file(path)));
   let menus = vec![
     Menu::new("File")
       .command("file.open")
-      .separator()
-      .list(recent.menu(move |path| doc.file().open_file(path)))
+      .submenu(open_recent)
       .separator()
       .command("file.save"),
   ];

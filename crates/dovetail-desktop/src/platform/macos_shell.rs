@@ -413,59 +413,84 @@ pub(crate) fn set_menu(entries: Vec<MenuEntry>) {
     if s.item.is_null() {
       return;
     }
-    // SAFETY: a menu is made with initWithTitle:, filled with items made
-    // with initWithTitle:action:keyEquivalent: (each released once the
-    // menu holds it), given to the status item, and released.
+    // SAFETY: the target lives as long as the shell. The menu is owned
+    // here, given to the status item, which keeps it, and released.
     unsafe {
-      let title = ns_string("");
-      let menu =
-        send_with(send(class(c"NSMenu"), c"alloc"), c"initWithTitle:", title);
-      msg::<unsafe extern "C" fn(Id, Sel, i8)>()(
-        menu,
-        sel(c"setAutoenablesItems:"),
-        0,
-      );
-      for entry in &entries {
-        match entry {
-          MenuEntry::Item { id, text, enabled } => {
-            let text = ns_string(text);
-            let init: unsafe extern "C" fn(Id, Sel, Id, Sel, Id) -> Id = msg();
-            let item = init(
-              send(class(c"NSMenuItem"), c"alloc"),
-              sel(c"initWithTitle:action:keyEquivalent:"),
-              text,
-              sel(c"dovetailChoose:"),
-              title,
-            );
-            send_with(item, c"setTarget:", s.target);
-            msg::<unsafe extern "C" fn(Id, Sel, isize)>()(
-              item,
-              sel(c"setTag:"),
-              *id as isize,
-            );
-            msg::<unsafe extern "C" fn(Id, Sel, i8)>()(
-              item,
-              sel(c"setEnabled:"),
-              i8::from(*enabled),
-            );
-            send_with(menu, c"addItem:", item);
-            send(item, c"release");
-            send(text, c"release");
-          },
-          MenuEntry::Separator => {
-            send_with(
-              menu,
-              c"addItem:",
-              send(class(c"NSMenuItem"), c"separatorItem"),
-            );
-          },
-        }
-      }
+      let menu = new_menu(&entries, s.target);
       send_with(s.item, c"setMenu:", menu);
       send(menu, c"release");
-      send(title, c"release");
     }
   });
+}
+
+/// A new `NSMenu` of `entries`, with a menu of its own for each submenu,
+/// whose items call `target`. The caller owns it, and releases it.
+///
+/// # Safety
+///
+/// `target` is the menu target, and outlives the menu.
+unsafe fn new_menu(
+  entries: &[MenuEntry],
+  target: Id,
+) -> Id {
+  // SAFETY: a menu is made with initWithTitle:, and filled with items made
+  // with initWithTitle:action:keyEquivalent:, each released once the menu
+  // holds it. A submenu is released once its item holds it, and strings
+  // after their last use.
+  unsafe {
+    let title = ns_string("");
+    let menu =
+      send_with(send(class(c"NSMenu"), c"alloc"), c"initWithTitle:", title);
+    let set_flag: unsafe extern "C" fn(Id, Sel, i8) = msg();
+    set_flag(menu, sel(c"setAutoenablesItems:"), 0);
+    let new_item = |text: &str, action: Sel| {
+      let text = ns_string(text);
+      let init: unsafe extern "C" fn(Id, Sel, Id, Sel, Id) -> Id = msg();
+      let item = init(
+        send(class(c"NSMenuItem"), c"alloc"),
+        sel(c"initWithTitle:action:keyEquivalent:"),
+        text,
+        action,
+        title,
+      );
+      send(text, c"release");
+      item
+    };
+    for entry in entries {
+      match entry {
+        MenuEntry::Item { id, text, enabled } => {
+          let item = new_item(text, sel(c"dovetailChoose:"));
+          send_with(item, c"setTarget:", target);
+          msg::<unsafe extern "C" fn(Id, Sel, isize)>()(
+            item,
+            sel(c"setTag:"),
+            *id as isize,
+          );
+          set_flag(item, sel(c"setEnabled:"), i8::from(*enabled));
+          send_with(menu, c"addItem:", item);
+          send(item, c"release");
+        },
+        MenuEntry::Separator => {
+          send_with(
+            menu,
+            c"addItem:",
+            send(class(c"NSMenuItem"), c"separatorItem"),
+          );
+        },
+        MenuEntry::Submenu { text, entries } => {
+          let item = new_item(text, std::ptr::null());
+          let inner = new_menu(entries, target);
+          send_with(item, c"setSubmenu:", inner);
+          send(inner, c"release");
+          set_flag(item, sel(c"setEnabled:"), i8::from(!entries.is_empty()));
+          send_with(menu, c"addItem:", item);
+          send(item, c"release");
+        },
+      }
+    }
+    send(title, c"release");
+    menu
+  }
 }
 
 /// Takes the status item away.
