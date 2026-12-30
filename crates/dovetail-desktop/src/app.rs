@@ -574,6 +574,34 @@ impl Context<'_> {
     self.shell.blocker(window.0).map(WindowId)
   }
 
+  /// Puts a window in front of the program's others without giving it the
+  /// keyboard, as a click on it orders them. For tests, and only on
+  /// Windows: elsewhere it does nothing.
+  #[cfg(feature = "testing")]
+  pub fn raise_window(
+    &self,
+    window: WindowId,
+  ) {
+    if let Some(entry) = self.shell.windows.get(&window.0) {
+      crate::platform::raise(&entry.window);
+    }
+  }
+
+  /// Whether the system shows window `a` in front of window `b`. For
+  /// tests, and only on Windows: elsewhere it is `None`.
+  #[cfg(feature = "testing")]
+  pub fn is_in_front_of(
+    &self,
+    a: WindowId,
+    b: WindowId,
+  ) -> Option<bool> {
+    let windows = &self.shell.windows;
+    crate::platform::is_in_front_of(
+      &windows.get(&a.0)?.window,
+      &windows.get(&b.0)?.window,
+    )
+  }
+
   /// The windows a component opened, with the ids components know them
   /// by (M19).
   pub fn hosted_windows(&self) -> Vec<(WindowId, dovetail_core::HostWindow)> {
@@ -1533,14 +1561,15 @@ impl Shell {
       };
     }
     // A window with an owner belongs to it; a modal one opens centred on
-    // it (M19).
+    // it (M19). So does any on Windows, which puts an owned window with no
+    // place of its own in the screen's corner.
     let owner = options
       .owner
       .and_then(|o| self.windows.get(&o.0))
       .map(|e| Arc::clone(&e.window));
     if let Some(owner) = &owner {
       attributes = owned_attributes(attributes, owner, options.modal);
-      if options.modal
+      if (options.modal || cfg!(windows))
         && options.position.is_none()
         && let Ok(at) = owner.outer_position()
       {
@@ -1786,10 +1815,18 @@ fn owned_attributes(
   #[cfg(windows)]
   {
     use winit::platform::windows::WindowAttributesExtWindows;
-    let _ = modal;
-    match lifecycle::native_handle(owner) {
-      0 => attributes,
+    let attributes = match lifecycle::native_handle(owner) {
+      0 => return attributes,
       hwnd => attributes.with_owner_window(hwnd),
+    };
+    if modal {
+      attributes
+    } else {
+      // An owned window has no taskbar button to come back from, so
+      // minimising it would leave only a stub on the desktop (D0059).
+      use winit::window::WindowButtons;
+      attributes
+        .with_enabled_buttons(WindowButtons::all() - WindowButtons::MINIMIZE)
     }
   }
   #[cfg(all(unix, not(target_os = "macos")))]

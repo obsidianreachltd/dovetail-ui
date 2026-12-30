@@ -397,6 +397,16 @@ impl Shell {
             {
               options = options.with_owner(super::WindowId(owner)).modal();
             }
+            // One kept in front belongs to it too, but does not block it
+            // (D0059). Elsewhere belonging to a window does more than
+            // that: on macOS the window would also move with its owner.
+            if cfg!(windows)
+              && request.keep_in_front
+              && !request.modal
+              && let Some(owner) = self.window_holding(request.context)
+            {
+              options = options.with_owner(super::WindowId(owner));
+            }
             let modal = options.modal;
             match self.open_ui(
               event_loop,

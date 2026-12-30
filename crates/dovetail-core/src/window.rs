@@ -101,6 +101,9 @@ pub struct WindowRequest {
   /// Blocks input to the window that shows `context` until it closes
   /// (M19). It is kept in front of that window, and opens centred on it.
   pub modal: bool,
+  /// Keeps it in front of the window that shows `context`, without
+  /// blocking that window (D0059). Only Windows does so now.
+  pub keep_in_front: bool,
   /// The component whose provided values, such as the theme, the window's
   /// components see (M14). Usually the component that opens it.
   pub context: Option<crate::ComponentId>,
@@ -127,6 +130,7 @@ impl WindowRequest {
       state: WindowState::Normal,
       on_state: Callback::new(|_| {}),
       modal: false,
+      keep_in_front: false,
       context: None,
     }
   }

@@ -597,8 +597,59 @@ fn a_window_that_closes_while_a_timer_waits_is_not_called_back(
   assert!(late.is_empty(), "{late:?}");
 }
 
+/// A main window that shows a panel kept in front of it, and a window
+/// that is not.
+#[component]
+fn WithPanel() -> View {
+  ui! {
+    Column {
+      Text { value: "Main" }
+      Window {
+        title: "Panel",
+        size: (240.0, 160.0),
+        keep_in_front: true,
+        Counter {}
+      }
+      Window { title: "Free", size: (240.0, 160.0), Text { value: "Free" } }
+    }
+  }
+}
+
+/// D0059: a floating panel went behind the main window when that was
+/// clicked. The order is read from the system on Windows only.
+fn a_window_kept_in_front_stays_there_and_goes_with_its_window(
+  t: &mut TestWindows
+) {
+  let main = t.open("Main", (500.0, 400.0), ui! { WithPanel {} });
+  let panel = t.window_titled("Panel");
+  let free = t.window_titled("Free");
+  assert_eq!(t.blocked_by(main), None, "the main window takes input");
+  t.click(panel, label("Increment"));
+  t.find(panel, text("Count: 1"));
+  if cfg!(windows) {
+    t.raise(main);
+    // The window that is not kept shows that the main one did come up.
+    t.wait_until("the main window to come up", move |t| {
+      t.is_in_front_of(main, free) == Some(true)
+    });
+    assert_eq!(
+      t.is_in_front_of(panel, main),
+      Some(true),
+      "the panel stays in front"
+    );
+  }
+  // Windows destroys an owned window with its owner; Dovetail lets go of
+  // it as well.
+  t.close(main);
+  t.wait_until("every window to close", |t| t.windows().is_empty());
+}
+
 fn main() -> ExitCode {
   run_window_tests(&[
+    (
+      "a_window_kept_in_front_stays_there_and_goes_with_its_window",
+      a_window_kept_in_front_stays_there_and_goes_with_its_window,
+    ),
     (
       "a_background_task_gets_its_priority",
       a_background_task_gets_its_priority,

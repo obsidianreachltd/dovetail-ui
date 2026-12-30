@@ -130,3 +130,4 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0056 | Pages may have sizes of their own, and are made smaller where the printer has no such paper | Accepted | [M24](M24-printing.md) |
 | D0057 | A task may run in the background, so that it does not slow painting | Accepted | [M11](M11-documents.md) |
 | D0058 | The user asks to close a panel, and the application closes it | Proposed | [M10](M10-docking.md) |
+| D0059 | Floating panels stay in front of the main window | Proposed | [M10](M10-docking.md) |
