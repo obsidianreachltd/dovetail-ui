@@ -41,7 +41,7 @@ Settled in the plan, with no ID:
 - Menus and command search are layers inside the window, not separate windows. They cannot pass the window's edges, so they move to fit inside it.
 - A focused text field handles its own keys (Ctrl+Z, Ctrl+C and so on) before the application's commands see them, so Undo in a field undoes the typing.
 
-### D0060 — A menu can hold menus, opened beside their items (Proposed, 2026-12-30)
+### D0061 — A menu can hold menus, opened beside their items (Proposed, 2026-12-30)
 
 - **Decision:** `MenuItem::Submenu` holds a `Menu`, so a submenu has a title and the same items as any menu, to any depth. `MenuBar`, `ContextMenu` and `TrayIcon` all take it.
 - **Decision:** with the pointer, a submenu opens when the pointer has rested on its item for 250 ms, or at once with a click. An open submenu closes only when the pointer has rested on another item as long, so it can cross other items on its way in.
@@ -73,11 +73,11 @@ Settled in the plan, with no ID:
 - `crates/dovetail-commands/tests/`: view and state tests (others added by later milestones).
 - `examples/commands`: a list editor with Add, Remove last, Clear, Lock, Undo, Redo, menus, toolbar, command search, and a field that sets Add item's shortcut. `--self-test` runs Add from all four places, undoes and redoes, checks locking disables button and shortcut, and checks a shortcut clash is refused.
 - `tools/access-check/check-menus.ps1`: reads menu bar, menus and toolbar through UI Automation on Windows, sees disabled items, runs an item, opens command search.
-- `crates/dovetail-commands/src/menu.rs`: open menus and their submenus, shared by `MenuBar` and `ContextMenu`: the rows, the pointer and the keys (D0060). `Menu::submenu` adds one. `MenuItemSpec::Submenu` gives one to the system.
+- `crates/dovetail-commands/src/menu.rs`: open menus and their submenus, shared by `MenuBar` and `ContextMenu`: the rows, the pointer and the keys (D0061). `Menu::submenu` adds one. `MenuItemSpec::Submenu` gives one to the system.
 
 ## Left to do
 
-- [ ] Look at a tray submenu by hand on Windows, macOS and Linux, and a menu bar submenu on macOS (D0060).
+- [ ] Look at a tray submenu by hand on Windows, macOS and Linux, and a menu bar submenu on macOS (D0061).
 
 ## Notes
 

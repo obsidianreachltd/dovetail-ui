@@ -84,7 +84,7 @@ Let files reach an application from outside it: dragged onto a window, given on 
 - `crates/dovetail-documents/src/document.rs`: `DocumentFile::use_recent`, `open_file(path)` (asks about unsaved changes first), `After::OpenFile(path)`; `After` is no longer `Copy`.
 - Facade: `dovetail::single_instance`, `Instance`.
 - `dovetail-testing`: `drag_files_over`, `files_left`, `drop_files` on `TestUi` and `TestWindows`; `Found::description`. Tests register no system drop targets.
-- `examples/files`: a text-file viewer opened by drop, command line, second copy or the Open Recent submenu ([D0060](M08-commands-and-undo.md)); self-test in CI on all three systems.
+- `examples/files`: a text-file viewer opened by drop, command line, second copy or the Open Recent submenu ([D0061](M08-commands-and-undo.md)); self-test in CI on all three systems.
 - `example-documents` (Board Editor) opens the boards it is given and keeps one running copy.
 - Prototype: `prototypes/file-drop` (`--target own|winit`, `--drag shell|ole`, `--check`; declares a `.filedrop` type when packaged; logs to `dovetail-file-drop.log` in the temporary folder).
 

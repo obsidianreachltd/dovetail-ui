@@ -44,7 +44,7 @@ pub(crate) enum MenuLine {
   Item { label: String, enabled: bool, id: String },
   /// A line between items.
   Separator,
-  /// A menu inside this one (D0060): the text of the item that opens it,
+  /// A menu inside this one (D0061): the text of the item that opens it,
   /// and its lines. It cannot be opened when there are none.
   Submenu { label: String, lines: Vec<MenuLine> },
 }

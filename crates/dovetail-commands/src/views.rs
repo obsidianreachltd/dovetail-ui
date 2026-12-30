@@ -429,7 +429,7 @@ pub enum MenuItem {
   /// Items made each time the menu opens, such as the recent files
   /// (M21).
   List(MenuList),
-  /// A menu inside this one, opened from an item with its title (D0060).
+  /// A menu inside this one, opened from an item with its title (D0061).
   /// One with no items is greyed out.
   Submenu(Menu),
 }
@@ -589,7 +589,7 @@ impl Menu {
   }
 
   /// Adds a menu inside this one, opened from an item with its title
-  /// (D0060). It takes the same items as any menu, so an Open Recent
+  /// (D0061). It takes the same items as any menu, so an Open Recent
   /// submenu is `.submenu(Menu::new("Open Recent").list(recent))`, and a
   /// submenu can hold others.
   ///

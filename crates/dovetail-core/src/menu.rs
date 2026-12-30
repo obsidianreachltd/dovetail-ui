@@ -48,7 +48,7 @@ pub enum MenuItemSpec {
     /// tick (M25). `None` for a plain command.
     checked: Option<bool>,
   },
-  /// A menu inside this one, opened from an item with its title (D0060).
+  /// A menu inside this one, opened from an item with its title (D0061).
   /// One with no items cannot be opened.
   Submenu(MenuSpec),
 }

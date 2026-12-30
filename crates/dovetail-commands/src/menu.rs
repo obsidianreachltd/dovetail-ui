@@ -1,4 +1,4 @@
-//! Open menus and their submenus (D0060): how they are drawn, and how the
+//! Open menus and their submenus (D0061): how they are drawn, and how the
 //! pointer and the keys move through them. A menu bar's menus and context
 //! menus share this.
 

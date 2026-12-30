@@ -1,4 +1,4 @@
-//! D0060: menus inside menus, in a menu bar and a context menu, with the
+//! D0061: menus inside menus, in a menu bar and a context menu, with the
 //! pointer and the keyboard, right to left, and in the system's menus.
 //! With `TestUi`: no window or GPU.
 

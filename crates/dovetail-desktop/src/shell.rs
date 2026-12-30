@@ -55,7 +55,7 @@ pub enum MenuEntry {
   },
   /// A line between items.
   Separator,
-  /// A menu inside this one (D0060).
+  /// A menu inside this one (D0061).
   Submenu {
     /// What the item that opens it says.
     text: String,
