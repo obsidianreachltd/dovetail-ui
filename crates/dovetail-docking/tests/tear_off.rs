@@ -97,6 +97,12 @@ fn a_tab_dragged_out_of_its_bar_tears_off_into_a_window_that_follows() {
     "its window is open: {:?}",
     ui.windows()
   );
+  assert!(
+    ui.windows()
+      .iter()
+      .all(|w| w.keep_in_front && !w.modal),
+    "it stays in front of the main window, which still takes input"
+  );
   // Let go outside the window: it stays floating there.
   ui.move_to((-60.0, board.y), Modifiers::default());
   let_go(&mut ui);
