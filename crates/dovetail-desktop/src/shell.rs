@@ -40,7 +40,7 @@ pub enum PlatformEvent {
   TaskbarRestarted,
 }
 
-#[cfg(any(windows, target_os = "macos", feature = "prototypes"))]
+#[cfg(any(windows, target_os = "macos", test, feature = "prototypes"))]
 /// One line of the tray icon's menu, as the system's menus take it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MenuEntry {
