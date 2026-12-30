@@ -47,7 +47,7 @@ IDs are not the order of work: "Depends on" is. New Mnn milestones may be added 
 | [M32](M32-pointer-cursors-and-polish.md) | Pointer cursors and polish | Done | M04, M10, M15, M16, M20 | 7/7 |
 | [M33](M33-guide-gaps.md) | Guide gaps | Done | M28, M32 | 5/5 |
 | [M34](M34-settings.md) | Settings that last | Done | M10, M11, M19 | 5/5 |
-| [M35](M35-modern-look.md) | Modern look | In progress | M10, M14, M15, M16, M32 | 7/7 |
+| [M35](M35-modern-look.md) | Modern look | In progress | M10, M14, M15, M16, M32 | 8/8 |
 | [M36](M36-callbacks-end-with-component.md) | Callbacks that end with their component | Done | M29 | 5/5 |
 | [M37](M37-easier-app-code.md) | Easier app code | Done | M03, M04, M15, M20, M34 | 5/5 |
 | [R01](R01-first-release.md) | First release | In progress | M05, M07, M09, M10, M11, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36 | 4/7 |
@@ -131,4 +131,5 @@ Each decision is a section of the milestone that made it. Code and documents ref
 | D0057 | A task may run in the background, so that it does not slow painting | Accepted | [M11](M11-documents.md) |
 | D0058 | The user asks to close a panel, and the application closes it | Proposed | [M10](M10-docking.md) |
 | D0059 | Floating panels stay in front of the main window | Proposed | [M10](M10-docking.md) |
+| D0060 | Tabs that do not fit: the bar scrolls, and a button at its end lists the hidden ones | Proposed | [M35](M35-modern-look.md) |
 | D0061 | A menu can hold menus, opened beside their items | Proposed | [M08](M08-commands-and-undo.md) |

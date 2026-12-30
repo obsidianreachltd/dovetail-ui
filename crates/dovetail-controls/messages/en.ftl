@@ -63,6 +63,9 @@ decrease = Decrease
 progress = Progress
 # The status bar at the bottom of a window, as assistive tools name it.
 status = Status
+# The button at the end of a row of tabs that lists the ones that do not
+# fit, and the list it opens. Shown as the button's tooltip.
+hidden-tabs = Hidden tabs
 
 # The dialog shown at start when the application stopped unexpectedly the
 # last time it ran (M29). $app is the application's name, such as "Board

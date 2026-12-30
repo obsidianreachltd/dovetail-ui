@@ -140,7 +140,8 @@ Most of these are in the [controls example](../../examples/controls/src/main.rs)
 | Control | For | Its main properties |
 |---|---|---|
 | `RadioGroup` | one choice from a few, all in sight | `options`, `selected`, `on_change`, `across` to lay them out in a row |
-| `Tabs` | pages, one in sight at a time | `tabs`, `selected`, `on_change`, and the chosen page as its children |
+| `Tabs` | pages, one in sight at a time | `tabs`, `selected`, `on_change`, and the chosen page as its children. A button at the end lists tabs that do not fit |
+| `TabStrip` | a row of tabs that you draw yourself, with the same list | `tabs`, `titles`, `current`, `on_pick` |
 | `Collapsible` | a section that opens and closes | `title`, `open`, `on_change`, and the section as its children |
 | `Link` | text that does something when pressed | `text`, `on_click`. To open a web page, call `dovetail::open_url(url)`, which opens it in the user's browser |
 | `ProgressBar` | how far long work has gone | `value`, from 0 to 1, or `None` while it is not known. [Chapter 8](08-canvas.md#long-work) shows one in a box with Cancel |

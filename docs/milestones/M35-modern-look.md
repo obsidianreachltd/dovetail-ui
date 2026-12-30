@@ -5,7 +5,7 @@
 | ID | M35 |
 | Status | In progress |
 | Depends on | M10, M14, M15, M16, M32 |
-| Last updated | 2026-12-09 |
+| Last updated | 2026-12-30 |
 
 ## Summary
 
@@ -19,6 +19,7 @@ Gives Dovetail's controls the look of a modern professional application, such as
 - **In:** docked panels flat by default, with islands as a theme choice.
 - **In:** a test that scans the control packages for fixed corners and heights.
 - **In:** a WCAG AA contrast test for the default themes; high contrast keeps outlines.
+- **In:** a list of the tabs that do not fit in a tab bar.
 - **In:** pictures of the controls, docking, data and commands examples, before and after, light and dark.
 - **Out:** custom title bars with menus in them; needs work in `dovetail-desktop` on each system, for a later milestone.
 - **Out:** a new icon set drawn for 16 pixels. M17's icons are kept ([M17](M17-icons-and-images.md)).
@@ -37,6 +38,7 @@ Gives Dovetail's controls the look of a modern professional application, such as
 | 5 | Text and the focus ring in the default light and dark themes meet WCAG AA contrast, checked by a test, and the high contrast theme still outlines every control. | Met | `dovetail-theme/tests/contrast.rs` |
 | 6 | Compact density makes the docking example's tabs, rows and buttons smaller, checked by a test, and every example's self-test passes in both densities. | Met | Heights: `modern.rs`, `rows_are_as_tall_as_the_density_says`, the themes self-test's compact step. Every example's self-test passed with `DOVETAIL_DENSITY=compact` on Windows on 2026-12-15; CI runs them compact on Linux |
 | 7 | M04's 1,000-element scene, with a shadow and rounded corners on every element, paints its first frame in no more than twice the time it takes without them, measured and recorded on Windows. | Met | `scene_1000`: 3.38 ms without, 3.55 ms with (see Notes) |
+| 8 | When tabs do not fit in `Tabs`, a docked stack or a floating one, the user can list the hidden ones and choose one, with the pointer and the keyboard, and the chosen tab comes into view. | Met | `hidden_tabs.rs` in `dovetail-controls/tests` and `dovetail-docking/tests`; the docking example's self-test |
 
 Pictures for criterion 4 (Windows, 1280 by 800):
 
@@ -95,6 +97,19 @@ Pictures for criterion 4 (Windows, 1280 by 800):
 - **Rejected:** always hiding them: ignores an accessibility setting on Windows.
 - **Rejected:** showing bars whenever the pointer is over the scrolling element: busier, and not what the systems do.
 
+### D0060 — Tabs that do not fit: the bar scrolls, and a button at its end lists the hidden ones (Proposed, 2026-12-30)
+
+- **Decision:** a tab bar whose tabs are wider than it scrolls, and shows a button at its end. The button opens a list of the tabs that are out of sight or cut off, in their order. Choosing one shows it, focuses its tab and brings it into view. When all fit there is no button.
+- **Decision:** the current tab comes into view when it changes, however it was chosen, and when the bar changes size. The user may scroll away from it.
+- **Decision:** one component does this for `Tabs` and for the dock: `TabStrip` in `dovetail-controls`. It is public, for applications that draw their own tabs.
+- **Decision:** `dovetail-docking` depends on `dovetail-controls`, so it is published a tier later.
+- **Why:** a dock cut off tabs that did not fit, with no way to reach them with the pointer, and `Tabs` scrolled only with a sideways wheel.
+- **Consequences:** an application does nothing to get it. The `TabList` element is inside the bar, beside the button, so that assistive tools find only tabs in it; the bar's fill and corners are on the element round them.
+- **Rejected:** listing every tab: the ones in sight are a click away, and make the list longer to search.
+- **Rejected:** building only the tabs that fit, as a toolbar does (D0030): tabs would change places as they are chosen, and hidden ones would be missing for assistive tools.
+- **Rejected:** narrowing tabs until they fit, or wrapping them onto rows: titles become too short to read, or the bar takes height from the panel.
+- **Rejected:** a copy of the code in `dovetail-docking`: two lists to keep the same.
+
 ## Built
 
 - `dovetail-core` `element.rs`: `Corners` (`all`, `top`, `bottom`, `left`, `right`, `max`, `mirrored`, `grown`, `scaled`, `From<f32>`) and `Shadow` (`new`, `offset`, `spread`, `reach`); `Style::radius: Corners`, `Style::shadow`.
@@ -116,6 +131,7 @@ Pictures for criterion 4 (Windows, 1280 by 800):
 - `dovetail-theme`: `DockTheme` (`islands`, off by default, `background`, `panel`) in `ThemeData::dock`, and `ThemeData::dock_look`.
 - `dovetail-theme`: `RowTheme::grid` (off by default); `RowLook::grid`, `inset`, `radius`.
 - `dovetail-controls`: `Button` takes `kind`, outlined by default; controls at least `sizes().control` high; square icon buttons; raised switch knob and slider thumb; tab bars that clip and scroll; floating things at `Floating` or `Dialog` elevation with no line.
+- `dovetail-controls` `tab_strip.rs`: `TabStrip`, the row of tabs in `Tabs` and in the dock's tab bars, with the list of hidden tabs (D0060).
 - `dovetail-docking`: flat panels with faint lines, or islands; quiet tabs, the chosen one joined to its panel; a 2-pixel accent line only in the focused stack; splitters in the gap (1.5 spacing steps), shown only when hovered or dragged.
 - `dovetail-data`: rows inset one spacing step with `shapes.small` corners; quiet headers with a faint line; optional grid lines.
 - `dovetail-session`: fades and widens bars; `Session::scrollbars` gives `ShownScrollbar`s; `dovetail_session::Settings::reduce_motion`.
@@ -150,7 +166,8 @@ Pictures for criterion 4 (Windows, 1280 by 800):
 ## Follow-up
 
 - **Rounded clipping:** clipping is rectangular, so panel content that paints its own background, such as a canvas, squares an island's lower corners. Clip to the rounded shape, or inset such content. No milestone yet.
-- **Hidden tabs:** a tab bar clips tabs that do not fit, and the pointer reaches them only with a sideways wheel. Add a fade at the edge and a list of hidden tabs. No milestone yet.
+- **A fade at a tab bar's edge**, where tabs are cut off. It needs gradients in the painter, which D0030 left out. No milestone yet.
+- **A dragged tab over a bar with hidden tabs** can be dropped only among those in sight, or at the end. Scroll the bar while a tab is held at its edge. No milestone yet.
 - **Line heights in the text theme:** core's `Style` has no line height, so `TextTheme` cannot give one per style. Add it to core and layout, then `TextStyle`. No milestone yet.
 - **Density for part of a tree:** a dialog may need comfortable density inside a compact window. No milestone yet.
 - **Custom title bars** and **a 16-pixel icon set:** for later milestones.

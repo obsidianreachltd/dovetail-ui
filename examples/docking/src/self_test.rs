@@ -4,8 +4,10 @@
 //! a window that follows the pointer and puts it back with Escape, leaves
 //! one floating over the main window, floats and docks one from its tab's
 //! menu, moves between panels with F6 and between tabs with Ctrl+Page
-//! Down, closes a note from its tab, and reads the saved layout back. Along the way it checks the
-//! pointer's shape over a splitter and while a tab is dragged (M32).
+//! Down, closes a note from its tab, chooses a tab that does not fit from
+//! the list of hidden ones, and reads the saved layout back. Along the way
+//! it checks the pointer's shape over a splitter and while a tab is
+//! dragged (M32).
 //!
 //! Every pointer and key event is sent to the window by the program, not
 //! through the system, so nothing reaches other windows.
@@ -49,6 +51,7 @@ enum Step {
   F6(usize),
   NextTab,
   CloseTab,
+  HiddenTab,
   Saved,
 }
 
@@ -113,6 +116,10 @@ impl Step {
         "Ctrl+Page Down shows the next tab and focuses it".into()
       },
       Step::CloseTab => "the button on a note's tab closes it".into(),
+      Step::HiddenTab => {
+        "a tab that does not fit is chosen from the list, and comes into view"
+          .into()
+      },
       Step::Saved => "the saved file reads back as the layout shown".into(),
     }
   }
@@ -137,6 +144,8 @@ struct Test {
   /// A tab's menu was opened in this step, to choose from once it has
   /// focus (M32).
   menu_open: bool,
+  /// The title chosen from the list of hidden tabs (D0060).
+  picked: Option<String>,
   /// When the whole test times out.
   deadline: Option<Instant>,
   /// While the windows are left alone: how many redraws each had asked
@@ -616,6 +625,43 @@ impl Test {
         cx.pointer(main, PointerKind::Up, x, y, none);
         true
       },
+      Step::HiddenTab => {
+        // More than fit beside Board, however wide it is.
+        if self.before.is_none() {
+          self.before = Some(dock.layout());
+          for _ in 0..NOTES {
+            crate::new_note(dock);
+          }
+          return false;
+        }
+        let none = Modifiers::default();
+        let press = |cx: &mut Context<'_>, (x, y): (f32, f32)| {
+          cx.pointer(main, PointerKind::Down, x, y, none);
+          cx.pointer(main, PointerKind::Up, x, y, none);
+        };
+        let item = boxes.iter().find_map(|b| {
+          let e = element(b).filter(|e| e.role == Role::MenuItem)?;
+          Some((e.label.clone()?, centre(b.rect)))
+        });
+        if let Some((title, at)) = item {
+          press(cx, at);
+          self.picked = Some(title);
+          return true;
+        }
+        // The only button that opens something.
+        let button = boxes.iter().find(|b| {
+          element(b)
+            .is_some_and(|e| e.role == Role::Button && e.expanded.is_some())
+        });
+        if !self.menu_open
+          && let Some(at) = button.map(|b| centre(b.rect))
+        {
+          press(cx, at);
+          self.menu_open = true;
+        }
+        cx.request_redraw(main);
+        false
+      },
       Step::Saved => {
         cx.request_redraw(main);
         true
@@ -776,6 +822,25 @@ impl Test {
             .before
             .as_ref()
             .is_some_and(|b| b.panels() == layout.panels())
+      },
+      Step::HiddenTab => {
+        let boxes = cx.ui_boxes(main);
+        let Some(title) = &self.picked else {
+          return false;
+        };
+        // Its panel is shown, and its tab is inside a tab bar.
+        panel(boxes, title).is_some()
+          && tab(boxes, title).is_some_and(|t| {
+            boxes
+              .iter()
+              .filter(|b| element(b).is_some_and(|e| e.role == Role::TabList))
+              .any(|b| {
+                t.x >= b.rect.x - 0.5
+                  && t.x + t.width <= b.rect.x + b.rect.width + 0.5
+                  && t.y >= b.rect.y - 0.5
+                  && t.y + t.height <= b.rect.y + b.rect.height + 0.5
+              })
+          })
       },
       Step::Saved => {
         let Ok(text) = std::fs::read_to_string(&self.file) else {
@@ -949,6 +1014,9 @@ static PASSED: AtomicBool = AtomicBool::new(false);
 /// How long the whole test may take.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How many notes are opened so that some tabs do not fit.
+const NOTES: usize = 15;
+
 /// How long the windows are left alone to see whether they draw.
 const IDLE: Duration = Duration::from_secs(1);
 
@@ -988,6 +1056,7 @@ pub fn run() -> ExitCode {
   steps.extend([
     Step::NextTab,
     Step::CloseTab,
+    Step::HiddenTab,
     Step::Saved,
   ]);
   let test = Test {
@@ -1001,6 +1070,7 @@ pub fn run() -> ExitCode {
     wrong_cursor: None,
     held: None,
     menu_open: false,
+    picked: None,
     deadline: None,
     idle: None,
     restless: 0,
