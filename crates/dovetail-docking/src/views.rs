@@ -827,6 +827,7 @@ impl Dock {
         on_close: Some(Callback::new(move |()| dock.dock_floating(id))),
         on_place: Some(Callback::new(move |p| dock.set_place(id, p))),
         follows_drag,
+        keep_in_front: true,
         children: vec![ui! { FloatingStack { dock: dock, id: id } }],
         ..WindowProps::default()
       });

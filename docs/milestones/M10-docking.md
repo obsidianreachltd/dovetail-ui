@@ -63,6 +63,16 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - **Rejected:** the dock removes the panel, then tells the application: it is too late to ask.
 - **Rejected:** closing a floating window asks to close its closable panels: a window may hold both kinds, and one refusal would leave it half closed. Docking them loses nothing.
 
+### D0059 — Floating panels stay in front of the main window (Proposed, 2026-12-30)
+
+- **Decision:** `Window` has `keep_in_front`, which keeps it in front of the window that shows it without blocking that window. Docking sets it on every floating window.
+- **Decision:** on Windows such a window is owned by the window that shows it, as a modal one is ([M19](M19-window-management.md)). Other systems do nothing with it yet.
+- **Decision:** on Windows it has no minimise button, as it has no taskbar button to come back from.
+- **Why:** a click on the main window hid the floating panels behind it.
+- **Consequences:** on Windows a floating panel has no taskbar button of its own, is hidden while the main window is minimised, and closes with it.
+- **Rejected:** always on top: the panels would cover other programs too.
+- **Rejected:** every window a component opens is owned: document windows must be able to go behind each other.
+
 ## Built
 
 - `crates/dovetail-core/src/drag.rs`: `start_drag`, `DragData`, `DragEnd`, `DropEvent` (over, leave, drop; point and target size); `Element::on_drop`. A target that declines passes the drag to the nearest target round it.
@@ -73,6 +83,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - `crates/dovetail-docking/src/text.rs`: the text format, `PanelId`, `LayoutReadError`.
 - `crates/dovetail-docking/src/views.rs`: `Dock` (made with `use_state`; `keep_in_file`; `layout`), `DockArea`, `FloatingStack`. `add_panel` and `remove_panel` change the panels while the program runs: the others stay, focus in a removed panel goes to the one shown in its place, and a saved layout gives back the places only of panels the dock has when it is read. Tabs drag; drop indicators on stacks, tab bars, tabs and dock edges; splitters; Float and Dock buttons; floating stacks shown as `Window` components ([M19](M19-window-management.md)).
 - `PanelInfo::closable` and `Dock::on_close_panel`: the close button, middle click and menu item on a closable panel's tab (D0058).
+- `Window`'s `keep_in_front`, set on floating windows (D0059). `crates/dovetail-testing/tests/windows.rs` reads the order of real windows on Windows, in CI.
 - Tabs that do not fit in a stack's bar are listed by a button at its end ([D0060](M35-modern-look.md)).
 - Keys: F6 and Shift+F6 move between stacks; Ctrl+Page Down and Ctrl+Page Up change tab; Left and Right move along a tab bar.
 - `crates/dovetail-docking/tests/`: `close.rs`, `hidden_tabs.rs`, `islands.rs`, `kept_file.rs`, `panels.rs`, `splitter.rs`, `tear_off.rs`, plus model and format unit tests.
@@ -82,6 +93,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 ## Left to do
 
 - [ ] Check by hand on Windows: drag tabs between windows with a real mouse, and close and reopen the example to see the layout come back. Then set the milestone Done.
+- [ ] Check by hand on Windows, with `cargo run -p example-docking`: float two panels and click the main window; both stay in front and the main window takes the click. Minimise and restore the main window; they go and come back. Then accept D0059.
 
 ## Notes
 
@@ -91,4 +103,4 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 
 ## Follow-up
 
-- On Windows a floating window can go behind the main window when the main window is clicked. Make floating windows owned by the main window (the system ownership [M19](M19-window-management.md) added for modal windows may serve).
+- `keep_in_front` does nothing on macOS and Linux (D0059). On X11, `WM_TRANSIENT_FOR` may serve. On macOS a child window also moves with its owner, so it needs another way.

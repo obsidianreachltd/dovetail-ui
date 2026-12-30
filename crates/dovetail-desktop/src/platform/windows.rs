@@ -767,3 +767,61 @@ pub fn set_opacity(
     SetLayeredWindowAttributes(window, 0, alpha, LWA_ALPHA);
   }
 }
+
+#[cfg(feature = "testing")]
+#[link(name = "user32")]
+unsafe extern "system" {
+  fn SetWindowPos(
+    window: Handle,
+    after: Handle,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    flags: u32,
+  ) -> i32;
+  fn GetWindow(
+    window: Handle,
+    which: u32,
+  ) -> Handle;
+}
+
+/// Puts a window at the top of the program's others, and the windows it
+/// owns with it, without giving it the keyboard. For tests.
+#[cfg(feature = "testing")]
+pub fn raise(hwnd: isize) {
+  /// `HWND_TOP`.
+  const TOP: Handle = ptr::null_mut();
+  /// `SWP_NOSIZE`, `SWP_NOMOVE` and `SWP_NOACTIVATE`.
+  const ORDER_ONLY: u32 = 0x0001 | 0x0002 | 0x0010;
+  // SAFETY: `hwnd` is a window winit made and still has open: the caller
+  // holds it. The other arguments are plain numbers.
+  unsafe {
+    SetWindowPos(hwnd as Handle, TOP, 0, 0, 0, 0, ORDER_ONLY);
+  }
+}
+
+/// Whether window `a` is above window `b` in the system's order of
+/// windows. For tests.
+#[cfg(feature = "testing")]
+pub fn is_in_front_of(
+  a: isize,
+  b: isize,
+) -> bool {
+  /// `GW_HWNDNEXT`: the window below.
+  const NEXT: u32 = 2;
+  let mut at = a as Handle;
+  // The order may change while it is read, so this stops in the end.
+  for _ in 0..10_000 {
+    // SAFETY: GetWindow takes a window's handle, and gives null for one
+    // that has closed, or that is the lowest.
+    at = unsafe { GetWindow(at, NEXT) };
+    if at.is_null() {
+      return false;
+    }
+    if at == b as Handle {
+      return true;
+    }
+  }
+  false
+}

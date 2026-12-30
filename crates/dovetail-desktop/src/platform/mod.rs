@@ -420,6 +420,52 @@ pub(crate) fn make_owned(
   }
 }
 
+/// Puts `window` in front of the program's others, without giving it the
+/// keyboard. Only Windows does so. For tests.
+#[cfg(feature = "testing")]
+pub(crate) fn raise(window: &winit::window::Window) {
+  #[cfg(windows)]
+  {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    if let Ok(RawWindowHandle::Win32(h)) =
+      window.window_handle().map(|h| h.as_raw())
+    {
+      windows::raise(h.hwnd.get());
+    }
+  }
+  #[cfg(not(windows))]
+  {
+    let _ = window;
+  }
+}
+
+/// Whether window `a` is in front of window `b`, or `None` where the
+/// system is not asked: everywhere but Windows. For tests.
+#[cfg(feature = "testing")]
+pub(crate) fn is_in_front_of(
+  a: &winit::window::Window,
+  b: &winit::window::Window,
+) -> Option<bool> {
+  #[cfg(windows)]
+  {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match (
+      a.window_handle().ok()?.as_raw(),
+      b.window_handle().ok()?.as_raw(),
+    ) {
+      (RawWindowHandle::Win32(a), RawWindowHandle::Win32(b)) => {
+        Some(windows::is_in_front_of(a.hwnd.get(), b.hwnd.get()))
+      },
+      _ => None,
+    }
+  }
+  #[cfg(not(windows))]
+  {
+    let _ = (a, b);
+    None
+  }
+}
+
 /// Makes `window` see-through, from 0 (not seen) to 1 (solid), as a
 /// window that follows a drag is (M32): a layered window on Windows, the
 /// window's alpha on macOS, and `_NET_WM_WINDOW_OPACITY` on X11, which
