@@ -73,7 +73,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - `crates/dovetail-docking/src/text.rs`: the text format, `PanelId`, `LayoutReadError`.
 - `crates/dovetail-docking/src/views.rs`: `Dock` (made with `use_state`; `keep_in_file`; `layout`), `DockArea`, `FloatingStack`. `add_panel` and `remove_panel` change the panels while the program runs: the others stay, focus in a removed panel goes to the one shown in its place, and a saved layout gives back the places only of panels the dock has when it is read. Tabs drag; drop indicators on stacks, tab bars, tabs and dock edges; splitters; Float and Dock buttons; floating stacks shown as `Window` components ([M19](M19-window-management.md)).
 - `PanelInfo::closable` and `Dock::on_close_panel`: the close button, middle click and menu item on a closable panel's tab (D0058).
-- Tabs that do not fit in a stack's bar are listed by a button at its end ([D0059](M35-modern-look.md)).
+- Tabs that do not fit in a stack's bar are listed by a button at its end ([D0060](M35-modern-look.md)).
 - Keys: F6 and Shift+F6 move between stacks; Ctrl+Page Down and Ctrl+Page Up change tab; Left and Right move along a tab bar.
 - `crates/dovetail-docking/tests/`: `close.rs`, `hidden_tabs.rs`, `islands.rs`, `kept_file.rs`, `panels.rs`, `splitter.rs`, `tear_off.rs`, plus model and format unit tests.
 - `crates/dovetail-layout/tests/drop.rs`: drop and focus targets without a window.

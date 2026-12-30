@@ -200,7 +200,7 @@ pub fn Collapsible(
 /// the arrow keys, Home and End choose another, as on every system.
 ///
 /// When the tabs are wider than the bar, a button at its end lists those
-/// that do not fit, to choose from (D0059). The chosen tab always comes
+/// that do not fit, to choose from (D0060). The chosen tab always comes
 /// into view.
 #[component]
 pub fn Tabs(
@@ -298,7 +298,7 @@ pub fn Tabs(
     })
     .collect();
   // Tabs that do not fit stay inside the bar, which scrolls to the chosen
-  // one and lists the rest (D0059).
+  // one and lists the rest (D0060).
   let list: View = Element::new(ElementKind::Row)
     .style(Style {
       width: Length::Fill,

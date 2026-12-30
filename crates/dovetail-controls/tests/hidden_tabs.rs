@@ -1,4 +1,4 @@
-//! Tabs that do not fit in their bar (D0059): a button at the bar's end
+//! Tabs that do not fit in their bar (D0060): a button at the bar's end
 //! lists them, and choosing one shows it and brings it into view.
 
 extern crate dovetail_core as dovetail;

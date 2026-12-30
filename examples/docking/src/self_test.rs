@@ -144,7 +144,7 @@ struct Test {
   /// A tab's menu was opened in this step, to choose from once it has
   /// focus (M32).
   menu_open: bool,
-  /// The title chosen from the list of hidden tabs (D0059).
+  /// The title chosen from the list of hidden tabs (D0060).
   picked: Option<String>,
   /// When the whole test times out.
   deadline: Option<Instant>,

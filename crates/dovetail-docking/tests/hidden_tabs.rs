@@ -1,4 +1,4 @@
-//! Tabs that do not fit in a stack's bar (D0059): a button at its end
+//! Tabs that do not fit in a stack's bar (D0060): a button at its end
 //! lists them, docked or floating.
 
 extern crate dovetail_core as dovetail;

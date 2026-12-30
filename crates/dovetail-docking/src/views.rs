@@ -1845,7 +1845,7 @@ fn DockStack(
         Place::Tabs { stack: bar_at.clone(), index: count },
       ))
     }))
-    // Tabs that do not fit are listed at the bar's end (D0059).
+    // Tabs that do not fit are listed at the bar's end (D0060).
     .children([ui! {
       TabStrip {
         tabs: bar,

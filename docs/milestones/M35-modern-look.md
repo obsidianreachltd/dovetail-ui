@@ -97,7 +97,7 @@ Pictures for criterion 4 (Windows, 1280 by 800):
 - **Rejected:** always hiding them: ignores an accessibility setting on Windows.
 - **Rejected:** showing bars whenever the pointer is over the scrolling element: busier, and not what the systems do.
 
-### D0059 — Tabs that do not fit: the bar scrolls, and a button at its end lists the hidden ones (Proposed, 2026-12-30)
+### D0060 — Tabs that do not fit: the bar scrolls, and a button at its end lists the hidden ones (Proposed, 2026-12-30)
 
 - **Decision:** a tab bar whose tabs are wider than it scrolls, and shows a button at its end. The button opens a list of the tabs that are out of sight or cut off, in their order. Choosing one shows it, focuses its tab and brings it into view. When all fit there is no button.
 - **Decision:** the current tab comes into view when it changes, however it was chosen, and when the bar changes size. The user may scroll away from it.
@@ -131,7 +131,7 @@ Pictures for criterion 4 (Windows, 1280 by 800):
 - `dovetail-theme`: `DockTheme` (`islands`, off by default, `background`, `panel`) in `ThemeData::dock`, and `ThemeData::dock_look`.
 - `dovetail-theme`: `RowTheme::grid` (off by default); `RowLook::grid`, `inset`, `radius`.
 - `dovetail-controls`: `Button` takes `kind`, outlined by default; controls at least `sizes().control` high; square icon buttons; raised switch knob and slider thumb; tab bars that clip and scroll; floating things at `Floating` or `Dialog` elevation with no line.
-- `dovetail-controls` `tab_strip.rs`: `TabStrip`, the row of tabs in `Tabs` and in the dock's tab bars, with the list of hidden tabs (D0059).
+- `dovetail-controls` `tab_strip.rs`: `TabStrip`, the row of tabs in `Tabs` and in the dock's tab bars, with the list of hidden tabs (D0060).
 - `dovetail-docking`: flat panels with faint lines, or islands; quiet tabs, the chosen one joined to its panel; a 2-pixel accent line only in the focused stack; splitters in the gap (1.5 spacing steps), shown only when hovered or dragged.
 - `dovetail-data`: rows inset one spacing step with `shapes.small` corners; quiet headers with a faint line; optional grid lines.
 - `dovetail-session`: fades and widens bars; `Session::scrollbars` gives `ShownScrollbar`s; `dovetail_session::Settings::reduce_motion`.
