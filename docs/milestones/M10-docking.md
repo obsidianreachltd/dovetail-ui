@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | ID | M10 |
-| Status | In progress |
+| Status | Done |
 | Depends on | M08 |
-| Last updated | 2026-12-30 |
+| Last updated | 2026-12-31 |
 
 ## Summary
 
@@ -28,8 +28,8 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 |---|---|---|---|
 | 1 | Panels can be docked left, right, top or bottom, as tabs, or in splits, by drag and drop. | Met | `example-docking --self-test` |
 | 2 | Split sizes can be changed by dragging. | Met | Self-test; `crates/dovetail-docking/tests/splitter.rs` |
-| 3 | Panels can float in their own windows. | Met | Self-test (drag out and back); Float button through UI Automation on Windows |
-| 4 | The layout is saved and restored between runs. | Met | Self-test reads the file back; `tests/kept_file.rs`; by hand on Linux and macOS |
+| 3 | Panels can float in their own windows. | Met | Self-test (drag out and back); Float button through UI Automation, and by hand, on Windows |
+| 4 | The layout is saved and restored between runs. | Met | Self-test reads the file back; `tests/kept_file.rs`; by hand on Windows, Linux and macOS |
 | 5 | The keyboard can move focus between panels. | Met | Self-test (F6, Ctrl+Page Down) |
 | 6 | The user can close a closable panel from its tab, docked or floating, with the pointer and the keyboard, and the application can refuse. | Met | `crates/dovetail-docking/tests/close.rs`; self-test (close button) |
 
@@ -63,7 +63,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 - **Rejected:** the dock removes the panel, then tells the application: it is too late to ask.
 - **Rejected:** closing a floating window asks to close its closable panels: a window may hold both kinds, and one refusal would leave it half closed. Docking them loses nothing.
 
-### D0059 — Floating panels stay in front of the main window (Proposed, 2026-12-30)
+### D0059 — Floating panels stay in front of the main window (Accepted, 2026-12-31)
 
 - **Decision:** `Window` has `keep_in_front`, which keeps it in front of the window that shows it without blocking that window. Docking sets it on every floating window.
 - **Decision:** on Windows such a window is owned by the window that shows it, as a modal one is ([M19](M19-window-management.md)). Other systems do nothing with it yet.
@@ -92,8 +92,7 @@ Builds dockable panels, tabs and split views in `dovetail-docking`, with layouts
 
 ## Left to do
 
-- [ ] Check by hand on Windows: drag tabs between windows with a real mouse, and close and reopen the example to see the layout come back. Then set the milestone Done.
-- [ ] Check by hand on Windows, with `cargo run -p example-docking`: float two panels and click the main window; both stay in front and the main window takes the click. Minimise and restore the main window; they go and come back. Then accept D0059.
+Nothing.
 
 ## Notes
 
